@@ -20,7 +20,9 @@ interface GoalWithMilestones extends Goal {
 }
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
-import { Target, Search, Plus, Calendar, User as UserIcon, CheckCircle2, Circle, Trash2, Eye, ChevronDown, ChevronRight } from "lucide-react";
+import { Target, Search, Plus, Calendar, User as UserIcon, CheckCircle2, Circle, Trash2, Eye, ChevronDown, ChevronRight, Building2, TrendingUp } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Calendar as CalendarComponent } from "@/components/ui/calendar";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { format } from "date-fns";
 import UniversalNewItemDialog from "@/components/forms/universal-new-item-dialog";
@@ -456,6 +458,8 @@ export default function GoalsPage() {
   const [collapsedOwners, setCollapsedOwners] = useState<Record<string, boolean>>({});
   const [addingGoalForOwner, setAddingGoalForOwner] = useState<string | null>(null);
   const [inlineGoalTitles, setInlineGoalTitles] = useState<Record<string, string>>({});
+  const [expandedGoals, setExpandedGoals] = useState<Record<string, boolean>>({});
+  const [collapsedCompanySection, setCollapsedCompanySection] = useState<boolean>(false);
 
 
   // Get team members for current team
@@ -809,6 +813,17 @@ export default function GoalsPage() {
     }));
   };
 
+  // Toggle goal row expansion (to show milestones)
+  const toggleGoalExpand = (goalId: string) => {
+    setExpandedGoals(prev => ({
+      ...prev,
+      [goalId]: !prev[goalId]
+    }));
+  };
+
+  // Filter company-level goals for the top section
+  const companyGoals = filteredGoals.filter(goal => (goal as any).priority === 'company');
+
   // Get inline goal title for a specific owner
   const getInlineGoalTitle = (ownerId: string) => inlineGoalTitles[ownerId] || "";
   
@@ -1155,6 +1170,259 @@ export default function GoalsPage() {
           ) : groupByOwner && groupedGoals ? (
             // Grouped by owner view - ninety.io style
             <div className="space-y-4">
+              {/* Company Goals Section */}
+              {companyGoals.length > 0 && (
+                <Card className="overflow-hidden border-l-4 border-l-indigo-500" data-testid="company-goals-section">
+                  {/* Company Goals Header */}
+                  <div 
+                    className="flex items-center justify-between py-4 px-5 cursor-pointer hover:bg-muted/30 transition-colors border-b bg-indigo-50/50 dark:bg-indigo-950/20"
+                    onClick={() => setCollapsedCompanySection(!collapsedCompanySection)}
+                    data-testid="toggle-company-goals"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="h-10 w-10 rounded-full bg-indigo-100 dark:bg-indigo-900 flex items-center justify-center">
+                        <Building2 className="h-5 w-5 text-indigo-600 dark:text-indigo-400" />
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-semibold text-lg text-indigo-700 dark:text-indigo-300">Company Goals</span>
+                        <span className="text-indigo-600 dark:text-indigo-400 font-medium">{companyGoals.length}</span>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <TrendingUp className="h-5 w-5 text-indigo-500" />
+                      <Button 
+                        variant="ghost" 
+                        size="sm" 
+                        className="h-8 w-8 p-0"
+                        data-testid="button-toggle-company-goals"
+                      >
+                        {collapsedCompanySection ? (
+                          <ChevronRight className="h-5 w-5 text-muted-foreground" />
+                        ) : (
+                          <ChevronDown className="h-5 w-5 text-muted-foreground" />
+                        )}
+                      </Button>
+                    </div>
+                  </div>
+                  
+                  {/* Company Goals Content */}
+                  {!collapsedCompanySection && (
+                    <div className="px-5 py-2">
+                      {/* Table Header */}
+                      <div className="grid grid-cols-12 gap-2 py-2 text-xs font-medium text-muted-foreground border-b mb-1">
+                        <div className="col-span-1">Status</div>
+                        <div className="col-span-5">Title</div>
+                        <div className="col-span-2">Milestone progress</div>
+                        <div className="col-span-2">Owner</div>
+                        <div className="col-span-2 text-right">Due by</div>
+                      </div>
+                      
+                      {/* Company Goals rows */}
+                      <div className="divide-y">
+                        {companyGoals.map((goal) => {
+                          const isGoalExpanded = expandedGoals[goal.id] || false;
+                          const completedMilestones = goal.milestones?.filter(m => m.completed).length || 0;
+                          const totalMilestones = goal.milestones?.length || 0;
+                          const milestoneProgress = totalMilestones > 0 ? (completedMilestones / totalMilestones) * 100 : 0;
+                          
+                          return (
+                            <div key={goal.id} data-testid={`company-goal-container-${goal.id}`}>
+                              {/* Goal Row */}
+                              <div 
+                                className="grid grid-cols-12 gap-2 py-3 items-center hover:bg-muted/20 transition-colors cursor-pointer group"
+                                data-testid={`goal-row-${goal.id}`}
+                              >
+                                {/* Expand toggle + Status */}
+                                <div className="col-span-1 flex items-center gap-1">
+                                  {totalMilestones > 0 && (
+                                    <button
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        toggleGoalExpand(goal.id);
+                                      }}
+                                      className="p-0.5 hover:bg-muted rounded"
+                                      data-testid={`expand-goal-${goal.id}`}
+                                    >
+                                      {isGoalExpanded ? (
+                                        <ChevronDown className="h-4 w-4 text-muted-foreground" />
+                                      ) : (
+                                        <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                                      )}
+                                    </button>
+                                  )}
+                                  <button
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      const nextStatus = goal.status === 'on_track' ? 'completed' : 
+                                                        goal.status === 'completed' ? 'off_track' : 'on_track';
+                                      updateGoalStatusMutation.mutate({ goalId: goal.id, status: nextStatus });
+                                    }}
+                                    className="p-0.5"
+                                    data-testid={`status-toggle-${goal.id}`}
+                                  >
+                                    <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center
+                                      ${goal.status === 'completed' ? 'bg-emerald-500 border-emerald-500 text-white' :
+                                        goal.status === 'off_track' ? 'bg-amber-500 border-amber-500 text-white' :
+                                        goal.status === 'failed' ? 'bg-rose-500 border-rose-500 text-white' :
+                                        'border-cyan-500 text-cyan-500 hover:bg-cyan-50 dark:hover:bg-cyan-950'
+                                      }`}
+                                    >
+                                      {goal.status === 'completed' && <CheckCircle2 className="h-3 w-3" />}
+                                      {goal.status === 'off_track' && <span className="text-[10px] font-bold">!</span>}
+                                      {goal.status === 'failed' && <span className="text-[10px] font-bold">X</span>}
+                                    </div>
+                                  </button>
+                                </div>
+                                
+                                {/* Title */}
+                                <div 
+                                  className="col-span-5"
+                                  onClick={() => setLocation(`/goals/${goal.id}`)}
+                                >
+                                  <span className={`text-sm group-hover:text-cyan-600 transition-colors
+                                    ${goal.status === 'completed' ? 'line-through text-muted-foreground' : ''}`}
+                                  >
+                                    {goal.title}
+                                  </span>
+                                </div>
+                                
+                                {/* Milestone Progress */}
+                                <div className="col-span-2 flex items-center gap-2">
+                                  {totalMilestones > 0 ? (
+                                    <>
+                                      <div className="flex-1 h-2 bg-muted rounded-full overflow-hidden max-w-16">
+                                        <div 
+                                          className="h-full bg-orange-500 transition-all duration-300"
+                                          style={{ width: `${milestoneProgress}%` }}
+                                        />
+                                      </div>
+                                      <span className="text-xs text-muted-foreground whitespace-nowrap">
+                                        {completedMilestones}/{totalMilestones}
+                                      </span>
+                                    </>
+                                  ) : (
+                                    <span className="text-xs text-muted-foreground">-</span>
+                                  )}
+                                </div>
+                                
+                                {/* Owner */}
+                                <div className="col-span-2 flex items-center gap-2">
+                                  <Avatar className="h-6 w-6">
+                                    <AvatarImage src={`/api/avatar/${goal.assigneeId}`} alt={getAssigneeName(goal.assigneeId || '')} />
+                                    <AvatarFallback className="text-xs">
+                                      {goal.assigneeId ? getAssigneeName(goal.assigneeId).substring(0, 2).toUpperCase() : <UserIcon className="h-3 w-3" />}
+                                    </AvatarFallback>
+                                  </Avatar>
+                                </div>
+                                
+                                {/* Due date with inline editing */}
+                                <div className="col-span-2 text-right" onClick={(e) => e.stopPropagation()}>
+                                  <Popover>
+                                    <PopoverTrigger asChild>
+                                      <button 
+                                        className={`text-sm hover:underline ${
+                                          goal.dueDate && new Date(goal.dueDate) < new Date() 
+                                            ? 'text-orange-500 font-medium' 
+                                            : 'text-muted-foreground'
+                                        }`}
+                                        data-testid={`due-date-${goal.id}`}
+                                      >
+                                        {goal.dueDate ? format(new Date(goal.dueDate), 'MMM d') : '-'}
+                                      </button>
+                                    </PopoverTrigger>
+                                    <PopoverContent className="w-auto p-0" align="end">
+                                      <CalendarComponent
+                                        mode="single"
+                                        selected={goal.dueDate ? new Date(goal.dueDate) : undefined}
+                                        onSelect={(date) => {
+                                          updateGoalTargetDateMutation.mutate({ 
+                                            goalId: goal.id, 
+                                            dueDate: date ? format(date, 'yyyy-MM-dd') : null 
+                                          });
+                                        }}
+                                        initialFocus
+                                      />
+                                    </PopoverContent>
+                                  </Popover>
+                                </div>
+                              </div>
+                              
+                              {/* Expanded Milestones */}
+                              {isGoalExpanded && goal.milestones && goal.milestones.length > 0 && (
+                                <div className="pl-10 pb-3 space-y-1" data-testid={`milestones-${goal.id}`}>
+                                  {goal.milestones.map((milestone) => (
+                                    <div 
+                                      key={milestone.id}
+                                      className="grid grid-cols-12 gap-2 py-2 items-center hover:bg-muted/10 rounded transition-colors"
+                                      data-testid={`milestone-row-${milestone.id}`}
+                                    >
+                                      {/* Milestone checkbox */}
+                                      <div className="col-span-1 flex justify-end pr-2">
+                                        <button
+                                          onClick={() => toggleMilestoneMutation.mutate({ 
+                                            milestoneId: milestone.id, 
+                                            completed: !milestone.completed 
+                                          })}
+                                          className="p-0.5"
+                                          data-testid={`milestone-toggle-${milestone.id}`}
+                                        >
+                                          <div className={`w-5 h-5 rounded border-2 flex items-center justify-center transition-colors
+                                            ${milestone.completed 
+                                              ? 'bg-emerald-500 border-emerald-500 text-white' 
+                                              : 'border-gray-300 hover:border-emerald-400'
+                                            }`}
+                                          >
+                                            {milestone.completed && <CheckCircle2 className="h-3 w-3" />}
+                                          </div>
+                                        </button>
+                                      </div>
+                                      
+                                      {/* Milestone title */}
+                                      <div className="col-span-5">
+                                        <span className={`text-sm ${milestone.completed ? 'line-through text-muted-foreground' : ''}`}>
+                                          {milestone.title}
+                                        </span>
+                                      </div>
+                                      
+                                      {/* Empty progress column */}
+                                      <div className="col-span-2"></div>
+                                      
+                                      {/* Milestone owner */}
+                                      <div className="col-span-2 flex items-center">
+                                        {milestone.assigneeId && (
+                                          <Avatar className="h-5 w-5">
+                                            <AvatarImage src={`/api/avatar/${milestone.assigneeId}`} alt="" />
+                                            <AvatarFallback className="text-[10px]">
+                                              {getAssigneeName(milestone.assigneeId).substring(0, 2).toUpperCase()}
+                                            </AvatarFallback>
+                                          </Avatar>
+                                        )}
+                                      </div>
+                                      
+                                      {/* Milestone due date */}
+                                      <div className="col-span-2 text-right">
+                                        <span className={`text-sm ${
+                                          milestone.dueDate && new Date(milestone.dueDate) < new Date() && !milestone.completed
+                                            ? 'text-orange-500 font-medium' 
+                                            : 'text-muted-foreground'
+                                        }`}>
+                                          {milestone.dueDate ? format(new Date(milestone.dueDate), 'MMM d') : '-'}
+                                        </span>
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </Card>
+              )}
+
+              {/* Owner-grouped Goals */}
               {groupedGoals.map((group) => {
                 const isCollapsed = collapsedOwners[group.owner.id] || false;
                 
@@ -1193,9 +1461,9 @@ export default function GoalsPage() {
                           data-testid={`button-toggle-owner-${group.owner.id}`}
                         >
                           {isCollapsed ? (
-                            <ChevronDown className="h-5 w-5 text-muted-foreground" />
+                            <ChevronRight className="h-5 w-5 text-muted-foreground" />
                           ) : (
-                            <ChevronDown className="h-5 w-5 text-muted-foreground rotate-180" />
+                            <ChevronDown className="h-5 w-5 text-muted-foreground" />
                           )}
                         </Button>
                       </div>
@@ -1206,10 +1474,11 @@ export default function GoalsPage() {
                       <div className="px-5 py-2">
                         {/* Table Header */}
                         {group.goals.length > 0 && (
-                          <div className="grid grid-cols-12 gap-4 py-2 text-xs font-medium text-muted-foreground border-b mb-1">
+                          <div className="grid grid-cols-12 gap-2 py-2 text-xs font-medium text-muted-foreground border-b mb-1">
                             <div className="col-span-1">Status</div>
-                            <div className="col-span-8">Title</div>
-                            <div className="col-span-3 text-right">Due by</div>
+                            <div className="col-span-6">Title</div>
+                            <div className="col-span-3">Milestone progress</div>
+                            <div className="col-span-2 text-right">Due by</div>
                           </div>
                         )}
                         
@@ -1217,55 +1486,186 @@ export default function GoalsPage() {
                         {group.goals.length > 0 ? (
                           <div className="divide-y">
                             {group.goals.map((goal) => {
-                              const statusOption = getStatusOption(goal.status || "on_track");
+                              const isGoalExpanded = expandedGoals[goal.id] || false;
+                              const completedMilestones = goal.milestones?.filter(m => m.completed).length || 0;
+                              const totalMilestones = goal.milestones?.length || 0;
+                              const milestoneProgress = totalMilestones > 0 ? (completedMilestones / totalMilestones) * 100 : 0;
                               
                               return (
-                                <div 
-                                  key={goal.id}
-                                  className="grid grid-cols-12 gap-4 py-3 items-center hover:bg-muted/20 transition-colors cursor-pointer group"
-                                  onClick={() => setLocation(`/goals/${goal.id}`)}
-                                  data-testid={`goal-row-${goal.id}`}
-                                >
-                                  {/* Status indicator */}
-                                  <div className="col-span-1 flex items-center">
-                                    <button
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        // Cycle through statuses
-                                        const nextStatus = goal.status === 'on_track' ? 'completed' : 
-                                                          goal.status === 'completed' ? 'off_track' : 'on_track';
-                                        updateGoalStatusMutation.mutate({ goalId: goal.id, status: nextStatus });
-                                      }}
-                                      className="p-1"
-                                      data-testid={`status-toggle-${goal.id}`}
-                                    >
-                                      <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center
-                                        ${goal.status === 'completed' ? 'bg-emerald-500 border-emerald-500 text-white' :
-                                          goal.status === 'off_track' ? 'bg-amber-500 border-amber-500 text-white' :
-                                          goal.status === 'failed' ? 'bg-rose-500 border-rose-500 text-white' :
-                                          'border-cyan-500 text-cyan-500 hover:bg-cyan-50 dark:hover:bg-cyan-950'
-                                        }`}
+                                <div key={goal.id} data-testid={`goal-container-${goal.id}`}>
+                                  {/* Goal Row */}
+                                  <div 
+                                    className="grid grid-cols-12 gap-2 py-3 items-center hover:bg-muted/20 transition-colors cursor-pointer group"
+                                    data-testid={`goal-row-${goal.id}`}
+                                  >
+                                    {/* Expand toggle + Status */}
+                                    <div className="col-span-1 flex items-center gap-1">
+                                      {totalMilestones > 0 && (
+                                        <button
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            toggleGoalExpand(goal.id);
+                                          }}
+                                          className="p-0.5 hover:bg-muted rounded"
+                                          data-testid={`expand-goal-${goal.id}`}
+                                        >
+                                          {isGoalExpanded ? (
+                                            <ChevronDown className="h-4 w-4 text-muted-foreground" />
+                                          ) : (
+                                            <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                                          )}
+                                        </button>
+                                      )}
+                                      <button
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          const nextStatus = goal.status === 'on_track' ? 'completed' : 
+                                                            goal.status === 'completed' ? 'off_track' : 'on_track';
+                                          updateGoalStatusMutation.mutate({ goalId: goal.id, status: nextStatus });
+                                        }}
+                                        className="p-0.5"
+                                        data-testid={`status-toggle-${goal.id}`}
                                       >
-                                        {goal.status === 'completed' && <CheckCircle2 className="h-3.5 w-3.5" />}
-                                        {goal.status === 'off_track' && <span className="text-xs font-bold">!</span>}
-                                        {goal.status === 'failed' && <span className="text-xs font-bold">X</span>}
-                                      </div>
-                                    </button>
-                                  </div>
-                                  
-                                  {/* Title */}
-                                  <div className="col-span-8">
-                                    <span className={`text-sm group-hover:text-cyan-600 transition-colors
-                                      ${goal.status === 'completed' ? 'line-through text-muted-foreground' : ''}`}
+                                        <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center
+                                          ${goal.status === 'completed' ? 'bg-emerald-500 border-emerald-500 text-white' :
+                                            goal.status === 'off_track' ? 'bg-amber-500 border-amber-500 text-white' :
+                                            goal.status === 'failed' ? 'bg-rose-500 border-rose-500 text-white' :
+                                            'border-cyan-500 text-cyan-500 hover:bg-cyan-50 dark:hover:bg-cyan-950'
+                                          }`}
+                                        >
+                                          {goal.status === 'completed' && <CheckCircle2 className="h-3 w-3" />}
+                                          {goal.status === 'off_track' && <span className="text-[10px] font-bold">!</span>}
+                                          {goal.status === 'failed' && <span className="text-[10px] font-bold">X</span>}
+                                        </div>
+                                      </button>
+                                    </div>
+                                    
+                                    {/* Title */}
+                                    <div 
+                                      className="col-span-6"
+                                      onClick={() => setLocation(`/goals/${goal.id}`)}
                                     >
-                                      {goal.title}
-                                    </span>
+                                      <span className={`text-sm group-hover:text-cyan-600 transition-colors
+                                        ${goal.status === 'completed' ? 'line-through text-muted-foreground' : ''}`}
+                                      >
+                                        {goal.title}
+                                      </span>
+                                    </div>
+                                    
+                                    {/* Milestone Progress */}
+                                    <div className="col-span-3 flex items-center gap-2">
+                                      {totalMilestones > 0 ? (
+                                        <>
+                                          <div className="flex-1 h-2 bg-muted rounded-full overflow-hidden max-w-20">
+                                            <div 
+                                              className="h-full bg-orange-500 transition-all duration-300"
+                                              style={{ width: `${milestoneProgress}%` }}
+                                            />
+                                          </div>
+                                          <span className="text-xs text-muted-foreground whitespace-nowrap">
+                                            {completedMilestones}/{totalMilestones}
+                                          </span>
+                                        </>
+                                      ) : (
+                                        <span className="text-xs text-muted-foreground">-</span>
+                                      )}
+                                    </div>
+                                    
+                                    {/* Due date with inline editing */}
+                                    <div className="col-span-2 text-right" onClick={(e) => e.stopPropagation()}>
+                                      <Popover>
+                                        <PopoverTrigger asChild>
+                                          <button 
+                                            className={`text-sm hover:underline ${
+                                              goal.dueDate && new Date(goal.dueDate) < new Date() 
+                                                ? 'text-orange-500 font-medium' 
+                                                : 'text-muted-foreground'
+                                            }`}
+                                            data-testid={`due-date-${goal.id}`}
+                                          >
+                                            {goal.dueDate ? format(new Date(goal.dueDate), 'MMM d') : '-'}
+                                          </button>
+                                        </PopoverTrigger>
+                                        <PopoverContent className="w-auto p-0" align="end">
+                                          <CalendarComponent
+                                            mode="single"
+                                            selected={goal.dueDate ? new Date(goal.dueDate) : undefined}
+                                            onSelect={(date) => {
+                                              updateGoalTargetDateMutation.mutate({ 
+                                                goalId: goal.id, 
+                                                dueDate: date ? format(date, 'yyyy-MM-dd') : null 
+                                              });
+                                            }}
+                                            initialFocus
+                                          />
+                                        </PopoverContent>
+                                      </Popover>
+                                    </div>
                                   </div>
                                   
-                                  {/* Due date */}
-                                  <div className="col-span-3 text-right text-sm text-muted-foreground">
-                                    {goal.dueDate ? format(new Date(goal.dueDate), 'MMM d') : '-'}
-                                  </div>
+                                  {/* Expanded Milestones */}
+                                  {isGoalExpanded && goal.milestones && goal.milestones.length > 0 && (
+                                    <div className="pl-10 pb-3 space-y-1" data-testid={`milestones-${goal.id}`}>
+                                      {goal.milestones.map((milestone) => (
+                                        <div 
+                                          key={milestone.id}
+                                          className="grid grid-cols-12 gap-2 py-2 items-center hover:bg-muted/10 rounded transition-colors"
+                                          data-testid={`milestone-row-${milestone.id}`}
+                                        >
+                                          {/* Milestone checkbox */}
+                                          <div className="col-span-1 flex justify-end pr-2">
+                                            <button
+                                              onClick={() => toggleMilestoneMutation.mutate({ 
+                                                milestoneId: milestone.id, 
+                                                completed: !milestone.completed 
+                                              })}
+                                              className="p-0.5"
+                                              data-testid={`milestone-toggle-${milestone.id}`}
+                                            >
+                                              <div className={`w-5 h-5 rounded border-2 flex items-center justify-center transition-colors
+                                                ${milestone.completed 
+                                                  ? 'bg-emerald-500 border-emerald-500 text-white' 
+                                                  : 'border-gray-300 hover:border-emerald-400'
+                                                }`}
+                                              >
+                                                {milestone.completed && <CheckCircle2 className="h-3 w-3" />}
+                                              </div>
+                                            </button>
+                                          </div>
+                                          
+                                          {/* Milestone title */}
+                                          <div className="col-span-6">
+                                            <span className={`text-sm ${milestone.completed ? 'line-through text-muted-foreground' : ''}`}>
+                                              {milestone.title}
+                                            </span>
+                                          </div>
+                                          
+                                          {/* Milestone owner */}
+                                          <div className="col-span-3 flex items-center">
+                                            {milestone.assigneeId && (
+                                              <Avatar className="h-5 w-5">
+                                                <AvatarImage src={`/api/avatar/${milestone.assigneeId}`} alt="" />
+                                                <AvatarFallback className="text-[10px]">
+                                                  {getAssigneeName(milestone.assigneeId).substring(0, 2).toUpperCase()}
+                                                </AvatarFallback>
+                                              </Avatar>
+                                            )}
+                                          </div>
+                                          
+                                          {/* Milestone due date */}
+                                          <div className="col-span-2 text-right">
+                                            <span className={`text-sm ${
+                                              milestone.dueDate && new Date(milestone.dueDate) < new Date() && !milestone.completed
+                                                ? 'text-orange-500 font-medium' 
+                                                : 'text-muted-foreground'
+                                            }`}>
+                                              {milestone.dueDate ? format(new Date(milestone.dueDate), 'MMM d') : '-'}
+                                            </span>
+                                          </div>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  )}
                                 </div>
                               );
                             })}
