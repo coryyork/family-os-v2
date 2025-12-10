@@ -15,13 +15,16 @@ import {
   Clock,
   User as UserIcon,
   MoreVertical,
+  MoreHorizontal,
   Pencil,
   Trash2,
   Repeat,
   Archive,
   ArrowUpDown,
   ArrowUp,
-  ArrowDown
+  ArrowDown,
+  Flag,
+  Eye
 } from "lucide-react";
 
 import { useAuth } from "@/hooks/use-auth";
@@ -889,217 +892,67 @@ export default function TodosPage() {
                   )}
                 </div>
 
-                {/* Compact Todos List */}
+                {/* Clean Todos Table */}
                 {todosLoading ? (
                   <div className="flex items-center justify-center py-8">
                     <div className="text-muted-foreground">Loading todos...</div>
                   </div>
 ) : filteredAndSortedTodos.length > 0 ? (
-                  <div className="space-y-3">
-                    {filteredAndSortedTodos.map((todo) => (
-                      <div 
-                        key={todo.id}
-                        className="flex items-center gap-4 p-4 rounded-lg border bg-card hover:bg-muted/10 hover:shadow-md transition-all cursor-pointer"
-                        onClick={() => setLocation(`/todos/${todo.id}`)}
-                        data-testid={`todo-item-${todo.id}`}
-                      >
-                        {/* Prominent Profile Picture */}
-                        <div className="flex-shrink-0">
-                          {isEditing(todo.id, "assigneeId") ? (
-                            <Select
-                              value={todo.assigneeId || "unassigned"}
-                              onValueChange={(value) => {
-                                const assigneeId = value === "unassigned" ? null : value;
-                                handleInlineUpdate(todo.id, "assigneeId", assigneeId);
-                              }}
-                              onOpenChange={(open) => !open && cancelEditing()}
-                            >
-                              <SelectTrigger className="h-12 w-12 rounded-full border-2 p-0">
-                                <SelectValue />
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value="unassigned">Unassigned</SelectItem>
-                                {teamMembers?.map((member) => (
-                                  <SelectItem key={member.id} value={member.id}>
-                                    {member.name}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                          ) : (
-                            <button
-                              onClick={(e) => startEditing(todo.id, "assigneeId", e)}
-                              className="relative group"
-                              data-testid={`assignee-${todo.id}`}
-                            >
-                              {todo.assigneeId && getAssignee(todo.assigneeId) ? (
-                                <div className="relative h-12 w-12 rounded-full border-2 border-primary/20 group-hover:border-primary/40 transition-colors overflow-hidden bg-gradient-to-br from-primary/20 to-primary/10">
-                                  {getAssignee(todo.assigneeId)?.profilePhotoPath ? (
-                                    <img 
-                                      src={getAssignee(todo.assigneeId)?.profilePhotoPath || undefined} 
-                                      alt={getAssigneeName(todo.assigneeId)}
-                                      className="w-full h-full object-cover rounded-full"
-                                      onError={(e) => {
-                                        // Hide the image and show fallback
-                                        e.currentTarget.style.display = 'none';
-                                        const fallback = e.currentTarget.nextElementSibling as HTMLElement;
-                                        if (fallback) fallback.style.display = 'flex';
-                                      }}
-                                      onLoad={(e) => {
-                                        // Show the image and hide fallback
-                                        e.currentTarget.style.display = 'block';
-                                        const fallback = e.currentTarget.nextElementSibling as HTMLElement;
-                                        if (fallback) fallback.style.display = 'none';
-                                      }}
-                                    />
-                                  ) : null}
-                                  <div className="absolute inset-0 flex items-center justify-center text-sm font-semibold text-foreground" style={{ display: getAssignee(todo.assigneeId)?.profilePhotoPath ? 'none' : 'flex' }}>
-                                    {getAssigneeName(todo.assigneeId) === "Unknown User" ? "?" : 
-                                     getAssigneeName(todo.assigneeId) === "Loading..." ? "..." :
-                                     getUserInitials(getAssigneeName(todo.assigneeId))}
-                                  </div>
-                                </div>
-                              ) : (
-                                <div className="h-12 w-12 rounded-full border-2 border-dashed border-muted-foreground/50 flex items-center justify-center bg-muted/30 group-hover:border-primary/40 transition-colors">
-                                  <UserIcon className="h-6 w-6 text-muted-foreground" />
-                                </div>
-                              )}
-                              <div className="absolute inset-0 rounded-full bg-black/0 group-hover:bg-black/5 transition-colors" />
-                            </button>
-                          )}
-                        </div>
+                  <div className="border rounded-lg overflow-hidden bg-card">
+                    {/* Table Header */}
+                    <div className="grid grid-cols-12 gap-2 py-3 px-4 text-xs font-medium text-muted-foreground border-b bg-muted/30">
+                      <div className="col-span-1"></div>
+                      <div className="col-span-6">Title</div>
+                      <div className="col-span-2">Due By</div>
+                      <div className="col-span-2">Owner</div>
+                      <div className="col-span-1"></div>
+                    </div>
+                    
+                    {/* Todo Rows */}
+                    <div className="divide-y">
+                      {filteredAndSortedTodos.map((todo) => {
+                        const isOverdue = todo.dueDate && new Date(todo.dueDate) < new Date() && todo.status !== "completed";
                         
-                        {/* Completion Toggle */}
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="p-1 h-auto min-w-[28px] hover:bg-muted/80"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            updateTodoMutation.mutate({ 
-                              todoId: todo.id, 
-                              updates: { status: todo.status === "completed" ? "in_progress" : "completed" }
-                            });
-                          }}
-                        >
-                          {todo.status === "completed" ? (
-                            <CheckCircle className="h-5 w-5 text-green-600" />
-                          ) : (
-                            <Circle className="h-5 w-5 text-muted-foreground hover:text-primary" />
-                          )}
-                        </Button>
-                        
-                        {/* Main Content */}
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center justify-between">
-                            <div className="flex-1 min-w-0">
-                              <div className="flex items-center gap-2 mb-2">
-                                <h3 className={`font-semibold text-base leading-tight ${todo.status === 'completed' ? 'line-through text-muted-foreground' : 'text-card-foreground'}`}>
-                                  {todo.title}
-                                </h3>
-                              </div>
-                              
-                              {/* More prominent metadata */}
-                              <div className="flex items-center gap-4">
-                                
-                                {/* Due Date - Prominent and click-inviting */}
-                                <div className="flex items-center">
-                                  {isEditing(todo.id, "dueDate") ? (
-                                    <Popover onOpenChange={(open) => !open && cancelEditing()}>
-                                      <PopoverTrigger asChild>
-                                        <Button
-                                          variant="outline"
-                                          size="sm"
-                                          className="h-8 px-3 text-sm font-medium"
-                                        >
-                                          <Clock className="h-4 w-4 mr-1.5" />
-                                          {todo.dueDate ? format(new Date(todo.dueDate), "MMM d, yyyy") : "Set date"}
-                                        </Button>
-                                      </PopoverTrigger>
-                                      <PopoverContent className="w-auto p-0" align="start">
-                                        <CalendarComponent
-                                          mode="single"
-                                          selected={todo.dueDate ? new Date(todo.dueDate) : undefined}
-                                          onSelect={(date) => {
-                                            handleInlineUpdate(todo.id, "dueDate", date?.toISOString() || null);
-                                          }}
-                                          initialFocus
-                                        />
-                                      </PopoverContent>
-                                    </Popover>
-                                  ) : (
-                                    <button
-                                      onClick={(e) => startEditing(todo.id, "dueDate", e)}
-                                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md font-medium text-sm transition-all ${
-                                        todo.dueDate 
-                                          ? new Date(todo.dueDate) < new Date() && todo.status !== "completed"
-                                            ? "bg-red-100 text-red-700 hover:bg-red-200 dark:bg-red-900/30 dark:text-red-400 dark:hover:bg-red-900/50"
-                                            : "bg-blue-100 text-blue-700 hover:bg-blue-200 dark:bg-blue-900/30 dark:text-blue-400 dark:hover:bg-blue-900/50"
-                                          : "bg-muted hover:bg-muted/80 text-muted-foreground hover:text-foreground"
-                                      }`}
-                                    >
-                                      <Clock className="h-4 w-4" />
-                                      {todo.dueDate ? format(new Date(todo.dueDate), "MMM d, yyyy") : "Add date"}
-                                    </button>
-                                  )}
-                                </div>
-
-                                {/* Status - Prominent Badge */}
-                                <div className="flex items-center">
-                                  {isEditing(todo.id, "status") ? (
-                                    <Select
-                                      value={todo.status || "not_started"}
-                                      onValueChange={(value) => handleInlineUpdate(todo.id, "status", value)}
-                                      onOpenChange={(open) => !open && cancelEditing()}
-                                    >
-                                      <SelectTrigger className="h-8 w-32">
-                                        <SelectValue />
-                                      </SelectTrigger>
-                                      <SelectContent>
-                                        <SelectItem value="not_started">Waiting</SelectItem>
-                                        <SelectItem value="in_progress">In Progress</SelectItem>
-                                        <SelectItem value="completed">Completed</SelectItem>
-                                        <SelectItem value="on_hold">On Hold</SelectItem>
-                                        <SelectItem value="blocked">Blocked</SelectItem>
-                                      </SelectContent>
-                                    </Select>
-                                  ) : (
-                                    <Badge
-                                      onClick={(e) => startEditing(todo.id, "status", e)}
-                                      className={`px-3 py-1 text-sm font-medium cursor-pointer transition-all hover:scale-105 ${
-                                        todo.status === "completed" ? "bg-green-100 text-green-800 hover:bg-green-200 dark:bg-green-900/30 dark:text-green-400" :
-                                        todo.status === "in_progress" ? "bg-blue-100 text-blue-800 hover:bg-blue-200 dark:bg-blue-900/30 dark:text-blue-400" :
-                                        todo.status === "blocked" ? "bg-red-100 text-red-800 hover:bg-red-200 dark:bg-red-900/30 dark:text-red-400" :
-                                        todo.status === "on_hold" ? "bg-yellow-100 text-yellow-800 hover:bg-yellow-200 dark:bg-yellow-900/30 dark:text-yellow-400" :
-                                        "bg-gray-100 text-gray-800 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300"
-                                      }`}
-                                      variant="secondary"
-                                    >
-                                      {todo.status === "not_started" ? "📋 Waiting" : 
-                                       todo.status === "in_progress" ? "🚀 In Progress" :
-                                       todo.status === "completed" ? "✅ Completed" :
-                                       todo.status === "on_hold" ? "⏸️ On Hold" :
-                                       todo.status === "blocked" ? "🚫 Blocked" : "Waiting"}
-                                    </Badge>
-                                  )}
-                                </div>
-                                
-                                {/* Owner Name - visible below avatar */}
-                                <div className="text-sm text-muted-foreground">
-                                  {getAssigneeName(todo.assigneeId)}
-                                </div>
-                              </div>
+                        return (
+                          <div 
+                            key={todo.id}
+                            className="grid grid-cols-12 gap-2 py-3 px-4 items-center hover:bg-muted/10 transition-colors cursor-pointer group"
+                            onClick={() => setLocation(`/todos/${todo.id}`)}
+                            data-testid={`todo-item-${todo.id}`}
+                          >
+                            {/* Checkbox */}
+                            <div className="col-span-1 flex items-center">
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="p-0 h-7 w-7 hover:bg-muted/80"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  updateTodoMutation.mutate({ 
+                                    todoId: todo.id, 
+                                    updates: { status: todo.status === "completed" ? "in_progress" : "completed" }
+                                  });
+                                }}
+                                data-testid={`checkbox-${todo.id}`}
+                              >
+                                {todo.status === "completed" ? (
+                                  <CheckCircle className="h-5 w-5 text-green-600" />
+                                ) : (
+                                  <Circle className="h-5 w-5 text-muted-foreground hover:text-primary" />
+                                )}
+                              </Button>
                             </div>
                             
-                            {/* Priority and Actions */}
-                            <div className="flex items-center gap-3">
+                            {/* Title with Goal/Milestone context */}
+                            <div className="col-span-6 min-w-0 flex items-center gap-2">
+                              {/* Priority Flag */}
                               {isEditing(todo.id, "priority") ? (
                                 <Select
                                   value={todo.priority || "3"}
                                   onValueChange={(value) => handleInlineUpdate(todo.id, "priority", value)}
                                   onOpenChange={(open) => !open && cancelEditing()}
                                 >
-                                  <SelectTrigger className="h-8 w-24">
+                                  <SelectTrigger className="h-6 w-20 text-xs">
                                     <SelectValue />
                                   </SelectTrigger>
                                   <SelectContent>
@@ -1111,27 +964,166 @@ export default function TodosPage() {
                                   </SelectContent>
                                 </Select>
                               ) : (
-                                <Badge 
-                                  variant={getPriorityDisplay(todo.priority || "3").variant}
-                                  className="px-3 py-1 text-sm font-medium cursor-pointer hover:scale-105 transition-all"
+                                <button
                                   onClick={(e) => startEditing(todo.id, "priority", e)}
+                                  className="flex-shrink-0"
+                                  data-testid={`priority-${todo.id}`}
                                 >
-                                  {getPriorityDisplay(todo.priority || "3").text}
-                                </Badge>
+                                  {(todo.priority === "1" || todo.priority === "2") && (
+                                    <Flag className={`h-4 w-4 ${
+                                      todo.priority === "1" ? "text-red-500 fill-red-500" : "text-orange-500 fill-orange-500"
+                                    }`} />
+                                  )}
+                                  {(!todo.priority || todo.priority === "3") && (
+                                    <Flag className="h-4 w-4 text-muted-foreground/40 hover:text-muted-foreground" />
+                                  )}
+                                  {(todo.priority === "4" || todo.priority === "5") && (
+                                    <Flag className="h-4 w-4 text-blue-400" />
+                                  )}
+                                </button>
                               )}
                               
+                              <span className={`text-sm truncate ${
+                                todo.status === 'completed' 
+                                  ? 'line-through text-muted-foreground' 
+                                  : 'text-foreground'
+                              }`}>
+                                {todo.title}
+                              </span>
+                              
+                              {/* Overdue indicator */}
+                              {isOverdue && (
+                                <span className="flex-shrink-0 w-2 h-2 rounded-full bg-red-500" title="Overdue" />
+                              )}
+                            </div>
+                            
+                            {/* Due Date */}
+                            <div className="col-span-2">
+                              {isEditing(todo.id, "dueDate") ? (
+                                <Popover onOpenChange={(open) => !open && cancelEditing()}>
+                                  <PopoverTrigger asChild>
+                                    <Button
+                                      variant="outline"
+                                      size="sm"
+                                      className="h-7 px-2 text-xs"
+                                      onClick={(e) => e.stopPropagation()}
+                                    >
+                                      {todo.dueDate ? format(new Date(todo.dueDate), "MMM d") : "Set date"}
+                                    </Button>
+                                  </PopoverTrigger>
+                                  <PopoverContent className="w-auto p-0" align="start">
+                                    <CalendarComponent
+                                      mode="single"
+                                      selected={todo.dueDate ? new Date(todo.dueDate) : undefined}
+                                      onSelect={(date) => {
+                                        handleInlineUpdate(todo.id, "dueDate", date?.toISOString() || null);
+                                      }}
+                                      initialFocus
+                                    />
+                                  </PopoverContent>
+                                </Popover>
+                              ) : (
+                                <button
+                                  onClick={(e) => startEditing(todo.id, "dueDate", e)}
+                                  className={`text-sm font-medium hover:underline ${
+                                    isOverdue
+                                      ? "text-red-500"
+                                      : todo.dueDate
+                                        ? "text-foreground"
+                                        : "text-muted-foreground"
+                                  }`}
+                                  data-testid={`duedate-${todo.id}`}
+                                >
+                                  {todo.dueDate ? format(new Date(todo.dueDate), "MMM d") : "-"}
+                                </button>
+                              )}
+                            </div>
+                            
+                            {/* Owner Avatar */}
+                            <div className="col-span-2">
+                              {isEditing(todo.id, "assigneeId") ? (
+                                <Select
+                                  value={todo.assigneeId || "unassigned"}
+                                  onValueChange={(value) => {
+                                    const assigneeId = value === "unassigned" ? null : value;
+                                    handleInlineUpdate(todo.id, "assigneeId", assigneeId);
+                                  }}
+                                  onOpenChange={(open) => !open && cancelEditing()}
+                                >
+                                  <SelectTrigger className="h-8 w-full text-xs" onClick={(e) => e.stopPropagation()}>
+                                    <SelectValue />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    <SelectItem value="unassigned">Unassigned</SelectItem>
+                                    {teamMembers?.map((member) => (
+                                      <SelectItem key={member.id} value={member.id}>
+                                        {member.name}
+                                      </SelectItem>
+                                    ))}
+                                  </SelectContent>
+                                </Select>
+                              ) : (
+                                <button
+                                  onClick={(e) => startEditing(todo.id, "assigneeId", e)}
+                                  className="flex items-center gap-2 group/owner"
+                                  data-testid={`assignee-${todo.id}`}
+                                >
+                                  {todo.assigneeId && getAssignee(todo.assigneeId) ? (
+                                    <div className="relative h-8 w-8 rounded-full border border-muted overflow-hidden bg-gradient-to-br from-primary/20 to-primary/10 group-hover/owner:ring-2 group-hover/owner:ring-primary/30 transition-all">
+                                      {getAssignee(todo.assigneeId)?.profilePhotoPath ? (
+                                        <img 
+                                          src={getAssignee(todo.assigneeId)?.profilePhotoPath || undefined} 
+                                          alt={getAssigneeName(todo.assigneeId)}
+                                          className="w-full h-full object-cover rounded-full"
+                                          onError={(e) => {
+                                            e.currentTarget.style.display = 'none';
+                                            const fallback = e.currentTarget.nextElementSibling as HTMLElement;
+                                            if (fallback) fallback.style.display = 'flex';
+                                          }}
+                                          onLoad={(e) => {
+                                            e.currentTarget.style.display = 'block';
+                                            const fallback = e.currentTarget.nextElementSibling as HTMLElement;
+                                            if (fallback) fallback.style.display = 'none';
+                                          }}
+                                        />
+                                      ) : null}
+                                      <div className="absolute inset-0 flex items-center justify-center text-xs font-semibold text-foreground" style={{ display: getAssignee(todo.assigneeId)?.profilePhotoPath ? 'none' : 'flex' }}>
+                                        {getUserInitials(getAssigneeName(todo.assigneeId))}
+                                      </div>
+                                    </div>
+                                  ) : (
+                                    <div className="h-8 w-8 rounded-full border border-dashed border-muted-foreground/40 flex items-center justify-center bg-muted/30 group-hover/owner:border-primary/40 transition-colors">
+                                      <UserIcon className="h-4 w-4 text-muted-foreground" />
+                                    </div>
+                                  )}
+                                </button>
+                              )}
+                            </div>
+                            
+                            {/* Actions Menu */}
+                            <div className="col-span-1 flex justify-end">
                               <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
                                   <Button 
                                     variant="ghost" 
                                     size="sm" 
-                                    className="p-1 h-auto min-w-[20px]"
+                                    className="h-7 w-7 p-0 opacity-0 group-hover:opacity-100 transition-opacity"
                                     onClick={(e) => e.stopPropagation()}
+                                    data-testid={`menu-${todo.id}`}
                                   >
-                                    <MoreVertical className="h-3 w-3" />
+                                    <MoreHorizontal className="h-4 w-4" />
                                   </Button>
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent align="end">
+                                  <DropdownMenuItem 
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setLocation(`/todos/${todo.id}`);
+                                    }}
+                                  >
+                                    <Eye className="mr-2 h-4 w-4" />
+                                    View Details
+                                  </DropdownMenuItem>
                                   <DropdownMenuItem 
                                     className="text-destructive"
                                     onClick={(e) => {
@@ -1146,9 +1138,9 @@ export default function TodosPage() {
                               </DropdownMenu>
                             </div>
                           </div>
-                        </div>
-                      </div>
-                    ))}
+                        );
+                      })}
+                    </div>
                   </div>
                 ) : (
                   <div className="text-center py-8">
