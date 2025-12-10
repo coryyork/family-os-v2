@@ -20,7 +20,7 @@ import {
   Library, Loader2, GripVertical, Edit2, Save, ChevronDown, ChevronUp,
   Lightbulb, ArrowUpDown, Target, Zap, Shield, Globe, Send, ExternalLink, 
   Paperclip, RefreshCw, AlertCircle, ListChecks, ImagePlus, Presentation,
-  MoreVertical, Check, Merge, Skull, Undo2, Vote
+  MoreVertical, Check, Merge, Skull, Undo2, Vote, Copy, Link
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -1844,11 +1844,48 @@ export function VotingTemplate({ assignment, todoId, onUpdate, onRemove }: Votin
 
   const config = (assignment.config as { allowNewOptions?: boolean; multipleVotes?: boolean } | null) || {};
   const allowNewOptions = config.allowNewOptions !== false;
+  
+  // Public voting state - read from assignment
+  const isPublic = (assignment as any).isPublic || false;
+  const publicToken = (assignment as any).publicToken || null;
 
   const { data: options = [], isLoading } = useQuery<TodoVotingOptionWithDetails[]>({
     queryKey: ["/api/todo-template-assignments", assignment.id, "voting-options"],
     refetchInterval: 3000,
   });
+  
+  // Toggle public voting mutation
+  const togglePublicMutation = useMutation({
+    mutationFn: async (makePublic: boolean) => {
+      const res = await apiRequest("PATCH", `/api/todo-template-assignments/${assignment.id}/public`, { isPublic: makePublic });
+      return await res.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/todos", todoId, "templates"] });
+      toast({
+        title: data.isPublic ? "Vote made public" : "Vote made private",
+        description: data.isPublic ? "Anyone with the link can now vote" : "Only team members can vote now",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error?.message || "Failed to update public setting",
+        variant: "destructive",
+      });
+    },
+  });
+  
+  const handleCopyLink = () => {
+    if (publicToken) {
+      const publicUrl = `${window.location.origin}/vote/${publicToken}`;
+      navigator.clipboard.writeText(publicUrl);
+      toast({
+        title: "Link copied!",
+        description: "Share this link with anyone to let them vote",
+      });
+    }
+  };
 
   const createOptionMutation = useMutation({
     mutationFn: async (content: string) => {
@@ -1962,18 +1999,58 @@ export function VotingTemplate({ assignment, todoId, onUpdate, onRemove }: Votin
       {isExpanded && (
         <CardContent className="space-y-4">
           {/* Settings */}
-          <div className="flex items-center justify-between p-3 bg-muted/50 rounded-lg">
-            <div className="flex items-center gap-2">
-              <Users className="h-4 w-4 text-muted-foreground" />
-              <span className="text-sm">Allow anyone to add options</span>
+          <div className="space-y-3">
+            <div className="flex items-center justify-between p-3 bg-muted/50 rounded-lg">
+              <div className="flex items-center gap-2">
+                <Users className="h-4 w-4 text-muted-foreground" />
+                <span className="text-sm">Allow anyone to add options</span>
+              </div>
+              <Switch
+                checked={allowNewOptions}
+                onCheckedChange={(checked) => {
+                  onUpdate({ ...config, allowNewOptions: checked });
+                }}
+                data-testid="switch-allow-new-options"
+              />
             </div>
-            <Switch
-              checked={allowNewOptions}
-              onCheckedChange={(checked) => {
-                onUpdate({ ...config, allowNewOptions: checked });
-              }}
-              data-testid="switch-allow-new-options"
-            />
+            
+            {/* Public Voting Toggle */}
+            <div className="p-3 bg-muted/50 rounded-lg space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Link className="h-4 w-4 text-muted-foreground" />
+                  <span className="text-sm">Make vote public</span>
+                </div>
+                <Switch
+                  checked={isPublic}
+                  onCheckedChange={(checked) => {
+                    togglePublicMutation.mutate(checked);
+                  }}
+                  disabled={togglePublicMutation.isPending}
+                  data-testid="switch-public-voting"
+                />
+              </div>
+              
+              {/* Show public URL when enabled */}
+              {isPublic && publicToken && (
+                <div className="flex items-center gap-2 p-2 bg-green-100 dark:bg-green-900/30 rounded border border-green-200 dark:border-green-800">
+                  <Globe className="h-4 w-4 text-green-600 dark:text-green-400 flex-shrink-0" />
+                  <code className="text-xs text-green-700 dark:text-green-300 flex-1 truncate">
+                    {window.location.origin}/vote/{publicToken}
+                  </code>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={handleCopyLink}
+                    className="h-7 px-2 text-green-600 dark:text-green-400 hover:text-green-700 hover:bg-green-200/50 dark:hover:bg-green-800/50"
+                    data-testid="button-copy-public-link"
+                  >
+                    <Copy className="h-3.5 w-3.5 mr-1" />
+                    Copy
+                  </Button>
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Options List */}
