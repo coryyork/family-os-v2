@@ -15,6 +15,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Checkbox } from "@/components/ui/checkbox";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { useToast } from "@/hooks/use-toast";
 import { Plus, Trash2, ArrowLeft, User, ChevronLeft, ChevronRight, Edit, Check } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -601,109 +602,111 @@ export default function ProcessMapDetailPage() {
       </div>
 
       <Dialog open={isAddStageDialogOpen} onOpenChange={handleDialogClose}>
-        <DialogContent data-testid="dialog-stage-form">
+        <DialogContent data-testid="dialog-stage-form" className="max-h-[90vh] flex flex-col">
           <DialogHeader>
             <DialogTitle>{editingStageId ? "Edit Stage" : "Add New Stage"}</DialogTitle>
             <DialogDescription>
               {editingStageId ? "Update the stage details" : "Add a new stage to your process flow"}
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-4 py-4">
-            <div className="space-y-2">
-              <Label htmlFor="stage-name">Stage Name</Label>
-              <Input
-                id="stage-name"
-                placeholder="e.g., Lead Qualification, Proposal Review"
-                value={stageName}
-                onChange={(e) => setStageName(e.target.value)}
-                data-testid="input-stage-name"
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="stage-description">Description (Optional)</Label>
-              <Textarea
-                id="stage-description"
-                placeholder="Describe what happens in this stage..."
-                value={stageDescription}
-                onChange={(e) => setStageDescription(e.target.value)}
-                rows={3}
-                data-testid="input-stage-description"
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="seat-assignment">Assign to Seat (Optional)</Label>
-              <Select value={selectedSeatId} onValueChange={setSelectedSeatId}>
-                <SelectTrigger id="seat-assignment" data-testid="select-seat">
-                  <SelectValue placeholder="Select a seat..." />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none" data-testid="option-no-seat">No seat assigned</SelectItem>
-                  {orgChartSeats.map((seat) => (
-                    <SelectItem key={seat.id} value={seat.id} data-testid={`option-seat-${seat.id}`}>
-                      {seat.title}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="sla">SLA (Optional)</Label>
-              <div className="flex gap-2">
+          <ScrollArea className="flex-1 max-h-[60vh] pr-4">
+            <div className="space-y-4 py-4">
+              <div className="space-y-2">
+                <Label htmlFor="stage-name">Stage Name</Label>
                 <Input
-                  id="sla"
-                  type="number"
-                  placeholder="e.g., 2"
-                  value={slaValue}
-                  onChange={(e) => setSlaValue(e.target.value)}
-                  className="flex-1"
-                  data-testid="input-sla-value"
+                  id="stage-name"
+                  placeholder="e.g., Lead Qualification, Proposal Review"
+                  value={stageName}
+                  onChange={(e) => setStageName(e.target.value)}
+                  data-testid="input-stage-name"
                 />
-                <Select value={slaUnit} onValueChange={setSlaUnit}>
-                  <SelectTrigger className="w-32" data-testid="select-sla-unit">
-                    <SelectValue />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="stage-description">Description (Optional)</Label>
+                <Textarea
+                  id="stage-description"
+                  placeholder="Describe what happens in this stage..."
+                  value={stageDescription}
+                  onChange={(e) => setStageDescription(e.target.value)}
+                  rows={3}
+                  data-testid="input-stage-description"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="seat-assignment">Assign to Seat (Optional)</Label>
+                <Select value={selectedSeatId} onValueChange={setSelectedSeatId}>
+                  <SelectTrigger id="seat-assignment" data-testid="select-seat">
+                    <SelectValue placeholder="Select a seat..." />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="minutes" data-testid="option-minutes">Minutes</SelectItem>
-                    <SelectItem value="hours" data-testid="option-hours">Hours</SelectItem>
-                    <SelectItem value="days" data-testid="option-days">Days</SelectItem>
+                    <SelectItem value="none" data-testid="option-no-seat">No seat assigned</SelectItem>
+                    {orgChartSeats.map((seat) => (
+                      <SelectItem key={seat.id} value={seat.id} data-testid={`option-seat-${seat.id}`}>
+                        {seat.title}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
+              <div className="space-y-2">
+                <Label htmlFor="sla">SLA (Optional)</Label>
+                <div className="flex gap-2">
+                  <Input
+                    id="sla"
+                    type="number"
+                    placeholder="e.g., 2"
+                    value={slaValue}
+                    onChange={(e) => setSlaValue(e.target.value)}
+                    className="flex-1"
+                    data-testid="input-sla-value"
+                  />
+                  <Select value={slaUnit} onValueChange={setSlaUnit}>
+                    <SelectTrigger className="w-32" data-testid="select-sla-unit">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="minutes" data-testid="option-minutes">Minutes</SelectItem>
+                      <SelectItem value="hours" data-testid="option-hours">Hours</SelectItem>
+                      <SelectItem value="days" data-testid="option-days">Days</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="touchpoints">Touchpoints (Optional)</Label>
+                <Input
+                  id="touchpoints"
+                  placeholder="e.g., Email, Phone Call, Meeting (comma-separated)"
+                  value={touchpoints}
+                  onChange={(e) => setTouchpoints(e.target.value)}
+                  data-testid="input-touchpoints"
+                />
+                <p className="text-xs text-gray-500 dark:text-gray-400">Separate multiple touchpoints with commas</p>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="emotions">Emotions (Optional)</Label>
+                <Input
+                  id="emotions"
+                  placeholder="e.g., Excited, Anxious, Hopeful (comma-separated)"
+                  value={emotions}
+                  onChange={(e) => setEmotions(e.target.value)}
+                  data-testid="input-emotions"
+                />
+                <p className="text-xs text-gray-500 dark:text-gray-400">Separate multiple emotions with commas</p>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="pain-points">Pain Points (Optional)</Label>
+                <Input
+                  id="pain-points"
+                  placeholder="e.g., Unclear pricing, Long wait time (comma-separated)"
+                  value={painPoints}
+                  onChange={(e) => setPainPoints(e.target.value)}
+                  data-testid="input-pain-points"
+                />
+                <p className="text-xs text-gray-500 dark:text-gray-400">Separate multiple pain points with commas</p>
+              </div>
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="touchpoints">Touchpoints (Optional)</Label>
-              <Input
-                id="touchpoints"
-                placeholder="e.g., Email, Phone Call, Meeting (comma-separated)"
-                value={touchpoints}
-                onChange={(e) => setTouchpoints(e.target.value)}
-                data-testid="input-touchpoints"
-              />
-              <p className="text-xs text-gray-500 dark:text-gray-400">Separate multiple touchpoints with commas</p>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="emotions">Emotions (Optional)</Label>
-              <Input
-                id="emotions"
-                placeholder="e.g., Excited, Anxious, Hopeful (comma-separated)"
-                value={emotions}
-                onChange={(e) => setEmotions(e.target.value)}
-                data-testid="input-emotions"
-              />
-              <p className="text-xs text-gray-500 dark:text-gray-400">Separate multiple emotions with commas</p>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="pain-points">Pain Points (Optional)</Label>
-              <Input
-                id="pain-points"
-                placeholder="e.g., Unclear pricing, Long wait time (comma-separated)"
-                value={painPoints}
-                onChange={(e) => setPainPoints(e.target.value)}
-                data-testid="input-pain-points"
-              />
-              <p className="text-xs text-gray-500 dark:text-gray-400">Separate multiple pain points with commas</p>
-            </div>
-          </div>
+          </ScrollArea>
           <DialogFooter>
             <Button
               variant="outline"
