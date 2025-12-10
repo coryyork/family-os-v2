@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, memo, useCallback, useMemo } from "react";
 import { useAuth } from "@/hooks/use-auth";
+import { useTeam } from "@/contexts/team-context";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -786,6 +787,35 @@ export default function IssueDetailsPage() {
     },
   });
 
+  // Update issue team mutation
+  const updateIssueTeamMutation = useMutation({
+    mutationFn: async ({ teamId }: { teamId: string }) => {
+      const res = await apiRequest("PATCH", `/api/issues/${issueId}`, { teamId });
+      return await res.json();
+    },
+    onSuccess: (data, variables) => {
+      // Invalidate old team's issues list
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", issue?.teamId, "issues"] });
+      // Invalidate new team's issues list
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", variables.teamId, "issues"] });
+      // Invalidate issue details to refresh team members list
+      queryClient.invalidateQueries({ queryKey: ["/api/issues", issueId] });
+      // Invalidate team members for the new team
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", variables.teamId, "members"] });
+      toast({
+        title: "Success",
+        description: "Issue team updated successfully",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to update issue team",
+        variant: "destructive",
+      });
+    },
+  });
+
   // Sync editedDescription when issue data changes (e.g. after refetch)
   useEffect(() => {
     if (issue?.description !== undefined && !isEditingDescription) {
@@ -1336,6 +1366,41 @@ export default function IssueDetailsPage() {
                               </AvatarFallback>
                             </Avatar>
                             <span>{member.name}</span>
+                          </div>
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <Separator orientation="vertical" className="h-8" />
+
+                <div className="flex items-center gap-3">
+                  <span className="text-sm font-medium text-gray-600 dark:text-gray-400">Team:</span>
+                  <Select 
+                    value={issue.teamId || ""} 
+                    onValueChange={(value) => updateIssueTeamMutation.mutate({ teamId: value })}
+                    disabled={updateIssueTeamMutation.isPending}
+                  >
+                    <SelectTrigger 
+                      className="w-44 h-10 font-medium border-2 shadow-sm"
+                      data-testid="select-team-trigger"
+                    >
+                      <SelectValue>
+                        <div className="flex items-center gap-2">
+                          <Users className="h-4 w-4" />
+                          <span className="truncate">
+                            {teams?.find(t => t.id === issue.teamId)?.name || "Select Team"}
+                          </span>
+                        </div>
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {teams?.map((team) => (
+                        <SelectItem key={team.id} value={team.id} data-testid={`select-team-${team.id}`}>
+                          <div className="flex items-center gap-2">
+                            <Users className="h-4 w-4" />
+                            <span>{team.name}</span>
                           </div>
                         </SelectItem>
                       ))}
