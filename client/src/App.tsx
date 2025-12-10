@@ -53,6 +53,7 @@ import LimitlessPage from "@/pages/limitless-page";
 import LimitlessChatsPage from "@/pages/limitless-chats-page";
 import AdminAccountsPage from "@/pages/admin-accounts-page";
 import TrophyCasePage from "@/pages/trophy-case-page";
+import PublicVotePage from "@/pages/public-vote-page";
 
 function Router() {
   const { user } = useAuth();
@@ -99,6 +100,7 @@ function Router() {
         <ProtectedRoute path="/profile/:userId" component={ProfilePage} />
         <Route path="/install" component={InstallPage} />
         <Route path="/team-invite/:teamId" component={TeamInvitePage} />
+        <Route path="/vote/:token" component={PublicVotePage} />
         <Route path="/auth" component={AuthPage} />
         <Route component={NotFound} />
       </Switch>
