@@ -114,6 +114,57 @@ const UserTodosCount = ({ userId }: { userId: string }) => {
   return <span className="text-xs text-muted-foreground">({openTodos.length} open)</span>;
 };
 
+// UserOverdueTodos component - always shows overdue todos even when collapsed
+const UserOverdueTodos = ({ userId, onNavigate }: { userId: string; onNavigate: (path: string) => void }) => {
+  const { data: userTodos } = useQuery({
+    queryKey: ['/api/users', userId, 'todos'],
+    queryFn: async () => {
+      const response = await fetch(`/api/users/${userId}/todos`, { credentials: 'include' });
+      if (!response.ok) return [];
+      return response.json();
+    },
+    enabled: !!userId,
+    staleTime: 2 * 60 * 1000,
+  });
+  
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  
+  const overdueTodos = Array.isArray(userTodos) 
+    ? userTodos.filter((t: any) => t.status !== 'completed' && t.dueDate && new Date(t.dueDate) < today)
+        .sort((a: any, b: any) => new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime())
+    : [];
+  
+  if (overdueTodos.length === 0) return null;
+  
+  return (
+    <div className="mt-2 space-y-1">
+      {overdueTodos.map((todo: any) => {
+        const dueDate = new Date(todo.dueDate);
+        return (
+          <div 
+            key={todo.id}
+            className="flex items-start gap-2 p-2 rounded bg-gradient-to-r from-red-500/20 to-orange-500/20 border border-red-500/30 shadow-lg shadow-red-500/20 cursor-pointer hover:from-red-500/30 hover:to-orange-500/30 transition-all"
+            onClick={() => onNavigate(`/todos/${todo.id}`)}
+            data-testid={`overdue-todo-${todo.id}`}
+          >
+            <AlertCircle className="h-4 w-4 text-red-400 animate-pulse flex-shrink-0 mt-0.5" />
+            <div className="flex-1 min-w-0">
+              <p className="text-xs font-medium text-black dark:text-white line-clamp-2">{todo.title}</p>
+              <div className="flex items-center gap-1 mt-1">
+                <Clock className="h-3 w-3 text-red-400" />
+                <span className="text-[10px] text-red-400 font-medium">
+                  {format(dueDate, 'MMM d, h:mm a')} ⚠
+                </span>
+              </div>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+};
+
 // UserGoals component
 const UserGoals = ({ userId }: { userId: string }) => {
   const { data: userGoals, isLoading } = useQuery({
@@ -1318,6 +1369,10 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                         Add
                       </Button>
                     </div>
+                    
+                    {/* Always show overdue todos even when collapsed */}
+                    <UserOverdueTodos userId={member.id} onNavigate={setLocation} />
+                    
                     <CollapsibleContent className="mt-3">
                     
                     {/* Quick Add Todo Interface - only show for this specific member */}
