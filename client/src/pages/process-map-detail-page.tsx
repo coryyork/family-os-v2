@@ -46,7 +46,9 @@ export default function ProcessMapDetailPage() {
   const [, setLocation] = useLocation();
   const [isAddStageDialogOpen, setIsAddStageDialogOpen] = useState(false);
   const [isEditTeamsDialogOpen, setIsEditTeamsDialogOpen] = useState(false);
+  const [isEditOwnerDialogOpen, setIsEditOwnerDialogOpen] = useState(false);
   const [editingStageId, setEditingStageId] = useState<string | null>(null);
+  const [selectedOwningSeatId, setSelectedOwningSeatId] = useState<string>("");
   const [stageName, setStageName] = useState("");
   const [stageDescription, setStageDescription] = useState("");
   const [selectedSeatId, setSelectedSeatId] = useState<string>("");
@@ -152,12 +154,43 @@ export default function ProcessMapDetailPage() {
     },
   });
 
+  const updateOwnerMutation = useMutation({
+    mutationFn: async (owningSeatId: string | null) => {
+      return apiRequest("PATCH", `/api/process-maps/${id}`, { owningSeatId });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/process-maps", id] });
+      setIsEditOwnerDialogOpen(false);
+      toast({
+        title: "Success",
+        description: "Process owner updated successfully",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to update process owner",
+        variant: "destructive",
+      });
+    },
+  });
+
   const toggleTeamSelection = (teamId: string) => {
     setSelectedTeamIds(prev => 
       prev.includes(teamId) 
         ? prev.filter(id => id !== teamId)
         : [...prev, teamId]
     );
+  };
+
+  const handleOpenEditOwner = () => {
+    setSelectedOwningSeatId(processMap?.owningSeatId || "none");
+    setIsEditOwnerDialogOpen(true);
+  };
+
+  const handleSaveOwner = () => {
+    const newOwnerId = selectedOwningSeatId === "none" ? null : selectedOwningSeatId;
+    updateOwnerMutation.mutate(newOwnerId);
   };
 
   const handleOpenEditTeams = () => {
@@ -398,17 +431,29 @@ export default function ProcessMapDetailPage() {
                         {processMap.description}
                       </p>
                     )}
-                    {processMap.owningSeat && (
-                      <div className="flex items-center gap-2 mt-2" data-testid="container-owning-seat">
-                        <span className="text-sm text-gray-500 dark:text-gray-400">Process Owner:</span>
+                    <div className="flex items-center gap-2 mt-2" data-testid="container-owning-seat">
+                      <span className="text-sm text-gray-500 dark:text-gray-400">Process Owner:</span>
+                      {processMap.owningSeat ? (
                         <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200" data-testid="badge-owning-seat">
                           {processMap.owningSeat.title}
                         </span>
-                      </div>
-                    )}
-                    {processMap.teams && processMap.teams.length > 0 && (
-                      <div className="flex items-center gap-2 mt-2" data-testid="container-teams">
-                        <span className="text-sm text-gray-500 dark:text-gray-400">Teams:</span>
+                      ) : (
+                        <span className="text-sm text-gray-400 italic">Not assigned</span>
+                      )}
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={handleOpenEditOwner}
+                        className="h-6 px-2 text-xs"
+                        data-testid="button-edit-owner"
+                      >
+                        <Edit className="h-3 w-3 mr-1" />
+                        Edit
+                      </Button>
+                    </div>
+                    <div className="flex items-center gap-2 mt-2" data-testid="container-teams">
+                      <span className="text-sm text-gray-500 dark:text-gray-400">Teams:</span>
+                      {processMap.teams && processMap.teams.length > 0 ? (
                         <div className="flex flex-wrap gap-1">
                           {processMap.teams.map((team) => (
                             <Badge 
@@ -421,18 +466,20 @@ export default function ProcessMapDetailPage() {
                             </Badge>
                           ))}
                         </div>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={handleOpenEditTeams}
-                          className="h-6 px-2 text-xs"
-                          data-testid="button-edit-teams"
-                        >
-                          <Edit className="h-3 w-3 mr-1" />
-                          Edit
-                        </Button>
-                      </div>
-                    )}
+                      ) : (
+                        <span className="text-sm text-gray-400 italic">No teams assigned</span>
+                      )}
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={handleOpenEditTeams}
+                        className="h-6 px-2 text-xs"
+                        data-testid="button-edit-teams"
+                      >
+                        <Edit className="h-3 w-3 mr-1" />
+                        Edit
+                      </Button>
+                    </div>
                   </div>
                 </div>
                 <Button 
@@ -775,6 +822,51 @@ export default function ProcessMapDetailPage() {
               data-testid="button-save-teams"
             >
               {updateTeamsMutation.isPending ? "Saving..." : "Save Teams"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={isEditOwnerDialogOpen} onOpenChange={setIsEditOwnerDialogOpen}>
+        <DialogContent data-testid="dialog-edit-owner">
+          <DialogHeader>
+            <DialogTitle>Edit Process Owner</DialogTitle>
+            <DialogDescription>
+              Select the seat that owns this process
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-4">
+            <div className="space-y-2">
+              <Label>Process Owner (Seat)</Label>
+              <Select value={selectedOwningSeatId} onValueChange={setSelectedOwningSeatId}>
+                <SelectTrigger data-testid="select-owning-seat">
+                  <SelectValue placeholder="Select a seat..." />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none" data-testid="option-no-owner">No owner assigned</SelectItem>
+                  {orgChartSeats.map((seat) => (
+                    <SelectItem key={seat.id} value={seat.id} data-testid={`option-owner-seat-${seat.id}`}>
+                      {seat.title}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setIsEditOwnerDialogOpen(false)}
+              data-testid="button-cancel-edit-owner"
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={handleSaveOwner}
+              disabled={updateOwnerMutation.isPending}
+              data-testid="button-save-owner"
+            >
+              {updateOwnerMutation.isPending ? "Saving..." : "Save Owner"}
             </Button>
           </DialogFooter>
         </DialogContent>
