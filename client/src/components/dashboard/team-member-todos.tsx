@@ -49,6 +49,36 @@ interface TeamMemberTodosProps {
   teamId: string;
 }
 
+// UserGoalsCount component - displays the count from the actual API
+const UserGoalsCount = ({ userId }: { userId: string }) => {
+  const { data: userGoals } = useQuery({
+    queryKey: [`/api/users/${userId}/goals`],
+    enabled: !!userId,
+    staleTime: 5 * 60 * 1000,
+  });
+  
+  const activeGoals = Array.isArray(userGoals) 
+    ? userGoals.filter((g: any) => g.status !== 'completed' && g.status !== 'failed' && g.status !== 'archived')
+    : [];
+  
+  return <span className="text-xs text-muted-foreground">({activeGoals.length} active)</span>;
+};
+
+// UserIssuesCount component - displays the count from the actual API
+const UserIssuesCount = ({ userId }: { userId: string }) => {
+  const { data: userIssues } = useQuery({
+    queryKey: [`/api/users/${userId}/issues`],
+    enabled: !!userId,
+    staleTime: 5 * 60 * 1000,
+  });
+  
+  const openIssues = Array.isArray(userIssues) 
+    ? userIssues.filter((i: any) => i.status !== 'resolved' && i.status !== 'cancelled')
+    : [];
+  
+  return <span className="text-xs text-muted-foreground">({openIssues.length} open)</span>;
+};
+
 // UserGoals component
 const UserGoals = ({ userId }: { userId: string }) => {
   const { data: userGoals, isLoading } = useQuery({
@@ -1206,7 +1236,7 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                     <CollapsibleTrigger className="flex items-center gap-2 w-full hover:bg-muted/50 rounded-lg p-1 -m-1 transition-colors group">
                       <Target className="h-4 w-4 text-purple-500" />
                       <h4 className="text-sm font-semibold text-gray-900 dark:text-gray-100">Goals</h4>
-                      <span className="text-xs text-muted-foreground">({((member.stats?.goalsOnTrack || 0) + (member.stats?.goalsOffTrack || 0))} active)</span>
+                      <UserGoalsCount userId={member.id} />
                       <ChevronDown className="h-4 w-4 ml-auto text-muted-foreground group-data-[state=open]:hidden" />
                       <ChevronUp className="h-4 w-4 ml-auto text-muted-foreground group-data-[state=closed]:hidden" />
                     </CollapsibleTrigger>
@@ -1220,7 +1250,7 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                     <CollapsibleTrigger className="flex items-center gap-2 w-full hover:bg-muted/50 rounded-lg p-1 -m-1 transition-colors group">
                       <AlertTriangle className="h-4 w-4 text-orange-500" />
                       <h4 className="text-sm font-semibold text-gray-900 dark:text-gray-100">Issues</h4>
-                      <span className="text-xs text-muted-foreground">({member.stats?.openIssues || 0} open)</span>
+                      <UserIssuesCount userId={member.id} />
                       <ChevronDown className="h-4 w-4 ml-auto text-muted-foreground group-data-[state=open]:hidden" />
                       <ChevronUp className="h-4 w-4 ml-auto text-muted-foreground group-data-[state=closed]:hidden" />
                     </CollapsibleTrigger>
