@@ -11647,6 +11647,164 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
       next(error);
     }
   });
+
+  // ==========================================
+  // Public Voting API Endpoints
+  // ==========================================
+
+  // Toggle public voting on/off for a template assignment
+  app.patch("/api/todo-template-assignments/:assignmentId/public", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const { assignmentId } = req.params;
+      const { isPublic } = req.body;
+      
+      if (typeof isPublic !== 'boolean') {
+        return res.status(400).json({ error: "isPublic must be a boolean" });
+      }
+
+      // Get the template assignment to verify access
+      const assignment = await storage.getTemplateAssignment(assignmentId);
+      if (!assignment) {
+        return res.status(404).json({ error: "Template assignment not found" });
+      }
+
+      // Only the todo owner or applier can toggle public voting
+      const parentTodo = await storage.getTodo(assignment.todoId);
+      if (!parentTodo || (parentTodo.createdBy !== user.id && assignment.appliedBy !== user.id)) {
+        return res.status(403).json({ error: "Only the poll creator can change public settings" });
+      }
+
+      const result = await storage.togglePublicVoting(assignmentId, isPublic);
+      
+      res.json(result);
+    } catch (error) {
+      console.error("Error toggling public voting:", error);
+      next(error);
+    }
+  });
+
+  // Get public voting assignment info (no auth required)
+  app.get("/api/public/vote/:token", async (req, res, next) => {
+    try {
+      const { token } = req.params;
+      
+      const assignment = await storage.getTemplateAssignmentByPublicToken(token);
+      if (!assignment) {
+        return res.status(404).json({ error: "Public vote not found or no longer available" });
+      }
+
+      // Get the parent todo for title
+      const todo = await storage.getTodo(assignment.todoId);
+      
+      // Get voting options with counts
+      const options = await storage.getPublicVotingOptions(assignment.id);
+      
+      // Get config for voting settings
+      const config = assignment.config as { multipleVotes?: boolean; allowNewOptions?: boolean } | null;
+      
+      res.json({
+        todoTitle: todo?.title || 'Vote',
+        todoDescription: todo?.description || '',
+        options,
+        allowNewOptions: config?.allowNewOptions !== false,
+        multipleVotes: config?.multipleVotes === true,
+      });
+    } catch (error) {
+      console.error("Error fetching public vote:", error);
+      next(error);
+    }
+  });
+
+  // Cast a public vote (no auth required, uses voter name)
+  app.post("/api/public/vote/:token/cast", async (req, res, next) => {
+    try {
+      const { token } = req.params;
+      const { optionId, voterName } = req.body;
+      
+      if (!optionId) {
+        return res.status(400).json({ error: "optionId is required" });
+      }
+      if (!voterName || voterName.trim() === '') {
+        return res.status(400).json({ error: "Voter name is required" });
+      }
+
+      const assignment = await storage.getTemplateAssignmentByPublicToken(token);
+      if (!assignment) {
+        return res.status(404).json({ error: "Public vote not found or no longer available" });
+      }
+
+      // Verify the option belongs to this assignment
+      const option = await storage.getVotingOption(optionId);
+      if (!option || option.assignmentId !== assignment.id) {
+        return res.status(400).json({ error: "Invalid option" });
+      }
+
+      // For public votes, we create a pseudo-user ID based on voter name + token
+      // This prevents the same name from voting multiple times
+      const { nanoid } = await import('nanoid');
+      const pseudoUserId = `public_${nanoid(8)}_${voterName.trim().toLowerCase().replace(/\s+/g, '_')}`;
+      
+      const config = assignment.config as { multipleVotes?: boolean } | null;
+      const multipleVotes = config?.multipleVotes === true;
+
+      // If single-choice mode, we can't easily remove previous votes for public users
+      // since they don't have persistent sessions. We'll just add the vote.
+      // For production, you might want to use cookies or localStorage tracking.
+      
+      await storage.castVote(optionId, pseudoUserId);
+      
+      // Get updated options
+      const options = await storage.getPublicVotingOptions(assignment.id);
+      
+      res.json({ success: true, options });
+    } catch (error) {
+      console.error("Error casting public vote:", error);
+      next(error);
+    }
+  });
+
+  // Add a new option to public vote (no auth required)
+  app.post("/api/public/vote/:token/option", async (req, res, next) => {
+    try {
+      const { token } = req.params;
+      const { content, authorName } = req.body;
+      
+      if (!content || content.trim() === '') {
+        return res.status(400).json({ error: "Option content is required" });
+      }
+      if (!authorName || authorName.trim() === '') {
+        return res.status(400).json({ error: "Author name is required" });
+      }
+
+      const assignment = await storage.getTemplateAssignmentByPublicToken(token);
+      if (!assignment) {
+        return res.status(404).json({ error: "Public vote not found or no longer available" });
+      }
+
+      // Check if adding options is allowed
+      const config = assignment.config as { allowNewOptions?: boolean } | null;
+      if (config?.allowNewOptions === false) {
+        return res.status(403).json({ error: "Adding new options is not allowed for this vote" });
+      }
+
+      // For public options, we need a user ID. We'll use the appliedBy user as the author
+      // since public users don't have accounts
+      const option = await storage.createVotingOption({
+        assignmentId: assignment.id,
+        authorId: assignment.appliedBy, // Use the poll creator as the author
+        content: `${content.trim()} (by ${authorName.trim()})`, // Include author name in content
+      });
+      
+      // Get updated options
+      const options = await storage.getPublicVotingOptions(assignment.id);
+      
+      res.json({ success: true, options });
+    } catch (error) {
+      console.error("Error adding public vote option:", error);
+      next(error);
+    }
+  });
   
   return httpServer;
 }

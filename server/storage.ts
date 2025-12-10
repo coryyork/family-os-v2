@@ -657,6 +657,11 @@ export interface IStorage {
   deleteVotingOption(optionId: string): Promise<void>;
   castVote(optionId: string, userId: string): Promise<void>;
   removeVote(optionId: string, userId: string): Promise<void>;
+  
+  // Public Voting methods
+  togglePublicVoting(assignmentId: string, isPublic: boolean): Promise<{ isPublic: boolean; publicToken: string | null }>;
+  getTemplateAssignmentByPublicToken(publicToken: string): Promise<TodoTemplateAssignment | null>;
+  getPublicVotingOptions(assignmentId: string): Promise<(TodoVotingOption & { voteCount: number; author: { name: string } })[]>;
 }
 
 // Helper function to calculate period bounds for scorecard entries
@@ -9654,6 +9659,75 @@ export class DatabaseStorage implements IStorage {
           eq(todoVotes.userId, userId)
         )
       );
+  }
+
+  // Public Voting methods
+  async togglePublicVoting(assignmentId: string, isPublic: boolean): Promise<{ isPublic: boolean; publicToken: string | null }> {
+    let publicToken: string | null = null;
+    
+    if (isPublic) {
+      // Generate a unique public token
+      const { nanoid } = await import('nanoid');
+      publicToken = nanoid(16);
+    }
+    
+    await db
+      .update(todoTemplateAssignments)
+      .set({ 
+        isPublic,
+        publicToken,
+        updatedAt: new Date()
+      })
+      .where(eq(todoTemplateAssignments.id, assignmentId));
+    
+    return { isPublic, publicToken };
+  }
+
+  async getTemplateAssignmentByPublicToken(publicToken: string): Promise<TodoTemplateAssignment | null> {
+    const [assignment] = await db
+      .select()
+      .from(todoTemplateAssignments)
+      .where(
+        and(
+          eq(todoTemplateAssignments.publicToken, publicToken),
+          eq(todoTemplateAssignments.isPublic, true)
+        )
+      )
+      .limit(1);
+    return assignment || null;
+  }
+
+  async getPublicVotingOptions(assignmentId: string): Promise<(TodoVotingOption & { voteCount: number; author: { name: string } })[]> {
+    const options = await db
+      .select()
+      .from(todoVotingOptions)
+      .where(eq(todoVotingOptions.assignmentId, assignmentId))
+      .orderBy(todoVotingOptions.createdAt);
+
+    const result = await Promise.all(
+      options.map(async (option) => {
+        // Get vote count
+        const [voteCount] = await db
+          .select({ count: sql<number>`count(*)` })
+          .from(todoVotes)
+          .where(eq(todoVotes.optionId, option.id));
+
+        // Get author name
+        const [author] = await db
+          .select({ name: users.name })
+          .from(users)
+          .where(eq(users.id, option.authorId))
+          .limit(1);
+
+        return {
+          ...option,
+          voteCount: Number(voteCount?.count || 0),
+          author: { name: author?.name || 'Anonymous' },
+        };
+      })
+    );
+
+    return result;
   }
 }
 
