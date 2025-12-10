@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
 import { useTeam } from "@/contexts/team-context";
@@ -12,10 +12,17 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
-import { Plus, Target, Calendar, ChevronDown } from "lucide-react";
+import { Plus, Target, Calendar, ChevronDown, Check, Loader2 } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { InsertVisionMap, VisionMap } from "@shared/schema";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+
+type ThreeYearPlanData = {
+  [period: string]: {
+    mrr: string;
+    strategies: [string, string, string];
+  };
+};
 
 export default function VisionMapPage() {
   const { user } = useAuth();
@@ -34,9 +41,148 @@ export default function VisionMapPage() {
   
   const [visionStartYear, setVisionStartYear] = useState<number>(new Date().getFullYear());
 
+  // 3-Year Vision state management
+  const [threeYearData, setThreeYearData] = useState<ThreeYearPlanData>({
+    Today: { mrr: "", strategies: ["", "", ""] },
+    Y1: { mrr: "", strategies: ["", "", ""] },
+    Y2: { mrr: "", strategies: ["", "", ""] },
+    Y3: { mrr: "", strategies: ["", "", ""] },
+  });
+  const [isSaving, setIsSaving] = useState(false);
+  const [lastSaved, setLastSaved] = useState<Date | null>(null);
+  const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
   const { data: visionMaps = [], isLoading: isLoadingVisionMaps } = useQuery<VisionMap[]>({
     queryKey: ["/api/vision-maps"],
   });
+
+  // Get first vision map with details (if any)
+  const activeVisionMapId = visionMaps[0]?.id;
+  const { data: visionMapDetails } = useQuery<{
+    id: string;
+    name: string;
+    annuals: Array<{
+      id: string;
+      label: string;
+      mrrTarget: number | null;
+      notes: string | null;
+      year: number | null;
+    }>;
+  }>({
+    queryKey: ["/api/vision-maps", activeVisionMapId],
+    enabled: !!activeVisionMapId,
+  });
+
+  // Load initial data from vision map
+  useEffect(() => {
+    if (visionMapDetails?.annuals) {
+      const newData: ThreeYearPlanData = {
+        Today: { mrr: "", strategies: ["", "", ""] },
+        Y1: { mrr: "", strategies: ["", "", ""] },
+        Y2: { mrr: "", strategies: ["", "", ""] },
+        Y3: { mrr: "", strategies: ["", "", ""] },
+      };
+      
+      visionMapDetails.annuals.forEach((annual) => {
+        const periodKey = annual.label === "today" ? "Today" : annual.label.toUpperCase();
+        if (newData[periodKey]) {
+          newData[periodKey].mrr = annual.mrrTarget ? String(annual.mrrTarget / 100) : "";
+          // Parse notes as strategies (stored as JSON array)
+          if (annual.notes) {
+            try {
+              const strategies = JSON.parse(annual.notes);
+              if (Array.isArray(strategies) && strategies.length === 3) {
+                newData[periodKey].strategies = strategies as [string, string, string];
+              }
+            } catch {
+              // If not JSON, use as first strategy
+              newData[periodKey].strategies[0] = annual.notes;
+            }
+          }
+        }
+      });
+      
+      setThreeYearData(newData);
+    }
+  }, [visionMapDetails]);
+
+  // Save 3-year data mutation
+  const save3YearMutation = useMutation({
+    mutationFn: async (data: ThreeYearPlanData) => {
+      if (!activeVisionMapId || !visionMapDetails?.annuals) {
+        throw new Error("No vision map available");
+      }
+      
+      // Update each annual
+      const updates = visionMapDetails.annuals.map(async (annual) => {
+        const periodKey = annual.label === "today" ? "Today" : annual.label.toUpperCase();
+        const periodData = data[periodKey];
+        if (!periodData) return;
+        
+        const mrrTarget = periodData.mrr ? Math.round(parseFloat(periodData.mrr) * 100) : null;
+        const notes = JSON.stringify(periodData.strategies);
+        
+        return apiRequest("PATCH", `/api/vision-maps/annuals/${annual.id}`, {
+          mrrTarget,
+          notes,
+        });
+      });
+      
+      await Promise.all(updates);
+    },
+    onSuccess: () => {
+      setLastSaved(new Date());
+      queryClient.invalidateQueries({ queryKey: ["/api/vision-maps", activeVisionMapId] });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Save failed",
+        description: error?.message || "Failed to save changes",
+        variant: "destructive",
+      });
+    },
+    onSettled: () => {
+      setIsSaving(false);
+    },
+  });
+
+  // Debounced save
+  const debouncedSave = useCallback((data: ThreeYearPlanData) => {
+    if (saveTimeoutRef.current) {
+      clearTimeout(saveTimeoutRef.current);
+    }
+    
+    saveTimeoutRef.current = setTimeout(() => {
+      if (activeVisionMapId) {
+        setIsSaving(true);
+        save3YearMutation.mutate(data);
+      }
+    }, 1500); // Save after 1.5 seconds of no typing
+  }, [activeVisionMapId, save3YearMutation]);
+
+  // Update field handler
+  const updateThreeYearField = useCallback((
+    period: string,
+    field: "mrr" | "strategy",
+    value: string,
+    strategyIndex?: number
+  ) => {
+    setThreeYearData(prev => {
+      const newData = { ...prev };
+      if (field === "mrr") {
+        newData[period] = { ...newData[period], mrr: value };
+      } else if (field === "strategy" && strategyIndex !== undefined) {
+        const strategies = [...newData[period].strategies] as [string, string, string];
+        strategies[strategyIndex] = value;
+        newData[period] = { ...newData[period], strategies };
+      }
+      
+      // Trigger auto-save
+      debouncedSave(newData);
+      
+      return newData;
+    });
+  }, [debouncedSave]);
 
   const currentYear = new Date().getFullYear();
   const yearOptions = Array.from({ length: 10 }, (_, i) => currentYear - 2 + i);
@@ -335,15 +481,22 @@ export default function VisionMapPage() {
                             <input 
                               type="text" 
                               className="w-full border-b border-gray-300 dark:border-gray-600 bg-transparent text-sm mt-1 focus:outline-none focus:border-gray-500 dark:text-gray-100"
+                              value={threeYearData[period]?.mrr || ""}
+                              onChange={(e) => updateThreeYearField(period, "mrr", e.target.value)}
+                              placeholder="0"
+                              data-testid={`input-mrr-${period.toLowerCase()}`}
                             />
                           </div>
                           <div className="space-y-6">
-                            {[1, 2, 3].map((slot) => (
+                            {[0, 1, 2].map((slot) => (
                               <div key={slot}>
-                                <div className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">{slot}.</div>
+                                <div className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">{slot + 1}.</div>
                                 <textarea 
                                   className="w-full border border-gray-200 dark:border-gray-600 dark:bg-gray-700 rounded p-2 text-sm min-h-[80px] focus:outline-none focus:border-gray-400 resize-none dark:text-gray-100"
-                                  placeholder=""
+                                  placeholder="Enter strategy..."
+                                  value={threeYearData[period]?.strategies[slot] || ""}
+                                  onChange={(e) => updateThreeYearField(period, "strategy", e.target.value, slot)}
+                                  data-testid={`textarea-strategy-${period.toLowerCase()}-${slot + 1}`}
                                 />
                               </div>
                             ))}
@@ -377,15 +530,22 @@ export default function VisionMapPage() {
                               <input 
                                 type="text" 
                                 className="w-full border-b border-gray-300 dark:border-gray-600 bg-transparent text-sm mt-1 focus:outline-none focus:border-gray-500 dark:text-gray-100"
+                                value={threeYearData[period]?.mrr || ""}
+                                onChange={(e) => updateThreeYearField(period, "mrr", e.target.value)}
+                                placeholder="0"
+                                data-testid={`input-mrr-mobile-${period.toLowerCase()}`}
                               />
                             </div>
                             <div className="space-y-4">
-                              {[1, 2, 3].map((slot) => (
+                              {[0, 1, 2].map((slot) => (
                                 <div key={slot}>
-                                  <div className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">{slot}.</div>
+                                  <div className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">{slot + 1}.</div>
                                   <textarea 
                                     className="w-full border border-gray-200 dark:border-gray-600 dark:bg-gray-700 rounded p-2 text-sm min-h-[80px] focus:outline-none focus:border-gray-400 resize-none dark:text-gray-100"
-                                    placeholder=""
+                                    placeholder="Enter strategy..."
+                                    value={threeYearData[period]?.strategies[slot] || ""}
+                                    onChange={(e) => updateThreeYearField(period, "strategy", e.target.value, slot)}
+                                    data-testid={`textarea-strategy-mobile-${period.toLowerCase()}-${slot + 1}`}
                                   />
                                 </div>
                               ))}
@@ -397,8 +557,25 @@ export default function VisionMapPage() {
                   </div>
                 </div>
 
-                {/* Footer */}
-                <div className="mt-6 text-right">
+                {/* Footer with save status */}
+                <div className="mt-6 flex justify-between items-center">
+                  <div className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400">
+                    {isSaving && (
+                      <>
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                        <span>Saving...</span>
+                      </>
+                    )}
+                    {!isSaving && lastSaved && (
+                      <>
+                        <Check className="h-3 w-3 text-green-500" />
+                        <span>Saved</span>
+                      </>
+                    )}
+                    {!activeVisionMapId && (
+                      <span className="text-amber-600 dark:text-amber-400">Create a Vision Map to save changes</span>
+                    )}
+                  </div>
                   <span className="text-sm text-gray-500 dark:text-gray-400">SaaS Academy</span>
                 </div>
               </div>
