@@ -1346,10 +1346,40 @@ function TodosSection({ todos, stats }: { todos: Todo[]; stats: TeamMeetingData[
   );
 }
 
+// Issue Priority Options
+const ISSUE_PRIORITY_OPTIONS = [
+  { value: '1', label: 'Critical', color: 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300' },
+  { value: '2', label: 'High', color: 'bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-300' },
+  { value: '3', label: 'Medium', color: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300' },
+  { value: '4', label: 'Low', color: 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300' },
+  { value: '5', label: 'Info', color: 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300' },
+];
+
 // Issues Section
 function IssuesSection({ issues, stats, teamId }: { issues: Issue[]; stats: TeamMeetingData["stats"]; teamId: string }) {
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
   const [combineDialogOpen, setCombineDialogOpen] = useState(false);
   const [selectedIssueForCombine, setSelectedIssueForCombine] = useState<Issue | null>(null);
+  
+  // Mutation for updating issue priority
+  const updateIssuePriorityMutation = useMutation({
+    mutationFn: async ({ issueId, priority }: { issueId: string; priority: string }) => {
+      const res = await apiRequest('PATCH', `/api/issues/${issueId}`, { priority });
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/teams/${teamId}/meeting-data`] });
+      toast({ title: "Issue priority updated" });
+    },
+    onError: (error: any) => {
+      toast({ 
+        title: "Failed to update priority", 
+        description: error.message || "Please try again",
+        variant: "destructive" 
+      });
+    },
+  });
   
   // DEFENSIVE: Add error boundaries and debugging
   console.log("IssuesSection rendered with:", { issues: issues?.length, stats });
@@ -1397,6 +1427,11 @@ function IssuesSection({ issues, stats, teamId }: { issues: Issue[]; stats: Team
       case "5": return "Info";
       default: return "Unknown";
     }
+  };
+
+  const getPriorityBadgeStyle = (priority: string) => {
+    const option = ISSUE_PRIORITY_OPTIONS.find(o => o.value === priority);
+    return option?.color || 'bg-gray-100 text-gray-800';
   };
 
   const handleCombineClick = (issue: Issue) => {
@@ -1479,12 +1514,28 @@ function IssuesSection({ issues, stats, teamId }: { issues: Issue[]; stats: Team
                         )}
                       </div>
                       <div className="flex items-center gap-2">
-                        <Badge 
-                          className={`text-xs ${getPriorityColor(issue.priority || "3")}`}
-                          variant="outline"
+                        <Select
+                          value={issue.priority || '3'}
+                          onValueChange={(value) => updateIssuePriorityMutation.mutate({ issueId: issue.id, priority: value })}
+                          disabled={updateIssuePriorityMutation.isPending}
                         >
-                          {getPriorityLabel(issue.priority || "3")}
-                        </Badge>
+                          <SelectTrigger 
+                            className={`w-[110px] h-8 text-xs font-medium ${getPriorityBadgeStyle(issue.priority || '3')}`}
+                            data-testid={`select-issue-priority-${issue.id}`}
+                          >
+                            <SelectValue>{getPriorityLabel(issue.priority || '3')}</SelectValue>
+                          </SelectTrigger>
+                          <SelectContent>
+                            {ISSUE_PRIORITY_OPTIONS.map((option) => (
+                              <SelectItem key={option.value} value={option.value}>
+                                <div className="flex items-center gap-2">
+                                  <div className={`w-2 h-2 rounded-full ${option.color.split(' ')[0]}`} />
+                                  {option.label}
+                                </div>
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
                         {issue.status === "in_progress" && (
                           <Badge variant="secondary" className="text-xs">
                             In Progress
