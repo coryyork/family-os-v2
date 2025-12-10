@@ -20,7 +20,8 @@ interface GoalWithMilestones extends Goal {
 }
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
-import { Target, Search, Plus, Calendar, User as UserIcon, CheckCircle2, Circle, Trash2, Eye } from "lucide-react";
+import { Target, Search, Plus, Calendar, User as UserIcon, CheckCircle2, Circle, Trash2, Eye, ChevronDown, ChevronRight } from "lucide-react";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { format } from "date-fns";
 import UniversalNewItemDialog from "@/components/forms/universal-new-item-dialog";
 
@@ -446,6 +447,7 @@ export default function GoalsPage() {
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [priorityFilter, setPriorityFilter] = useState<string>("all");
   const [showArchived, setShowArchived] = useState<boolean>(false);
+  const [quickGoalExpanded, setQuickGoalExpanded] = useState<boolean>(false);
   const [sortBy, setSortBy] = useState<string>("priority");
   const [groupByOwner, setGroupByOwner] = useState<boolean>(true);
   const [showNewItemDialog, setShowNewItemDialog] = useState<boolean>(false);
@@ -945,82 +947,94 @@ export default function GoalsPage() {
           </Select>
         </div>
 
-        {/* Quick Goal Creation */}
+        {/* Quick Goal Creation - Collapsible */}
         {!showArchived && (
-          <Card className="border-dashed border-2 border-muted-foreground/20 bg-muted/10 hover:bg-muted/20 transition-colors">
-            <CardContent className="p-6">
-              <div className="flex flex-col gap-4">
-                <div className="flex items-center space-x-2 text-muted-foreground">
-                  <Plus className="h-4 w-4" />
-                  <span className="text-sm font-medium">Quick Goal</span>
-                </div>
-                
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
-                  <div className="lg:col-span-2">
-                    <Input
-                      placeholder="Goal title..."
-                      value={quickGoalTitle}
-                      onChange={(e) => setQuickGoalTitle(e.target.value)}
-                      data-testid="input-quick-goal-title"
-                      onKeyPress={(e) => {
-                        if (e.key === 'Enter') {
-                          handleCreateGoal();
-                        }
-                      }}
-                    />
+          <Collapsible open={quickGoalExpanded} onOpenChange={setQuickGoalExpanded}>
+            <Card className="border-dashed border-2 border-muted-foreground/20 bg-muted/10 hover:bg-muted/20 transition-colors">
+              <CollapsibleTrigger asChild>
+                <div className="flex items-center justify-between p-4 cursor-pointer" data-testid="button-toggle-quick-goal">
+                  <div className="flex items-center space-x-2 text-muted-foreground">
+                    <Plus className="h-4 w-4" />
+                    <span className="text-sm font-medium">Quick Goal</span>
                   </div>
-                  
-                  <Select value={defaultAssignee} onValueChange={setQuickGoalAssignee}>
-                    <SelectTrigger data-testid="select-quick-goal-assignee">
-                      <SelectValue placeholder="Assignee" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="unassigned">Unassigned</SelectItem>
-                      {teamMembers?.map(member => (
-                        <SelectItem key={member.id} value={member.id}>
-                          {member.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  
-                  <Select value={quickGoalPriority} onValueChange={setQuickGoalPriority}>
-                    <SelectTrigger data-testid="select-quick-goal-priority">
-                      <SelectValue placeholder="Priority" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {priorityOptions.map(option => (
-                        <SelectItem key={option.value} value={option.value}>
-                          {option.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  {quickGoalExpanded ? (
+                    <ChevronDown className="h-4 w-4 text-muted-foreground" />
+                  ) : (
+                    <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                  )}
+                </div>
+              </CollapsibleTrigger>
+              <CollapsibleContent>
+                <CardContent className="pt-0 pb-6 px-6">
+                  <div className="flex flex-col gap-4">
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
+                      <div className="lg:col-span-2">
+                        <Input
+                          placeholder="Goal title..."
+                          value={quickGoalTitle}
+                          onChange={(e) => setQuickGoalTitle(e.target.value)}
+                          data-testid="input-quick-goal-title"
+                          onKeyPress={(e) => {
+                            if (e.key === 'Enter') {
+                              handleCreateGoal();
+                            }
+                          }}
+                        />
+                      </div>
+                      
+                      <Select value={defaultAssignee} onValueChange={setQuickGoalAssignee}>
+                        <SelectTrigger data-testid="select-quick-goal-assignee">
+                          <SelectValue placeholder="Assignee" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="unassigned">Unassigned</SelectItem>
+                          {teamMembers?.map(member => (
+                            <SelectItem key={member.id} value={member.id}>
+                              {member.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      
+                      <Select value={quickGoalPriority} onValueChange={setQuickGoalPriority}>
+                        <SelectTrigger data-testid="select-quick-goal-priority">
+                          <SelectValue placeholder="Priority" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {priorityOptions.map(option => (
+                            <SelectItem key={option.value} value={option.value}>
+                              {option.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
 
-                  <div className="flex items-center space-x-2">
-                    <Input
-                      type="date"
-                      value={quickGoalTargetDate}
-                      onChange={(e) => setQuickGoalTargetDate(e.target.value)}
-                      data-testid="input-quick-goal-target-date"
-                      className="flex-1"
-                    />
+                      <div className="flex items-center space-x-2">
+                        <Input
+                          type="date"
+                          value={quickGoalTargetDate}
+                          onChange={(e) => setQuickGoalTargetDate(e.target.value)}
+                          data-testid="input-quick-goal-target-date"
+                          className="flex-1"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex justify-end">
+                      <Button 
+                        onClick={handleCreateGoal}
+                        disabled={createGoalMutation.isPending}
+                        data-testid="button-create-goal"
+                        className="min-w-24"
+                      >
+                        {createGoalMutation.isPending ? "Creating..." : "Create Goal"}
+                      </Button>
+                    </div>
                   </div>
-                </div>
-
-                <div className="flex justify-end">
-                  <Button 
-                    onClick={handleCreateGoal}
-                    disabled={createGoalMutation.isPending}
-                    data-testid="button-create-goal"
-                    className="min-w-24"
-                  >
-                    {createGoalMutation.isPending ? "Creating..." : "Create Goal"}
-                  </Button>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
+                </CardContent>
+              </CollapsibleContent>
+            </Card>
+          </Collapsible>
         )}
 
         {/* Goals List */}
