@@ -5,7 +5,7 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Issue, Team, User, IssueFile, Todo, insertTodoSchema, type InsertTodo } from "@shared/schema";
+import { Issue, Team, User, IssueFile, Todo, Goal, insertTodoSchema, type InsertTodo } from "@shared/schema";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useLocation, useParams } from "wouter";
@@ -399,6 +399,12 @@ export default function IssueDetailsPage() {
   // Fetch user's teams for sidebar
   const { data: teams } = useQuery<Team[]>({
     queryKey: ["/api/teams"],
+  });
+
+  // Fetch goals for the current team (for linking to issue)
+  const { data: teamGoals } = useQuery<Goal[]>({
+    queryKey: ["/api/teams", issue?.teamId, "goals"],
+    enabled: !!issue?.teamId,
   });
 
   // Fetch issue details
@@ -811,6 +817,29 @@ export default function IssueDetailsPage() {
       toast({
         title: "Error",
         description: "Failed to update issue team",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Update issue goal mutation
+  const updateIssueGoalMutation = useMutation({
+    mutationFn: async ({ goalId }: { goalId: string | null }) => {
+      const res = await apiRequest("PATCH", `/api/issues/${issueId}`, { goalId });
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/issues", issueId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", issue?.teamId, "issues"] });
+      toast({
+        title: "Success",
+        description: "Issue goal updated successfully",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to update issue goal",
         variant: "destructive",
       });
     },
@@ -1522,6 +1551,49 @@ export default function IssueDetailsPage() {
                           <div className="flex items-center gap-2">
                             <Users className="h-4 w-4" />
                             <span>{team.name}</span>
+                          </div>
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <Separator orientation="vertical" className="h-8" />
+
+                <div className="flex items-center gap-3">
+                  <span className="text-sm font-medium text-gray-600 dark:text-gray-400">Goal:</span>
+                  <Select 
+                    value={issue.goalId || "none"} 
+                    onValueChange={(value) => updateIssueGoalMutation.mutate({ goalId: value === "none" ? null : value })}
+                    disabled={updateIssueGoalMutation.isPending}
+                  >
+                    <SelectTrigger 
+                      className="w-52 h-10 font-medium border-2 shadow-sm"
+                      data-testid="select-goal-trigger"
+                    >
+                      <SelectValue>
+                        <div className="flex items-center gap-2">
+                          <Target className="h-4 w-4 text-purple-500" />
+                          <span className="truncate">
+                            {issue.goalId 
+                              ? (teamGoals?.find(g => g.id === issue.goalId)?.title || "Loading...")
+                              : "No Goal Linked"}
+                          </span>
+                        </div>
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none" data-testid="select-goal-none">
+                        <div className="flex items-center gap-2">
+                          <Target className="h-4 w-4 text-gray-400" />
+                          <span>No Goal Linked</span>
+                        </div>
+                      </SelectItem>
+                      {teamGoals?.filter(g => g.status !== 'completed' && g.status !== 'failed' && g.status !== 'archived').map((goal) => (
+                        <SelectItem key={goal.id} value={goal.id} data-testid={`select-goal-${goal.id}`}>
+                          <div className="flex items-center gap-2">
+                            <Target className="h-4 w-4 text-purple-500" />
+                            <span className="truncate max-w-[200px]">{goal.title}</span>
                           </div>
                         </SelectItem>
                       ))}
