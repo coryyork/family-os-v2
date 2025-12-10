@@ -79,6 +79,41 @@ const UserIssuesCount = ({ userId }: { userId: string }) => {
   return <span className="text-xs text-muted-foreground">({openIssues.length} open)</span>;
 };
 
+// UserTodosCount component - displays the count from the actual API with overdue info
+const UserTodosCount = ({ userId }: { userId: string }) => {
+  const { data: userTodos } = useQuery({
+    queryKey: ['/api/users', userId, 'todos'],
+    queryFn: async () => {
+      const response = await fetch(`/api/users/${userId}/todos`, { credentials: 'include' });
+      if (!response.ok) return [];
+      return response.json();
+    },
+    enabled: !!userId,
+    staleTime: 2 * 60 * 1000,
+  });
+  
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  
+  const openTodos = Array.isArray(userTodos) 
+    ? userTodos.filter((t: any) => t.status !== 'completed')
+    : [];
+  
+  const overdueTodos = openTodos.filter((t: any) => 
+    t.dueDate && new Date(t.dueDate) < today
+  );
+  
+  if (overdueTodos.length > 0) {
+    return (
+      <span className="text-xs text-muted-foreground">
+        ({openTodos.length} open, <span className="text-red-500 font-medium">{overdueTodos.length} overdue</span>)
+      </span>
+    );
+  }
+  
+  return <span className="text-xs text-muted-foreground">({openTodos.length} open)</span>;
+};
+
 // UserGoals component
 const UserGoals = ({ userId }: { userId: string }) => {
   const { data: userGoals, isLoading } = useQuery({
@@ -1265,7 +1300,7 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                       <CollapsibleTrigger className="flex items-center gap-2 hover:bg-muted/50 rounded-lg p-1 -m-1 transition-colors group flex-1">
                         <CheckCircle2 className="h-4 w-4 text-blue-500" />
                         <h4 className="text-sm font-semibold text-gray-900 dark:text-gray-100">Todos</h4>
-                        <span className="text-xs text-muted-foreground">({member.stats?.pendingTodos || 0} open)</span>
+                        <UserTodosCount userId={member.id} />
                         <ChevronDown className="h-4 w-4 ml-auto text-muted-foreground group-data-[state=open]:hidden" />
                         <ChevronUp className="h-4 w-4 ml-auto text-muted-foreground group-data-[state=closed]:hidden" />
                       </CollapsibleTrigger>
