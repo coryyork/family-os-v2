@@ -1380,6 +1380,25 @@ function IssuesSection({ issues, stats, teamId }: { issues: Issue[]; stats: Team
       });
     },
   });
+
+  // Mutation for updating issue type (short term / long term)
+  const updateIssueTypeMutation = useMutation({
+    mutationFn: async ({ issueId, issueType }: { issueId: string; issueType: string }) => {
+      const res = await apiRequest('PATCH', `/api/issues/${issueId}`, { issueType });
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/teams/${teamId}/meeting-data`] });
+      toast({ title: "Issue type updated" });
+    },
+    onError: (error: any) => {
+      toast({ 
+        title: "Failed to update issue type", 
+        description: error.message || "Please try again",
+        variant: "destructive" 
+      });
+    },
+  });
   
   // DEFENSIVE: Add error boundaries and debugging
   console.log("IssuesSection rendered with:", { issues: issues?.length, stats });
@@ -1562,11 +1581,24 @@ function IssuesSection({ issues, stats, teamId }: { issues: Issue[]; stats: Team
                         )}
                       </div>
                       <div className="flex items-center gap-2">
-                        {issue.issueType && (
-                          <Badge variant="outline" className="text-xs">
-                            {issue.issueType === "short_term" ? "Short Term" : "Long Term"}
-                          </Badge>
-                        )}
+                        <Select
+                          value={issue.issueType || 'short_term'}
+                          onValueChange={(value) => updateIssueTypeMutation.mutate({ issueId: issue.id, issueType: value })}
+                          disabled={updateIssueTypeMutation.isPending}
+                        >
+                          <SelectTrigger 
+                            className="w-[110px] h-7 text-xs"
+                            data-testid={`select-issue-type-${issue.id}`}
+                          >
+                            <SelectValue>
+                              {issue.issueType === "long_term" ? "Long Term" : "Short Term"}
+                            </SelectValue>
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="short_term">Short Term</SelectItem>
+                            <SelectItem value="long_term">Long Term</SelectItem>
+                          </SelectContent>
+                        </Select>
                         <Button
                           variant="outline"
                           size="sm"
