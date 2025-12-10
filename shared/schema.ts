@@ -2196,6 +2196,9 @@ export const todoTemplateAssignments = pgTable("todo_template_assignments", {
   appliedBy: varchar("applied_by").references(() => users.id).notNull(),
   appliedAt: timestamp("applied_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
+  // Public voting fields
+  isPublic: boolean("is_public").default(false),
+  publicToken: varchar("public_token"), // Unique token for public URL access
 }, (table) => ({
   uniqueTodoTemplate: unique().on(table.todoId, table.templateId), // Each template can only be applied once per todo
 }));
