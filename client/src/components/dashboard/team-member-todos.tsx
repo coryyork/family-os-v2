@@ -165,6 +165,43 @@ const UserOverdueTodos = ({ userId, onNavigate }: { userId: string; onNavigate: 
   );
 };
 
+// UserOffTrackGoals component - always shows off-track goals even when collapsed
+const UserOffTrackGoals = ({ userId }: { userId: string }) => {
+  const { data: userGoals } = useQuery({
+    queryKey: [`/api/users/${userId}/goals`],
+    enabled: !!userId,
+    staleTime: 5 * 60 * 1000,
+  });
+  
+  const offTrackGoals = Array.isArray(userGoals) 
+    ? userGoals.filter((g: any) => g.status === 'off_track')
+    : [];
+  
+  if (offTrackGoals.length === 0) return null;
+  
+  return (
+    <div className="mt-2 space-y-1">
+      {offTrackGoals.map((goal: any) => (
+        <Link 
+          key={goal.id}
+          href={`/goals/${goal.id}`}
+          className="flex items-start gap-2 p-2 rounded bg-gradient-to-r from-red-500/20 to-orange-500/20 border border-red-500/30 shadow-lg shadow-red-500/20 cursor-pointer hover:from-red-500/30 hover:to-orange-500/30 transition-all block"
+          data-testid={`offtrack-goal-${goal.id}`}
+        >
+          <Target className="h-4 w-4 text-red-400 animate-pulse flex-shrink-0 mt-0.5" />
+          <div className="flex-1 min-w-0">
+            <p className="text-xs font-medium text-black dark:text-white line-clamp-2">{goal.title}</p>
+            <div className="flex items-center gap-1 mt-1">
+              <TrendingUp className="h-3 w-3 text-red-400" />
+              <span className="text-[10px] text-red-400 font-medium">Off Track ⚠</span>
+            </div>
+          </div>
+        </Link>
+      ))}
+    </div>
+  );
+};
+
 // UserGoals component
 const UserGoals = ({ userId }: { userId: string }) => {
   const { data: userGoals, isLoading } = useQuery({
@@ -1326,6 +1363,10 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                       <ChevronDown className="h-4 w-4 ml-auto text-muted-foreground group-data-[state=open]:hidden" />
                       <ChevronUp className="h-4 w-4 ml-auto text-muted-foreground group-data-[state=closed]:hidden" />
                     </CollapsibleTrigger>
+                    
+                    {/* Always show off-track goals even when collapsed */}
+                    <UserOffTrackGoals userId={member.id} />
+                    
                     <CollapsibleContent className="mt-3">
                       <UserGoals userId={member.id} />
                     </CollapsibleContent>
