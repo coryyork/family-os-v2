@@ -9,7 +9,7 @@ import { Settings, User, Calendar, CheckCircle2, Circle, Target, FolderOpen, Ale
 import { format, isToday, isYesterday, formatDistanceToNow, startOfDay, endOfDay, parseISO, isBefore, isSameDay } from "date-fns";
 import { apiRequest } from "@/lib/queryClient";
 import type { Todo, User as UserType, TeamMember, DashboardPreferences } from "@shared/schema";
-import { useLocation } from "wouter";
+import { useLocation, Link } from "wouter";
 import { useAuth } from "@/hooks/use-auth";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Progress } from "@/components/ui/progress";
@@ -88,9 +88,14 @@ const UserGoals = ({ userId }: { userId: string }) => {
   return (
     <div className="space-y-2">
       {(Array.isArray(userGoals) ? userGoals.slice(0, 3) : []).map((goal: any) => (
-        <div key={goal.id} className="flex items-start gap-2 p-2 rounded-lg bg-muted/30 hover:bg-muted/50 transition-colors">
+        <Link 
+          key={goal.id} 
+          href={`/goals/${goal.id}`}
+          className="flex items-start gap-2 p-2 rounded-lg bg-muted/30 hover:bg-muted/50 transition-colors cursor-pointer block"
+          data-testid={`link-goal-${goal.id}`}
+        >
           <div className="flex-1 min-w-0">
-            <p className="text-xs font-medium leading-tight line-clamp-2">{goal.title}</p>
+            <p className="text-xs font-medium leading-tight line-clamp-2 hover:text-primary transition-colors">{goal.title}</p>
             {goal.dueDate && (
               <p className="text-[10px] text-muted-foreground mt-0.5">
                 Due: {format(new Date(goal.dueDate), "MMM d, yyyy")}
@@ -100,7 +105,7 @@ const UserGoals = ({ userId }: { userId: string }) => {
           <Badge className={`text-[10px] px-2 py-0.5 flex-shrink-0 ${getStatusColor(goal.status)}`}>
             {getStatusLabel(goal.status)}
           </Badge>
-        </div>
+        </Link>
       ))}
       {Array.isArray(userGoals) && userGoals.length > 3 && (
         <p className="text-[10px] text-muted-foreground text-center">+{userGoals.length - 3} more goals</p>
@@ -153,9 +158,14 @@ const UserIssues = ({ userId }: { userId: string }) => {
   return (
     <div className="space-y-2">
       {openIssues.slice(0, 3).map((issue: any) => (
-        <div key={issue.id} className="flex items-start gap-2 p-2 rounded-lg bg-muted/30 hover:bg-muted/50 transition-colors">
+        <Link 
+          key={issue.id} 
+          href={`/issues/${issue.id}`}
+          className="flex items-start gap-2 p-2 rounded-lg bg-muted/30 hover:bg-muted/50 transition-colors cursor-pointer block"
+          data-testid={`link-issue-${issue.id}`}
+        >
           <div className="flex-1 min-w-0">
-            <p className="text-xs font-medium leading-tight line-clamp-2">{issue.title}</p>
+            <p className="text-xs font-medium leading-tight line-clamp-2 hover:text-primary transition-colors">{issue.title}</p>
             {issue.teamName && (
               <p className="text-[10px] text-muted-foreground mt-0.5">
                 {issue.teamName}
@@ -165,7 +175,7 @@ const UserIssues = ({ userId }: { userId: string }) => {
           <Badge className={`text-[10px] px-2 py-0.5 flex-shrink-0 ${getPriorityColor(issue.priority)}`}>
             {getPriorityLabel(issue.priority)}
           </Badge>
-        </div>
+        </Link>
       ))}
       {openIssues.length > 3 && (
         <p className="text-[10px] text-muted-foreground text-center">+{openIssues.length - 3} more issues</p>
