@@ -1201,38 +1201,51 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                   avatarUrl={`/api/avatar/${member.id}`}
                   ringsNode={<MiniRings userId={member.id} />}
                 >
-                  {/* Goals Section */}
-                  <div className="mb-4">
-                    <div className="flex items-center gap-2 mb-3">
+                  {/* Goals Section - Collapsible */}
+                  <Collapsible defaultOpen={false} className="mb-4">
+                    <CollapsibleTrigger className="flex items-center gap-2 w-full hover:bg-muted/50 rounded-lg p-1 -m-1 transition-colors group">
                       <Target className="h-4 w-4 text-purple-500" />
                       <h4 className="text-sm font-semibold text-gray-900 dark:text-gray-100">Goals</h4>
                       <span className="text-xs text-muted-foreground">({((member.stats?.goalsOnTrack || 0) + (member.stats?.goalsOffTrack || 0))} active)</span>
-                    </div>
-                    <UserGoals userId={member.id} />
-                  </div>
+                      <ChevronDown className="h-4 w-4 ml-auto text-muted-foreground group-data-[state=open]:hidden" />
+                      <ChevronUp className="h-4 w-4 ml-auto text-muted-foreground group-data-[state=closed]:hidden" />
+                    </CollapsibleTrigger>
+                    <CollapsibleContent className="mt-3">
+                      <UserGoals userId={member.id} />
+                    </CollapsibleContent>
+                  </Collapsible>
 
-                  {/* Issues Section */}
-                  <div className="mb-4">
-                    <div className="flex items-center gap-2 mb-3">
+                  {/* Issues Section - Collapsible */}
+                  <Collapsible defaultOpen={false} className="mb-4">
+                    <CollapsibleTrigger className="flex items-center gap-2 w-full hover:bg-muted/50 rounded-lg p-1 -m-1 transition-colors group">
                       <AlertTriangle className="h-4 w-4 text-orange-500" />
                       <h4 className="text-sm font-semibold text-gray-900 dark:text-gray-100">Issues</h4>
                       <span className="text-xs text-muted-foreground">({member.stats?.openIssues || 0} open)</span>
-                    </div>
-                    <UserIssues userId={member.id} />
-                  </div>
+                      <ChevronDown className="h-4 w-4 ml-auto text-muted-foreground group-data-[state=open]:hidden" />
+                      <ChevronUp className="h-4 w-4 ml-auto text-muted-foreground group-data-[state=closed]:hidden" />
+                    </CollapsibleTrigger>
+                    <CollapsibleContent className="mt-3">
+                      <UserIssues userId={member.id} />
+                    </CollapsibleContent>
+                  </Collapsible>
 
-                  {/* Todos Section */}
-                  <div>
-                    <div className="flex items-center justify-between mb-3">
-                      <div className="flex items-center gap-2">
+                  {/* Todos Section - Collapsible */}
+                  <Collapsible defaultOpen={false}>
+                    <div className="flex items-center justify-between">
+                      <CollapsibleTrigger className="flex items-center gap-2 hover:bg-muted/50 rounded-lg p-1 -m-1 transition-colors group flex-1">
                         <CheckCircle2 className="h-4 w-4 text-blue-500" />
                         <h4 className="text-sm font-semibold text-gray-900 dark:text-gray-100">Todos</h4>
                         <span className="text-xs text-muted-foreground">({member.stats?.pendingTodos || 0} open)</span>
-                      </div>
+                        <ChevronDown className="h-4 w-4 ml-auto text-muted-foreground group-data-[state=open]:hidden" />
+                        <ChevronUp className="h-4 w-4 ml-auto text-muted-foreground group-data-[state=closed]:hidden" />
+                      </CollapsibleTrigger>
                       <Button
                         variant="ghost"
                         size="sm"
-                        onClick={() => setShowQuickAddForMember(showQuickAddForMember === member.id ? null : member.id)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setShowQuickAddForMember(showQuickAddForMember === member.id ? null : member.id);
+                        }}
                         className="h-6 px-2 text-xs hover:bg-primary/10"
                         data-testid={`button-quick-add-${member.id}`}
                       >
@@ -1240,6 +1253,7 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                         Add
                       </Button>
                     </div>
+                    <CollapsibleContent className="mt-3">
                     
                     {/* Quick Add Todo Interface - only show for this specific member */}
                     {showQuickAddForMember === member.id && (
@@ -1588,7 +1602,8 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                         )}
                       </div>
                     )}
-                  </div>
+                    </CollapsibleContent>
+                  </Collapsible>
                 </SortableMemberCard>
               );
             })}
