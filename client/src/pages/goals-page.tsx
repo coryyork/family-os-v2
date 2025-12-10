@@ -1210,9 +1210,10 @@ export default function GoalsPage() {
                     <div className="px-5 py-2">
                       {/* Table Header */}
                       <div className="grid grid-cols-12 gap-2 py-2 text-xs font-medium text-muted-foreground border-b mb-1">
-                        <div className="col-span-1">Status</div>
-                        <div className="col-span-5">Title</div>
-                        <div className="col-span-2">Milestone progress</div>
+                        <div className="col-span-1"></div>
+                        <div className="col-span-3">Title</div>
+                        <div className="col-span-2">Status</div>
+                        <div className="col-span-2">Milestones</div>
                         <div className="col-span-2">Owner</div>
                         <div className="col-span-2 text-right">Due by</div>
                       </div>
@@ -1232,8 +1233,8 @@ export default function GoalsPage() {
                                 className="grid grid-cols-12 gap-2 py-3 items-center hover:bg-muted/20 transition-colors cursor-pointer group"
                                 data-testid={`goal-row-${goal.id}`}
                               >
-                                {/* Expand toggle + Status */}
-                                <div className="col-span-1 flex items-center gap-1">
+                                {/* Expand toggle */}
+                                <div className="col-span-1 flex items-center justify-center">
                                   {totalMilestones > 0 && (
                                     <button
                                       onClick={(e) => {
@@ -1250,33 +1251,11 @@ export default function GoalsPage() {
                                       )}
                                     </button>
                                   )}
-                                  <button
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      const nextStatus = goal.status === 'on_track' ? 'completed' : 
-                                                        goal.status === 'completed' ? 'off_track' : 'on_track';
-                                      updateGoalStatusMutation.mutate({ goalId: goal.id, status: nextStatus });
-                                    }}
-                                    className="p-0.5"
-                                    data-testid={`status-toggle-${goal.id}`}
-                                  >
-                                    <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center
-                                      ${goal.status === 'completed' ? 'bg-emerald-500 border-emerald-500 text-white' :
-                                        goal.status === 'off_track' ? 'bg-amber-500 border-amber-500 text-white' :
-                                        goal.status === 'failed' ? 'bg-rose-500 border-rose-500 text-white' :
-                                        'border-cyan-500 text-cyan-500 hover:bg-cyan-50 dark:hover:bg-cyan-950'
-                                      }`}
-                                    >
-                                      {goal.status === 'completed' && <CheckCircle2 className="h-3 w-3" />}
-                                      {goal.status === 'off_track' && <span className="text-[10px] font-bold">!</span>}
-                                      {goal.status === 'failed' && <span className="text-[10px] font-bold">X</span>}
-                                    </div>
-                                  </button>
                                 </div>
                                 
                                 {/* Title */}
                                 <div 
-                                  className="col-span-5"
+                                  className="col-span-3"
                                   onClick={() => setLocation(`/goals/${goal.id}`)}
                                 >
                                   <span className={`text-sm group-hover:text-cyan-600 transition-colors
@@ -1284,6 +1263,37 @@ export default function GoalsPage() {
                                   >
                                     {goal.title}
                                   </span>
+                                </div>
+                                
+                                {/* Inline Status Selector */}
+                                <div className="col-span-2" onClick={(e) => e.stopPropagation()}>
+                                  <Select
+                                    value={goal.status || 'on_track'}
+                                    onValueChange={(value) => updateGoalStatusMutation.mutate({ goalId: goal.id, status: value })}
+                                  >
+                                    <SelectTrigger 
+                                      className={`h-7 w-full text-xs font-medium border-0 ${
+                                        goal.status === 'completed' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400' :
+                                        goal.status === 'off_track' ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400' :
+                                        goal.status === 'failed' ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400' :
+                                        goal.status === 'archived' ? 'bg-slate-100 text-slate-700 dark:bg-slate-900/30 dark:text-slate-400' :
+                                        'bg-cyan-100 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400'
+                                      }`}
+                                      data-testid={`status-select-${goal.id}`}
+                                    >
+                                      <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      {statusOptions.filter(s => s.value !== 'archived').map(status => (
+                                        <SelectItem key={status.value} value={status.value}>
+                                          <div className="flex items-center gap-2">
+                                            <div className={`w-2 h-2 rounded-full ${status.color}`} />
+                                            <span>{status.label}</span>
+                                          </div>
+                                        </SelectItem>
+                                      ))}
+                                    </SelectContent>
+                                  </Select>
                                 </div>
                                 
                                 {/* Milestone Progress */}
@@ -1542,9 +1552,10 @@ export default function GoalsPage() {
                         {/* Table Header */}
                         {group.goals.length > 0 && (
                           <div className="grid grid-cols-12 gap-2 py-2 text-xs font-medium text-muted-foreground border-b mb-1">
-                            <div className="col-span-1">Status</div>
-                            <div className="col-span-6">Title</div>
-                            <div className="col-span-3">Milestone progress</div>
+                            <div className="col-span-1"></div>
+                            <div className="col-span-4">Title</div>
+                            <div className="col-span-2">Status</div>
+                            <div className="col-span-3">Milestones</div>
                             <div className="col-span-2 text-right">Due by</div>
                           </div>
                         )}
@@ -1565,8 +1576,8 @@ export default function GoalsPage() {
                                     className="grid grid-cols-12 gap-2 py-3 items-center hover:bg-muted/20 transition-colors cursor-pointer group"
                                     data-testid={`goal-row-${goal.id}`}
                                   >
-                                    {/* Expand toggle + Status */}
-                                    <div className="col-span-1 flex items-center gap-1">
+                                    {/* Expand toggle */}
+                                    <div className="col-span-1 flex items-center justify-center">
                                       {totalMilestones > 0 && (
                                         <button
                                           onClick={(e) => {
@@ -1583,33 +1594,11 @@ export default function GoalsPage() {
                                           )}
                                         </button>
                                       )}
-                                      <button
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          const nextStatus = goal.status === 'on_track' ? 'completed' : 
-                                                            goal.status === 'completed' ? 'off_track' : 'on_track';
-                                          updateGoalStatusMutation.mutate({ goalId: goal.id, status: nextStatus });
-                                        }}
-                                        className="p-0.5"
-                                        data-testid={`status-toggle-${goal.id}`}
-                                      >
-                                        <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center
-                                          ${goal.status === 'completed' ? 'bg-emerald-500 border-emerald-500 text-white' :
-                                            goal.status === 'off_track' ? 'bg-amber-500 border-amber-500 text-white' :
-                                            goal.status === 'failed' ? 'bg-rose-500 border-rose-500 text-white' :
-                                            'border-cyan-500 text-cyan-500 hover:bg-cyan-50 dark:hover:bg-cyan-950'
-                                          }`}
-                                        >
-                                          {goal.status === 'completed' && <CheckCircle2 className="h-3 w-3" />}
-                                          {goal.status === 'off_track' && <span className="text-[10px] font-bold">!</span>}
-                                          {goal.status === 'failed' && <span className="text-[10px] font-bold">X</span>}
-                                        </div>
-                                      </button>
                                     </div>
                                     
                                     {/* Title */}
                                     <div 
-                                      className="col-span-6"
+                                      className="col-span-4"
                                       onClick={() => setLocation(`/goals/${goal.id}`)}
                                     >
                                       <span className={`text-sm group-hover:text-cyan-600 transition-colors
@@ -1617,6 +1606,37 @@ export default function GoalsPage() {
                                       >
                                         {goal.title}
                                       </span>
+                                    </div>
+                                    
+                                    {/* Inline Status Selector */}
+                                    <div className="col-span-2" onClick={(e) => e.stopPropagation()}>
+                                      <Select
+                                        value={goal.status || 'on_track'}
+                                        onValueChange={(value) => updateGoalStatusMutation.mutate({ goalId: goal.id, status: value })}
+                                      >
+                                        <SelectTrigger 
+                                          className={`h-7 w-full text-xs font-medium border-0 ${
+                                            goal.status === 'completed' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400' :
+                                            goal.status === 'off_track' ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400' :
+                                            goal.status === 'failed' ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400' :
+                                            goal.status === 'archived' ? 'bg-slate-100 text-slate-700 dark:bg-slate-900/30 dark:text-slate-400' :
+                                            'bg-cyan-100 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400'
+                                          }`}
+                                          data-testid={`status-select-${goal.id}`}
+                                        >
+                                          <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                          {statusOptions.filter(s => s.value !== 'archived').map(status => (
+                                            <SelectItem key={status.value} value={status.value}>
+                                              <div className="flex items-center gap-2">
+                                                <div className={`w-2 h-2 rounded-full ${status.color}`} />
+                                                <span>{status.label}</span>
+                                              </div>
+                                            </SelectItem>
+                                          ))}
+                                        </SelectContent>
+                                      </Select>
                                     </div>
                                     
                                     {/* Milestone Progress */}
