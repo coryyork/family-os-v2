@@ -9666,10 +9666,11 @@ export class DatabaseStorage implements IStorage {
     let publicToken: string | null = null;
     
     if (isPublic) {
-      // Generate a unique public token
+      // Generate a unique public token - always regenerate when enabling
       const { nanoid } = await import('nanoid');
       publicToken = nanoid(16);
     }
+    // When disabling (isPublic = false), publicToken becomes null, invalidating old URLs
     
     await db
       .update(todoTemplateAssignments)

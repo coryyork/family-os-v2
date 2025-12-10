@@ -11740,24 +11740,29 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
         return res.status(400).json({ error: "Invalid option" });
       }
 
-      // For public votes, we create a pseudo-user ID based on voter name + token
-      // This prevents the same name from voting multiple times
-      const { nanoid } = await import('nanoid');
-      const pseudoUserId = `public_${nanoid(8)}_${voterName.trim().toLowerCase().replace(/\s+/g, '_')}`;
+      // Create a deterministic pseudo-user ID based on normalized voter name + token
+      // This ensures the same name can only vote once per assignment
+      const normalizedName = voterName.trim().toLowerCase().replace(/\s+/g, '_');
+      const pseudoUserId = `public_${token}_${normalizedName}`;
       
       const config = assignment.config as { multipleVotes?: boolean } | null;
       const multipleVotes = config?.multipleVotes === true;
 
-      // If single-choice mode, we can't easily remove previous votes for public users
-      // since they don't have persistent sessions. We'll just add the vote.
-      // For production, you might want to use cookies or localStorage tracking.
+      // If single-choice mode, remove any existing votes from this voter for other options
+      if (!multipleVotes) {
+        const existingOptions = await storage.getPublicVotingOptions(assignment.id);
+        for (const existingOption of existingOptions) {
+          // Try to remove any existing vote from this voter
+          await storage.removeVote(existingOption.id, pseudoUserId);
+        }
+      }
       
       await storage.castVote(optionId, pseudoUserId);
       
       // Get updated options
       const options = await storage.getPublicVotingOptions(assignment.id);
       
-      res.json({ success: true, options });
+      res.json({ success: true, options, voterId: pseudoUserId });
     } catch (error) {
       console.error("Error casting public vote:", error);
       next(error);

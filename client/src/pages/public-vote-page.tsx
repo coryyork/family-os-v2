@@ -71,7 +71,8 @@ export default function PublicVotePage() {
       return res.json();
     },
     onSuccess: (data, optionId) => {
-      const newVotes = new Set(hasVoted);
+      // In single choice mode, the server removes previous votes, so we only track the current one
+      const newVotes = new Set<string>();
       newVotes.add(optionId);
       setHasVoted(newVotes);
       localStorage.setItem(`vote_${token}_votes`, JSON.stringify([...newVotes]));
