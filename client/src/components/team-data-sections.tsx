@@ -1346,13 +1346,13 @@ function TodosSection({ todos, stats }: { todos: Todo[]; stats: TeamMeetingData[
   );
 }
 
-// Issue Priority Options
+// Issue Priority Options - Level 5 is highest (Critical), Level 1 is lowest (Info)
 const ISSUE_PRIORITY_OPTIONS = [
-  { value: '1', label: 'Critical', color: 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300' },
-  { value: '2', label: 'High', color: 'bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-300' },
+  { value: '5', label: 'Critical', color: 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300' },
+  { value: '4', label: 'High', color: 'bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-300' },
   { value: '3', label: 'Medium', color: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300' },
-  { value: '4', label: 'Low', color: 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300' },
-  { value: '5', label: 'Info', color: 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300' },
+  { value: '2', label: 'Low', color: 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300' },
+  { value: '1', label: 'Info', color: 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300' },
 ];
 
 // Issues Section
