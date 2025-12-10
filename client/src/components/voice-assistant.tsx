@@ -622,11 +622,12 @@ export function VoiceAssistant() {
       audioContextRef.current = null;
     }
     
-    // Close WebSocket IMMEDIATELY
+    // Close WebSocket IMMEDIATELY with normal close code to prevent auto-reconnect
     if (wsRef.current) {
       if (wsRef.current.readyState === WebSocket.OPEN || wsRef.current.readyState === WebSocket.CONNECTING) {
-        wsRef.current.close();
-        console.log('🔌 WebSocket closed');
+        // Use code 1000 (normal closure) to signal intentional close and prevent reconnection attempts
+        wsRef.current.close(1000, 'cleanup');
+        console.log('🔌 WebSocket closed (normal cleanup)');
       }
       wsRef.current = null;
     }

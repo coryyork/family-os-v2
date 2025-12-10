@@ -4899,6 +4899,33 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Serve user avatar by userId - returns profile photo or 404 if not set
+  app.get("/api/avatar/:userId", async (req, res, next) => {
+    try {
+      const { userId } = req.params;
+      
+      // Get user's profile photo path
+      const user = await storage.getUser(userId);
+      if (!user || !user.profilePhotoPath) {
+        return res.sendStatus(404);
+      }
+      
+      // Serve the profile photo from object storage
+      const { ObjectStorageService, ObjectNotFoundError } = await import('./objectStorage');
+      const objectStorageService = new ObjectStorageService();
+      
+      const objectFile = await objectStorageService.getObjectEntityFile(`/objects/${user.profilePhotoPath}`);
+      objectStorageService.downloadObject(objectFile, res);
+    } catch (error) {
+      console.error("Error serving avatar:", error);
+      const { ObjectNotFoundError } = await import('./objectStorage');
+      if (error instanceof ObjectNotFoundError) {
+        return res.sendStatus(404);
+      }
+      return res.sendStatus(500);
+    }
+  });
+
   // Daily Pulse routes
   app.post("/api/daily-pulse", requireAuth, async (req, res, next) => {
     try {
