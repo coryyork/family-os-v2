@@ -469,6 +469,7 @@ export const scorecardLineItems = pgTable("scorecard_line_items", {
   isPulse: boolean("is_pulse").default(false), // Identifies if this is part of a pulse metric group
   isEditable: boolean("is_editable").default(true), // Only daily pulse metrics are editable; others auto-calculate
   sortOrder: integer("sort_order").default(0), // User's personal sort order for My Day Zero dashboard
+  privateToTeam: boolean("private_to_team").default(false), // If true, metric can only be added to its team's scorecard
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
