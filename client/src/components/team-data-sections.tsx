@@ -1302,9 +1302,9 @@ function TodosSection({ todos, stats }: { todos: Todo[]; stats: TeamMeetingData[
                           </SelectTrigger>
                           <SelectContent>
                             <SelectItem value="unassigned">Unassigned</SelectItem>
-                            {teamMembers.map((member) => (
-                              <SelectItem key={member.userId} value={member.userId}>
-                                {member.userName}
+                            {teamMembers.map((member: any) => (
+                              <SelectItem key={member.id} value={member.id}>
+                                {member.firstName} {member.lastName}
                               </SelectItem>
                             ))}
                           </SelectContent>
