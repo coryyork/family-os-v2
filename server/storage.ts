@@ -7,7 +7,7 @@ import {
   visionMaps, visionAnnuals, visionAnnualGoalSlots, visionQuarterlies, visionQuarterlyGoalSlots, dailyPulseReports,
   processMaps, processStages, processMapTeams, walletPassRegistrations,
   activityRingChallenges, activityRingChallengeDays, activityRingTrophies,
-  todoTemplates, todoTemplateAssignments, todoIceIdeas, todoAiResearchQueries, todoVotingOptions, todoVotes,
+  todoTemplates, todoTemplateAssignments, todoIceIdeas, todoAiResearchQueries, todoVotingOptions, todoVotes, publicVotes,
   type Company, type InsertCompany,
   type Team, type InsertTeam,
   type TeamMember, type InsertTeamMember,
@@ -662,6 +662,9 @@ export interface IStorage {
   togglePublicVoting(assignmentId: string, isPublic: boolean): Promise<{ isPublic: boolean; publicToken: string | null }>;
   getTemplateAssignmentByPublicToken(publicToken: string): Promise<TodoTemplateAssignment | null>;
   getPublicVotingOptions(assignmentId: string): Promise<(TodoVotingOption & { voteCount: number; author: { name: string } })[]>;
+  castPublicVote(optionId: string, voterName: string, voterHash: string): Promise<void>;
+  removePublicVote(optionId: string, voterHash: string): Promise<void>;
+  getPublicVotesByVoterHash(assignmentId: string, voterHash: string): Promise<string[]>;
 }
 
 // Helper function to calculate period bounds for scorecard entries
@@ -9710,11 +9713,18 @@ export class DatabaseStorage implements IStorage {
 
     const result = await Promise.all(
       options.map(async (option) => {
-        // Get vote count
-        const [voteCount] = await db
+        // Get vote count from both authenticated users (todoVotes) and public voters (publicVotes)
+        const [authVoteCount] = await db
           .select({ count: sql<number>`count(*)` })
           .from(todoVotes)
           .where(eq(todoVotes.optionId, option.id));
+
+        const [publicVoteCount] = await db
+          .select({ count: sql<number>`count(*)` })
+          .from(publicVotes)
+          .where(eq(publicVotes.optionId, option.id));
+
+        const totalVoteCount = Number(authVoteCount?.count || 0) + Number(publicVoteCount?.count || 0);
 
         // Get author name
         const [author] = await db
@@ -9725,13 +9735,55 @@ export class DatabaseStorage implements IStorage {
 
         return {
           ...option,
-          voteCount: Number(voteCount?.count || 0),
+          voteCount: totalVoteCount,
           author: { name: author?.name || 'Anonymous' },
         };
       })
     );
 
     return result;
+  }
+
+  async castPublicVote(optionId: string, voterName: string, voterHash: string): Promise<void> {
+    await db
+      .insert(publicVotes)
+      .values({ optionId, voterName, voterHash })
+      .onConflictDoNothing();
+  }
+
+  async removePublicVote(optionId: string, voterHash: string): Promise<void> {
+    await db
+      .delete(publicVotes)
+      .where(
+        and(
+          eq(publicVotes.optionId, optionId),
+          eq(publicVotes.voterHash, voterHash)
+        )
+      );
+  }
+
+  async getPublicVotesByVoterHash(assignmentId: string, voterHash: string): Promise<string[]> {
+    // Get all options for this assignment
+    const options = await db
+      .select({ id: todoVotingOptions.id })
+      .from(todoVotingOptions)
+      .where(eq(todoVotingOptions.assignmentId, assignmentId));
+
+    const optionIds = options.map(o => o.id);
+    if (optionIds.length === 0) return [];
+
+    // Get all votes by this voter for these options
+    const votes = await db
+      .select({ optionId: publicVotes.optionId })
+      .from(publicVotes)
+      .where(
+        and(
+          inArray(publicVotes.optionId, optionIds),
+          eq(publicVotes.voterHash, voterHash)
+        )
+      );
+
+    return votes.map(v => v.optionId);
   }
 }
 
