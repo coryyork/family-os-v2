@@ -5434,6 +5434,45 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Get all accessible scorecard line items for adding to any scorecard
+  // Returns: all company metrics that are either:
+  // 1. Not private to team (privateToTeam = false), OR
+  // 2. Private but user is a member of that team
+  app.get("/api/company/accessible-scorecard-line-items", requireAuth, async (req, res, next) => {
+    try {
+      const companyId = req.user!.companyId;
+      const userId = req.user!.id;
+      
+      // Get all company line items
+      const allLineItems = await storage.getCompanyScorecardLineItemsWithLatestEntries(companyId);
+      
+      // Get user's team memberships
+      const userTeamMemberships = await storage.getUserTeamMemberships(userId);
+      const userTeamIds = new Set(userTeamMemberships.map(m => m.teamId));
+      
+      // Filter line items based on privateToTeam flag
+      const accessibleLineItems = allLineItems.filter(item => {
+        // If not private to team, anyone in the company can access
+        if (!item.privateToTeam) {
+          return true;
+        }
+        // If private to team, user must be a member of that team
+        if (item.teamId && userTeamIds.has(item.teamId)) {
+          return true;
+        }
+        // Also allow if user owns the item (even if private)
+        if (item.ownerId === userId) {
+          return true;
+        }
+        return false;
+      });
+      
+      res.json(accessibleLineItems);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   app.post("/api/scorecard-line-items", requireAuth, async (req, res, next) => {
     try {
       const validatedData = insertScorecardLineItemSchema.parse(req.body);
