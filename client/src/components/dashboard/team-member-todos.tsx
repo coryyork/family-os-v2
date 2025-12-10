@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Settings, User, Calendar, CheckCircle2, Circle, Target, FolderOpen, AlertTriangle, TrendingUp, Zap, Cpu, Activity, CheckCheck, Plus, Send, Clock, AlertCircle, Users, ExternalLink, ChevronDown, ChevronUp, GripVertical } from "lucide-react";
+import { Settings, User, Calendar, CheckCircle2, Circle, Target, FolderOpen, AlertTriangle, TrendingUp, Zap, Cpu, Activity, CheckCheck, Plus, Send, Clock, AlertCircle, Users, ExternalLink, ChevronDown, ChevronUp, GripVertical, BarChart3 } from "lucide-react";
 import { format, isToday, isYesterday, formatDistanceToNow, startOfDay, endOfDay, parseISO, isBefore, isSameDay } from "date-fns";
 import { apiRequest } from "@/lib/queryClient";
 import type { Todo, User as UserType, TeamMember, DashboardPreferences } from "@shared/schema";
@@ -332,6 +332,88 @@ const UserIssues = ({ userId }: { userId: string }) => {
       ))}
       {openIssues.length > 3 && (
         <p className="text-[10px] text-muted-foreground text-center">+{openIssues.length - 3} more issues</p>
+      )}
+    </div>
+  );
+};
+
+// UserScorecardCount component - displays the count of daily metrics
+const UserScorecardCount = ({ userId }: { userId: string }) => {
+  const { data: lineItems } = useQuery({
+    queryKey: [`/api/users/${userId}/scorecard-line-items`],
+    enabled: !!userId,
+    staleTime: 5 * 60 * 1000,
+  });
+  
+  const dailyMetrics = Array.isArray(lineItems) 
+    ? lineItems.filter((item: any) => item.frequency === 'daily')
+    : [];
+  
+  return <span className="text-xs text-muted-foreground">({dailyMetrics.length} daily)</span>;
+};
+
+// UserScorecard component - displays daily metrics owned by the user
+const UserScorecard = ({ userId }: { userId: string }) => {
+  const { data: lineItems, isLoading } = useQuery({
+    queryKey: [`/api/users/${userId}/scorecard-line-items`],
+    enabled: !!userId,
+    staleTime: 5 * 60 * 1000,
+  });
+
+  if (isLoading) {
+    return <div className="text-xs text-muted-foreground">Loading metrics...</div>;
+  }
+
+  // Filter to only show daily metrics
+  const dailyMetrics = Array.isArray(lineItems) 
+    ? lineItems.filter((item: any) => item.frequency === 'daily')
+    : [];
+
+  if (!dailyMetrics || dailyMetrics.length === 0) {
+    return <div className="text-xs text-muted-foreground italic">No daily metrics</div>;
+  }
+
+  const formatValue = (value: number | null | undefined, format: string) => {
+    if (value === null || value === undefined) return '-';
+    if (format === 'currency') return `$${value.toLocaleString()}`;
+    if (format === 'percentage') return `${value}%`;
+    return value.toLocaleString();
+  };
+
+  const getValueColor = (item: any) => {
+    if (!item.latestEntry?.value || !item.goal) return '';
+    const value = item.latestEntry.value;
+    const goal = item.goal;
+    const direction = item.goalDirection || 'above';
+    
+    if (direction === 'above') {
+      return value >= goal ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400';
+    } else {
+      return value <= goal ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400';
+    }
+  };
+
+  return (
+    <div className="space-y-2">
+      {dailyMetrics.slice(0, 4).map((item: any) => (
+        <div 
+          key={item.id}
+          className="flex items-center justify-between p-2 rounded-lg bg-muted/30 hover:bg-muted/50 transition-colors"
+          data-testid={`scorecard-item-${item.id}`}
+        >
+          <div className="flex-1 min-w-0">
+            <p className="text-xs font-medium leading-tight line-clamp-1">{item.name}</p>
+            {item.unit && (
+              <p className="text-[10px] text-muted-foreground">{item.unit}</p>
+            )}
+          </div>
+          <div className={`text-sm font-semibold ${getValueColor(item)}`}>
+            {formatValue(item.latestEntry?.value, item.format || 'number')}
+          </div>
+        </div>
+      ))}
+      {dailyMetrics.length > 4 && (
+        <p className="text-[10px] text-muted-foreground text-center">+{dailyMetrics.length - 4} more metrics</p>
       )}
     </div>
   );
@@ -1763,6 +1845,20 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                         )}
                       </div>
                     )}
+                    </CollapsibleContent>
+                  </Collapsible>
+
+                  {/* Scorecard Section - Collapsible */}
+                  <Collapsible defaultOpen={false}>
+                    <CollapsibleTrigger className="flex items-center gap-2 w-full hover:bg-muted/50 rounded-lg p-1 -m-1 transition-colors group">
+                      <BarChart3 className="h-4 w-4 text-cyan-500" />
+                      <h4 className="text-sm font-semibold text-gray-900 dark:text-gray-100">Scorecard</h4>
+                      <UserScorecardCount userId={member.id} />
+                      <ChevronDown className="h-4 w-4 ml-auto text-muted-foreground group-data-[state=open]:hidden" />
+                      <ChevronUp className="h-4 w-4 ml-auto text-muted-foreground group-data-[state=closed]:hidden" />
+                    </CollapsibleTrigger>
+                    <CollapsibleContent className="mt-3">
+                      <UserScorecard userId={member.id} />
                     </CollapsibleContent>
                   </Collapsible>
                 </SortableMemberCard>

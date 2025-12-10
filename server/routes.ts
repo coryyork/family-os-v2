@@ -5420,12 +5420,12 @@ export function registerRoutes(app: Express): Server {
   });
 
   // Scorecard Line Item Routes (filtered by active company for multi-org isolation)
-  // This endpoint returns only line items owned by the user for the My Day Zero dashboard
+  // This endpoint returns only line items owned by the specified user
   app.get("/api/users/:userId/scorecard-line-items", requireAuth, async (req, res, next) => {
     try {
-      const userId = req.user!.id;
+      const { userId } = req.params;
       const companyId = req.user!.companyId;
-      // Get all company line items and filter to only those owned by the current user
+      // Get all company line items and filter to only those owned by the specified user
       const allLineItems = await storage.getCompanyScorecardLineItemsWithLatestEntries(companyId);
       const userOwnedLineItems = allLineItems.filter(item => item.ownerId === userId);
       res.json(userOwnedLineItems);
