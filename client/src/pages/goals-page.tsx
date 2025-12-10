@@ -453,6 +453,9 @@ export default function GoalsPage() {
   const [showNewItemDialog, setShowNewItemDialog] = useState<boolean>(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState<boolean>(false);
   const [goalToDelete, setGoalToDelete] = useState<GoalWithMilestones | null>(null);
+  const [collapsedOwners, setCollapsedOwners] = useState<Record<string, boolean>>({});
+  const [addingGoalForOwner, setAddingGoalForOwner] = useState<string | null>(null);
+  const [inlineGoalTitles, setInlineGoalTitles] = useState<Record<string, string>>({});
 
 
   // Get team members for current team
@@ -474,7 +477,7 @@ export default function GoalsPage() {
     setQuickGoalAssignee(user.id);
   }
 
-  // Create goal mutation
+  // Create goal mutation (for quick create form)
   const createGoalMutation = useMutation({
     mutationFn: async (goalData: any) => {
       const res = await apiRequest("POST", "/api/goals", goalData);
@@ -492,6 +495,34 @@ export default function GoalsPage() {
       });
     },
     onError: (error) => {
+      toast({
+        title: "Error",
+        description: "Failed to create goal",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Inline goal creation mutation (for per-owner inline forms)
+  const inlineCreateGoalMutation = useMutation({
+    mutationFn: async (goalData: any) => {
+      const res = await apiRequest("POST", "/api/goals", goalData);
+      return await res.json();
+    },
+    onSuccess: (_data, variables) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "goals"] });
+      // Clear the title for this owner but keep the form open
+      const assigneeId = variables.assigneeId || 'unassigned';
+      setInlineGoalTitles(prev => ({
+        ...prev,
+        [assigneeId]: ""
+      }));
+      toast({
+        title: "Success",
+        description: "Goal added successfully",
+      });
+    },
+    onError: () => {
       toast({
         title: "Error",
         description: "Failed to create goal",
@@ -770,26 +801,95 @@ export default function GoalsPage() {
   // Count completed goals that are not archived
   const completedGoalsCount = goals?.filter(goal => goal.status === 'completed' && !(goal as any).archived).length || 0;
 
-  // Group goals by owner
+  // Toggle owner section collapse
+  const toggleOwnerCollapse = (ownerId: string) => {
+    setCollapsedOwners(prev => ({
+      ...prev,
+      [ownerId]: !prev[ownerId]
+    }));
+  };
+
+  // Get inline goal title for a specific owner
+  const getInlineGoalTitle = (ownerId: string) => inlineGoalTitles[ownerId] || "";
+  
+  // Set inline goal title for a specific owner
+  const setInlineGoalTitle = (ownerId: string, title: string) => {
+    setInlineGoalTitles(prev => ({
+      ...prev,
+      [ownerId]: title
+    }));
+  };
+
+  // Create inline goal for a specific owner
+  const createInlineGoal = (assigneeId: string) => {
+    const title = getInlineGoalTitle(assigneeId);
+    if (!title.trim()) {
+      toast({
+        title: "Error",
+        description: "Goal title is required",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (selectedTeamId === "ALL") {
+      toast({
+        title: "Error",
+        description: "Please select a specific team to create a goal",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    // Use the dedicated inline mutation that keeps form open
+    inlineCreateGoalMutation.mutate({
+      title: title,
+      description: "",
+      status: "on_track",
+      assigneeId: assigneeId === 'unassigned' ? null : assigneeId,
+      dueDate: null,
+      priority: "personal",
+      teamIds: selectedTeamId ? [selectedTeamId] : []
+    });
+  };
+
+  // Group goals by owner - include all team members
   const groupedGoals = (() => {
     if (!groupByOwner) return null;
     
     const groups: Record<string, { owner: { id: string; name: string; profilePhoto?: string | null }; goals: GoalWithMilestones[] }> = {};
     
+    // First, add all team members as groups (even if they have no goals)
+    teamMembers?.forEach(member => {
+      groups[member.id] = {
+        owner: {
+          id: member.id,
+          name: member.name || `${member.firstName || ''} ${member.lastName || ''}`.trim() || 'Unknown',
+          profilePhoto: member.profilePhoto
+        },
+        goals: []
+      };
+    });
+    
+    // Add unassigned group
+    groups['unassigned'] = {
+      owner: {
+        id: 'unassigned',
+        name: 'Unassigned',
+        profilePhoto: null
+      },
+      goals: []
+    };
+    
+    // Assign goals to their owners
     filteredGoals.forEach(goal => {
       const assigneeId = goal.assigneeId || 'unassigned';
-      if (!groups[assigneeId]) {
-        const member = teamMembers?.find(m => m.id === assigneeId);
-        groups[assigneeId] = {
-          owner: {
-            id: assigneeId,
-            name: assigneeId === 'unassigned' ? 'Unassigned' : (member?.name || `${member?.firstName || ''} ${member?.lastName || ''}`.trim() || 'Unknown'),
-            profilePhoto: member?.profilePhoto
-          },
-          goals: []
-        };
+      if (groups[assigneeId]) {
+        groups[assigneeId].goals.push(goal);
+      } else {
+        // If assignee not found in team members (edge case), add to unassigned
+        groups['unassigned'].goals.push(goal);
       }
-      groups[assigneeId].goals.push(goal);
     });
     
     // Sort groups: Unassigned last, then alphabetically by owner name
@@ -1053,63 +1153,185 @@ export default function GoalsPage() {
               </p>
             </div>
           ) : groupByOwner && groupedGoals ? (
-            // Grouped by owner view
-            groupedGoals.map((group) => (
-              <div key={group.owner.id} className="space-y-3">
-                {/* Owner Section Header */}
-                <div className="flex items-center gap-3 py-3 px-4 bg-muted/50 rounded-lg border sticky top-0 z-10">
-                  <Avatar className="h-10 w-10 border-2 border-primary/20">
-                    <AvatarImage 
-                      src={group.owner.profilePhoto || `/api/avatar/${group.owner.id}`} 
-                      alt={group.owner.name}
-                    />
-                    <AvatarFallback className="bg-primary/10 text-primary font-semibold">
-                      {group.owner.id === 'unassigned' ? (
-                        <UserIcon className="h-5 w-5" />
-                      ) : (
-                        group.owner.name.substring(0, 2).toUpperCase()
-                      )}
-                    </AvatarFallback>
-                  </Avatar>
-                  <div className="flex-1">
-                    <h2 className="font-semibold text-lg">{group.owner.name}</h2>
-                    <p className="text-sm text-muted-foreground">
-                      {group.goals.length} goal{group.goals.length !== 1 ? 's' : ''}
-                    </p>
-                  </div>
-                </div>
+            // Grouped by owner view - ninety.io style
+            <div className="space-y-4">
+              {groupedGoals.map((group) => {
+                const isCollapsed = collapsedOwners[group.owner.id] || false;
                 
-                {/* Goals for this owner */}
-                <div className="space-y-4 pl-2">
-                  {group.goals.map((goal) => {
-                    const statusOption = getStatusOption(goal.status || "on_track");
-                    const priorityOption = getPriorityOption((goal as any).priority || "personal");
+                return (
+                  <Card key={group.owner.id} className="overflow-hidden" data-testid={`owner-section-${group.owner.id}`}>
+                    {/* Owner Section Header */}
+                    <div 
+                      className="flex items-center justify-between py-4 px-5 cursor-pointer hover:bg-muted/30 transition-colors border-b"
+                      onClick={() => toggleOwnerCollapse(group.owner.id)}
+                      data-testid={`toggle-owner-${group.owner.id}`}
+                    >
+                      <div className="flex items-center gap-3">
+                        <Avatar className="h-10 w-10 border-2 border-muted">
+                          <AvatarImage 
+                            src={group.owner.profilePhoto || `/api/avatar/${group.owner.id}`} 
+                            alt={group.owner.name}
+                          />
+                          <AvatarFallback className="bg-muted text-muted-foreground font-semibold">
+                            {group.owner.id === 'unassigned' ? (
+                              <UserIcon className="h-5 w-5" />
+                            ) : (
+                              group.owner.name.substring(0, 2).toUpperCase()
+                            )}
+                          </AvatarFallback>
+                        </Avatar>
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold text-lg">{group.owner.name}</span>
+                          <span className="text-muted-foreground font-medium">{group.goals.length}</span>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <Button 
+                          variant="ghost" 
+                          size="sm" 
+                          className="h-8 w-8 p-0"
+                          data-testid={`button-toggle-owner-${group.owner.id}`}
+                        >
+                          {isCollapsed ? (
+                            <ChevronDown className="h-5 w-5 text-muted-foreground" />
+                          ) : (
+                            <ChevronDown className="h-5 w-5 text-muted-foreground rotate-180" />
+                          )}
+                        </Button>
+                      </div>
+                    </div>
                     
-                    return (
-                      <GoalCard
-                        key={goal.id}
-                        goal={goal}
-                        statusOption={statusOption}
-                        priorityOption={priorityOption}
-                        showArchived={showArchived}
-                        selectedTeamId={selectedTeamId}
-                        teamMembers={teamMembers}
-                        getAssigneeName={getAssigneeName}
-                        setLocation={setLocation}
-                        handleDeleteClick={handleDeleteClick}
-                        updateGoalStatusMutation={updateGoalStatusMutation}
-                        updateGoalAssigneeMutation={updateGoalAssigneeMutation}
-                        updateGoalTargetDateMutation={updateGoalTargetDateMutation}
-                        updateGoalPriorityMutation={updateGoalPriorityMutation}
-                        toggleMilestoneMutation={toggleMilestoneMutation}
-                        statusOptions={statusOptions}
-                        priorityOptions={priorityOptions}
-                      />
-                    );
-                  })}
-                </div>
-              </div>
-            ))
+                    {/* Collapsible Content */}
+                    {!isCollapsed && (
+                      <div className="px-5 py-2">
+                        {/* Table Header */}
+                        {group.goals.length > 0 && (
+                          <div className="grid grid-cols-12 gap-4 py-2 text-xs font-medium text-muted-foreground border-b mb-1">
+                            <div className="col-span-1">Status</div>
+                            <div className="col-span-8">Title</div>
+                            <div className="col-span-3 text-right">Due by</div>
+                          </div>
+                        )}
+                        
+                        {/* Goals rows */}
+                        {group.goals.length > 0 ? (
+                          <div className="divide-y">
+                            {group.goals.map((goal) => {
+                              const statusOption = getStatusOption(goal.status || "on_track");
+                              
+                              return (
+                                <div 
+                                  key={goal.id}
+                                  className="grid grid-cols-12 gap-4 py-3 items-center hover:bg-muted/20 transition-colors cursor-pointer group"
+                                  onClick={() => setLocation(`/goals/${goal.id}`)}
+                                  data-testid={`goal-row-${goal.id}`}
+                                >
+                                  {/* Status indicator */}
+                                  <div className="col-span-1 flex items-center">
+                                    <button
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        // Cycle through statuses
+                                        const nextStatus = goal.status === 'on_track' ? 'completed' : 
+                                                          goal.status === 'completed' ? 'off_track' : 'on_track';
+                                        updateGoalStatusMutation.mutate({ goalId: goal.id, status: nextStatus });
+                                      }}
+                                      className="p-1"
+                                      data-testid={`status-toggle-${goal.id}`}
+                                    >
+                                      <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center
+                                        ${goal.status === 'completed' ? 'bg-emerald-500 border-emerald-500 text-white' :
+                                          goal.status === 'off_track' ? 'bg-amber-500 border-amber-500 text-white' :
+                                          goal.status === 'failed' ? 'bg-rose-500 border-rose-500 text-white' :
+                                          'border-cyan-500 text-cyan-500 hover:bg-cyan-50 dark:hover:bg-cyan-950'
+                                        }`}
+                                      >
+                                        {goal.status === 'completed' && <CheckCircle2 className="h-3.5 w-3.5" />}
+                                        {goal.status === 'off_track' && <span className="text-xs font-bold">!</span>}
+                                        {goal.status === 'failed' && <span className="text-xs font-bold">X</span>}
+                                      </div>
+                                    </button>
+                                  </div>
+                                  
+                                  {/* Title */}
+                                  <div className="col-span-8">
+                                    <span className={`text-sm group-hover:text-cyan-600 transition-colors
+                                      ${goal.status === 'completed' ? 'line-through text-muted-foreground' : ''}`}
+                                    >
+                                      {goal.title}
+                                    </span>
+                                  </div>
+                                  
+                                  {/* Due date */}
+                                  <div className="col-span-3 text-right text-sm text-muted-foreground">
+                                    {goal.dueDate ? format(new Date(goal.dueDate), 'MMM d') : '-'}
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <p className="text-sm text-muted-foreground py-4 text-center">
+                            {group.owner.name} has no goals for the selected filters.
+                          </p>
+                        )}
+                        
+                        {/* Add Goal inline form or link */}
+                        {!showArchived && (
+                          <div className="pt-3 pb-2">
+                            {addingGoalForOwner === group.owner.id ? (
+                              <div className="flex items-center gap-2">
+                                <Input
+                                  placeholder="Enter goal title..."
+                                  value={getInlineGoalTitle(group.owner.id)}
+                                  onChange={(e) => setInlineGoalTitle(group.owner.id, e.target.value)}
+                                  onKeyPress={(e) => {
+                                    if (e.key === 'Enter') {
+                                      createInlineGoal(group.owner.id);
+                                    }
+                                  }}
+                                  className="flex-1 h-9"
+                                  autoFocus
+                                  data-testid={`input-inline-goal-${group.owner.id}`}
+                                />
+                                <Button
+                                  size="sm"
+                                  onClick={() => createInlineGoal(group.owner.id)}
+                                  disabled={inlineCreateGoalMutation.isPending}
+                                  data-testid={`button-save-inline-goal-${group.owner.id}`}
+                                >
+                                  {inlineCreateGoalMutation.isPending ? 'Adding...' : 'Add'}
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  onClick={() => {
+                                    setAddingGoalForOwner(null);
+                                    setInlineGoalTitle(group.owner.id, "");
+                                  }}
+                                  data-testid={`button-cancel-inline-goal-${group.owner.id}`}
+                                >
+                                  Cancel
+                                </Button>
+                              </div>
+                            ) : (
+                              <button
+                                onClick={() => setAddingGoalForOwner(group.owner.id)}
+                                className="text-sm text-orange-500 hover:text-orange-600 font-medium flex items-center gap-1"
+                                data-testid={`button-add-goal-${group.owner.id}`}
+                              >
+                                <Plus className="h-4 w-4" />
+                                Add Goal
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </Card>
+                );
+              })}
+            </div>
           ) : (
             // Flat list view
             filteredGoals.map((goal) => {
