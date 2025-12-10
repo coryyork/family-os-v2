@@ -20,8 +20,13 @@ import {
   Crown,
   Circle,
   User,
-  Phone
+  Phone,
+  BarChart3,
+  Building2,
+  GitBranch,
+  AlertTriangle
 } from "lucide-react";
+import { Link } from "wouter";
 import { Progress } from "@/components/ui/progress";
 import { format, formatDistanceToNow } from "date-fns";
 import Sidebar from "@/components/layout/sidebar";
@@ -109,6 +114,34 @@ export default function ProfilePage() {
     queryKey: [`/api/users/${userId}/goals`],
     enabled: !!userId,
   });
+
+  // Get user's issues
+  const { data: userIssues = [] } = useQuery<any[]>({
+    queryKey: [`/api/users/${userId}/issues`],
+    enabled: !!userId,
+  });
+
+  // Get user's scorecard metrics
+  const { data: userScorecardItems = [] } = useQuery<any[]>({
+    queryKey: [`/api/users/${userId}/scorecard-line-items`],
+    enabled: !!userId,
+  });
+
+  // Get org chart seats (filter for user's seats)
+  const { data: allOrgChartSeats = [] } = useQuery<any[]>({
+    queryKey: ["/api/org-chart/seats"],
+    enabled: !!userId,
+  });
+  const userOrgChartSeats = allOrgChartSeats.filter((seat: any) => seat.assignedUserId === userId);
+
+  // Get all process maps to find stages owned by user's seats
+  const { data: processMaps = [] } = useQuery<any[]>({
+    queryKey: ["/api/process-maps"],
+    enabled: !!userId,
+  });
+
+  // Get process stages for all maps the user might own (via their seats)
+  const userSeatIds = userOrgChartSeats.map((seat: any) => seat.id);
 
   const getUserInitials = (name: string) => {
     return name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
@@ -447,41 +480,43 @@ export default function ProfilePage() {
                         {userGoals.length > 0 ? (
                           <div className="space-y-4">
                             {userGoals.map((goal) => (
-                              <div key={goal.id} className="p-4 border rounded-lg">
-                                <div className="flex items-center justify-between">
-                                  <div className="flex items-center gap-4">
-                                    <div className="w-12 h-12 bg-blue-500 bg-opacity-10 rounded-lg flex items-center justify-center">
-                                      <Target className="h-6 w-6 text-blue-500" />
-                                    </div>
-                                    <div className="flex-1">
-                                      <h4 className="font-medium text-foreground">{goal.title}</h4>
-                                      {goal.description && (
-                                        <p className="text-muted-foreground text-sm mt-1">{goal.description}</p>
-                                      )}
-                                      <div className="flex items-center gap-4 mt-2 text-sm text-muted-foreground">
-                                        {goal.dueDate && (
-                                          <span className="flex items-center gap-1">
-                                            <Calendar className="h-3 w-3" />
-                                            Due: {format(new Date(goal.dueDate), 'MMM dd, yyyy')}
-                                          </span>
+                              <Link key={goal.id} href={`/goals/${goal.id}`} className="block">
+                                <div className="p-4 border rounded-lg hover:bg-muted/50 transition-colors cursor-pointer">
+                                  <div className="flex items-center justify-between">
+                                    <div className="flex items-center gap-4">
+                                      <div className="w-12 h-12 bg-blue-500 bg-opacity-10 rounded-lg flex items-center justify-center">
+                                        <Target className="h-6 w-6 text-blue-500" />
+                                      </div>
+                                      <div className="flex-1">
+                                        <h4 className="font-medium text-foreground">{goal.title}</h4>
+                                        {goal.description && (
+                                          <p className="text-muted-foreground text-sm mt-1">{goal.description}</p>
                                         )}
-                                        <Badge variant="outline" className="text-xs">
-                                          {goal.status === 'on_track' ? 'On Track' : 
-                                           goal.status === 'at_risk' ? 'At Risk' : 
-                                           goal.status === 'off_track' ? 'Off Track' : 
-                                           goal.status === 'completed' ? 'Completed' : 'Unknown'}
-                                        </Badge>
+                                        <div className="flex items-center gap-4 mt-2 text-sm text-muted-foreground">
+                                          {goal.dueDate && (
+                                            <span className="flex items-center gap-1">
+                                              <Calendar className="h-3 w-3" />
+                                              Due: {format(new Date(goal.dueDate), 'MMM dd, yyyy')}
+                                            </span>
+                                          )}
+                                          <Badge variant="outline" className="text-xs">
+                                            {goal.status === 'on_track' ? 'On Track' : 
+                                             goal.status === 'at_risk' ? 'At Risk' : 
+                                             goal.status === 'off_track' ? 'Off Track' : 
+                                             goal.status === 'completed' ? 'Completed' : 'Unknown'}
+                                          </Badge>
+                                        </div>
                                       </div>
                                     </div>
-                                  </div>
-                                  <div className="flex items-center gap-3">
-                                    <Progress value={goal.progress || 0} className="w-24" />
-                                    <span className="text-sm font-medium min-w-[40px]">
-                                      {goal.progress || 0}%
-                                    </span>
+                                    <div className="flex items-center gap-3">
+                                      <Progress value={goal.progress || 0} className="w-24" />
+                                      <span className="text-sm font-medium min-w-[40px]">
+                                        {goal.progress || 0}%
+                                      </span>
+                                    </div>
                                   </div>
                                 </div>
-                              </div>
+                              </Link>
                             ))}
                           </div>
                         ) : (
@@ -505,51 +540,250 @@ export default function ProfilePage() {
                         {assignedTodos.length > 0 ? (
                           <div className="space-y-3">
                             {assignedTodos.map((todo) => (
-                              <div key={todo.id} className="flex items-center justify-between p-3 border rounded-lg hover:bg-muted/50 transition-colors">
-                                <div className="flex items-center gap-3">
-                                  <Circle className={`h-4 w-4 ${
-                                    todo.status === 'completed' ? 'text-green-600' : 'text-muted-foreground'
-                                  }`} />
-                                  <div className="flex-1">
-                                    <span className={todo.status === 'completed' ? 'line-through text-muted-foreground' : ''}>
-                                      {todo.title}
-                                    </span>
-                                    {todo.dueDate && (
-                                      <div className="text-xs text-muted-foreground flex items-center gap-1 mt-1">
-                                        <Calendar className="h-3 w-3" />
-                                        Due: {format(new Date(todo.dueDate), 'MMM dd, yyyy')}
-                                      </div>
+                              <Link key={todo.id} href={`/todos/${todo.id}`} className="block">
+                                <div className="flex items-center justify-between p-3 border rounded-lg hover:bg-muted/50 transition-colors cursor-pointer">
+                                  <div className="flex items-center gap-3">
+                                    <Circle className={`h-4 w-4 ${
+                                      todo.status === 'completed' ? 'text-green-600' : 'text-muted-foreground'
+                                    }`} />
+                                    <div className="flex-1">
+                                      <span className={todo.status === 'completed' ? 'line-through text-muted-foreground' : ''}>
+                                        {todo.title}
+                                      </span>
+                                      {todo.dueDate && (
+                                        <div className="text-xs text-muted-foreground flex items-center gap-1 mt-1">
+                                          <Calendar className="h-3 w-3" />
+                                          Due: {format(new Date(todo.dueDate), 'MMM dd, yyyy')}
+                                        </div>
+                                      )}
+                                    </div>
+                                  </div>
+                                  <div className="flex items-center gap-2">
+                                    {todo.priority && (
+                                      <Badge 
+                                        variant={
+                                          todo.priority === '1' ? 'destructive' : 
+                                          todo.priority === '2' ? 'default' : 
+                                          'secondary'
+                                        }
+                                        className="text-xs"
+                                      >
+                                        {todo.priority === '1' ? 'High' : 
+                                         todo.priority === '2' ? 'Med' : 'Low'}
+                                      </Badge>
                                     )}
+                                    <Badge variant={todo.status === 'completed' ? 'default' : 'secondary'}>
+                                      {todo.status === 'completed' ? 'Completed' : 
+                                       todo.status === 'in_progress' ? 'In Progress' :
+                                       todo.status === 'blocked' ? 'Blocked' :
+                                       todo.status === 'on_hold' ? 'On Hold' : 'Active'}
+                                    </Badge>
                                   </div>
                                 </div>
-                                <div className="flex items-center gap-2">
-                                  {todo.priority && (
-                                    <Badge 
-                                      variant={
-                                        todo.priority === '1' ? 'destructive' : 
-                                        todo.priority === '2' ? 'default' : 
-                                        'secondary'
-                                      }
-                                      className="text-xs"
-                                    >
-                                      {todo.priority === '1' ? 'High' : 
-                                       todo.priority === '2' ? 'Med' : 'Low'}
-                                    </Badge>
-                                  )}
-                                  <Badge variant={todo.status === 'completed' ? 'default' : 'secondary'}>
-                                    {todo.status === 'completed' ? 'Completed' : 
-                                     todo.status === 'in_progress' ? 'In Progress' :
-                                     todo.status === 'blocked' ? 'Blocked' :
-                                     todo.status === 'on_hold' ? 'On Hold' : 'Active'}
-                                  </Badge>
-                                </div>
-                              </div>
+                              </Link>
                             ))}
                           </div>
                         ) : (
                           <div className="text-center py-8">
                             <CheckSquare className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
                             <p className="text-muted-foreground">No assigned todos</p>
+                          </div>
+                        )}
+                      </CardContent>
+                    </Card>
+
+                    {/* Issues Section */}
+                    <Card>
+                      <CardHeader>
+                        <CardTitle className="flex items-center gap-2">
+                          <AlertTriangle className="h-5 w-5" />
+                          Assigned Issues
+                        </CardTitle>
+                      </CardHeader>
+                      <CardContent>
+                        {userIssues.length > 0 ? (
+                          <div className="space-y-3">
+                            {userIssues.map((issue: any) => (
+                              <Link key={issue.id} href={`/issues/${issue.id}`} className="block">
+                                <div className="flex items-center justify-between p-3 border rounded-lg hover:bg-muted/50 transition-colors cursor-pointer">
+                                  <div className="flex items-center gap-3">
+                                    <AlertTriangle className={`h-4 w-4 ${
+                                      issue.priority === 'critical' ? 'text-red-600' :
+                                      issue.priority === 'high' ? 'text-orange-500' :
+                                      issue.priority === 'medium' ? 'text-yellow-500' : 'text-green-500'
+                                    }`} />
+                                    <div className="flex-1">
+                                      <span className={issue.status === 'resolved' ? 'line-through text-muted-foreground' : ''}>
+                                        {issue.title}
+                                      </span>
+                                      {issue.teamName && (
+                                        <div className="text-xs text-muted-foreground mt-1">
+                                          Team: {issue.teamName}
+                                        </div>
+                                      )}
+                                    </div>
+                                  </div>
+                                  <div className="flex items-center gap-2">
+                                    <Badge 
+                                      variant={
+                                        issue.priority === 'critical' ? 'destructive' : 
+                                        issue.priority === 'high' ? 'default' : 
+                                        'secondary'
+                                      }
+                                      className="text-xs"
+                                    >
+                                      {issue.priority?.charAt(0).toUpperCase() + issue.priority?.slice(1) || 'Medium'}
+                                    </Badge>
+                                    <Badge variant={issue.status === 'resolved' ? 'default' : 'secondary'}>
+                                      {issue.status === 'resolved' ? 'Resolved' : 
+                                       issue.status === 'in_progress' ? 'In Progress' :
+                                       issue.status === 'cancelled' ? 'Cancelled' : 'Open'}
+                                    </Badge>
+                                  </div>
+                                </div>
+                              </Link>
+                            ))}
+                          </div>
+                        ) : (
+                          <div className="text-center py-8">
+                            <AlertTriangle className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
+                            <p className="text-muted-foreground">No assigned issues</p>
+                          </div>
+                        )}
+                      </CardContent>
+                    </Card>
+
+                    {/* Accountability Seats (Org Chart) Section */}
+                    <Card>
+                      <CardHeader>
+                        <CardTitle className="flex items-center gap-2">
+                          <Building2 className="h-5 w-5" />
+                          Accountability Seats
+                        </CardTitle>
+                      </CardHeader>
+                      <CardContent>
+                        {userOrgChartSeats.length > 0 ? (
+                          <div className="space-y-3">
+                            {userOrgChartSeats.map((seat: any) => (
+                              <div key={seat.id} className="flex items-center justify-between p-3 border rounded-lg">
+                                <div className="flex items-center gap-3">
+                                  <Building2 className="h-4 w-4 text-primary" />
+                                  <div className="flex-1">
+                                    <span className="font-medium">{seat.title}</span>
+                                    {seat.roles && seat.roles.length > 0 && (
+                                      <div className="text-xs text-muted-foreground mt-1">
+                                        Roles: {seat.roles.map((r: any) => r.name).join(', ')}
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
+                                <Badge variant="outline">Seat Holder</Badge>
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <div className="text-center py-8">
+                            <Building2 className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
+                            <p className="text-muted-foreground">No accountability seats assigned</p>
+                          </div>
+                        )}
+                      </CardContent>
+                    </Card>
+
+                    {/* Scorecard Metrics Section */}
+                    <Card>
+                      <CardHeader>
+                        <CardTitle className="flex items-center gap-2">
+                          <BarChart3 className="h-5 w-5" />
+                          Scorecard Metrics
+                        </CardTitle>
+                      </CardHeader>
+                      <CardContent>
+                        {userScorecardItems.length > 0 ? (
+                          <div className="space-y-3">
+                            {userScorecardItems.map((item: any) => (
+                              <div key={item.id} className="flex items-center justify-between p-3 border rounded-lg">
+                                <div className="flex items-center gap-3">
+                                  <BarChart3 className="h-4 w-4 text-blue-500" />
+                                  <div className="flex-1">
+                                    <span className="font-medium">{item.name}</span>
+                                    {item.description && (
+                                      <div className="text-xs text-muted-foreground mt-1">{item.description}</div>
+                                    )}
+                                    <div className="text-xs text-muted-foreground mt-1">
+                                      Goal: {item.goalOperator === 'gte' ? '≥' : item.goalOperator === 'lte' ? '≤' : '='} {item.goalValue}
+                                    </div>
+                                  </div>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                  {item.latestEntry && (
+                                    <span className={`text-sm font-medium ${
+                                      item.latestEntry.value >= item.goalValue ? 'text-green-600' : 'text-red-600'
+                                    }`}>
+                                      {item.latestEntry.value}
+                                    </span>
+                                  )}
+                                  <Badge variant="outline">{item.frequency || 'Weekly'}</Badge>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <div className="text-center py-8">
+                            <BarChart3 className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
+                            <p className="text-muted-foreground">No scorecard metrics owned</p>
+                          </div>
+                        )}
+                      </CardContent>
+                    </Card>
+
+                    {/* Process Map Steps Section */}
+                    <Card>
+                      <CardHeader>
+                        <CardTitle className="flex items-center gap-2">
+                          <GitBranch className="h-5 w-5" />
+                          Process Map Stages Owned
+                        </CardTitle>
+                      </CardHeader>
+                      <CardContent>
+                        {processMaps.length > 0 ? (
+                          <div className="space-y-3">
+                            {processMaps.flatMap((processMap: any) => 
+                              (processMap.stages || [])
+                                .filter((stage: any) => userSeatIds.includes(stage.seatId))
+                                .map((stage: any) => (
+                                  <div key={stage.id} className="flex items-center justify-between p-3 border rounded-lg">
+                                    <div className="flex items-center gap-3">
+                                      <GitBranch className="h-4 w-4 text-purple-500" />
+                                      <div className="flex-1">
+                                        <span className="font-medium">{stage.name}</span>
+                                        <div className="text-xs text-muted-foreground mt-1">
+                                          Process: {processMap.name}
+                                        </div>
+                                        {stage.slaValue && stage.slaUnit && (
+                                          <div className="text-xs text-muted-foreground">
+                                            SLA: {stage.slaValue} {stage.slaUnit}
+                                          </div>
+                                        )}
+                                      </div>
+                                    </div>
+                                    <Badge variant="outline">Stage {stage.stageOrder + 1}</Badge>
+                                  </div>
+                                ))
+                            )}
+                            {processMaps.flatMap((pm: any) => 
+                              (pm.stages || []).filter((s: any) => userSeatIds.includes(s.seatId))
+                            ).length === 0 && (
+                              <div className="text-center py-8">
+                                <GitBranch className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
+                                <p className="text-muted-foreground">No process map stages owned</p>
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="text-center py-8">
+                            <GitBranch className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
+                            <p className="text-muted-foreground">No process maps available</p>
                           </div>
                         )}
                       </CardContent>
