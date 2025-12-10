@@ -38,6 +38,398 @@ const priorityOptions = [
   { value: "company", label: "Company", color: "bg-indigo-500", textColor: "text-indigo-700" }
 ];
 
+// GoalCard Component for reusable goal rendering
+interface GoalCardProps {
+  goal: GoalWithMilestones;
+  statusOption: { value: string; label: string; color: string; textColor: string };
+  priorityOption: { value: string; label: string; color: string; textColor: string };
+  showArchived: boolean;
+  selectedTeamId: string;
+  teamMembers: User[] | undefined;
+  getAssigneeName: (assigneeId: string) => string;
+  setLocation: (path: string) => void;
+  handleDeleteClick: (goal: GoalWithMilestones) => void;
+  updateGoalStatusMutation: any;
+  updateGoalAssigneeMutation: any;
+  updateGoalTargetDateMutation: any;
+  updateGoalPriorityMutation: any;
+  toggleMilestoneMutation: any;
+  statusOptions: typeof statusOptions;
+  priorityOptions: typeof priorityOptions;
+}
+
+function GoalCard({
+  goal,
+  statusOption,
+  priorityOption,
+  showArchived,
+  selectedTeamId,
+  teamMembers,
+  getAssigneeName,
+  setLocation,
+  handleDeleteClick,
+  updateGoalStatusMutation,
+  updateGoalAssigneeMutation,
+  updateGoalTargetDateMutation,
+  updateGoalPriorityMutation,
+  toggleMilestoneMutation,
+  statusOptions,
+  priorityOptions,
+}: GoalCardProps) {
+  return (
+    <Card className={`hover:shadow-lg transition-all duration-200 border-l-4 ${
+      goal.status === 'off_track' 
+        ? 'border-l-red-500' 
+        : goal.status === 'completed'
+        ? 'border-l-green-500/50 hover:border-l-green-500'
+        : goal.status === 'failed'
+        ? 'border-l-red-500/50 hover:border-l-red-500'
+        : 'border-l-cyan-500/30 hover:border-l-cyan-500'
+    }`} data-testid={`card-goal-${goal.id}`}>
+      <CardHeader className="pb-4">
+        <div className="flex items-start justify-between">
+          <div className="flex-1">
+            <div className="flex items-start justify-between mb-3">
+              <div className="flex-1">
+                <div className="flex items-center gap-2 mb-1">
+                  <h3 
+                    className="font-semibold text-xl text-foreground cursor-pointer hover:text-cyan-500 transition-colors" 
+                    onClick={() => setLocation(`/goals/${goal.id}`)}
+                    data-testid={`text-goal-title-${goal.id}`}
+                  >
+                    {goal.title}
+                  </h3>
+                  {selectedTeamId === "ALL" && (goal as any).teams && (goal as any).teams.length > 0 && (
+                    <div className="flex flex-wrap gap-1">
+                      {(goal as any).teams.map((team: any, index: number) => (
+                        <Badge 
+                          key={team.id}
+                          variant="outline" 
+                          className="text-xs px-2 py-0.5 font-medium border-primary/30 text-primary bg-primary/5"
+                          data-testid={`badge-goal-team-${goal.id}-${index}`}
+                        >
+                          {team.name}
+                        </Badge>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+              <Badge 
+                className={`${statusOption.color} ${statusOption.textColor} text-xs px-3 py-1.5 font-medium border border-opacity-20 rounded-full`}
+                data-testid={`badge-goal-status-${goal.id}`}
+              >
+                {statusOption.label}
+              </Badge>
+            </div>
+            {goal.description && (
+              <p className="text-muted-foreground text-base leading-relaxed mb-4" data-testid={`text-goal-description-${goal.id}`}>
+                {goal.description}
+              </p>
+            )}
+          </div>
+          
+          <div className="flex gap-1">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setLocation(`/goals/${goal.id}`)}
+              className="h-8 w-8 p-0 text-muted-foreground hover:text-cyan-500"
+              data-testid={`button-view-goal-${goal.id}`}
+            >
+              <Eye className="h-4 w-4" />
+            </Button>
+            {!showArchived && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => handleDeleteClick(goal)}
+                className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
+                data-testid={`button-delete-goal-${goal.id}`}
+              >
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            )}
+          </div>
+        </div>
+      </CardHeader>
+      <CardContent className="pt-0">
+        <div className="flex flex-wrap items-center gap-4 text-sm py-4">
+          {/* Status */}
+          <div className="flex items-center space-x-2">
+            <span className="text-xs text-muted-foreground">Status:</span>
+            {!showArchived ? (
+              <Select 
+                value={goal.status || "on_track"}
+                onValueChange={(value) => updateGoalStatusMutation.mutate({ goalId: goal.id, status: value })}
+              >
+                <SelectTrigger className="h-auto w-auto p-0 border-none bg-transparent">
+                  <Badge 
+                    className={`${statusOption.color} ${statusOption.textColor} text-xs cursor-pointer hover:opacity-80 transition-opacity font-medium`}
+                    data-testid={`select-goal-status-${goal.id}`}
+                  >
+                    {statusOption.value === 'off_track' && '⚠️ '}
+                    {statusOption.label}
+                  </Badge>
+                </SelectTrigger>
+                <SelectContent>
+                  {statusOptions.map(option => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ) : (
+              <Badge className={`${statusOption.color} ${statusOption.textColor} text-xs font-medium`}>
+                {statusOption.label}
+              </Badge>
+            )}
+          </div>
+          
+          {/* Priority */}
+          <div className="flex items-center space-x-2">
+            <span className="text-xs text-muted-foreground">Level:</span>
+            {!showArchived ? (
+              <Select 
+                value={(goal as any).priority || "personal"}
+                onValueChange={(value) => updateGoalPriorityMutation.mutate({ goalId: goal.id, priority: value })}
+              >
+                <SelectTrigger className="h-auto w-auto p-0 border-none bg-transparent">
+                  <Badge 
+                    className={`${priorityOption.color} ${priorityOption.textColor} text-xs cursor-pointer hover:opacity-80 transition-opacity font-medium`}
+                    data-testid={`select-goal-priority-${goal.id}`}
+                  >
+                    {priorityOption.label}
+                  </Badge>
+                </SelectTrigger>
+                <SelectContent>
+                  {priorityOptions.map(option => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ) : (
+              <Badge className={`${priorityOption.color} ${priorityOption.textColor} text-xs font-medium`}>
+                {priorityOption.label}
+              </Badge>
+            )}
+          </div>
+
+          {/* Assignee */}
+          <div className="flex items-center space-x-2">
+            <span className="text-xs text-muted-foreground">Owner:</span>
+            {goal.assigneeId ? (
+              <>
+                <Avatar className="h-7 w-7">
+                  <AvatarImage 
+                    src={`/api/avatar/${goal.assigneeId}`} 
+                    alt={getAssigneeName(goal.assigneeId)} 
+                    data-testid={`img-avatar-${goal.assigneeId}`}
+                  />
+                  <AvatarFallback className="text-xs">
+                    {getAssigneeName(goal.assigneeId)?.substring(0, 2).toUpperCase() || 'UN'}
+                  </AvatarFallback>
+                </Avatar>
+                {!showArchived ? (
+                  <Select 
+                    value={goal.assigneeId || "unassigned"}
+                    onValueChange={(value) => updateGoalAssigneeMutation.mutate({ 
+                      goalId: goal.id, 
+                      assigneeId: value === "unassigned" ? null : value 
+                    })}
+                  >
+                    <SelectTrigger className="h-auto w-auto p-0 border-none bg-transparent">
+                      <span className="text-sm">{getAssigneeName(goal.assigneeId)}</span>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="unassigned">Unassigned</SelectItem>
+                      {teamMembers?.map(member => (
+                        <SelectItem key={member.id} value={member.id}>
+                          {member.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : (
+                  <span className="text-sm text-muted-foreground">
+                    {getAssigneeName(goal.assigneeId)}
+                  </span>
+                )}
+              </>
+            ) : (
+              <>
+                <div className="h-7 w-7 rounded-full bg-muted flex items-center justify-center" data-testid="img-avatar-unassigned">
+                  <UserIcon className="h-4 w-4 text-muted-foreground" />
+                </div>
+                {!showArchived ? (
+                  <Select 
+                    value="unassigned"
+                    onValueChange={(value) => updateGoalAssigneeMutation.mutate({ 
+                      goalId: goal.id, 
+                      assigneeId: value === "unassigned" ? null : value 
+                    })}
+                  >
+                    <SelectTrigger className="h-auto w-auto p-0 border-none bg-transparent">
+                      <span className="text-sm text-muted-foreground">Unassigned</span>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="unassigned">Unassigned</SelectItem>
+                      {teamMembers?.map(member => (
+                        <SelectItem key={member.id} value={member.id}>
+                          {member.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : (
+                  <span className="text-sm text-muted-foreground">Unassigned</span>
+                )}
+              </>
+            )}
+          </div>
+
+          {/* Target Date */}
+          <div className="flex items-center space-x-2">
+            <Calendar className="h-4 w-4 text-muted-foreground" />
+            {!showArchived ? (
+              <input
+                type="date"
+                value={goal.dueDate ? format(new Date(goal.dueDate), 'yyyy-MM-dd') : ""}
+                onChange={(e) => updateGoalTargetDateMutation.mutate({ 
+                  goalId: goal.id, 
+                  dueDate: e.target.value || null 
+                })}
+                className="text-sm border rounded px-2 py-1 bg-background hover:bg-muted/50 focus:outline-none focus:ring-2 focus:ring-primary/50"
+                data-testid={`input-goal-target-date-${goal.id}`}
+              />
+            ) : (
+              <span className="text-sm text-muted-foreground">
+                {goal.dueDate ? format(new Date(goal.dueDate), 'MMM dd, yyyy') : 'No target date'}
+              </span>
+            )}
+          </div>
+
+          {/* Milestone Progress */}
+          {goal.milestones && goal.milestones.length > 0 && (
+            <div className="flex items-center space-x-2">
+              <Target className="h-4 w-4 text-muted-foreground" />
+              <span className="text-sm text-muted-foreground">
+                {goal.milestones.filter(m => m.completed).length}/{goal.milestones.length} milestones
+              </span>
+              <div className="w-12 h-2 bg-muted rounded-full overflow-hidden">
+                <div 
+                  className="h-full bg-primary transition-all duration-300"
+                  style={{ 
+                    width: `${(goal.milestones.filter(m => m.completed).length / goal.milestones.length) * 100}%`
+                  }}
+                />
+              </div>
+            </div>
+          )}
+        </div>
+        
+        {/* Milestone Timeline */}
+        {goal.milestones && goal.milestones.length > 0 && (
+          <div className="border-t pt-4 mt-4">
+            <div className="flex items-center justify-between mb-3">
+              <div className="flex items-center gap-2">
+                <Target className="h-4 w-4 text-purple-500" />
+                <span className="text-sm font-medium text-purple-700 dark:text-purple-300">
+                  {goal.milestones.filter(m => m.completed).length} of {goal.milestones.length} Complete
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  ({Math.round((goal.milestones.filter(m => m.completed).length / goal.milestones.length) * 100)}% progress)
+                </span>
+              </div>
+              <span className="text-xs text-muted-foreground">
+                {goal.milestones.length - goal.milestones.filter(m => m.completed).length} remaining
+              </span>
+            </div>
+
+            <div className="relative overflow-x-auto">
+              {(() => {
+                const sortedMilestones = goal.milestones.slice().sort((a, b) => {
+                  if (!a.dueDate && !b.dueDate) return 0;
+                  if (!a.dueDate) return 1;
+                  if (!b.dueDate) return -1;
+                  return new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime();
+                });
+
+                return (
+                  <div className="flex items-center gap-3 min-w-max pb-2" style={{ minWidth: `${Math.max(300, sortedMilestones.length * 120)}px` }}>
+                    {sortedMilestones.map((milestone, index) => (
+                      <div key={milestone.id} className="flex items-center">
+                        <div className="flex flex-col items-center relative">
+                          <button
+                            onClick={() => toggleMilestoneMutation.mutate({ 
+                              milestoneId: milestone.id, 
+                              completed: !milestone.completed 
+                            })}
+                            className="group relative z-10 transition-transform hover:scale-105"
+                            data-testid={`button-toggle-milestone-${milestone.id}`}
+                          >
+                            <div className={`
+                              w-8 h-8 rounded-full border-2 flex items-center justify-center transition-all duration-300
+                              ${milestone.completed 
+                                ? 'bg-green-500 border-green-500 text-white shadow-md' 
+                                : 'bg-white dark:bg-gray-800 border-gray-300 dark:border-gray-600 text-gray-400 group-hover:border-green-400 group-hover:text-green-400'
+                              }
+                            `}>
+                              {milestone.completed ? (
+                                <CheckCircle2 className="h-4 w-4" />
+                              ) : (
+                                <Circle className="h-3 w-3" />
+                              )}
+                            </div>
+                          </button>
+
+                          <div className="mt-2 text-center max-w-[100px]">
+                            <div className={`text-xs font-medium truncate ${
+                              milestone.completed 
+                                ? 'text-green-700 dark:text-green-300' 
+                                : 'text-gray-900 dark:text-gray-100'
+                            }`} title={milestone.title}>
+                              {milestone.title}
+                            </div>
+                            {milestone.dueDate && (
+                              <div className="text-xs text-muted-foreground mt-0.5">
+                                {format(new Date(milestone.dueDate), 'MMM d')}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        {index < sortedMilestones.length - 1 && (
+                          <div className="w-16 h-0.5 mx-2 relative">
+                            <div className="absolute inset-0 bg-gray-200 dark:bg-gray-700 rounded-full"></div>
+                            <div 
+                              className={`absolute inset-0 rounded-full transition-all duration-500 ${
+                                milestone.completed 
+                                  ? 'bg-gradient-to-r from-green-400 to-purple-400' 
+                                  : 'bg-gray-200 dark:bg-gray-700'
+                              }`}
+                              style={{ 
+                                width: milestone.completed ? '100%' : '0%'
+                              }}
+                            ></div>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
+            </div>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 export default function GoalsPage() {
   const { user } = useAuth();
   const { selectedTeamId, teams, teamsLoading, handleTeamChange } = useTeam();
@@ -55,6 +447,7 @@ export default function GoalsPage() {
   const [priorityFilter, setPriorityFilter] = useState<string>("all");
   const [showArchived, setShowArchived] = useState<boolean>(false);
   const [sortBy, setSortBy] = useState<string>("priority");
+  const [groupByOwner, setGroupByOwner] = useState<boolean>(true);
   const [showNewItemDialog, setShowNewItemDialog] = useState<boolean>(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState<boolean>(false);
   const [goalToDelete, setGoalToDelete] = useState<GoalWithMilestones | null>(null);
@@ -375,6 +768,36 @@ export default function GoalsPage() {
   // Count completed goals that are not archived
   const completedGoalsCount = goals?.filter(goal => goal.status === 'completed' && !(goal as any).archived).length || 0;
 
+  // Group goals by owner
+  const groupedGoals = (() => {
+    if (!groupByOwner) return null;
+    
+    const groups: Record<string, { owner: { id: string; name: string; profilePhoto?: string | null }; goals: GoalWithMilestones[] }> = {};
+    
+    filteredGoals.forEach(goal => {
+      const assigneeId = goal.assigneeId || 'unassigned';
+      if (!groups[assigneeId]) {
+        const member = teamMembers?.find(m => m.id === assigneeId);
+        groups[assigneeId] = {
+          owner: {
+            id: assigneeId,
+            name: assigneeId === 'unassigned' ? 'Unassigned' : (member?.name || `${member?.firstName || ''} ${member?.lastName || ''}`.trim() || 'Unknown'),
+            profilePhoto: member?.profilePhoto
+          },
+          goals: []
+        };
+      }
+      groups[assigneeId].goals.push(goal);
+    });
+    
+    // Sort groups: Unassigned last, then alphabetically by owner name
+    return Object.values(groups).sort((a, b) => {
+      if (a.owner.id === 'unassigned') return 1;
+      if (b.owner.id === 'unassigned') return -1;
+      return a.owner.name.localeCompare(b.owner.name);
+    });
+  })();
+
   const getStatusOption = (status: string) => statusOptions.find(opt => opt.value === status) || statusOptions[0];
   const getPriorityOption = (priority: string) => priorityOptions.find(opt => opt.value === priority) || priorityOptions[0];
 
@@ -436,6 +859,20 @@ export default function GoalsPage() {
                             {archiveCompletedGoalsMutation.isPending ? 'Archiving...' : `Archive ${completedGoalsCount} Completed`}
                           </Button>
                         )}
+                        
+                        <div className="flex items-center space-x-2">
+                          <label htmlFor="goal-group-toggle" className="text-sm text-muted-foreground cursor-pointer">
+                            Group by Owner
+                          </label>
+                          <input
+                            id="goal-group-toggle"
+                            type="checkbox"
+                            checked={groupByOwner}
+                            onChange={(e) => setGroupByOwner(e.target.checked)}
+                            className="w-4 h-4 text-blue-600 bg-gray-100 border-gray-300 rounded focus:ring-blue-500 focus:ring-2 cursor-pointer"
+                            data-testid="toggle-group-by-owner"
+                          />
+                        </div>
                         
                         <div className="flex items-center space-x-2">
                           <label htmlFor="goal-archive-toggle" className="text-sm text-muted-foreground cursor-pointer">
@@ -601,372 +1038,90 @@ export default function GoalsPage() {
                 }
               </p>
             </div>
+          ) : groupByOwner && groupedGoals ? (
+            // Grouped by owner view
+            groupedGoals.map((group) => (
+              <div key={group.owner.id} className="space-y-3">
+                {/* Owner Section Header */}
+                <div className="flex items-center gap-3 py-3 px-4 bg-muted/50 rounded-lg border sticky top-0 z-10">
+                  <Avatar className="h-10 w-10 border-2 border-primary/20">
+                    <AvatarImage 
+                      src={group.owner.profilePhoto || `/api/avatar/${group.owner.id}`} 
+                      alt={group.owner.name}
+                    />
+                    <AvatarFallback className="bg-primary/10 text-primary font-semibold">
+                      {group.owner.id === 'unassigned' ? (
+                        <UserIcon className="h-5 w-5" />
+                      ) : (
+                        group.owner.name.substring(0, 2).toUpperCase()
+                      )}
+                    </AvatarFallback>
+                  </Avatar>
+                  <div className="flex-1">
+                    <h2 className="font-semibold text-lg">{group.owner.name}</h2>
+                    <p className="text-sm text-muted-foreground">
+                      {group.goals.length} goal{group.goals.length !== 1 ? 's' : ''}
+                    </p>
+                  </div>
+                </div>
+                
+                {/* Goals for this owner */}
+                <div className="space-y-4 pl-2">
+                  {group.goals.map((goal) => {
+                    const statusOption = getStatusOption(goal.status || "on_track");
+                    const priorityOption = getPriorityOption((goal as any).priority || "personal");
+                    
+                    return (
+                      <GoalCard
+                        key={goal.id}
+                        goal={goal}
+                        statusOption={statusOption}
+                        priorityOption={priorityOption}
+                        showArchived={showArchived}
+                        selectedTeamId={selectedTeamId}
+                        teamMembers={teamMembers}
+                        getAssigneeName={getAssigneeName}
+                        setLocation={setLocation}
+                        handleDeleteClick={handleDeleteClick}
+                        updateGoalStatusMutation={updateGoalStatusMutation}
+                        updateGoalAssigneeMutation={updateGoalAssigneeMutation}
+                        updateGoalTargetDateMutation={updateGoalTargetDateMutation}
+                        updateGoalPriorityMutation={updateGoalPriorityMutation}
+                        toggleMilestoneMutation={toggleMilestoneMutation}
+                        statusOptions={statusOptions}
+                        priorityOptions={priorityOptions}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
+            ))
           ) : (
+            // Flat list view
             filteredGoals.map((goal) => {
               const statusOption = getStatusOption(goal.status || "on_track");
               const priorityOption = getPriorityOption((goal as any).priority || "personal");
               
               return (
-                <Card key={goal.id} className={`hover:shadow-lg transition-all duration-200 border-l-4 ${
-                  goal.status === 'off_track' 
-                    ? 'border-l-red-500' 
-                    : goal.status === 'completed'
-                    ? 'border-l-green-500/50 hover:border-l-green-500'
-                    : goal.status === 'failed'
-                    ? 'border-l-red-500/50 hover:border-l-red-500'
-                    : 'border-l-cyan-500/30 hover:border-l-cyan-500'
-                }`} data-testid={`card-goal-${goal.id}`}>
-                  <CardHeader className="pb-4">
-                    <div className="flex items-start justify-between">
-                      <div className="flex-1">
-                        <div className="flex items-start justify-between mb-3">
-                          <div className="flex-1">
-                            <div className="flex items-center gap-2 mb-1">
-                              <h3 
-                                className="font-semibold text-xl text-foreground cursor-pointer hover:text-cyan-500 transition-colors" 
-                                onClick={() => setLocation(`/goals/${goal.id}`)}
-                                data-testid={`text-goal-title-${goal.id}`}
-                              >
-                                {goal.title}
-                              </h3>
-                              {selectedTeamId === "ALL" && (goal as any).teams && (goal as any).teams.length > 0 && (
-                                <div className="flex flex-wrap gap-1">
-                                  {(goal as any).teams.map((team: any, index: number) => (
-                                    <Badge 
-                                      key={team.id}
-                                      variant="outline" 
-                                      className="text-xs px-2 py-0.5 font-medium border-primary/30 text-primary bg-primary/5"
-                                      data-testid={`badge-goal-team-${goal.id}-${index}`}
-                                    >
-                                      {team.name}
-                                    </Badge>
-                                  ))}
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                          <Badge 
-                            className={`${statusOption.color} ${statusOption.textColor} text-xs px-3 py-1.5 font-medium border border-opacity-20 rounded-full`}
-                            data-testid={`badge-goal-status-${goal.id}`}
-                          >
-                            {statusOption.label}
-                          </Badge>
-                        </div>
-                        {goal.description && (
-                          <p className="text-muted-foreground text-base leading-relaxed mb-4" data-testid={`text-goal-description-${goal.id}`}>
-                            {goal.description}
-                          </p>
-                        )}
-                      </div>
-                      
-                      <div className="flex gap-1">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => setLocation(`/goals/${goal.id}`)}
-                          className="h-8 w-8 p-0 text-muted-foreground hover:text-cyan-500"
-                          data-testid={`button-view-goal-${goal.id}`}
-                        >
-                          <Eye className="h-4 w-4" />
-                        </Button>
-                        {!showArchived && (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => handleDeleteClick(goal)}
-                            className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
-                            data-testid={`button-delete-goal-${goal.id}`}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                        )}
-                      </div>
-                    </div>
-                  </CardHeader>
-                  <CardContent className="pt-0">
-                    <div className="flex flex-wrap items-center gap-4 text-sm py-4">
-                      {/* Status - Simple Badge */}
-                      <div className="flex items-center space-x-2">
-                        <span className="text-xs text-muted-foreground">Status:</span>
-                        {!showArchived ? (
-                          <Select 
-                            value={goal.status || "on_track"}
-                            onValueChange={(value) => updateGoalStatusMutation.mutate({ goalId: goal.id, status: value })}
-                          >
-                            <SelectTrigger className="h-auto w-auto p-0 border-none bg-transparent">
-                              <Badge 
-                                className={`${statusOption.color} ${statusOption.textColor} text-xs cursor-pointer hover:opacity-80 transition-opacity font-medium`}
-                                data-testid={`select-goal-status-${goal.id}`}
-                              >
-                                {statusOption.value === 'off_track' && '⚠️ '}
-                                {statusOption.label}
-                              </Badge>
-                            </SelectTrigger>
-                            <SelectContent>
-                              {statusOptions.map(option => (
-                                <SelectItem key={option.value} value={option.value}>
-                                  {option.label}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                        ) : (
-                          <Badge className={`${statusOption.color} ${statusOption.textColor} text-xs font-medium`}>
-                            {statusOption.value === 'off_track' && '⚠️ '}
-                            {statusOption.label}
-                          </Badge>
-                        )}
-                      </div>
-
-                      {/* Priority Inline Edit */}
-                      <div className="flex items-center space-x-2">
-                        {!showArchived ? (
-                          <Select 
-                            value={(goal as any).priority || "personal"}
-                            onValueChange={(value) => updateGoalPriorityMutation.mutate({ goalId: goal.id, priority: value })}
-                          >
-                            <SelectTrigger className="w-auto h-auto p-0 border-0 bg-transparent hover:bg-muted/50 focus:ring-0">
-                              <Badge 
-                                className={`${priorityOption.color} ${priorityOption.textColor} text-xs cursor-pointer hover:opacity-80 transition-opacity font-medium border border-opacity-20 rounded-full`}
-                                data-testid={`badge-goal-priority-${goal.id}`}
-                              >
-                                {priorityOption.label}
-                              </Badge>
-                            </SelectTrigger>
-                            <SelectContent>
-                              {priorityOptions.map(option => (
-                                <SelectItem key={option.value} value={option.value}>
-                                  {option.label}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                        ) : (
-                          <Badge 
-                            className={`${priorityOption.color} ${priorityOption.textColor} text-xs font-medium border border-opacity-20 rounded-full`}
-                            data-testid={`badge-goal-priority-${goal.id}`}
-                          >
-                            {priorityOption.label}
-                          </Badge>
-                        )}
-                      </div>
-
-                      {/* Goal Owner - Clean Display */}
-                      <div className="flex items-center space-x-2">
-                        {goal.assigneeId ? (
-                          <>
-                            <Avatar className="h-7 w-7">
-                              <AvatarImage 
-                                src={`/api/avatar/${goal.assigneeId}`} 
-                                alt={getAssigneeName(goal.assigneeId)} 
-                                data-testid={`img-avatar-${goal.assigneeId}`}
-                              />
-                              <AvatarFallback className="text-xs">
-                                {getAssigneeName(goal.assigneeId)?.substring(0, 2).toUpperCase() || 'UN'}
-                              </AvatarFallback>
-                            </Avatar>
-                            {!showArchived ? (
-                              <Select 
-                                value={goal.assigneeId || "unassigned"}
-                                onValueChange={(value) => updateGoalAssigneeMutation.mutate({ 
-                                  goalId: goal.id, 
-                                  assigneeId: value === "unassigned" ? null : value 
-                                })}
-                              >
-                                <SelectTrigger className="h-auto w-auto p-0 border-none bg-transparent text-foreground hover:text-primary" data-testid={`select-goal-assignee-${goal.id}`}>
-                                  <span className="text-sm">{getAssigneeName(goal.assigneeId)}</span>
-                                </SelectTrigger>
-                                <SelectContent>
-                                  <SelectItem value="unassigned">Unassigned</SelectItem>
-                                  {teamMembers?.map(member => (
-                                    <SelectItem key={member.id} value={member.id}>
-                                      {member.name}
-                                    </SelectItem>
-                                  ))}
-                                </SelectContent>
-                              </Select>
-                            ) : (
-                              <span className="text-sm text-foreground">
-                                {getAssigneeName(goal.assigneeId)}
-                              </span>
-                            )}
-                          </>
-                        ) : (
-                          <>
-                            <div className="h-7 w-7 rounded-full bg-muted flex items-center justify-center" data-testid="img-avatar-unassigned">
-                              <UserIcon className="h-4 w-4 text-muted-foreground" />
-                            </div>
-                            {!showArchived ? (
-                              <Select 
-                                value="unassigned"
-                                onValueChange={(value) => updateGoalAssigneeMutation.mutate({ 
-                                  goalId: goal.id, 
-                                  assigneeId: value === "unassigned" ? null : value 
-                                })}
-                              >
-                                <SelectTrigger className="h-auto w-auto p-0 border-none bg-transparent text-muted-foreground hover:text-primary" data-testid={`select-goal-assignee-${goal.id}`}>
-                                  <span className="text-sm italic">Unassigned</span>
-                                </SelectTrigger>
-                                <SelectContent>
-                                  <SelectItem value="unassigned">Unassigned</SelectItem>
-                                  {teamMembers?.map(member => (
-                                    <SelectItem key={member.id} value={member.id}>
-                                      {member.name}
-                                    </SelectItem>
-                                  ))}
-                                </SelectContent>
-                              </Select>
-                            ) : (
-                              <span className="text-sm text-muted-foreground italic">
-                                Unassigned
-                              </span>
-                            )}
-                          </>
-                        )}
-                      </div>
-
-                      {/* Target Date */}
-                      <div className="flex items-center space-x-2">
-                        <Calendar className="h-4 w-4 text-muted-foreground" />
-                        {!showArchived ? (
-                          <input
-                            type="date"
-                            value={goal.dueDate ? format(new Date(goal.dueDate), 'yyyy-MM-dd') : ""}
-                            onChange={(e) => updateGoalTargetDateMutation.mutate({ 
-                              goalId: goal.id, 
-                              dueDate: e.target.value || null 
-                            })}
-                            className="text-sm border rounded px-2 py-1 bg-background hover:bg-muted/50 focus:outline-none focus:ring-2 focus:ring-primary/50"
-                            data-testid={`input-goal-target-date-${goal.id}`}
-                          />
-                        ) : (
-                          <span className="text-sm text-muted-foreground">
-                            {goal.dueDate ? format(new Date(goal.dueDate), 'MMM dd, yyyy') : 'No target date'}
-                          </span>
-                        )}
-                      </div>
-
-                      {/* Milestone Progress */}
-                      {goal.milestones && goal.milestones.length > 0 && (
-                        <div className="flex items-center space-x-2">
-                          <Target className="h-4 w-4 text-muted-foreground" />
-                          <span className="text-sm text-muted-foreground">
-                            {goal.milestones.filter(m => m.completed).length}/{goal.milestones.length} milestones
-                          </span>
-                          <div className="w-12 h-2 bg-muted rounded-full overflow-hidden">
-                            <div 
-                              className="h-full bg-primary transition-all duration-300"
-                              style={{ 
-                                width: `${(goal.milestones.filter(m => m.completed).length / goal.milestones.length) * 100}%`
-                              }}
-                            />
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                    
-                    {/* Horizontal Milestone Timeline */}
-                    {goal.milestones && goal.milestones.length > 0 && (
-                      <div className="border-t pt-4 mt-4">
-                        <div className="flex items-center justify-between mb-3">
-                          <div className="flex items-center gap-2">
-                            <Target className="h-4 w-4 text-purple-500" />
-                            <span className="text-sm font-medium text-purple-700 dark:text-purple-300">
-                              {goal.milestones.filter(m => m.completed).length} of {goal.milestones.length} Complete
-                            </span>
-                            <span className="text-xs text-muted-foreground">
-                              ({Math.round((goal.milestones.filter(m => m.completed).length / goal.milestones.length) * 100)}% progress)
-                            </span>
-                          </div>
-                          <span className="text-xs text-muted-foreground">
-                            {goal.milestones.length - goal.milestones.filter(m => m.completed).length} remaining
-                          </span>
-                        </div>
-
-                        {/* Horizontal Progress Timeline */}
-                        <div className="relative overflow-x-auto">
-                          {(() => {
-                            // Sort milestones by due date (earliest to latest)
-                            const sortedMilestones = goal.milestones.slice().sort((a, b) => {
-                              // Sort by due date, putting milestones without due dates last
-                              if (!a.dueDate && !b.dueDate) return 0;
-                              if (!a.dueDate) return 1;
-                              if (!b.dueDate) return -1;
-                              return new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime();
-                            });
-
-                            return (
-                              <div className="flex items-center gap-3 min-w-max pb-2" style={{ minWidth: `${Math.max(300, sortedMilestones.length * 120)}px` }}>
-                                {sortedMilestones.map((milestone, index) => (
-                                  <div key={milestone.id} className="flex items-center">
-                                    {/* Milestone Node */}
-                                    <div className="flex flex-col items-center relative">
-                                      <button
-                                        onClick={() => toggleMilestoneMutation.mutate({ 
-                                          milestoneId: milestone.id, 
-                                          completed: !milestone.completed 
-                                        })}
-                                        className="group relative z-10 transition-transform hover:scale-105"
-                                        data-testid={`button-toggle-milestone-${milestone.id}`}
-                                      >
-                                        <div className={`
-                                          w-8 h-8 rounded-full border-2 flex items-center justify-center transition-all duration-300
-                                          ${milestone.completed 
-                                            ? 'bg-green-500 border-green-500 text-white shadow-md' 
-                                            : 'bg-white dark:bg-gray-800 border-gray-300 dark:border-gray-600 text-gray-400 group-hover:border-green-400 group-hover:text-green-400'
-                                          }
-                                        `}>
-                                          {milestone.completed ? (
-                                            <CheckCircle2 className="h-4 w-4" />
-                                          ) : (
-                                            <Circle className="h-3 w-3" />
-                                          )}
-                                        </div>
-                                      </button>
-
-                                      {/* Milestone Info */}
-                                      <div className="mt-2 text-center max-w-[100px]">
-                                        <div className={`text-xs font-medium truncate ${
-                                          milestone.completed 
-                                            ? 'text-green-700 dark:text-green-300' 
-                                            : 'text-gray-900 dark:text-gray-100'
-                                        }`} title={milestone.title}>
-                                          {milestone.title}
-                                        </div>
-                                        {milestone.dueDate && (
-                                          <div className="text-xs text-muted-foreground mt-0.5">
-                                            {format(new Date(milestone.dueDate), 'MMM d')}
-                                          </div>
-                                        )}
-                                      </div>
-                                    </div>
-
-                                    {/* Connection Line */}
-                                    {index < sortedMilestones.length - 1 && (
-                                      <div className="w-16 h-0.5 mx-2 relative">
-                                        <div className="absolute inset-0 bg-gray-200 dark:bg-gray-700 rounded-full"></div>
-                                        <div 
-                                          className={`absolute inset-0 rounded-full transition-all duration-500 ${
-                                            milestone.completed 
-                                              ? 'bg-gradient-to-r from-green-400 to-purple-400' 
-                                              : 'bg-gray-200 dark:bg-gray-700'
-                                          }`}
-                                          style={{ 
-                                            width: milestone.completed ? '100%' : '0%'
-                                          }}
-                                        ></div>
-                                      </div>
-                                    )}
-                                  </div>
-                                ))}
-                              </div>
-                            );
-                          })()}
-                        </div>
-                      </div>
-                    )}
-                  </CardContent>
-                </Card>
+                <GoalCard
+                  key={goal.id}
+                  goal={goal}
+                  statusOption={statusOption}
+                  priorityOption={priorityOption}
+                  showArchived={showArchived}
+                  selectedTeamId={selectedTeamId}
+                  teamMembers={teamMembers}
+                  getAssigneeName={getAssigneeName}
+                  setLocation={setLocation}
+                  handleDeleteClick={handleDeleteClick}
+                  updateGoalStatusMutation={updateGoalStatusMutation}
+                  updateGoalAssigneeMutation={updateGoalAssigneeMutation}
+                  updateGoalTargetDateMutation={updateGoalTargetDateMutation}
+                  updateGoalPriorityMutation={updateGoalPriorityMutation}
+                  toggleMilestoneMutation={toggleMilestoneMutation}
+                  statusOptions={statusOptions}
+                  priorityOptions={priorityOptions}
+                />
               );
             })
           )}
