@@ -346,11 +346,15 @@ const ProposedSolutionInput = memo(({
 ProposedSolutionInput.displayName = 'ProposedSolutionInput';
 
 export default function IssueDetailsPage() {
+  console.log('[IssueDetailsPage] Component rendering');
   const { user } = useAuth();
+  console.log('[IssueDetailsPage] useAuth done', { userId: user?.id });
   const { toast } = useToast();
+  console.log('[IssueDetailsPage] useToast done');
   const [location] = useLocation();
   const [, setLocation] = useLocation();
   const params = useParams();
+  console.log('[IssueDetailsPage] params', params);
   
   const issueId = params.issueId || location.split('/').pop();
   
