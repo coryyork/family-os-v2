@@ -206,6 +206,27 @@ export default function DirectoryPage() {
     },
   });
 
+  const updateRoleMutation = useMutation({
+    mutationFn: async ({ userId, role }: { userId: string; role: string }) => {
+      const res = await apiRequest("PATCH", `/api/users/${userId}/role`, { role });
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/companies", user?.companyId, "users"] });
+      toast({
+        title: "Success",
+        description: "User role updated successfully",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to update user role",
+        variant: "destructive",
+      });
+    },
+  });
+
   const onInviteUser = (data: InviteUserFormData) => {
     inviteUserMutation.mutate(data);
   };
@@ -663,13 +684,36 @@ export default function DirectoryPage() {
                             <span className="text-sm text-muted-foreground">Role</span>
                           </div>
                           
-                          <Badge 
-                            variant={getRoleBadgeVariant(companyUser.role || 'team_member')}
-                            className="text-xs"
-                            data-testid={`badge-user-role-${index}`}
-                          >
-                            {formatRole(companyUser.role || 'team_member')}
-                          </Badge>
+                          {user?.role === "company_admin" && !isCurrentUser ? (
+                            <Select
+                              value={companyUser.role || 'team_member'}
+                              onValueChange={(newRole) => {
+                                updateRoleMutation.mutate({ userId: companyUser.id, role: newRole });
+                              }}
+                              disabled={updateRoleMutation.isPending}
+                            >
+                              <SelectTrigger 
+                                className="h-7 w-[130px] text-xs"
+                                data-testid={`select-user-role-${index}`}
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent onClick={(e) => e.stopPropagation()}>
+                                <SelectItem value="company_admin">Company Admin</SelectItem>
+                                <SelectItem value="team_leader">Team Leader</SelectItem>
+                                <SelectItem value="team_member">Team Member</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          ) : (
+                            <Badge 
+                              variant={getRoleBadgeVariant(companyUser.role || 'team_member')}
+                              className="text-xs"
+                              data-testid={`badge-user-role-${index}`}
+                            >
+                              {formatRole(companyUser.role || 'team_member')}
+                            </Badge>
+                          )}
                         </div>
                         
                         {/* Presence and Last Online Information */}

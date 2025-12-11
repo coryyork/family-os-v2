@@ -2901,6 +2901,69 @@ export function registerRoutes(app: Express): Server {
       next(error);
     }
   });
+
+  // Update user role (company admins only)
+  app.patch("/api/users/:userId/role", requireAuth, async (req, res, next) => {
+    try {
+      const { userId } = req.params;
+      const { role } = req.body;
+      const requestingUserId = req.user!.id;
+      const companyId = req.user!.companyId;
+      
+      // Validate role
+      const validRoles = ["company_admin", "team_leader", "team_member"];
+      if (!role || !validRoles.includes(role)) {
+        return res.status(400).json({ error: "Invalid role. Must be company_admin, team_leader, or team_member" });
+      }
+      
+      // Check if requesting user is a company admin
+      const requestingUserLinks = await storage.getUserCompanyLinks(requestingUserId);
+      const requestingUserLink = requestingUserLinks.find(l => l.company.id === companyId);
+      
+      if (!requestingUserLink || requestingUserLink.role !== "company_admin") {
+        return res.status(403).json({ error: "Only company admins can change user roles" });
+      }
+      
+      // Verify target user belongs to same company
+      const targetUser = await storage.getUser(userId);
+      if (!targetUser) {
+        return res.status(404).json({ error: "User not found" });
+      }
+      
+      const targetUserLinks = await storage.getUserCompanyLinks(userId);
+      const targetUserLink = targetUserLinks.find(l => l.company.id === companyId);
+      
+      if (!targetUserLink) {
+        return res.status(403).json({ error: "User does not belong to this company" });
+      }
+      
+      // Prevent demoting the last company admin
+      if (targetUserLink.role === "company_admin" && role !== "company_admin") {
+        const companyUsers = await storage.getCompanyUsers(companyId);
+        const adminCount = companyUsers.filter(u => u.role === "company_admin").length;
+        if (adminCount <= 1) {
+          return res.status(400).json({ error: "Cannot demote the last company admin" });
+        }
+      }
+      
+      // Update the role in user_companies table
+      await db.update(userCompanies)
+        .set({ role })
+        .where(and(
+          eq(userCompanies.userId, userId),
+          eq(userCompanies.companyId, companyId)
+        ));
+      
+      // Also update the legacy role field in users table for compatibility
+      await db.update(users)
+        .set({ role })
+        .where(eq(users.id, userId));
+      
+      res.json({ success: true, role });
+    } catch (error) {
+      next(error);
+    }
+  });
   
   // Get all timesheets for company (with filtering and sorting)
   app.get("/api/timesheets", requireAuth, async (req, res, next) => {
