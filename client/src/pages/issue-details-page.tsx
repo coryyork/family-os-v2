@@ -1171,15 +1171,15 @@ export default function IssueDetailsPage() {
   return (
     <div className="flex h-screen bg-background">
       <Sidebar 
-        user={null}
-        teams={[]}
-        selectedTeamId=""
+        user={user}
+        teams={teams || []}
+        selectedTeamId={issue?.teamId || ""}
         onTeamChange={() => {}}
       />
       <div className="flex-1 flex flex-col overflow-hidden">
         <Header 
-          teams={[]}
-          selectedTeamId=""
+          teams={teams || []}
+          selectedTeamId={issue?.teamId || ""}
           onTeamChange={() => {}}
         />
         <main className="flex-1 overflow-auto p-6">
