@@ -401,12 +401,6 @@ export default function IssueDetailsPage() {
     queryKey: ["/api/teams"],
   });
 
-  // Fetch goals for the current team (for linking to issue)
-  const { data: teamGoals } = useQuery<Goal[]>({
-    queryKey: ["/api/teams", issue?.teamId, "goals"],
-    enabled: !!issue?.teamId,
-  });
-
   // Fetch issue details
   const { data: issue, isLoading: issueLoading, error: issueError } = useQuery<IssueWithDetails>({
     queryKey: ["/api/issues", issueId],
@@ -423,6 +417,12 @@ export default function IssueDetailsPage() {
     retry: 1,
     staleTime: 5 * 60 * 1000, // 5 minutes - prevent automatic refetches while typing
     refetchOnWindowFocus: false, // Don't refetch when window regains focus
+  });
+
+  // Fetch goals for the current team (for linking to issue)
+  const { data: teamGoals } = useQuery<Goal[]>({
+    queryKey: ["/api/teams", issue?.teamId, "goals"],
+    enabled: !!issue?.teamId,
   });
 
   // Fetch team members for assignee info
