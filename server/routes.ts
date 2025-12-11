@@ -7,8 +7,8 @@ import multer from 'multer';
 import { setupAuth } from "./auth";
 import { storage } from "./storage";
 import { db } from "./db";
-import { eq, and, inArray, ne, desc } from "drizzle-orm";
-import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, delegateIssueSchema, sendBackIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema, updateOrgChartSeatSchema, updateOrgChartRoleSchema, insertAIKnowledgeItemSchema, insertAIKnowledgeFileSchema, insertAISettingsSchema, insertAIConversationSchema, insertMeetingTypeSchema, insertMeetingSchema, insertMeetingSessionSchema, insertMeetingAttendeeSchema, insertVisionMapSchema, visionMaps, visionAnnuals, visionQuarterlies, visionAnnualGoalSlots, visionQuarterlyGoalSlots, insertProcessMapSchema, insertProcessStageSchema, insertRoomSchema, insertRecordingSchema, User, issues, teams, meetings, meetingAttendees, meetingSessions, todos, todoComments, todoActivities, goals, goalTeams, goalMilestones, dailyPulseReports, scorecardEntries, scorecardLineItems, timeEntries, processMaps, processStages, teamMembers, aiKnowledgeItems, dashboardPreferences, aiSettings, users, companies, rooms, recordings, todoIceIdeas } from "@shared/schema";
+import { eq, and, inArray, ne, desc, sql } from "drizzle-orm";
+import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, delegateIssueSchema, sendBackIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema, updateOrgChartSeatSchema, updateOrgChartRoleSchema, insertAIKnowledgeItemSchema, insertAIKnowledgeFileSchema, insertAISettingsSchema, insertAIConversationSchema, insertMeetingTypeSchema, insertMeetingSchema, insertMeetingSessionSchema, insertMeetingAttendeeSchema, insertVisionMapSchema, visionMaps, visionAnnuals, visionQuarterlies, visionAnnualGoalSlots, visionQuarterlyGoalSlots, insertProcessMapSchema, insertProcessStageSchema, insertRoomSchema, insertRecordingSchema, User, issues, teams, meetings, meetingAttendees, meetingSessions, todos, todoComments, todoActivities, goals, goalTeams, goalMilestones, dailyPulseReports, scorecardEntries, scorecardLineItems, timeEntries, processMaps, processStages, teamMembers, aiKnowledgeItems, dashboardPreferences, aiSettings, users, companies, rooms, recordings, todoIceIdeas, peopleAnalyzerEntries, peopleAnalyzerRatings } from "@shared/schema";
 import { createDailyRoom, deleteDailyRoom, getDailyRoom, testDailyApiKey, DailyAPIError, startRecording, stopRecording, getRecording } from "./daily";
 import { z } from "zod";
 import { scrypt, randomBytes, timingSafeEqual, createHmac } from "crypto";
@@ -634,6 +634,145 @@ export function registerRoutes(app: Express): Server {
         vision: updatedCompany[0].vision,
         coreValues: updatedCompany[0].coreValues || [],
       });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // ==========================================
+  // People Analyzer API
+  // ==========================================
+
+  // Get all people analyzer entries for user's company
+  app.get("/api/people-analyzer", requireAuth, async (req, res, next) => {
+    try {
+      const companyId = req.user!.companyId;
+      
+      const entries = await db.select()
+        .from(peopleAnalyzerEntries)
+        .where(eq(peopleAnalyzerEntries.companyId, companyId))
+        .orderBy(peopleAnalyzerEntries.name);
+      
+      // Get ratings for all entries
+      const entryIds = entries.map(e => e.id);
+      const ratings = entryIds.length > 0 
+        ? await db.select()
+            .from(peopleAnalyzerRatings)
+            .where(sql`${peopleAnalyzerRatings.entryId} = ANY(${entryIds})`)
+        : [];
+      
+      // Combine entries with their ratings
+      const entriesWithRatings = entries.map(entry => ({
+        ...entry,
+        ratings: ratings.filter(r => r.entryId === entry.id),
+      }));
+      
+      res.json(entriesWithRatings);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Add a new person to the people analyzer
+  app.post("/api/people-analyzer", requireAuth, async (req, res, next) => {
+    try {
+      const companyId = req.user!.companyId;
+      const { name, position } = req.body;
+      
+      if (!name || typeof name !== "string") {
+        return res.status(400).json({ message: "Name is required" });
+      }
+      
+      const [newEntry] = await db.insert(peopleAnalyzerEntries)
+        .values({
+          companyId,
+          name: name.trim(),
+          position: position?.trim() || null,
+        })
+        .returning();
+      
+      res.status(201).json({ ...newEntry, ratings: [] });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Update rating for a person
+  app.patch("/api/people-analyzer/:entryId/rating", requireAuth, async (req, res, next) => {
+    try {
+      const { entryId } = req.params;
+      const { valueKey, rating } = req.body;
+      const companyId = req.user!.companyId;
+      
+      // Verify entry belongs to user's company
+      const [entry] = await db.select()
+        .from(peopleAnalyzerEntries)
+        .where(and(
+          eq(peopleAnalyzerEntries.id, entryId),
+          eq(peopleAnalyzerEntries.companyId, companyId)
+        ))
+        .limit(1);
+      
+      if (!entry) {
+        return res.status(404).json({ message: "Entry not found" });
+      }
+      
+      if (!valueKey || typeof valueKey !== "string") {
+        return res.status(400).json({ message: "valueKey is required" });
+      }
+      
+      // Upsert the rating
+      if (rating === null) {
+        // Delete the rating if set to null
+        await db.delete(peopleAnalyzerRatings)
+          .where(and(
+            eq(peopleAnalyzerRatings.entryId, entryId),
+            eq(peopleAnalyzerRatings.valueKey, valueKey)
+          ));
+      } else {
+        // Upsert the rating
+        await db.insert(peopleAnalyzerRatings)
+          .values({
+            entryId,
+            valueKey,
+            rating,
+          })
+          .onConflictDoUpdate({
+            target: [peopleAnalyzerRatings.entryId, peopleAnalyzerRatings.valueKey],
+            set: { rating, updatedAt: new Date() },
+          });
+      }
+      
+      res.json({ success: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Delete a person from the people analyzer
+  app.delete("/api/people-analyzer/:entryId", requireAuth, async (req, res, next) => {
+    try {
+      const { entryId } = req.params;
+      const companyId = req.user!.companyId;
+      
+      // Verify entry belongs to user's company
+      const [entry] = await db.select()
+        .from(peopleAnalyzerEntries)
+        .where(and(
+          eq(peopleAnalyzerEntries.id, entryId),
+          eq(peopleAnalyzerEntries.companyId, companyId)
+        ))
+        .limit(1);
+      
+      if (!entry) {
+        return res.status(404).json({ message: "Entry not found" });
+      }
+      
+      // Delete entry (ratings will cascade)
+      await db.delete(peopleAnalyzerEntries)
+        .where(eq(peopleAnalyzerEntries.id, entryId));
+      
+      res.json({ success: true });
     } catch (error) {
       next(error);
     }

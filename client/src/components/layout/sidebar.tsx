@@ -84,6 +84,7 @@ const management = [
   { name: "Directory", icon: Users, href: "/directory" },
   { name: "Accountability Chart", icon: Users, href: "/accountability-chart" },
   { name: "Mission, Vision & Values", icon: Target, href: "/mission-vision-values" },
+  { name: "People Analyzer", icon: Users, href: "/people-analyzer" },
   { name: "Knowledge Base", icon: Brain, href: "/knowledge-base" },
   { name: "Limitless", icon: Headphones, href: "/limitless" },
   { name: "Timesheets", icon: Clock, href: "/timesheets" },
