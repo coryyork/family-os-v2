@@ -2431,3 +2431,67 @@ export type TodoVotingOptionWithDetails = TodoVotingOption & {
   hasVoted: boolean;
   voters: Pick<User, 'id' | 'name' | 'profilePhotoPath'>[];
 };
+
+// ==========================================
+// People Analyzer System
+// ==========================================
+
+// Rating value enum for People Analyzer: +, +/-, -
+export const peopleAnalyzerRatingEnum = pgEnum("people_analyzer_rating", ["plus", "plus_minus", "minus"]);
+
+// People Analyzer entries - individual people being analyzed
+export const peopleAnalyzerEntries = pgTable("people_analyzer_entries", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  companyId: varchar("company_id").references(() => companies.id, { onDelete: "cascade" }).notNull(),
+  name: text("name").notNull(),
+  position: text("position"), // Optional role/position
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// People Analyzer ratings - stores the rating for each person and each value
+export const peopleAnalyzerRatings = pgTable("people_analyzer_ratings", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  entryId: varchar("entry_id").references(() => peopleAnalyzerEntries.id, { onDelete: "cascade" }).notNull(),
+  valueKey: text("value_key").notNull(), // The value column key (e.g., "core_values", "gets_it", "wants_it", "capacity")
+  rating: peopleAnalyzerRatingEnum("rating"), // plus, plus_minus, minus (nullable for unrated)
+  updatedAt: timestamp("updated_at").defaultNow(),
+}, (table) => ({
+  uniqueEntryValue: unique().on(table.entryId, table.valueKey), // Each entry can only have one rating per value
+}));
+
+// People Analyzer Relations
+export const peopleAnalyzerEntriesRelations = relations(peopleAnalyzerEntries, ({ one, many }) => ({
+  company: one(companies, {
+    fields: [peopleAnalyzerEntries.companyId],
+    references: [companies.id],
+  }),
+  ratings: many(peopleAnalyzerRatings),
+}));
+
+export const peopleAnalyzerRatingsRelations = relations(peopleAnalyzerRatings, ({ one }) => ({
+  entry: one(peopleAnalyzerEntries, {
+    fields: [peopleAnalyzerRatings.entryId],
+    references: [peopleAnalyzerEntries.id],
+  }),
+}));
+
+// People Analyzer Schemas and Types
+export const insertPeopleAnalyzerEntrySchema = createInsertSchema(peopleAnalyzerEntries).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertPeopleAnalyzerRatingSchema = createInsertSchema(peopleAnalyzerRatings).omit({
+  id: true,
+  updatedAt: true,
+});
+
+export type PeopleAnalyzerEntry = typeof peopleAnalyzerEntries.$inferSelect;
+export type InsertPeopleAnalyzerEntry = z.infer<typeof insertPeopleAnalyzerEntrySchema>;
+export type PeopleAnalyzerRating = typeof peopleAnalyzerRatings.$inferSelect;
+export type InsertPeopleAnalyzerRating = z.infer<typeof insertPeopleAnalyzerRatingSchema>;
+
+// Extended type for entries with their ratings
+export type PeopleAnalyzerEntryWithRatings = PeopleAnalyzerEntry & {
+  ratings: PeopleAnalyzerRating[];
+};
