@@ -1,8 +1,7 @@
 import { useState } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Select,
@@ -17,22 +16,23 @@ import {
   DialogHeader,
   DialogTitle,
   DialogFooter,
+  DialogDescription,
 } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { Plus, Trash2, Users } from "lucide-react";
-import type { PeopleAnalyzerEntryWithRatings } from "@shared/schema";
+import type { PeopleAnalyzerEntryWithRatings, User } from "@shared/schema";
 
 const VALUES = [
-  { key: "high_performance", label: "High-Performance Mindset", shortLabel: "High-Performance" },
-  { key: "positive_energy", label: "Positive Energy", shortLabel: "Positive Energy" },
-  { key: "client_focus", label: "Client Focus", shortLabel: "Client Focus" },
-  { key: "accountability", label: "Accountability", shortLabel: "Accountability" },
-  { key: "alignment", label: "Alignment", shortLabel: "Alignment" },
-  { key: "in_person", label: "In-Person Connections", shortLabel: "In-Person" },
-  { key: "gets_it", label: "Gets It", shortLabel: "Gets It" },
-  { key: "wants_it", label: "Wants It", shortLabel: "Wants It" },
-  { key: "capacity", label: "Capacity", shortLabel: "Capacity" },
+  { key: "high_performance", label: "High-Performance Mindset" },
+  { key: "positive_energy", label: "Positive Energy" },
+  { key: "client_focus", label: "Client Focus" },
+  { key: "accountability", label: "Accountability" },
+  { key: "alignment", label: "Alignment" },
+  { key: "in_person", label: "In-Person Connections" },
+  { key: "gets_it", label: "Gets It" },
+  { key: "wants_it", label: "Wants It" },
+  { key: "capacity", label: "Capacity" },
 ];
 
 type RatingValue = "plus" | "plus_minus" | "minus" | null;
@@ -40,12 +40,15 @@ type RatingValue = "plus" | "plus_minus" | "minus" | null;
 export default function PeopleAnalyzerPage() {
   const { toast } = useToast();
   const [showAddDialog, setShowAddDialog] = useState(false);
-  const [newPersonName, setNewPersonName] = useState("");
-  const [newPersonPosition, setNewPersonPosition] = useState("");
+  const [selectedUserId, setSelectedUserId] = useState<string>("");
   const [selectedPeople, setSelectedPeople] = useState<Set<string>>(new Set());
 
   const { data: entries = [], isLoading } = useQuery<PeopleAnalyzerEntryWithRatings[]>({
     queryKey: ["/api/people-analyzer"],
+  });
+
+  const { data: companyUsers = [] } = useQuery<User[]>({
+    queryKey: ["/api/companies/users"],
   });
 
   const addPersonMutation = useMutation({
@@ -55,8 +58,7 @@ export default function PeopleAnalyzerPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/people-analyzer"] });
       setShowAddDialog(false);
-      setNewPersonName("");
-      setNewPersonPosition("");
+      setSelectedUserId("");
       toast({ title: "Person added successfully" });
     },
     onError: () => {
@@ -98,10 +100,13 @@ export default function PeopleAnalyzerPage() {
   });
 
   const handleAddPerson = () => {
-    if (!newPersonName.trim()) return;
+    if (!selectedUserId) return;
+    const user = companyUsers.find(u => u.id === selectedUserId);
+    if (!user) return;
+    
     addPersonMutation.mutate({
-      name: newPersonName.trim(),
-      position: newPersonPosition.trim() || undefined,
+      name: user.name,
+      position: undefined,
     });
   };
 
@@ -135,12 +140,15 @@ export default function PeopleAnalyzerPage() {
 
   const getRatingDisplay = (rating: RatingValue) => {
     switch (rating) {
-      case "plus": return { text: "+", color: "text-green-600 bg-green-50" };
-      case "plus_minus": return { text: "+/-", color: "text-amber-600 bg-amber-50" };
-      case "minus": return { text: "-", color: "text-red-600 bg-red-50" };
-      default: return { text: "", color: "bg-gray-50" };
+      case "plus": return { text: "+", color: "text-green-600 bg-green-50 dark:bg-green-950" };
+      case "plus_minus": return { text: "+/-", color: "text-amber-600 bg-amber-50 dark:bg-amber-950" };
+      case "minus": return { text: "-", color: "text-red-600 bg-red-50 dark:bg-red-950" };
+      default: return { text: "", color: "bg-muted" };
     }
   };
+
+  const existingNames = new Set(entries.map(e => e.name.toLowerCase()));
+  const availableUsers = companyUsers.filter(u => !existingNames.has(u.name.toLowerCase()));
 
   if (isLoading) {
     return (
@@ -153,14 +161,14 @@ export default function PeopleAnalyzerPage() {
   return (
     <div className="p-4 md:p-6 max-w-full overflow-x-auto">
       <div className="flex items-center gap-3 mb-6">
-        <div className="w-1 h-8 bg-orange-500 rounded-full"></div>
-        <h1 className="text-2xl font-bold text-foreground">THE PEOPLE ANALYZER™</h1>
+        <div className="w-1.5 h-10 bg-orange-500 rounded-full"></div>
+        <h1 className="text-2xl md:text-3xl font-bold text-foreground tracking-tight">THE PEOPLE ANALYZER™</h1>
       </div>
 
-      <div className="flex items-center gap-3 mb-4">
+      <div className="flex items-center gap-3 mb-6">
         <Button
           onClick={() => setShowAddDialog(true)}
-          className="bg-orange-500 hover:bg-orange-600"
+          className="bg-orange-500 hover:bg-orange-600 text-white"
           data-testid="button-add-person"
         >
           <Plus className="w-4 h-4 mr-2" />
@@ -170,6 +178,7 @@ export default function PeopleAnalyzerPage() {
           <Button
             variant="destructive"
             onClick={() => deleteSelectedMutation.mutate(Array.from(selectedPeople))}
+            disabled={deleteSelectedMutation.isPending}
             data-testid="button-delete-selected"
           >
             <Trash2 className="w-4 h-4 mr-2" />
@@ -178,72 +187,76 @@ export default function PeopleAnalyzerPage() {
         )}
       </div>
 
-      <Card className="overflow-hidden">
+      <Card className="overflow-hidden border-border">
         <CardContent className="p-0">
           <div className="overflow-x-auto">
-            <table className="w-full border-collapse min-w-[900px]">
+            <table className="w-full border-collapse" style={{ minWidth: "1000px" }}>
               <thead>
-                <tr className="border-b border-border">
-                  <th className="w-10 p-2 border-r border-border bg-muted/30">
+                <tr className="border-b-2 border-border">
+                  <th className="w-12 p-3 border-r border-border bg-muted/50">
                     <Checkbox
                       checked={entries.length > 0 && selectedPeople.size === entries.length}
                       onCheckedChange={toggleSelectAll}
                       data-testid="checkbox-select-all"
                     />
                   </th>
-                  <th className="text-left p-3 min-w-[180px] border-r border-border bg-muted/30">
-                    <span className="text-orange-500 font-bold text-sm uppercase tracking-wide">NAME</span>
+                  <th className="text-left p-4 min-w-[200px] border-r border-border bg-muted/50">
+                    <span className="text-orange-500 font-bold text-sm uppercase tracking-wider">NAME</span>
                   </th>
-                  {VALUES.map((value, index) => (
+                  {VALUES.map((value) => (
                     <th
                       key={value.key}
-                      className="relative w-14 h-32 border-r border-border bg-muted/30 overflow-visible"
+                      className="relative w-16 border-r border-border bg-muted/50"
+                      style={{ height: "140px" }}
                     >
                       <div
-                        className="absolute bottom-2 left-1/2 origin-bottom-left whitespace-nowrap"
+                        className="absolute whitespace-nowrap text-xs font-semibold text-muted-foreground"
                         style={{
-                          transform: "rotate(-55deg) translateX(-50%)",
-                          transformOrigin: "bottom center",
+                          bottom: "12px",
+                          left: "50%",
+                          transform: "rotate(-55deg)",
+                          transformOrigin: "left bottom",
+                          maxWidth: "120px",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
                         }}
                       >
-                        <span className="text-xs font-medium text-muted-foreground">
-                          {value.shortLabel}
-                        </span>
+                        {value.label}
                       </div>
                     </th>
                   ))}
-                  <th className="w-12 p-2 bg-muted/30"></th>
+                  <th className="w-14 p-3 bg-muted/50"></th>
                 </tr>
               </thead>
               <tbody>
                 {entries.length === 0 ? (
                   <tr>
-                    <td colSpan={VALUES.length + 3} className="text-center py-12 text-muted-foreground">
-                      <Users className="w-12 h-12 mx-auto mb-3 opacity-30" />
-                      <p>No people added yet.</p>
-                      <p className="text-sm">Click "Add Person" to get started.</p>
+                    <td colSpan={VALUES.length + 3} className="text-center py-16 text-muted-foreground">
+                      <Users className="w-16 h-16 mx-auto mb-4 opacity-20" />
+                      <p className="text-lg font-medium">No people added yet</p>
+                      <p className="text-sm mt-1">Click "Add Person" to get started</p>
                     </td>
                   </tr>
                 ) : (
                   entries.map((entry, rowIndex) => (
                     <tr
                       key={entry.id}
-                      className={`border-b border-border ${rowIndex % 2 === 1 ? "bg-muted/20" : ""} ${
-                        selectedPeople.has(entry.id) ? "bg-orange-50 dark:bg-orange-950/20" : ""
-                      }`}
+                      className={`border-b border-border transition-colors ${
+                        rowIndex % 2 === 1 ? "bg-muted/30" : "bg-background"
+                      } ${selectedPeople.has(entry.id) ? "!bg-orange-50 dark:!bg-orange-950/30" : ""}`}
                       data-testid={`row-person-${entry.id}`}
                     >
-                      <td className="p-2 border-r border-border text-center">
+                      <td className="p-3 border-r border-border text-center">
                         <Checkbox
                           checked={selectedPeople.has(entry.id)}
                           onCheckedChange={() => toggleSelectPerson(entry.id)}
                           data-testid={`checkbox-person-${entry.id}`}
                         />
                       </td>
-                      <td className="p-3 border-r border-border">
-                        <div className="font-medium text-foreground">{entry.name}</div>
+                      <td className="p-4 border-r border-border">
+                        <div className="font-semibold text-foreground">{entry.name}</div>
                         {entry.position && (
-                          <div className="text-xs text-muted-foreground">{entry.position}</div>
+                          <div className="text-xs text-muted-foreground mt-0.5">{entry.position}</div>
                         )}
                       </td>
                       {VALUES.map((value) => {
@@ -259,23 +272,23 @@ export default function PeopleAnalyzerPage() {
                               onValueChange={(val) => handleRatingChange(entry.id, value.key, val)}
                             >
                               <SelectTrigger
-                                className={`w-12 h-10 mx-auto text-center font-bold text-lg border-0 ${display.color}`}
+                                className={`w-14 h-12 mx-auto text-center font-bold text-xl border-0 shadow-none ${display.color}`}
                                 data-testid={`rating-${entry.id}-${value.key}`}
                               >
-                                <SelectValue>{display.text}</SelectValue>
+                                <SelectValue>{display.text || "—"}</SelectValue>
                               </SelectTrigger>
                               <SelectContent>
                                 <SelectItem value="none">
                                   <span className="text-muted-foreground">—</span>
                                 </SelectItem>
                                 <SelectItem value="plus">
-                                  <span className="text-green-600 font-bold">+</span>
+                                  <span className="text-green-600 font-bold text-lg">+</span>
                                 </SelectItem>
                                 <SelectItem value="plus_minus">
-                                  <span className="text-amber-600 font-bold">+/-</span>
+                                  <span className="text-amber-600 font-bold text-lg">+/-</span>
                                 </SelectItem>
                                 <SelectItem value="minus">
-                                  <span className="text-red-600 font-bold">-</span>
+                                  <span className="text-red-600 font-bold text-lg">-</span>
                                 </SelectItem>
                               </SelectContent>
                             </Select>
@@ -286,8 +299,9 @@ export default function PeopleAnalyzerPage() {
                         <Button
                           variant="ghost"
                           size="icon"
-                          className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                          className="h-9 w-9 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
                           onClick={() => deletePersonMutation.mutate(entry.id)}
+                          disabled={deletePersonMutation.isPending}
                           data-testid={`button-delete-${entry.id}`}
                         >
                           <Trash2 className="w-4 h-4" />
@@ -305,27 +319,31 @@ export default function PeopleAnalyzerPage() {
       <Dialog open={showAddDialog} onOpenChange={setShowAddDialog}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Add Person</DialogTitle>
+            <DialogTitle>Add Person to Analyzer</DialogTitle>
+            <DialogDescription>
+              Select a team member to add to the People Analyzer
+            </DialogDescription>
           </DialogHeader>
-          <div className="space-y-4 py-4">
-            <div>
-              <label className="text-sm font-medium mb-2 block">Name *</label>
-              <Input
-                value={newPersonName}
-                onChange={(e) => setNewPersonName(e.target.value)}
-                placeholder="Enter person's name"
-                data-testid="input-person-name"
-              />
-            </div>
-            <div>
-              <label className="text-sm font-medium mb-2 block">Position (optional)</label>
-              <Input
-                value={newPersonPosition}
-                onChange={(e) => setNewPersonPosition(e.target.value)}
-                placeholder="Enter role or position"
-                data-testid="input-person-position"
-              />
-            </div>
+          <div className="py-4">
+            <label className="text-sm font-medium mb-2 block">Select Team Member</label>
+            <Select value={selectedUserId} onValueChange={setSelectedUserId}>
+              <SelectTrigger data-testid="select-team-member">
+                <SelectValue placeholder="Choose a person..." />
+              </SelectTrigger>
+              <SelectContent>
+                {availableUsers.length === 0 ? (
+                  <div className="p-3 text-center text-muted-foreground text-sm">
+                    All team members have been added
+                  </div>
+                ) : (
+                  availableUsers.map((user) => (
+                    <SelectItem key={user.id} value={user.id}>
+                      {user.name}
+                    </SelectItem>
+                  ))
+                )}
+              </SelectContent>
+            </Select>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setShowAddDialog(false)}>
@@ -333,7 +351,7 @@ export default function PeopleAnalyzerPage() {
             </Button>
             <Button
               onClick={handleAddPerson}
-              disabled={!newPersonName.trim() || addPersonMutation.isPending}
+              disabled={!selectedUserId || addPersonMutation.isPending}
               className="bg-orange-500 hover:bg-orange-600"
               data-testid="button-confirm-add-person"
             >

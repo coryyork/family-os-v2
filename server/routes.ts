@@ -658,7 +658,7 @@ export function registerRoutes(app: Express): Server {
       const ratings = entryIds.length > 0 
         ? await db.select()
             .from(peopleAnalyzerRatings)
-            .where(sql`${peopleAnalyzerRatings.entryId} = ANY(${entryIds})`)
+            .where(inArray(peopleAnalyzerRatings.entryId, entryIds))
         : [];
       
       // Combine entries with their ratings
