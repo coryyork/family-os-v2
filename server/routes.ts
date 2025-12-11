@@ -815,30 +815,45 @@ export function registerRoutes(app: Express): Server {
   });
 
   // Teams - filtered by user's currently active company for multi-org isolation
+  // Company admins see ALL teams in the organization
   app.get("/api/teams", requireAuth, async (req, res, next) => {
     try {
-      // Pass companyId to ensure teams are filtered by user's active organization
-      const teams = await storage.getUserTeams(req.user!.id, req.user!.companyId);
+      const userId = req.user!.id;
+      const companyId = req.user!.companyId;
+      
+      // Check if user is a company admin
+      const userCompanyLinks = await storage.getUserCompanyLinks(userId);
+      const companyLink = userCompanyLinks.find(l => l.company.id === companyId);
+      const isCompanyAdmin = companyLink?.role === "company_admin";
+      
+      // Company admins see all teams in the organization
+      if (isCompanyAdmin) {
+        const allTeams = await storage.getTeamsByCompany(companyId);
+        return res.json(allTeams);
+      }
+      
+      // Regular users see only teams they're members of
+      const teams = await storage.getUserTeams(userId, companyId);
       
       // If user has no teams in this company, create a default private team for them
       if (teams.length === 0) {
-        console.log(`Creating default team for user ${req.user!.id} (${req.user!.name}) in company ${req.user!.companyId}`);
+        console.log(`Creating default team for user ${userId} (${req.user!.name}) in company ${companyId}`);
         
         const privateTeam = await storage.createTeam({
           name: `${req.user!.name}'s Private Space`,
           description: `Private workspace for ${req.user!.name}`,
-          companyId: req.user!.companyId,
-          leaderId: req.user!.id,
+          companyId: companyId,
+          leaderId: userId,
         });
 
         // Add the user to their private team
         await storage.addTeamMember({
           teamId: privateTeam.id,
-          userId: req.user!.id,
+          userId: userId,
         });
         
         // Return the newly created team - pass companyId for proper filtering
-        const updatedTeams = await storage.getUserTeams(req.user!.id, req.user!.companyId);
+        const updatedTeams = await storage.getUserTeams(userId, companyId);
         res.json(updatedTeams);
       } else {
         res.json(teams);
