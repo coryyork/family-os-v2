@@ -1,5 +1,5 @@
 import { sql, relations } from "drizzle-orm";
-import { pgTable, text, varchar, timestamp, integer, boolean, pgEnum, json, bigint, unique } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, timestamp, integer, boolean, pgEnum, json, jsonb, bigint, unique } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -40,6 +40,9 @@ export const companies = pgTable("companies", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   name: text("name").notNull(),
   timezone: text("timezone").default("America/New_York"), // IANA timezone string for org-wide time calculations
+  mission: text("mission"),
+  vision: text("vision"),
+  coreValues: jsonb("core_values").default([]),
   createdAt: timestamp("created_at").defaultNow(),
 });
 

@@ -54,6 +54,7 @@ import LimitlessChatsPage from "@/pages/limitless-chats-page";
 import AdminAccountsPage from "@/pages/admin-accounts-page";
 import TrophyCasePage from "@/pages/trophy-case-page";
 import PublicVotePage from "@/pages/public-vote-page";
+import MissionVisionValuesPage from "@/pages/mission-vision-values-page";
 
 function Router() {
   const { user } = useAuth();
@@ -83,6 +84,7 @@ function Router() {
         <ProtectedRoute path="/scorecards/:id/edit" component={ScorecardEditPage} />
         <ProtectedRoute path="/headlines" component={HeadlinesPage} />
         <ProtectedRoute path="/accountability-chart" component={AccountabilityChartPage} />
+        <ProtectedRoute path="/mission-vision-values" component={MissionVisionValuesPage} />
         <ProtectedRoute path="/calendar" component={CalendarPage} />
         <ProtectedRoute path="/meetings" component={MeetingsPage} />
         <ProtectedRoute path="/meetings/:meetingId" component={MeetingRoomPage} />

@@ -564,6 +564,81 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Get mission, vision, and core values for user's company
+  app.get("/api/mission-vision-values", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const companyId = req.user!.companyId;
+      
+      // Verify user membership in this company
+      const hasAccess = await storage.isUserInCompany(userId, companyId);
+      if (!hasAccess) {
+        return res.status(403).json({ message: "Access denied to this organization" });
+      }
+      
+      const company = await db.select().from(companies).where(eq(companies.id, companyId)).limit(1);
+      
+      if (company.length === 0) {
+        return res.status(404).json({ message: "Company not found" });
+      }
+      
+      res.json({
+        id: company[0].id,
+        companyId: company[0].id,
+        mission: company[0].mission,
+        vision: company[0].vision,
+        coreValues: company[0].coreValues || [],
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Update mission, vision, and core values - only for company admins
+  app.patch("/api/mission-vision-values", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const companyId = req.user!.companyId;
+      
+      // Verify user membership in this company
+      const hasAccess = await storage.isUserInCompany(userId, companyId);
+      if (!hasAccess) {
+        return res.status(403).json({ message: "Access denied to this organization" });
+      }
+      
+      // Only company admins can update mission/vision/values
+      const userCompanyLinks = await storage.getUserCompanyLinks(userId);
+      const companyLink = userCompanyLinks.find(l => l.company.id === companyId);
+      
+      if (!companyLink || companyLink.role !== "company_admin") {
+        return res.status(403).json({ message: "Only company admins can update mission, vision, and values" });
+      }
+      
+      const { mission, vision, coreValues } = req.body;
+      
+      const updateData: Record<string, any> = {};
+      if (mission !== undefined) updateData.mission = mission;
+      if (vision !== undefined) updateData.vision = vision;
+      if (coreValues !== undefined) updateData.coreValues = coreValues;
+      
+      await db.update(companies)
+        .set(updateData)
+        .where(eq(companies.id, companyId));
+      
+      const updatedCompany = await db.select().from(companies).where(eq(companies.id, companyId)).limit(1);
+      
+      res.json({
+        id: updatedCompany[0].id,
+        companyId: updatedCompany[0].id,
+        mission: updatedCompany[0].mission,
+        vision: updatedCompany[0].vision,
+        coreValues: updatedCompany[0].coreValues || [],
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Teams - filtered by user's currently active company for multi-org isolation
   app.get("/api/teams", requireAuth, async (req, res, next) => {
     try {
