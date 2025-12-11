@@ -2439,12 +2439,16 @@ export type TodoVotingOptionWithDetails = TodoVotingOption & {
 // Rating value enum for People Analyzer: +, +/-, -
 export const peopleAnalyzerRatingEnum = pgEnum("people_analyzer_rating", ["plus", "plus_minus", "minus"]);
 
+// Action enum for People Analyzer: keep, coach, change
+export const peopleAnalyzerActionEnum = pgEnum("people_analyzer_action", ["keep", "coach", "change"]);
+
 // People Analyzer entries - individual people being analyzed
 export const peopleAnalyzerEntries = pgTable("people_analyzer_entries", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   companyId: varchar("company_id").references(() => companies.id, { onDelete: "cascade" }).notNull(),
   name: text("name").notNull(),
   position: text("position"), // Optional role/position
+  action: peopleAnalyzerActionEnum("action"), // keep, coach, or change decision
   createdAt: timestamp("created_at").defaultNow(),
 });
 

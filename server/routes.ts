@@ -749,6 +749,42 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Update action (keep/coach/change) for a person
+  app.patch("/api/people-analyzer/:entryId/action", requireAuth, async (req, res, next) => {
+    try {
+      const { entryId } = req.params;
+      const { action } = req.body;
+      const companyId = req.user!.companyId;
+      
+      // Verify entry belongs to user's company
+      const [entry] = await db.select()
+        .from(peopleAnalyzerEntries)
+        .where(and(
+          eq(peopleAnalyzerEntries.id, entryId),
+          eq(peopleAnalyzerEntries.companyId, companyId)
+        ))
+        .limit(1);
+      
+      if (!entry) {
+        return res.status(404).json({ message: "Entry not found" });
+      }
+      
+      // Valid actions are: keep, coach, change, or null
+      const validActions = ["keep", "coach", "change", null];
+      if (!validActions.includes(action)) {
+        return res.status(400).json({ message: "Invalid action value" });
+      }
+      
+      await db.update(peopleAnalyzerEntries)
+        .set({ action: action as "keep" | "coach" | "change" | null })
+        .where(eq(peopleAnalyzerEntries.id, entryId));
+      
+      res.json({ success: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Delete a person from the people analyzer
   app.delete("/api/people-analyzer/:entryId", requireAuth, async (req, res, next) => {
     try {
