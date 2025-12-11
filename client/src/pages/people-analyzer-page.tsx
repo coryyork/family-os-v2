@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -20,16 +20,26 @@ import {
 } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import { Plus, Trash2, Users } from "lucide-react";
+import { Plus, Trash2, Users, AlertCircle } from "lucide-react";
+import { Link } from "wouter";
+import { useAuth } from "@/hooks/use-auth";
 import type { PeopleAnalyzerEntryWithRatings, User } from "@shared/schema";
 
-const VALUES = [
-  { key: "high_performance", label: "High-Performance Mindset" },
-  { key: "positive_energy", label: "Positive Energy" },
-  { key: "client_focus", label: "Client Focus" },
-  { key: "accountability", label: "Accountability" },
-  { key: "alignment", label: "Alignment" },
-  { key: "in_person", label: "In-Person Connections" },
+interface CoreValue {
+  id: string;
+  title: string;
+  description: string;
+}
+
+interface MissionVisionValues {
+  id: string;
+  companyId: string;
+  mission: string | null;
+  vision: string | null;
+  coreValues: CoreValue[];
+}
+
+const GWC_VALUES = [
   { key: "gets_it", label: "Gets It" },
   { key: "wants_it", label: "Wants It" },
   { key: "capacity", label: "Capacity" },
@@ -40,17 +50,31 @@ type ActionValue = "keep" | "coach" | "change" | null;
 
 export default function PeopleAnalyzerPage() {
   const { toast } = useToast();
+  const { user } = useAuth();
   const [showAddDialog, setShowAddDialog] = useState(false);
   const [selectedUserId, setSelectedUserId] = useState<string>("");
   const [selectedPeople, setSelectedPeople] = useState<Set<string>>(new Set());
 
-  const { data: entries = [], isLoading } = useQuery<PeopleAnalyzerEntryWithRatings[]>({
+  const { data: mvv, isLoading: mvvLoading } = useQuery<MissionVisionValues>({
+    queryKey: ["/api/mission-vision-values", user?.companyId],
+    enabled: !!user?.companyId,
+  });
+
+  const { data: entries = [], isLoading: entriesLoading } = useQuery<PeopleAnalyzerEntryWithRatings[]>({
     queryKey: ["/api/people-analyzer"],
   });
 
   const { data: companyUsers = [] } = useQuery<User[]>({
     queryKey: ["/api/companies/users"],
   });
+
+  const allValues = useMemo(() => {
+    const coreValueColumns = (mvv?.coreValues || []).map(cv => ({
+      key: cv.id,
+      label: cv.title,
+    }));
+    return [...coreValueColumns, ...GWC_VALUES];
+  }, [mvv?.coreValues]);
 
   const addPersonMutation = useMutation({
     mutationFn: async (data: { name: string; position?: string }) => {
@@ -113,11 +137,11 @@ export default function PeopleAnalyzerPage() {
 
   const handleAddPerson = () => {
     if (!selectedUserId) return;
-    const user = companyUsers.find(u => u.id === selectedUserId);
-    if (!user) return;
+    const selectedUser = companyUsers.find(u => u.id === selectedUserId);
+    if (!selectedUser) return;
     
     addPersonMutation.mutate({
-      name: user.name,
+      name: selectedUser.name,
       position: undefined,
     });
   };
@@ -177,7 +201,7 @@ export default function PeopleAnalyzerPage() {
     let score = 0;
     let ratedCount = 0;
     
-    VALUES.forEach(value => {
+    allValues.forEach(value => {
       const rating = getRating(entry, value.key);
       if (rating) {
         ratedCount++;
@@ -199,6 +223,8 @@ export default function PeopleAnalyzerPage() {
   const existingNames = new Set(entries.map(e => e.name.toLowerCase()));
   const availableUsers = companyUsers.filter(u => !existingNames.has(u.name.toLowerCase()));
 
+  const isLoading = mvvLoading || entriesLoading;
+
   if (isLoading) {
     return (
       <div className="p-6 flex items-center justify-center min-h-[400px]">
@@ -207,6 +233,8 @@ export default function PeopleAnalyzerPage() {
     );
   }
 
+  const hasCoreValues = (mvv?.coreValues?.length ?? 0) > 0;
+
   return (
     <div className="p-4 md:p-6 max-w-full overflow-x-auto">
       <div className="flex items-center gap-3 mb-6">
@@ -214,199 +242,223 @@ export default function PeopleAnalyzerPage() {
         <h1 className="text-2xl md:text-3xl font-bold text-foreground tracking-tight">THE PEOPLE ANALYZER™</h1>
       </div>
 
-      <div className="flex items-center gap-3 mb-6">
-        <Button
-          onClick={() => setShowAddDialog(true)}
-          className="bg-orange-500 hover:bg-orange-600 text-white"
-          data-testid="button-add-person"
-        >
-          <Plus className="w-4 h-4 mr-2" />
-          Add Person
-        </Button>
-        {selectedPeople.size > 0 && (
-          <Button
-            variant="destructive"
-            onClick={() => deleteSelectedMutation.mutate(Array.from(selectedPeople))}
-            disabled={deleteSelectedMutation.isPending}
-            data-testid="button-delete-selected"
-          >
-            <Trash2 className="w-4 h-4 mr-2" />
-            Delete Selected ({selectedPeople.size})
-          </Button>
-        )}
-      </div>
+      {!hasCoreValues ? (
+        <Card className="border-amber-200 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-800">
+          <CardContent className="p-6">
+            <div className="flex items-start gap-4">
+              <AlertCircle className="w-6 h-6 text-amber-600 mt-0.5" />
+              <div>
+                <h3 className="font-semibold text-amber-900 dark:text-amber-100 mb-1">No Core Values Defined</h3>
+                <p className="text-amber-800 dark:text-amber-200 text-sm mb-4">
+                  You need to define your organization's core values before using the People Analyzer. 
+                  Core values are the foundation for evaluating team members.
+                </p>
+                <Link href="/mission-vision-values">
+                  <Button className="bg-amber-600 hover:bg-amber-700 text-white" data-testid="button-setup-values">
+                    Set Up Core Values
+                  </Button>
+                </Link>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      ) : (
+        <>
+          <div className="flex items-center gap-3 mb-6">
+            <Button
+              onClick={() => setShowAddDialog(true)}
+              className="bg-orange-500 hover:bg-orange-600 text-white"
+              data-testid="button-add-person"
+            >
+              <Plus className="w-4 h-4 mr-2" />
+              Add Person
+            </Button>
+            {selectedPeople.size > 0 && (
+              <Button
+                variant="destructive"
+                onClick={() => deleteSelectedMutation.mutate(Array.from(selectedPeople))}
+                disabled={deleteSelectedMutation.isPending}
+                data-testid="button-delete-selected"
+              >
+                <Trash2 className="w-4 h-4 mr-2" />
+                Delete Selected ({selectedPeople.size})
+              </Button>
+            )}
+          </div>
 
-      <Card className="overflow-hidden border-border">
-        <CardContent className="p-0">
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse" style={{ minWidth: "1100px" }}>
-              <thead>
-                <tr className="border-b-2 border-border">
-                  <th className="w-12 p-3 border-r border-border bg-muted/50">
-                    <Checkbox
-                      checked={entries.length > 0 && selectedPeople.size === entries.length}
-                      onCheckedChange={toggleSelectAll}
-                      data-testid="checkbox-select-all"
-                    />
-                  </th>
-                  <th className="text-left p-4 min-w-[180px] border-r border-border bg-muted/50">
-                    <span className="text-orange-500 font-bold text-sm uppercase tracking-wider">NAME</span>
-                  </th>
-                  {VALUES.map((value) => (
-                    <th
-                      key={value.key}
-                      className="relative w-14 border-r border-border bg-muted/50"
-                      style={{ height: "130px" }}
-                    >
-                      <div
-                        className="absolute whitespace-nowrap text-xs font-semibold text-muted-foreground"
-                        style={{
-                          bottom: "10px",
-                          left: "50%",
-                          transform: "rotate(-55deg)",
-                          transformOrigin: "left bottom",
-                          maxWidth: "110px",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                        }}
-                      >
-                        {value.label}
-                      </div>
-                    </th>
-                  ))}
-                  <th className="w-16 p-2 border-r border-border bg-muted/50">
-                    <span className="text-orange-500 font-bold text-xs uppercase">Score</span>
-                  </th>
-                  <th className="w-24 p-2 border-r border-border bg-muted/50">
-                    <span className="text-orange-500 font-bold text-xs uppercase">Action</span>
-                  </th>
-                  <th className="w-12 p-3 bg-muted/50"></th>
-                </tr>
-              </thead>
-              <tbody>
-                {entries.length === 0 ? (
-                  <tr>
-                    <td colSpan={VALUES.length + 5} className="text-center py-16 text-muted-foreground">
-                      <Users className="w-16 h-16 mx-auto mb-4 opacity-20" />
-                      <p className="text-lg font-medium">No people added yet</p>
-                      <p className="text-sm mt-1">Click "Add Person" to get started</p>
-                    </td>
-                  </tr>
-                ) : (
-                  entries.map((entry, rowIndex) => {
-                    const scoreData = calculateScore(entry);
-                    const actionDisplay = getActionDisplay(entry.action as ActionValue);
-                    
-                    return (
-                      <tr
-                        key={entry.id}
-                        className={`border-b border-border transition-colors ${
-                          rowIndex % 2 === 1 ? "bg-muted/30" : "bg-background"
-                        } ${selectedPeople.has(entry.id) ? "!bg-orange-50 dark:!bg-orange-950/30" : ""}`}
-                        data-testid={`row-person-${entry.id}`}
-                      >
-                        <td className="p-3 border-r border-border text-center">
-                          <Checkbox
-                            checked={selectedPeople.has(entry.id)}
-                            onCheckedChange={() => toggleSelectPerson(entry.id)}
-                            data-testid={`checkbox-person-${entry.id}`}
-                          />
+          <Card className="overflow-hidden border-border">
+            <CardContent className="p-0">
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse" style={{ minWidth: `${Math.max(900, 180 + allValues.length * 60 + 160)}px` }}>
+                  <thead>
+                    <tr className="border-b-2 border-border">
+                      <th className="w-12 p-3 border-r border-border bg-muted/50">
+                        <Checkbox
+                          checked={entries.length > 0 && selectedPeople.size === entries.length}
+                          onCheckedChange={toggleSelectAll}
+                          data-testid="checkbox-select-all"
+                        />
+                      </th>
+                      <th className="text-left p-4 min-w-[180px] border-r border-border bg-muted/50">
+                        <span className="text-orange-500 font-bold text-sm uppercase tracking-wider">NAME</span>
+                      </th>
+                      {allValues.map((value) => (
+                        <th
+                          key={value.key}
+                          className="relative w-14 border-r border-border bg-muted/50"
+                          style={{ height: "130px" }}
+                        >
+                          <div
+                            className="absolute whitespace-nowrap text-xs font-semibold text-muted-foreground"
+                            style={{
+                              bottom: "10px",
+                              left: "50%",
+                              transform: "rotate(-55deg)",
+                              transformOrigin: "left bottom",
+                              maxWidth: "110px",
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                            }}
+                          >
+                            {value.label}
+                          </div>
+                        </th>
+                      ))}
+                      <th className="w-16 p-2 border-r border-border bg-muted/50">
+                        <span className="text-orange-500 font-bold text-xs uppercase">Score</span>
+                      </th>
+                      <th className="w-24 p-2 border-r border-border bg-muted/50">
+                        <span className="text-orange-500 font-bold text-xs uppercase">Action</span>
+                      </th>
+                      <th className="w-12 p-3 bg-muted/50"></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {entries.length === 0 ? (
+                      <tr>
+                        <td colSpan={allValues.length + 5} className="text-center py-16 text-muted-foreground">
+                          <Users className="w-16 h-16 mx-auto mb-4 opacity-20" />
+                          <p className="text-lg font-medium">No people added yet</p>
+                          <p className="text-sm mt-1">Click "Add Person" to get started</p>
                         </td>
-                        <td className="p-3 border-r border-border">
-                          <div className="font-semibold text-foreground text-sm">{entry.name}</div>
-                          {entry.position && (
-                            <div className="text-xs text-muted-foreground mt-0.5">{entry.position}</div>
-                          )}
-                        </td>
-                        {VALUES.map((value) => {
-                          const rating = getRating(entry, value.key);
-                          const display = getRatingDisplay(rating);
-                          return (
-                            <td
-                              key={value.key}
-                              className="p-1 border-r border-border text-center"
-                            >
+                      </tr>
+                    ) : (
+                      entries.map((entry, rowIndex) => {
+                        const scoreData = calculateScore(entry);
+                        const actionDisplay = getActionDisplay(entry.action as ActionValue);
+                        
+                        return (
+                          <tr
+                            key={entry.id}
+                            className={`border-b border-border transition-colors ${
+                              rowIndex % 2 === 1 ? "bg-muted/30" : "bg-background"
+                            } ${selectedPeople.has(entry.id) ? "!bg-orange-50 dark:!bg-orange-950/30" : ""}`}
+                            data-testid={`row-person-${entry.id}`}
+                          >
+                            <td className="p-3 border-r border-border text-center">
+                              <Checkbox
+                                checked={selectedPeople.has(entry.id)}
+                                onCheckedChange={() => toggleSelectPerson(entry.id)}
+                                data-testid={`checkbox-person-${entry.id}`}
+                              />
+                            </td>
+                            <td className="p-3 border-r border-border">
+                              <div className="font-semibold text-foreground text-sm">{entry.name}</div>
+                              {entry.position && (
+                                <div className="text-xs text-muted-foreground mt-0.5">{entry.position}</div>
+                              )}
+                            </td>
+                            {allValues.map((value) => {
+                              const rating = getRating(entry, value.key);
+                              const display = getRatingDisplay(rating);
+                              return (
+                                <td
+                                  key={value.key}
+                                  className="p-1 border-r border-border text-center"
+                                >
+                                  <Select
+                                    value={rating || "none"}
+                                    onValueChange={(val) => handleRatingChange(entry.id, value.key, val)}
+                                  >
+                                    <SelectTrigger
+                                      className={`w-12 h-10 mx-auto text-center font-bold text-lg border-0 shadow-none ${display.color}`}
+                                      data-testid={`rating-${entry.id}-${value.key}`}
+                                    >
+                                      <SelectValue>{display.text || "—"}</SelectValue>
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      <SelectItem value="none">
+                                        <span className="text-muted-foreground">—</span>
+                                      </SelectItem>
+                                      <SelectItem value="plus">
+                                        <span className="text-green-600 font-bold text-lg">+</span>
+                                      </SelectItem>
+                                      <SelectItem value="plus_minus">
+                                        <span className="text-amber-600 font-bold text-lg">+/-</span>
+                                      </SelectItem>
+                                      <SelectItem value="minus">
+                                        <span className="text-red-600 font-bold text-lg">-</span>
+                                      </SelectItem>
+                                    </SelectContent>
+                                  </Select>
+                                </td>
+                              );
+                            })}
+                            <td className="p-2 border-r border-border text-center">
+                              <div className={`inline-flex items-center justify-center w-12 h-10 rounded font-bold text-sm ${getScoreColor(scoreData.percentage)}`}>
+                                {scoreData.total > 0 ? `${scoreData.percentage}%` : "—"}
+                              </div>
+                            </td>
+                            <td className="p-2 border-r border-border text-center">
                               <Select
-                                value={rating || "none"}
-                                onValueChange={(val) => handleRatingChange(entry.id, value.key, val)}
+                                value={entry.action || "none"}
+                                onValueChange={(val) => handleActionChange(entry.id, val)}
                               >
                                 <SelectTrigger
-                                  className={`w-12 h-10 mx-auto text-center font-bold text-lg border-0 shadow-none ${display.color}`}
-                                  data-testid={`rating-${entry.id}-${value.key}`}
+                                  className={`w-20 h-10 mx-auto text-center font-semibold text-sm border ${actionDisplay.color}`}
+                                  data-testid={`action-${entry.id}`}
                                 >
-                                  <SelectValue>{display.text || "—"}</SelectValue>
+                                  <SelectValue>{actionDisplay.text}</SelectValue>
                                 </SelectTrigger>
                                 <SelectContent>
                                   <SelectItem value="none">
                                     <span className="text-muted-foreground">—</span>
                                   </SelectItem>
-                                  <SelectItem value="plus">
-                                    <span className="text-green-600 font-bold text-lg">+</span>
+                                  <SelectItem value="keep">
+                                    <span className="text-green-600 font-semibold">Keep</span>
                                   </SelectItem>
-                                  <SelectItem value="plus_minus">
-                                    <span className="text-amber-600 font-bold text-lg">+/-</span>
+                                  <SelectItem value="coach">
+                                    <span className="text-amber-600 font-semibold">Coach</span>
                                   </SelectItem>
-                                  <SelectItem value="minus">
-                                    <span className="text-red-600 font-bold text-lg">-</span>
+                                  <SelectItem value="change">
+                                    <span className="text-red-600 font-semibold">Change</span>
                                   </SelectItem>
                                 </SelectContent>
                               </Select>
                             </td>
-                          );
-                        })}
-                        <td className="p-2 border-r border-border text-center">
-                          <div className={`inline-flex items-center justify-center w-12 h-10 rounded font-bold text-sm ${getScoreColor(scoreData.percentage)}`}>
-                            {scoreData.total > 0 ? `${scoreData.percentage}%` : "—"}
-                          </div>
-                        </td>
-                        <td className="p-2 border-r border-border text-center">
-                          <Select
-                            value={entry.action || "none"}
-                            onValueChange={(val) => handleActionChange(entry.id, val)}
-                          >
-                            <SelectTrigger
-                              className={`w-20 h-10 mx-auto text-center font-semibold text-sm border ${actionDisplay.color}`}
-                              data-testid={`action-${entry.id}`}
-                            >
-                              <SelectValue>{actionDisplay.text}</SelectValue>
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="none">
-                                <span className="text-muted-foreground">—</span>
-                              </SelectItem>
-                              <SelectItem value="keep">
-                                <span className="text-green-600 font-semibold">Keep</span>
-                              </SelectItem>
-                              <SelectItem value="coach">
-                                <span className="text-amber-600 font-semibold">Coach</span>
-                              </SelectItem>
-                              <SelectItem value="change">
-                                <span className="text-red-600 font-semibold">Change</span>
-                              </SelectItem>
-                            </SelectContent>
-                          </Select>
-                        </td>
-                        <td className="p-2 text-center">
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-8 w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-                            onClick={() => deletePersonMutation.mutate(entry.id)}
-                            disabled={deletePersonMutation.isPending}
-                            data-testid={`button-delete-${entry.id}`}
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </Button>
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
-        </CardContent>
-      </Card>
+                            <td className="p-2 text-center">
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                                onClick={() => deletePersonMutation.mutate(entry.id)}
+                                disabled={deletePersonMutation.isPending}
+                                data-testid={`button-delete-${entry.id}`}
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </Button>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </CardContent>
+          </Card>
+        </>
+      )}
 
       <Dialog open={showAddDialog} onOpenChange={setShowAddDialog}>
         <DialogContent>
@@ -428,9 +480,9 @@ export default function PeopleAnalyzerPage() {
                     All team members have been added
                   </div>
                 ) : (
-                  availableUsers.map((user) => (
-                    <SelectItem key={user.id} value={user.id}>
-                      {user.name}
+                  availableUsers.map((u) => (
+                    <SelectItem key={u.id} value={u.id}>
+                      {u.name}
                     </SelectItem>
                   ))
                 )}
