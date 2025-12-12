@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { format, subDays, subWeeks, subMonths, subQuarters, subYears, startOfWeek, endOfWeek, startOfMonth, endOfMonth, startOfQuarter, endOfQuarter, parseISO } from "date-fns";
+import { format, parseISO } from "date-fns";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -282,15 +282,29 @@ export default function ScorecardMetricsDashboard() {
     return `${year}-${month}-${day}`;
   };
 
-  // Generate date periods based on line item type
+  // Generate date periods based on line item type using UTC calculations
   const generateDatePeriods = (period: string, count: number = 10, offset: number = 0) => {
     // Use UTC-based date for consistent timezone handling with server
-    const nowUTC = new Date();
+    const now = new Date();
+    const todayUTC = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+    
+    // Helper to get Monday of a week containing a UTC date
+    const getUTCMonday = (date: Date): Date => {
+      const dayOfWeek = date.getUTCDay();
+      const daysToSubtract = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
+      return new Date(date.getTime() - daysToSubtract * 24 * 60 * 60 * 1000);
+    };
+    
+    // Helper to get Sunday of a week (6 days after Monday)
+    const getUTCSunday = (monday: Date): Date => {
+      return new Date(monday.getTime() + 6 * 24 * 60 * 60 * 1000);
+    };
     
     switch (period) {
       case 'daily':
         return Array.from({ length: count }, (_, i) => {
-          const date = subDays(nowUTC, i + offset);
+          const daysBack = i + offset;
+          const date = new Date(todayUTC.getTime() - daysBack * 24 * 60 * 60 * 1000);
           return {
             date,
             dateKey: formatDateKeyUTC(date),
@@ -298,20 +312,35 @@ export default function ScorecardMetricsDashboard() {
           };
         });
       
-      case 'weekly':
+      case 'weekly': {
+        // Find Monday of current week in UTC
+        const currentMonday = getUTCMonday(todayUTC);
         return Array.from({ length: count }, (_, i) => {
-          const weekStart = startOfWeek(subWeeks(nowUTC, i + offset), { weekStartsOn: 1 });
-          const weekEnd = endOfWeek(subWeeks(nowUTC, i + offset), { weekStartsOn: 1 });
+          const weeksBack = i + offset;
+          const weekStart = new Date(currentMonday.getTime() - weeksBack * 7 * 24 * 60 * 60 * 1000);
+          const weekEnd = getUTCSunday(weekStart);
           return {
             date: weekStart,
             dateKey: formatDateKeyUTC(weekStart),
-            displayDate: format(weekStart, 'MMM d') + ' - ' + format(weekEnd, 'd')
+            displayDate: `${format(weekStart, 'MMM d')} - ${format(weekEnd, 'd')}`
           };
         });
+      }
       
       case 'monthly':
         return Array.from({ length: count }, (_, i) => {
-          const monthStart = startOfMonth(subMonths(nowUTC, i + offset));
+          const monthsBack = i + offset;
+          let targetMonth = todayUTC.getUTCMonth() - monthsBack;
+          let targetYear = todayUTC.getUTCFullYear();
+          while (targetMonth < 0) {
+            targetMonth += 12;
+            targetYear -= 1;
+          }
+          while (targetMonth >= 12) {
+            targetMonth -= 12;
+            targetYear += 1;
+          }
+          const monthStart = new Date(Date.UTC(targetYear, targetMonth, 1));
           return {
             date: monthStart,
             dateKey: formatDateKeyUTC(monthStart),
@@ -321,29 +350,43 @@ export default function ScorecardMetricsDashboard() {
       
       case 'quarterly':
         return Array.from({ length: count }, (_, i) => {
-          const quarterStart = startOfQuarter(subQuarters(nowUTC, i + offset));
-          const year = quarterStart.getFullYear();
-          const quarter = Math.floor(quarterStart.getMonth() / 3) + 1;
+          const quartersBack = i + offset;
+          const currentQuarter = Math.floor(todayUTC.getUTCMonth() / 3);
+          let targetQuarter = currentQuarter - quartersBack;
+          let targetYear = todayUTC.getUTCFullYear();
+          while (targetQuarter < 0) {
+            targetQuarter += 4;
+            targetYear -= 1;
+          }
+          while (targetQuarter >= 4) {
+            targetQuarter -= 4;
+            targetYear += 1;
+          }
+          const quarterStartMonth = targetQuarter * 3;
+          const quarterStart = new Date(Date.UTC(targetYear, quarterStartMonth, 1));
           return {
             date: quarterStart,
             dateKey: formatDateKeyUTC(quarterStart),
-            displayDate: `Q${quarter} ${year}`
+            displayDate: `Q${targetQuarter + 1} ${targetYear}`
           };
         });
       
       case 'annual':
         return Array.from({ length: count }, (_, i) => {
-          const yearStart = startOfYear(subYears(nowUTC, i + offset));
+          const yearsBack = i + offset;
+          const targetYear = todayUTC.getUTCFullYear() - yearsBack;
+          const yearStart = new Date(Date.UTC(targetYear, 0, 1));
           return {
             date: yearStart,
             dateKey: formatDateKeyUTC(yearStart),
-            displayDate: format(yearStart, 'yyyy')
+            displayDate: String(targetYear)
           };
         });
       
       default:
         return Array.from({ length: count }, (_, i) => {
-          const date = subDays(nowUTC, i + offset);
+          const daysBack = i + offset;
+          const date = new Date(todayUTC.getTime() - daysBack * 24 * 60 * 60 * 1000);
           return {
             date,
             dateKey: formatDateKeyUTC(date),
