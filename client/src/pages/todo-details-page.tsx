@@ -453,6 +453,8 @@ export default function TodoDetailsPage() {
   const [selectedDueDate, setSelectedDueDate] = useState<Date | undefined>();
   const [startTime, setStartTime] = useState({ hours: "17", minutes: "00", period: "PM" });
   const [dueTime, setDueTime] = useState({ hours: "17", minutes: "00", period: "PM" });
+  const [startDatePopoverOpen, setStartDatePopoverOpen] = useState(false);
+  const [dueDatePopoverOpen, setDueDatePopoverOpen] = useState(false);
 
   // Timer state for live updates
   const [currentTime, setCurrentTime] = useState(new Date());
@@ -1101,7 +1103,7 @@ export default function TodoDetailsPage() {
                           <div className="text-sm font-medium text-muted-foreground mb-1">Dates</div>
                           {isEditingDates ? (
                             <div className="flex items-center gap-1">
-                              <Popover>
+                              <Popover open={startDatePopoverOpen} onOpenChange={setStartDatePopoverOpen}>
                                 <PopoverTrigger asChild>
                                   <Button
                                     variant="ghost"
@@ -1119,7 +1121,11 @@ export default function TodoDetailsPage() {
                                     <CalendarComponent
                                       mode="single"
                                       selected={selectedStartDate}
-                                      onSelect={setSelectedStartDate}
+                                      onSelect={(date) => {
+                                        setSelectedStartDate(date);
+                                        // Auto-close popover on mobile after date selection
+                                        if (date) setStartDatePopoverOpen(false);
+                                      }}
                                       initialFocus
                                       className="max-w-64"
                                     />
@@ -1166,7 +1172,7 @@ export default function TodoDetailsPage() {
                                 </PopoverContent>
                               </Popover>
                               <span className="text-muted-foreground">-</span>
-                              <Popover>
+                              <Popover open={dueDatePopoverOpen} onOpenChange={setDueDatePopoverOpen}>
                                 <PopoverTrigger asChild>
                                   <Button
                                     variant="ghost"
@@ -1184,7 +1190,11 @@ export default function TodoDetailsPage() {
                                     <CalendarComponent
                                       mode="single"
                                       selected={selectedDueDate}
-                                      onSelect={setSelectedDueDate}
+                                      onSelect={(date) => {
+                                        setSelectedDueDate(date);
+                                        // Auto-close popover on mobile after date selection
+                                        if (date) setDueDatePopoverOpen(false);
+                                      }}
                                       initialFocus
                                       className="max-w-64"
                                     />
