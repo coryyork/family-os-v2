@@ -139,6 +139,57 @@ const defaultTemplates = [
       }
     },
     sortOrder: 7
+  },
+  {
+    slug: "nano-banana",
+    name: "Nano Banana",
+    description: "Generate AI-powered images for your todo using Gemini 2.5 Flash. Great for visual content, mockups, and illustrations.",
+    icon: "ImagePlus",
+    category: "ai",
+    configSchema: {
+      type: "object",
+      properties: {
+        generatedImages: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              url: { type: "string" },
+              prompt: { type: "string" },
+              createdAt: { type: "string" }
+            }
+          },
+          default: []
+        }
+      }
+    },
+    sortOrder: 8
+  },
+  {
+    slug: "content-creation-framework",
+    name: "Content Creation Framework",
+    description: "AI-powered presentation generator that creates structured content slides based on your outcome goal.",
+    icon: "Presentation",
+    category: "ai",
+    configSchema: {
+      type: "object",
+      properties: {
+        outcomeGoal: { type: "string" },
+        slides: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              title: { type: "string" },
+              content: { type: "string" },
+              imagePrompt: { type: "string" }
+            }
+          },
+          default: []
+        }
+      }
+    },
+    sortOrder: 9
   }
 ];
 
