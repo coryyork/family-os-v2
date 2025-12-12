@@ -519,7 +519,7 @@ export default function RecordingsPage() {
     <div className="flex h-screen bg-background">
       <Sidebar 
         user={user}
-        teams={teams}
+        teams={teams ?? []}
         selectedTeamId={selectedTeamId}
         onTeamChange={handleTeamChange}
       />
