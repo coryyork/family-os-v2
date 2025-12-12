@@ -4351,6 +4351,11 @@ export class DatabaseStorage implements IStorage {
     }>;
   }> {
     // Get all time entries for user in date range
+    // Apply timezone offset to convert UTC timestamps to user's local time for date filtering
+    // timezoneOffsetMinutes is from JavaScript's getTimezoneOffset() (e.g., 300 for EST = UTC-5)
+    // To get local time from UTC, we SUBTRACT the offset (since getTimezoneOffset returns minutes to ADD to get UTC)
+    // Validate timezoneOffsetMinutes is a safe number to prevent SQL injection
+    const safeOffset = Math.max(-720, Math.min(720, Math.floor(Number(timezoneOffsetMinutes) || 0)));
     const entries = await db
       .select({
         timeEntry: timeEntries,
@@ -4364,8 +4369,8 @@ export class DatabaseStorage implements IStorage {
       .where(
         and(
           eq(timeEntries.userId, userId),
-          sql`DATE(${timeEntries.startTime}) >= ${startDate}`,
-          sql`DATE(${timeEntries.startTime}) <= ${endDate}`
+          sql`DATE(${timeEntries.startTime} - (${safeOffset} * interval '1 minute')) >= ${startDate}`,
+          sql`DATE(${timeEntries.startTime} - (${safeOffset} * interval '1 minute')) <= ${endDate}`
         )
       );
 
