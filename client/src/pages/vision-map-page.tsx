@@ -12,10 +12,12 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
-import { Plus, Target, Calendar, ChevronDown, Check, Loader2 } from "lucide-react";
+import { Plus, Target, Calendar, ChevronDown, Check, Loader2, GripVertical } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { InsertVisionMap, VisionMap } from "@shared/schema";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { DndContext, DragOverlay, useDraggable, useDroppable, DragEndEvent, closestCenter } from "@dnd-kit/core";
+import { endOfQuarter, setQuarter, setYear } from "date-fns";
 
 type ThreeYearPlanData = {
   [period: string]: {
@@ -290,6 +292,87 @@ export default function VisionMapPage() {
     Y3: quarterlyGoalsY3,
   };
 
+  // State for tracking the currently dragged goal
+  const [activeGoal, setActiveGoal] = useState<{ id: string; title: string; dueDate: string; status: string } | null>(null);
+
+  // Helper function to get the last day of a quarter
+  const getQuarterEndDate = (year: number, quarter: string): Date => {
+    const quarterNum = parseInt(quarter.replace('Q', ''));
+    // Set to first day of target quarter, then get end of quarter
+    const date = setYear(setQuarter(new Date(), quarterNum), year);
+    return endOfQuarter(date);
+  };
+
+  // Mutation to update goal due date
+  const updateGoalDueDateMutation = useMutation({
+    mutationFn: async ({ goalId, dueDate }: { goalId: string; dueDate: string }) => {
+      const res = await apiRequest("PATCH", `/api/goals/${goalId}`, { dueDate });
+      return res.json();
+    },
+    onSuccess: () => {
+      // Invalidate all quarterly goals queries
+      queryClient.invalidateQueries({ queryKey: ["/api/vision-maps/quarterly-goals"] });
+      toast({
+        title: "Goal moved",
+        description: "Due date updated to end of quarter",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error?.message || "Failed to move goal",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Handle drag end - update goal due date to end of target quarter
+  const handleDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event;
+    setActiveGoal(null);
+
+    if (!over) return;
+
+    // Parse the droppable ID: format is "droppable-{yearLabel}-{quarter}"
+    const droppableId = over.id as string;
+    if (!droppableId.startsWith('droppable-')) return;
+
+    const parts = droppableId.split('-');
+    const targetYearLabel = parts[1]; // Y1, Y2, Y3
+    const targetQuarter = parts[2]; // Q1, Q2, Q3, Q4
+
+    // Get the year from the yearLabel
+    const yearOffset = parseInt(targetYearLabel.replace('Y', '')) - 1;
+    const targetYear = visionStartYear + yearOffset;
+
+    // Calculate the end date of the target quarter
+    const newDueDate = getQuarterEndDate(targetYear, targetQuarter);
+
+    // Update the goal's due date
+    const goalId = active.id as string;
+    updateGoalDueDateMutation.mutate({
+      goalId,
+      dueDate: newDueDate.toISOString(),
+    });
+  };
+
+  // Handle drag start - store the active goal for overlay
+  const handleDragStart = (event: any) => {
+    const goalId = event.active.id as string;
+    // Find the goal across all quarters
+    for (const yearLabel of ['Y1', 'Y2', 'Y3']) {
+      const yearGoals = quarterlyGoalsByYear[yearLabel];
+      for (const quarter of ['Q1', 'Q2', 'Q3', 'Q4']) {
+        const goals = yearGoals?.[quarter as keyof QuarterlyGoalsData] || [];
+        const goal = goals.find(g => g.id === goalId);
+        if (goal) {
+          setActiveGoal(goal);
+          return;
+        }
+      }
+    }
+  };
+
   const createVisionMapMutation = useMutation({
     mutationFn: async (data: InsertVisionMap) => {
       console.log("Creating vision map with data:", data);
@@ -370,18 +453,6 @@ export default function VisionMapPage() {
     setIsAddRockDialogOpen(true);
   };
 
-  const getQuarterEndDate = (quarter: string, year: number): string => {
-    const quarterEndMonths: Record<string, number> = {
-      Q1: 2, // March (0-indexed)
-      Q2: 5, // June
-      Q3: 8, // September
-      Q4: 11, // December
-    };
-    const month = quarterEndMonths[quarter] ?? 2;
-    const lastDay = new Date(year, month + 1, 0).getDate();
-    return new Date(year, month, lastDay).toISOString();
-  };
-
   const handleAddRock = () => {
     if (!newRockTitle.trim()) {
       toast({
@@ -407,7 +478,7 @@ export default function VisionMapPage() {
     createRockMutation.mutate({
       title: newRockTitle.trim(),
       description: newRockDescription.trim() || undefined,
-      dueDate: getQuarterEndDate(addRockQuarter, addRockYear),
+      dueDate: getQuarterEndDate(addRockYear, addRockQuarter).toISOString(),
       teamIds: [teamId],
     });
   };
@@ -421,6 +492,69 @@ export default function VisionMapPage() {
     { label: "Y2", year: visionStartYear + 1, title: "Year 2 Strategic Plan" },
     { label: "Y3", year: visionStartYear + 2, title: "Year 3 Strategic Plan" },
   ];
+
+  // Draggable goal component
+  const DraggableGoal = ({ goal, goalIndex }: { goal: { id: string; title: string; dueDate: string; status: string }; goalIndex: number }) => {
+    const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
+      id: goal.id,
+    });
+
+    const style = transform ? {
+      transform: `translate3d(${transform.x}px, ${transform.y}px, 0)`,
+      opacity: isDragging ? 0.5 : 1,
+    } : undefined;
+
+    return (
+      <div
+        ref={setNodeRef}
+        style={style}
+        className="p-3 bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-700 rounded cursor-grab active:cursor-grabbing"
+        data-testid={`draggable-goal-${goal.id}`}
+      >
+        <div className="flex items-start gap-2">
+          <div
+            {...attributes}
+            {...listeners}
+            className="mt-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 cursor-grab"
+          >
+            <GripVertical className="h-4 w-4" />
+          </div>
+          <div className="flex-1">
+            <div className="text-sm font-medium text-gray-800 dark:text-gray-100 mb-1">{goalIndex + 1}. {goal.title}</div>
+            <div className="text-xs text-gray-600 dark:text-gray-400">
+              Due: {new Date(goal.dueDate).toLocaleDateString()}
+            </div>
+            <div className={`text-xs px-2 py-1 rounded mt-2 inline-block ${
+              goal.status === 'completed' ? 'bg-green-100 dark:bg-green-900/50 text-green-700 dark:text-green-300' :
+              goal.status === 'in_progress' ? 'bg-yellow-100 dark:bg-yellow-900/50 text-yellow-700 dark:text-yellow-300' :
+              'bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300'
+            }`}>
+              {goal.status.replace('_', ' ').toUpperCase()}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  // Droppable quarter component
+  const DroppableQuarter = ({ yearLabel, quarter, children }: { yearLabel: string; quarter: string; children: React.ReactNode }) => {
+    const { isOver, setNodeRef } = useDroppable({
+      id: `droppable-${yearLabel}-${quarter}`,
+    });
+
+    return (
+      <div
+        ref={setNodeRef}
+        className={`space-y-4 min-h-[100px] p-2 -m-2 rounded-lg transition-colors ${
+          isOver ? 'bg-blue-100/50 dark:bg-blue-800/30 ring-2 ring-blue-400 ring-dashed' : ''
+        }`}
+        data-testid={`droppable-quarter-${yearLabel}-${quarter}`}
+      >
+        {children}
+      </div>
+    );
+  };
 
   return (
     <div className="flex h-screen overflow-hidden bg-background">
@@ -660,6 +794,7 @@ export default function VisionMapPage() {
             </div>
 
             {/* 1 Year Strategic Plan Sections - One for each year (Y1, Y2, Y3) */}
+            <DndContext onDragStart={handleDragStart} onDragEnd={handleDragEnd} collisionDetection={closestCenter}>
             {yearlyPlans.map((yearPlan) => (
               <div key={yearPlan.label} className="border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 shadow-sm rounded-lg overflow-hidden">
                 {/* Header */}
@@ -758,32 +893,20 @@ export default function VisionMapPage() {
                                 />
                               </div>
                             </div>
-                            <div className="space-y-4">
-                              <div className="flex items-center justify-between mb-3">
-                                <div className="text-sm font-semibold text-gray-700 dark:text-gray-300">Company Rocks:</div>
-                                <button
-                                  onClick={() => openAddRockDialog(quarter, yearPlan.year, yearPlan.label)}
-                                  className="p-1 rounded hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 transition-colors"
-                                  title="Add rock"
-                                  data-testid={`button-add-rock-${yearPlan.label}-${quarter}`}
-                                >
-                                  <Plus className="h-4 w-4" />
-                                </button>
-                              </div>
+                            <div className="flex items-center justify-between mb-3">
+                              <div className="text-sm font-semibold text-gray-700 dark:text-gray-300">Company Rocks:</div>
+                              <button
+                                onClick={() => openAddRockDialog(quarter, yearPlan.year, yearPlan.label)}
+                                className="p-1 rounded hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 transition-colors"
+                                title="Add rock"
+                                data-testid={`button-add-rock-${yearPlan.label}-${quarter}`}
+                              >
+                                <Plus className="h-4 w-4" />
+                              </button>
+                            </div>
+                            <DroppableQuarter yearLabel={yearPlan.label} quarter={quarter}>
                               {(quarterlyGoalsByYear[yearPlan.label]?.[quarter as keyof QuarterlyGoalsData] || []).map((goal, goalIndex) => (
-                                <div key={goal.id} className="p-3 bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-700 rounded">
-                                  <div className="text-sm font-medium text-gray-800 dark:text-gray-100 mb-1">{goalIndex + 1}. {goal.title}</div>
-                                  <div className="text-xs text-gray-600 dark:text-gray-400">
-                                    Due: {new Date(goal.dueDate).toLocaleDateString()}
-                                  </div>
-                                  <div className={`text-xs px-2 py-1 rounded mt-2 inline-block ${
-                                    goal.status === 'completed' ? 'bg-green-100 dark:bg-green-900/50 text-green-700 dark:text-green-300' :
-                                    goal.status === 'in_progress' ? 'bg-yellow-100 dark:bg-yellow-900/50 text-yellow-700 dark:text-yellow-300' :
-                                    'bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300'
-                                  }`}>
-                                    {goal.status.replace('_', ' ').toUpperCase()}
-                                  </div>
-                                </div>
+                                <DraggableGoal key={goal.id} goal={goal} goalIndex={goalIndex} />
                               ))}
                               {(quarterlyGoalsByYear[yearPlan.label]?.[quarter as keyof QuarterlyGoalsData] || []).length === 0 && (
                                 <div
@@ -795,7 +918,7 @@ export default function VisionMapPage() {
                                   <div className="text-sm text-gray-500 dark:text-gray-400 group-hover:text-blue-600 dark:group-hover:text-blue-300">Click to add a rock</div>
                                 </div>
                               )}
-                            </div>
+                            </DroppableQuarter>
                           </div>
                         ))}
                       </div>
@@ -837,32 +960,20 @@ export default function VisionMapPage() {
                                   />
                                 </div>
                               </div>
-                              <div className="space-y-4">
-                                <div className="flex items-center justify-between mb-3">
-                                  <div className="text-sm font-semibold text-gray-700 dark:text-gray-300">Company Rocks:</div>
-                                  <button
-                                    onClick={() => openAddRockDialog(quarter, yearPlan.year, yearPlan.label)}
-                                    className="p-1 rounded hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 transition-colors"
-                                    title="Add rock"
-                                    data-testid={`button-add-rock-mobile-${yearPlan.label}-${quarter}`}
-                                  >
-                                    <Plus className="h-4 w-4" />
-                                  </button>
-                                </div>
+                              <div className="flex items-center justify-between mb-3">
+                                <div className="text-sm font-semibold text-gray-700 dark:text-gray-300">Company Rocks:</div>
+                                <button
+                                  onClick={() => openAddRockDialog(quarter, yearPlan.year, yearPlan.label)}
+                                  className="p-1 rounded hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 transition-colors"
+                                  title="Add rock"
+                                  data-testid={`button-add-rock-mobile-${yearPlan.label}-${quarter}`}
+                                >
+                                  <Plus className="h-4 w-4" />
+                                </button>
+                              </div>
+                              <DroppableQuarter yearLabel={yearPlan.label} quarter={quarter}>
                                 {(quarterlyGoalsByYear[yearPlan.label]?.[quarter as keyof QuarterlyGoalsData] || []).map((goal, goalIndex) => (
-                                  <div key={goal.id} className="p-3 bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-700 rounded">
-                                    <div className="text-sm font-medium text-gray-800 dark:text-gray-100 mb-1">{goalIndex + 1}. {goal.title}</div>
-                                    <div className="text-xs text-gray-600 dark:text-gray-400">
-                                      Due: {new Date(goal.dueDate).toLocaleDateString()}
-                                    </div>
-                                    <div className={`text-xs px-2 py-1 rounded mt-2 inline-block ${
-                                      goal.status === 'completed' ? 'bg-green-100 dark:bg-green-900/50 text-green-700 dark:text-green-300' :
-                                      goal.status === 'in_progress' ? 'bg-yellow-100 dark:bg-yellow-900/50 text-yellow-700 dark:text-yellow-300' :
-                                      'bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300'
-                                    }`}>
-                                      {goal.status.replace('_', ' ').toUpperCase()}
-                                    </div>
-                                  </div>
+                                  <DraggableGoal key={goal.id} goal={goal} goalIndex={goalIndex} />
                                 ))}
                                 {(quarterlyGoalsByYear[yearPlan.label]?.[quarter as keyof QuarterlyGoalsData] || []).length === 0 && (
                                   <div
@@ -874,7 +985,7 @@ export default function VisionMapPage() {
                                     <div className="text-sm text-gray-500 dark:text-gray-400 group-hover:text-blue-600 dark:group-hover:text-blue-300">Tap to add a rock</div>
                                   </div>
                                 )}
-                              </div>
+                              </DroppableQuarter>
                             </div>
                           </TabsContent>
                         ))}
@@ -884,6 +995,18 @@ export default function VisionMapPage() {
                 </div>
               </div>
             ))}
+            {/* Drag Overlay for visual feedback */}
+            <DragOverlay>
+              {activeGoal ? (
+                <div className="p-3 bg-blue-100 dark:bg-blue-800 border-2 border-blue-400 dark:border-blue-500 rounded shadow-lg opacity-90">
+                  <div className="text-sm font-medium text-gray-800 dark:text-gray-100">{activeGoal.title}</div>
+                  <div className="text-xs text-gray-600 dark:text-gray-400">
+                    Due: {new Date(activeGoal.dueDate).toLocaleDateString()}
+                  </div>
+                </div>
+              ) : null}
+            </DragOverlay>
+            </DndContext>
 
             {/* Action Bar */}
             <div className="flex flex-col sm:flex-row justify-center gap-3 sm:gap-4 print:hidden">
