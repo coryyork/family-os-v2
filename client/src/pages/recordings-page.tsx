@@ -485,13 +485,24 @@ export default function RecordingsPage() {
   const [selectedRecording, setSelectedRecording] = useState<Recording | null>(null);
   const [isPlaybackOpen, setIsPlaybackOpen] = useState(false);
 
+  // API returns { recording: Recording, room: Room }[] - we need to transform it
+  type RecordingApiResponse = {
+    recording: Omit<Recording, 'room'>;
+    room: Recording['room'] | null;
+  };
+
   // Fetch personal recordings
   const { data: personalRecordings = [], isLoading: isLoadingPersonal } = useQuery<Recording[]>({
     queryKey: ["/api/recordings", { type: "personal" }],
     queryFn: async () => {
       const response = await fetch("/api/recordings?type=personal");
       if (!response.ok) throw new Error("Failed to fetch personal recordings");
-      return response.json();
+      const data: RecordingApiResponse[] = await response.json();
+      // Transform the response to flatten recording with room
+      return data.map(item => ({
+        ...item.recording,
+        room: item.room || undefined,
+      }));
     },
   });
 
@@ -501,7 +512,12 @@ export default function RecordingsPage() {
     queryFn: async () => {
       const response = await fetch("/api/recordings?type=team");
       if (!response.ok) throw new Error("Failed to fetch team recordings");
-      return response.json();
+      const data: RecordingApiResponse[] = await response.json();
+      // Transform the response to flatten recording with room
+      return data.map(item => ({
+        ...item.recording,
+        room: item.room || undefined,
+      }));
     },
   });
 
