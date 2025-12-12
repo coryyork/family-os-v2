@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { format, subDays, subWeeks, subMonths, subQuarters, subYears, startOfWeek, endOfWeek, startOfMonth, endOfMonth, startOfQuarter, endOfQuarter, startOfYear, endOfYear, startOfDay, endOfDay, parseISO } from "date-fns";
+import { format, subDays, subWeeks, subMonths, subQuarters, subYears, startOfWeek, endOfWeek, startOfMonth, endOfMonth, startOfQuarter, endOfQuarter, parseISO } from "date-fns";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -376,55 +376,70 @@ export default function ScorecardMetricsDashboard() {
   };
 
   const getPeriodBounds = (dateStr: string, period: string) => {
-    // Parse date string as local time and return ISO strings that preserve the local date
+    // Parse date string and create UTC dates to match server-side date handling
     // dateStr format is 'yyyy-MM-dd' (e.g., '2024-10-13')
+    // This ensures consistency with daily-pulse which saves using UTC boundaries
     const [year, month, day] = dateStr.split('-').map(Number);
-    const date = new Date(year, month - 1, day); // month is 0-indexed
+    const monthIndex = month - 1; // Convert to 0-indexed
+    
+    // Create base date in UTC
+    const dateUTC = new Date(Date.UTC(year, monthIndex, day));
     
     let startDate: Date;
     let endDate: Date;
     
     switch (period) {
       case 'daily':
-        startDate = startOfDay(date);
-        endDate = endOfDay(date);
+        // Start: midnight UTC of the given day
+        // End: midnight UTC of the next day (exclusive)
+        startDate = new Date(Date.UTC(year, monthIndex, day, 0, 0, 0, 0));
+        endDate = new Date(Date.UTC(year, monthIndex, day + 1, 0, 0, 0, 0));
         break;
-      case 'weekly':
-        startDate = startOfWeek(date, { weekStartsOn: 1 });
-        endDate = endOfWeek(date, { weekStartsOn: 1 });
+      case 'weekly': {
+        // Get the Monday of the week containing this date (UTC)
+        // First, find how many days back we need to go to reach Monday
+        const dayOfWeek = dateUTC.getUTCDay(); // 0 = Sunday, 1 = Monday, etc.
+        const daysToSubtract = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
+        
+        // Calculate Monday by subtracting milliseconds (safest across month/year boundaries)
+        const mondayTimestamp = dateUTC.getTime() - (daysToSubtract * 24 * 60 * 60 * 1000);
+        const mondayDate = new Date(mondayTimestamp);
+        
+        // Create start/end dates using the calculated Monday's UTC components
+        startDate = new Date(Date.UTC(
+          mondayDate.getUTCFullYear(),
+          mondayDate.getUTCMonth(),
+          mondayDate.getUTCDate(),
+          0, 0, 0, 0
+        ));
+        // End is 7 days after Monday
+        endDate = new Date(startDate.getTime() + (7 * 24 * 60 * 60 * 1000));
         break;
+      }
       case 'monthly':
-        startDate = startOfMonth(date);
-        endDate = endOfMonth(date);
+        startDate = new Date(Date.UTC(year, monthIndex, 1, 0, 0, 0, 0));
+        endDate = new Date(Date.UTC(year, monthIndex + 1, 1, 0, 0, 0, 0)); // First day of next month
         break;
-      case 'quarterly':
-        startDate = startOfQuarter(date);
-        endDate = endOfQuarter(date);
+      case 'quarterly': {
+        // monthIndex is already 0-indexed (0=Jan, 1=Feb, etc.)
+        // Q1: Jan-Mar (0,1,2), Q2: Apr-Jun (3,4,5), Q3: Jul-Sep (6,7,8), Q4: Oct-Dec (9,10,11)
+        const quarterStartMonth = Math.floor(monthIndex / 3) * 3;
+        startDate = new Date(Date.UTC(year, quarterStartMonth, 1, 0, 0, 0, 0));
+        endDate = new Date(Date.UTC(year, quarterStartMonth + 3, 1, 0, 0, 0, 0));
         break;
+      }
       case 'annual':
-        startDate = startOfYear(date);
-        endDate = endOfYear(date);
+        startDate = new Date(Date.UTC(year, 0, 1, 0, 0, 0, 0));
+        endDate = new Date(Date.UTC(year + 1, 0, 1, 0, 0, 0, 0));
         break;
       default:
-        startDate = startOfDay(date);
-        endDate = endOfDay(date);
+        startDate = new Date(Date.UTC(year, monthIndex, day, 0, 0, 0, 0));
+        endDate = new Date(Date.UTC(year, monthIndex, day + 1, 0, 0, 0, 0));
     }
     
-    // Format as ISO string but preserve local date by constructing manually
-    // This prevents timezone conversion from shifting the date
-    const formatLocalISO = (d: Date) => {
-      const year = d.getFullYear();
-      const month = String(d.getMonth() + 1).padStart(2, '0');
-      const day = String(d.getDate()).padStart(2, '0');
-      const hours = String(d.getHours()).padStart(2, '0');
-      const minutes = String(d.getMinutes()).padStart(2, '0');
-      const seconds = String(d.getSeconds()).padStart(2, '0');
-      return `${year}-${month}-${day}T${hours}:${minutes}:${seconds}.000Z`;
-    };
-    
     return {
-      start: formatLocalISO(startDate),
-      end: formatLocalISO(endDate)
+      start: startDate.toISOString(),
+      end: endDate.toISOString()
     };
   };
 
