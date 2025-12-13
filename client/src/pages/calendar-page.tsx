@@ -96,11 +96,19 @@ const TIME_SLOTS = [
 ];
 
 const EVENT_COLORS = {
-  todo: "bg-amber-500",
-  goal: "bg-orange-500", 
-  issue: "bg-red-500",
-  milestone: "bg-purple-500",
-  "google-calendar": "bg-blue-500"
+  todo: "bg-black dark:bg-white",
+  goal: "bg-gray-700 dark:bg-gray-300", 
+  issue: "bg-gray-500 dark:bg-gray-400",
+  milestone: "bg-gray-900 dark:bg-gray-100",
+  "google-calendar": "bg-gray-600 dark:bg-gray-300"
+};
+
+const EVENT_TEXT_COLORS = {
+  todo: "text-white dark:text-black",
+  goal: "text-white dark:text-black", 
+  issue: "text-white dark:text-black",
+  milestone: "text-white dark:text-black",
+  "google-calendar": "text-white dark:text-black"
 };
 
 export default function CalendarPage() {
@@ -1259,7 +1267,7 @@ export default function CalendarPage() {
               data-testid="checkbox-show-todos"
             />
             <label htmlFor="todos" className="text-sm flex items-center gap-2">
-              <div className="w-3 h-3 bg-amber-500 rounded"></div>
+              <div className="w-3 h-3 bg-black dark:bg-white rounded"></div>
               Todos
             </label>
           </div>
@@ -1272,7 +1280,7 @@ export default function CalendarPage() {
               data-testid="checkbox-show-goals"
             />
             <label htmlFor="goals" className="text-sm flex items-center gap-2">
-              <div className="w-3 h-3 bg-orange-500 rounded"></div>
+              <div className="w-3 h-3 bg-gray-700 dark:bg-gray-300 rounded"></div>
               Goals
             </label>
           </div>
@@ -1285,7 +1293,7 @@ export default function CalendarPage() {
               data-testid="checkbox-show-issues"
             />
             <label htmlFor="issues" className="text-sm flex items-center gap-2">
-              <div className="w-3 h-3 bg-red-500 rounded"></div>
+              <div className="w-3 h-3 bg-gray-500 dark:bg-gray-400 rounded"></div>
               Issues
             </label>
           </div>
@@ -1298,7 +1306,7 @@ export default function CalendarPage() {
               data-testid="checkbox-show-milestones"
             />
             <label htmlFor="milestones" className="text-sm flex items-center gap-2">
-              <div className="w-3 h-3 bg-purple-500 rounded"></div>
+              <div className="w-3 h-3 bg-gray-900 dark:bg-gray-100 rounded"></div>
               Milestones
             </label>
           </div>
@@ -1311,7 +1319,7 @@ export default function CalendarPage() {
               data-testid="checkbox-show-google-calendar"
             />
             <label htmlFor="google-calendar" className="text-sm flex items-center gap-2">
-              <div className="w-3 h-3 bg-blue-500 rounded"></div>
+              <div className="w-3 h-3 bg-gray-600 dark:bg-gray-300 rounded"></div>
               Google Calendar
             </label>
           </div>
@@ -2117,25 +2125,26 @@ export default function CalendarPage() {
 
         {/* All-day events section - Always visible if there are any */}
         {allDayEvents.length > 0 && (
-          <div className="px-3 md:px-4 py-3 border-b border-border bg-gradient-to-r from-orange-50 to-amber-50 dark:from-orange-950/30 dark:to-amber-950/30">
+          <div className="px-3 md:px-4 py-3 border-b border-border bg-gradient-to-r from-gray-50 to-gray-100 dark:from-gray-900/30 dark:to-gray-800/30">
             <div className="text-xs font-semibold text-muted-foreground mb-2 flex items-center gap-2">
               <span>All Day / Tasks</span>
-              <span className="bg-orange-500 text-white px-1.5 py-0.5 rounded text-xs">{allDayEvents.length}</span>
+              <span className="bg-black dark:bg-white text-white dark:text-black px-1.5 py-0.5 rounded text-xs">{allDayEvents.length}</span>
             </div>
             <div className="space-y-2 max-h-40 overflow-y-auto">
               {allDayEvents.map((event) => {
-                let bgColor = "bg-orange-500";
+                let bgColor = "bg-gray-700 dark:bg-gray-300";
+                let textColor = "text-white dark:text-black";
                 switch (event.type) {
-                  case "todo": bgColor = "bg-amber-500"; break;
-                  case "goal": bgColor = "bg-orange-600"; break;
-                  case "issue": bgColor = "bg-red-500"; break;
-                  case "milestone": bgColor = "bg-purple-600"; break;
-                  case "google-calendar": bgColor = "bg-blue-500"; break;
+                  case "todo": bgColor = "bg-black dark:bg-white"; textColor = "text-white dark:text-black"; break;
+                  case "goal": bgColor = "bg-gray-700 dark:bg-gray-300"; textColor = "text-white dark:text-black"; break;
+                  case "issue": bgColor = "bg-gray-500 dark:bg-gray-400"; textColor = "text-white dark:text-black"; break;
+                  case "milestone": bgColor = "bg-gray-900 dark:bg-gray-100"; textColor = "text-white dark:text-black"; break;
+                  case "google-calendar": bgColor = "bg-gray-600 dark:bg-gray-300"; textColor = "text-white dark:text-black"; break;
                 }
                 return (
                   <div
                     key={event.id}
-                    className={cn("rounded-md p-2 text-white text-sm font-medium shadow-sm cursor-pointer hover:shadow-md transition-all", bgColor)}
+                    className={cn("rounded-md p-2 text-sm font-medium shadow-sm cursor-pointer hover:shadow-md transition-all", bgColor, textColor)}
                     onClick={() => handleEventClick(event)}
                     data-testid={`day-allday-event-${event.id}`}
                   >
@@ -2207,26 +2216,27 @@ export default function CalendarPage() {
                 const columnInfo = eventColumns.get(event.id) || { column: 0, totalColumns: 1 };
                 const style = getEventStyle(eventToRender, columnInfo.column, columnInfo.totalColumns);
                 let bgColor = "";
+                let textColor = "text-white dark:text-black";
                 
-                // DayZero brand colors
+                // DayZero brand colors (monochrome)
                 switch (event.type) {
                   case "todo":
-                    bgColor = "bg-amber-500"; // DayZero primary brand color
+                    bgColor = "bg-black dark:bg-white";
                     break;
                   case "goal":
-                    bgColor = "bg-orange-600"; // DayZero secondary
+                    bgColor = "bg-gray-700 dark:bg-gray-300";
                     break;
                   case "issue":
-                    bgColor = "bg-red-500";
+                    bgColor = "bg-gray-500 dark:bg-gray-400";
                     break;
                   case "milestone":
-                    bgColor = "bg-purple-600";
+                    bgColor = "bg-gray-900 dark:bg-gray-100";
                     break;
                   case "google-calendar":
-                    bgColor = "bg-blue-500";
+                    bgColor = "bg-gray-600 dark:bg-gray-300";
                     break;
                   default:
-                    bgColor = "bg-gray-500";
+                    bgColor = "bg-gray-500 dark:bg-gray-400";
                 }
 
                 const isDraggable = event.type === 'todo' || event.type === 'google-calendar';
@@ -2236,8 +2246,9 @@ export default function CalendarPage() {
                   <div
                     key={event.id}
                     className={cn(
-                      "absolute rounded-lg text-white font-medium shadow-md transition-all border-l-4 border-white/40 overflow-hidden",
+                      "absolute rounded-lg font-medium shadow-md transition-all border-l-4 border-white/40 dark:border-black/40 overflow-hidden",
                       bgColor,
+                      textColor,
                       isDraggable ? "cursor-move hover:shadow-lg touch-manipulation" : "cursor-pointer hover:shadow-lg touch-manipulation",
                       isNarrow ? "p-1.5" : "p-3"
                     )}
@@ -2799,26 +2810,27 @@ export default function CalendarPage() {
                       // Pass all timed events for column calculation
                       const style = getWeekEventStyle(eventToRender, timedEvents);
                       let bgColor = "";
+                      let textColor = "text-white dark:text-black";
                       
-                      // DayZero brand colors
+                      // DayZero brand colors (monochrome)
                       switch (event.type) {
                         case "todo":
-                          bgColor = "bg-amber-500"; // DayZero primary
+                          bgColor = "bg-black dark:bg-white";
                           break;
                         case "goal":
-                          bgColor = "bg-orange-600"; // DayZero secondary
+                          bgColor = "bg-gray-700 dark:bg-gray-300";
                           break;
                         case "issue":
-                          bgColor = "bg-red-500";
+                          bgColor = "bg-gray-500 dark:bg-gray-400";
                           break;
                         case "milestone":
-                          bgColor = "bg-purple-600";
+                          bgColor = "bg-gray-900 dark:bg-gray-100";
                           break;
                         case "google-calendar":
-                          bgColor = "bg-blue-500";
+                          bgColor = "bg-gray-600 dark:bg-gray-300";
                           break;
                         default:
-                          bgColor = "bg-gray-500";
+                          bgColor = "bg-gray-500 dark:bg-gray-400";
                       }
 
                       // Make todos and google calendar events draggable
@@ -2828,8 +2840,9 @@ export default function CalendarPage() {
                         <div
                           key={event.id}
                           className={cn(
-                            "absolute rounded-md px-1.5 py-1 text-white text-xs font-medium shadow-sm cursor-pointer hover:shadow-lg transition-all border-l-[3px] border-white/50 group touch-manipulation z-20 pointer-events-auto overflow-hidden",
+                            "absolute rounded-md px-1.5 py-1 text-xs font-medium shadow-sm cursor-pointer hover:shadow-lg transition-all border-l-[3px] border-white/50 dark:border-black/50 group touch-manipulation z-20 pointer-events-auto overflow-hidden",
                             bgColor,
+                            textColor,
                             isDraggable && !resizeState.isResizing && "cursor-move"
                           )}
                           style={style}
@@ -3089,8 +3102,9 @@ export default function CalendarPage() {
                     <div
                       key={event.id}
                       className={cn(
-                        "text-xs p-1 md:p-2 rounded text-white font-medium break-words line-clamp-2 cursor-pointer hover:shadow-md transition-shadow touch-manipulation",
-                        EVENT_COLORS[event.type]
+                        "text-xs p-1 md:p-2 rounded font-medium break-words line-clamp-2 cursor-pointer hover:shadow-md transition-shadow touch-manipulation",
+                        EVENT_COLORS[event.type],
+                        EVENT_TEXT_COLORS[event.type]
                       )}
                       onClick={() => handleEventClick(event)}
                       data-testid={`month-event-${event.id}`}
@@ -3124,13 +3138,13 @@ export default function CalendarPage() {
       months.push(new Date(currentDate.getFullYear(), i, 1));
     }
 
-    // Legend items for different event types
+    // Legend items for different event types (Day Zero brand colors)
     const legendItems = [
-      { type: "todo", label: "Todos", color: "bg-amber-500" },
-      { type: "goal", label: "Goals", color: "bg-orange-500" },
-      { type: "issue", label: "Issues", color: "bg-red-500" },
-      { type: "milestone", label: "Milestones", color: "bg-purple-500" },
-      { type: "google-calendar", label: "Google Calendar", color: "bg-blue-500" }
+      { type: "todo", label: "Todos", color: "bg-black dark:bg-white" },
+      { type: "goal", label: "Goals", color: "bg-gray-700 dark:bg-gray-300" },
+      { type: "issue", label: "Issues", color: "bg-gray-500 dark:bg-gray-400" },
+      { type: "milestone", label: "Milestones", color: "bg-gray-900 dark:bg-gray-100" },
+      { type: "google-calendar", label: "Google Calendar", color: "bg-gray-600 dark:bg-gray-300" }
     ];
 
     return (
@@ -3251,12 +3265,13 @@ export default function CalendarPage() {
                             )}
                             style={{
                               backgroundColor: primaryEventType ? (() => {
+                                // Day Zero brand colors (monochrome)
                                 const colorMap = {
-                                  todo: "#f59e0b",
-                                  goal: "#f97316", 
-                                  issue: "#ef4444",
-                                  milestone: "#a855f7",
-                                  "google-calendar": "#3b82f6"
+                                  todo: "var(--dayzero-black)",
+                                  goal: "#374151", 
+                                  issue: "#6b7280",
+                                  milestone: "#111827",
+                                  "google-calendar": "#4b5563"
                                 };
                                 return colorMap[primaryEventType as keyof typeof colorMap] || undefined;
                               })() : undefined
