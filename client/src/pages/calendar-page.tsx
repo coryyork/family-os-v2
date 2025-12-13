@@ -2804,10 +2804,10 @@ export default function CalendarPage() {
                           data-testid={`week-event-${event.id}`}
                         >
                           <div className="flex flex-col h-full min-h-0">
-                            <div className="truncate font-semibold leading-tight text-[11px]">
+                            <div className="font-semibold leading-tight text-[11px] break-words line-clamp-3">
                               {event.title}
                             </div>
-                            <div className="text-[10px] opacity-80 mt-0.5">
+                            <div className="text-[10px] opacity-80 mt-0.5 flex-shrink-0">
                               {event.startTime ? format(event.startTime, "HH:mm") : 'All day'}
                             </div>
                           </div>
@@ -3009,11 +3009,12 @@ export default function CalendarPage() {
                     <div
                       key={event.id}
                       className={cn(
-                        "text-xs p-1 md:p-2 rounded text-white font-medium truncate cursor-pointer hover:shadow-md transition-shadow touch-manipulation",
+                        "text-xs p-1 md:p-2 rounded text-white font-medium break-words line-clamp-2 cursor-pointer hover:shadow-md transition-shadow touch-manipulation",
                         EVENT_COLORS[event.type]
                       )}
                       onClick={() => handleEventClick(event)}
                       data-testid={`month-event-${event.id}`}
+                      title={event.title}
                     >
                       {event.title}
                     </div>
