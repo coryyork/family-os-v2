@@ -2804,11 +2804,8 @@ export default function CalendarPage() {
                           data-testid={`week-event-${event.id}`}
                         >
                           <div className="flex flex-col h-full min-h-0">
-                            <div className="font-semibold leading-tight text-[11px] break-words line-clamp-3">
+                            <div className="font-semibold leading-tight text-[11px] break-words">
                               {event.title}
-                            </div>
-                            <div className="text-[10px] opacity-80 mt-0.5 flex-shrink-0">
-                              {event.startTime ? format(event.startTime, "HH:mm") : 'All day'}
                             </div>
                           </div>
 
