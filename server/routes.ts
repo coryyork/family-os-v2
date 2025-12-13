@@ -9121,6 +9121,35 @@ When users ask about their metrics, KPIs, measurables, or performance data:
     }
   });
 
+  // Create Google Calendar event
+  app.post("/api/google-calendar/events", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const { summary, description, location, startDateTime, endDateTime, calendarId } = req.body;
+      
+      if (!summary || !startDateTime || !endDateTime) {
+        return res.status(400).json({ error: "summary, startDateTime, and endDateTime are required" });
+      }
+      
+      const newEvent = await googleCalendarService.createEvent(
+        userId,
+        {
+          summary,
+          description,
+          location,
+          start: { dateTime: startDateTime },
+          end: { dateTime: endDateTime }
+        },
+        calendarId
+      );
+      
+      res.status(201).json({ success: true, event: newEvent });
+    } catch (error) {
+      console.error('Error creating Google Calendar event:', error);
+      next(error);
+    }
+  });
+
   // ===== MEETING SYSTEM API ENDPOINTS =====
 
   // 1. MEETING TYPES ENDPOINTS
