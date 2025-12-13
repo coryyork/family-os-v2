@@ -826,6 +826,57 @@ export const aiToolFunctions: ToolFunction[] = [
     }
   },
 
+  // Web Search - Live Internet Search
+  {
+    name: "web_search",
+    description: "SEARCH THE INTERNET FOR LIVE, REAL-TIME INFORMATION - Use this when user asks about: (1) Current events or recent news, (2) Up-to-date facts, prices, or statistics, (3) Information that may have changed recently, (4) Topics you're unsure about and need verification, (5) Weather, stock prices, sports scores, (6) Latest technology updates or releases. Examples: 'What's the latest news on AI?', 'What's the current price of Bitcoin?', 'What happened today in tech?', 'Tell me about recent developments in [topic]'. This searches the live internet and returns current information with source citations.",
+    parameters: {
+      type: "object",
+      properties: {
+        query: { 
+          type: "string", 
+          description: "The search query - be specific and descriptive for best results" 
+        }
+      },
+      required: ["query"]
+    },
+    execute: async (params, context) => {
+      try {
+        // Import Perplexity function dynamically
+        const { queryPerplexity } = await import("./perplexity");
+        
+        const result = await queryPerplexity(params.query);
+        
+        return {
+          success: true,
+          content: result.content,
+          citations: result.citations,
+          citationCount: result.citations.length,
+          message: `Found information from ${result.citations.length} source(s). Always cite the sources when presenting this information to the user.`
+        };
+      } catch (error: any) {
+        console.error('Error in web_search:', error);
+        
+        // Check if it's a configuration error
+        if (error.message?.includes('PERPLEXITY_API_KEY')) {
+          return {
+            success: false,
+            content: null,
+            citations: [],
+            message: "Web search is not configured. The Perplexity API key needs to be set up in the system settings."
+          };
+        }
+        
+        return {
+          success: false,
+          content: null,
+          citations: [],
+          message: `Failed to search the web: ${error.message || 'Unknown error'}`
+        };
+      }
+    }
+  },
+
   // Goals - Read/Write
   {
     name: "list_goals",

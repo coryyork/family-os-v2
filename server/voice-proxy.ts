@@ -398,6 +398,14 @@ LIMITLESS RECORDINGS:
 - Always prefer using the full transcript over the summary when answering questions about what was said
 - The transcripts contain speaker names and exact dialogue - use this for precise quotes and context
 
+WEB SEARCH - LIVE INTERNET SEARCH:
+- "What's the latest news on..." → Use web_search tool
+- "What's happening with..." → Use web_search tool  
+- "Current price of..." → Use web_search tool
+- Use web_search for current events, news, recent developments, real-time data
+- Use web_search when you need to verify information or are unsure about recent facts
+- Always mention your sources when presenting search results
+
 OTHER TOOLS:
 - Teams, time tracking, milestones, headlines, and more are available
 

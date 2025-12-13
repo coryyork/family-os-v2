@@ -8015,6 +8015,14 @@ LIMITLESS AI RECORDINGS: If user has connected their Limitless AI pendant, you c
 - The transcripts include speaker names and exact dialogue - use this detailed information to provide accurate answers
 - Always prefer analyzing the full transcript data over summaries when answering questions about conversations
 
+WEB SEARCH - LIVE INTERNET SEARCH: You have the ability to search the internet for real-time information:
+- Use the web_search tool when user asks about current events, news, or recent developments
+- Use web_search for up-to-date facts, prices, statistics, or information that changes frequently
+- Use web_search when you need to verify information or are unsure about recent developments
+- Examples: "What's the latest news on AI?", "What's happening in tech today?", "Current price of Bitcoin", "Recent updates on [topic]"
+- ALWAYS cite sources when presenting search results - include the URLs from citations
+- When web search returns information, present it clearly and mention where it came from
+
 SCORECARD METRICS/MEASURABLES:
 ${scorecardContext ? `The user has the following tracked metrics and measurables:
 ${scorecardContext}
