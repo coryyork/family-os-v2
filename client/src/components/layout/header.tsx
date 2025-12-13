@@ -1,5 +1,5 @@
 import { Button } from "@/components/ui/button";
-import { Plus, Download, Mic, MicOff, RefreshCw, Pause, Play } from "lucide-react";
+import { Plus, Download, Mic, MicOff, RefreshCw, Pause, Play, Calendar } from "lucide-react";
 import { NotificationsCenter } from "@/components/notifications/notifications-center";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -11,6 +11,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { useState } from "react";
 import UniversalNewItemDialog from "@/components/forms/universal-new-item-dialog";
+import CalendarDrawer from "@/components/layout/calendar-drawer";
 import type { User, Team } from "@shared/schema";
 
 interface HeaderProps {
@@ -30,6 +31,7 @@ export default function Header({ teams = [], selectedTeamId, onTeamChange, user,
   const { toast } = useToast();
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [showNewItemDialog, setShowNewItemDialog] = useState(false);
+  const [showCalendarDrawer, setShowCalendarDrawer] = useState(false);
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
@@ -79,6 +81,18 @@ export default function Header({ teams = [], selectedTeamId, onTeamChange, user,
         {/* Right section - Actions */}
         <div className="flex items-center space-x-1 sm:space-x-3 flex-shrink-0">
           <SuperSearch variant="icon" />
+          
+          {/* Calendar Drawer Button */}
+          <Button
+            onClick={() => setShowCalendarDrawer(true)}
+            variant="ghost"
+            size="sm"
+            className="relative"
+            data-testid="button-calendar-drawer"
+            title="View today's calendar"
+          >
+            <Calendar className="w-4 h-4" />
+          </Button>
           
           {/* Refresh Button */}
           <Button
@@ -158,6 +172,12 @@ export default function Header({ teams = [], selectedTeamId, onTeamChange, user,
         isOpen={showNewItemDialog}
         onClose={() => setShowNewItemDialog(false)}
         selectedTeamId={selectedTeamId !== "ALL" ? selectedTeamId : undefined}
+      />
+      
+      {/* Calendar Drawer */}
+      <CalendarDrawer
+        isOpen={showCalendarDrawer}
+        onClose={() => setShowCalendarDrawer(false)}
       />
 
       {/* Mobile Team Switcher - Separate row */}
