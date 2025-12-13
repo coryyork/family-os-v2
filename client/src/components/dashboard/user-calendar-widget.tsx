@@ -1014,10 +1014,11 @@ export default function UserCalendarWidget() {
                         )}
                         onClick={(e) => handleEventClick(event, e)}
                         data-testid={`all-day-event-${event.id}`}
+                        title={event.title}
                       >
-                        <div className="flex items-center gap-1">
-                          <span className="truncate font-medium flex-1">{event.title}</span>
-                          <span className="text-[10px] opacity-75 capitalize">{event.type}</span>
+                        <div className="flex items-start gap-1">
+                          <span className="font-medium flex-1 break-words line-clamp-2">{event.title}</span>
+                          <span className="text-[10px] opacity-75 capitalize flex-shrink-0">{event.type}</span>
                         </div>
                       </div>
                     ))}
@@ -1094,7 +1095,7 @@ export default function UserCalendarWidget() {
                           <div
                             key={event.id}
                             className={cn(
-                              "absolute rounded-md p-1.5 text-xs font-medium text-white border border-white/20 shadow-sm",
+                              "absolute rounded-md p-1.5 text-xs font-medium text-white border border-white/20 shadow-sm overflow-hidden flex flex-col",
                               getEventTypeColor(event.type),
                               isDraggable ? "cursor-move hover:opacity-80" : isClickable ? "cursor-pointer hover:opacity-80" : "cursor-default"
                             )}
@@ -1110,11 +1111,11 @@ export default function UserCalendarWidget() {
                             onDragEnd={handleDragEnd}
                             onClick={(e) => isClickable && handleEventClick(event, e)}
                             data-testid={`day-event-${event.id}`}
-                            title={isDraggable ? "Drag to reschedule" : isClickable ? "Click to view details" : "Cannot reschedule this item"}
+                            title={event.title}
                           >
-                            <div className="truncate font-medium text-[11px] leading-tight">{event.title}</div>
+                            <div className="font-medium text-[11px] leading-tight break-words line-clamp-3 flex-1">{event.title}</div>
                             {event.dueDate && position.height >= 40 && (
-                              <div className="text-[10px] opacity-90 mt-0.5">
+                              <div className="text-[10px] opacity-90 mt-0.5 flex-shrink-0">
                                 {format(new Date(event.dueDate), 'h:mm a')}
                               </div>
                             )}
