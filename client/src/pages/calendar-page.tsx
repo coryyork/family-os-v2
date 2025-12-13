@@ -1981,8 +1981,8 @@ export default function CalendarPage() {
       const duration = Math.max(0.5, endDecimal - startDecimal); // Minimum 30 minutes
       const heightPercent = (duration / totalHours) * 100;
       
-      // Subtract a small gap (0.15% which equals ~2px at typical heights) for visual separation between adjacent events
-      const verticalGap = 0.15;
+      // Subtract a larger gap for clearer visual separation between adjacent events
+      const verticalGap = 0.4;
       const adjustedHeightPercent = Math.max(2, heightPercent - verticalGap);
       
       // Calculate horizontal position for overlapping events
@@ -2349,8 +2349,8 @@ export default function CalendarPage() {
       const duration = Math.max(0.5, endDecimal - startDecimal); // Minimum 30 minutes
       const heightPercent = (duration / totalHours) * 100;
       
-      // Subtract a small gap (0.15% which equals ~2px at typical heights) for visual separation between adjacent events
-      const verticalGap = 0.15;
+      // Subtract a larger gap for clearer visual separation between adjacent events
+      const verticalGap = 0.4;
       const adjustedHeightPercent = Math.max(2, heightPercent - verticalGap);
       
       // Calculate column positioning for overlapping events
@@ -2828,7 +2828,7 @@ export default function CalendarPage() {
                         <div
                           key={event.id}
                           className={cn(
-                            "absolute rounded-md px-1.5 py-1 text-white text-xs font-medium shadow-sm cursor-pointer hover:shadow-lg transition-all border-l-[3px] border-white/50 group touch-manipulation z-20 pointer-events-auto overflow-hidden",
+                            "absolute rounded-md px-1.5 py-1 text-white text-xs font-medium shadow-sm cursor-pointer hover:shadow-lg transition-all border-2 border-white/40 group touch-manipulation z-20 pointer-events-auto overflow-hidden",
                             bgColor,
                             isDraggable && !resizeState.isResizing && "cursor-move"
                           )}
