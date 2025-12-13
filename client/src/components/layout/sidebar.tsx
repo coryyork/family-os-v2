@@ -95,7 +95,7 @@ const management = [
 const SIDEBAR_COLLAPSED_KEY = "sidebar-collapsed";
 
 export default function Sidebar({ user, teams, selectedTeamId, onTeamChange, isCollapsed: controlledCollapsed, onCollapsedChange }: SidebarProps) {
-  const [location] = useLocation();
+  const [location, setLocation] = useLocation();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [showCreateAccountDialog, setShowCreateAccountDialog] = useState(false);
   const [newAccountName, setNewAccountName] = useState("");
@@ -499,7 +499,11 @@ function SidebarContent({
                 {hasChildren ? (
                   <div>
                     <button
-                      onClick={() => setExpandedMenus(prev => ({ ...prev, [item.name]: !prev[item.name] }))}
+                      onClick={() => {
+                        setLocation(item.href);
+                        setExpandedMenus(prev => ({ ...prev, [item.name]: !prev[item.name] }));
+                        closeMobileMenu();
+                      }}
                       className={cn(
                         "w-full flex items-center space-x-3 px-3 py-2 rounded-md transition-colors text-left",
                         (isActive || hasActiveChild)
