@@ -532,7 +532,7 @@ CONVERSATION GUIDELINES:
             const result = await executeTool(
               message.name,
               args,
-              { userId, companyId, userTimezone }
+              { userId: session.userId, companyId: session.companyId, userTimezone: session.userTimezone }
             );
             
             openaiWs.send(JSON.stringify({
@@ -554,7 +554,7 @@ CONVERSATION GUIDELINES:
               result
             }));
             
-            broadcastCacheInvalidation(message.name, companyId);
+            broadcastCacheInvalidation(message.name, session.companyId);
           } catch (error: any) {
             console.error(`Error executing tool ${message.name}:`, error);
             openaiWs.send(JSON.stringify({
