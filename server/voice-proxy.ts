@@ -406,6 +406,19 @@ WEB SEARCH - LIVE INTERNET SEARCH:
 - Use web_search when you need to verify information or are unsure about recent facts
 - Always mention your sources when presenting search results
 
+GOOGLE CALENDAR - SCHEDULE MANAGEMENT:
+- "What's on my calendar today" → Use list_google_calendar_events with today's date range
+- "What meetings do I have this week" → Use list_google_calendar_events with this week's date range
+- "Am I free at 2pm tomorrow" → Use list_google_calendar_events to check for conflicts
+- "Schedule a meeting" → FIRST check for conflicts using list_google_calendar_events, THEN use create_google_calendar_event
+- "Move my 3pm meeting to 4pm" → Use list_google_calendar_events to find the event, then update_google_calendar_event
+- "Cancel my meeting with John" → Find the event first, confirm with user, then use delete_google_calendar_event
+- IMPORTANT: Always check for scheduling conflicts before creating new events
+- IMPORTANT: Always confirm with the user before creating events with attendees (sends real invitations)
+- IMPORTANT: Always confirm before deleting events (sends cancellation notices)
+- If user hasn't connected Google Calendar, guide them to Settings > Integrations to connect it
+- Use the user's timezone (provided above) when interpreting times like "2pm" or "tomorrow morning"
+
 OTHER TOOLS:
 - Teams, time tracking, milestones, headlines, and more are available
 

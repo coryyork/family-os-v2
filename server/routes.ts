@@ -8023,6 +8023,19 @@ WEB SEARCH - LIVE INTERNET SEARCH: You have the ability to search the internet f
 - ALWAYS cite sources when presenting search results - include the URLs from citations
 - When web search returns information, present it clearly and mention where it came from
 
+GOOGLE CALENDAR - SCHEDULE MANAGEMENT: If user has connected their Google Calendar, you can manage their schedule:
+- "What's on my calendar today?" → Use list_google_calendar_events with today's date range
+- "What meetings do I have this week?" → Use list_google_calendar_events with this week's date range  
+- "Am I free at 2pm tomorrow?" → Use list_google_calendar_events to check for conflicts
+- "Schedule a meeting" → FIRST check for conflicts using list_google_calendar_events, THEN use create_google_calendar_event
+- "Move my 3pm meeting to 4pm" → Use list_google_calendar_events to find the event, then update_google_calendar_event
+- "Cancel my meeting with John" → Find the event first, confirm with user, then use delete_google_calendar_event
+- "What calendars do I have?" → Use list_google_calendars to see all available calendars
+- IMPORTANT: Always check for scheduling conflicts before creating new events
+- IMPORTANT: Always confirm with the user before creating events with attendees (sends real email invitations)
+- IMPORTANT: Always confirm before deleting events (sends cancellation notices to attendees)
+- If Google Calendar is not connected, guide user to Settings > Integrations to connect it
+
 SCORECARD METRICS/MEASURABLES:
 ${scorecardContext ? `The user has the following tracked metrics and measurables:
 ${scorecardContext}

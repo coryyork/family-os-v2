@@ -2,6 +2,7 @@ import { storage } from "./storage";
 import { webSocketBroadcaster } from "./websocket-broadcaster";
 import type { User, Team, Todo, Goal, Issue, Headline, TimeEntry } from "@shared/schema";
 import { toZonedTime, fromZonedTime } from 'date-fns-tz';
+import { googleCalendarService } from './google-calendar-service';
 
 // Helper functions for numbered options
 function formatTeamOptions(userTeams: any[]): string {
@@ -3055,6 +3056,389 @@ export const aiToolFunctions: ToolFunction[] = [
       } catch (error) {
         console.error('Error getting scorecard metric:', error);
         throw new Error('Failed to get scorecard metric');
+      }
+    }
+  },
+
+  // Google Calendar Integration - Reading Events
+  {
+    name: "list_google_calendar_events",
+    description: "LIST EVENTS FROM USER'S GOOGLE CALENDAR - Use when user asks about their schedule, calendar, upcoming meetings, or what's on their agenda. Returns events within a date range. Always check for conflicts before scheduling new events. IMPORTANT: If user hasn't connected Google Calendar, guide them to Settings > Integrations to connect it.",
+    parameters: {
+      type: "object",
+      properties: {
+        startDate: { type: "string", description: "Start date for event search in ISO 8601 format (e.g., '2025-01-15' or '2025-01-15T09:00:00'). For 'today', use today's date. For 'this week', use the start of the current week." },
+        endDate: { type: "string", description: "End date for event search in ISO 8601 format. For 'today', use end of today. For 'this week', use end of week." },
+        calendarId: { type: "string", description: "Optional: Specific calendar ID. Defaults to user's primary calendar." }
+      },
+      required: ["startDate", "endDate"]
+    },
+    execute: async (params, context) => {
+      try {
+        const userTimezone = context.userTimezone || 'UTC';
+        
+        // Parse dates with timezone awareness
+        const startDate = parseDateWithTimezone(params.startDate, userTimezone);
+        const endDate = parseDateWithTimezone(params.endDate, userTimezone);
+        
+        if (!startDate || !endDate) {
+          return {
+            success: false,
+            events: [],
+            message: "Invalid date format. Please use ISO 8601 format (e.g., '2025-01-15' or '2025-01-15T09:00:00')."
+          };
+        }
+
+        const events = await googleCalendarService.getEvents(
+          context.userId,
+          startDate,
+          endDate,
+          params.calendarId
+        );
+
+        // Format events for AI consumption with timezone-aware times
+        const formattedEvents = events.map(event => {
+          const startTime = event.start.dateTime || event.start.date;
+          const endTime = event.end.dateTime || event.end.date;
+          
+          return {
+            id: event.id,
+            title: event.summary,
+            description: event.description || null,
+            location: event.location || null,
+            startTime: startTime,
+            endTime: endTime,
+            isAllDay: !event.start.dateTime,
+            attendees: event.attendees?.map(a => a.email) || [],
+            link: event.htmlLink
+          };
+        });
+
+        return {
+          success: true,
+          events: formattedEvents,
+          count: formattedEvents.length,
+          dateRange: {
+            start: params.startDate,
+            end: params.endDate
+          },
+          message: formattedEvents.length > 0 
+            ? `Found ${formattedEvents.length} event(s) on your calendar.`
+            : "No events found in this date range."
+        };
+      } catch (error: any) {
+        console.error('Error listing calendar events:', error);
+        if (error.message?.includes('No Google Calendar connection')) {
+          return {
+            success: false,
+            events: [],
+            message: "Google Calendar is not connected. Please go to Settings > Integrations to connect your Google Calendar."
+          };
+        }
+        throw new Error('Failed to fetch calendar events');
+      }
+    }
+  },
+
+  {
+    name: "get_google_calendar_event",
+    description: "GET DETAILS OF A SPECIFIC CALENDAR EVENT - Use when user asks for details about a particular meeting or event by ID. Returns full event details including attendees, description, and location.",
+    parameters: {
+      type: "object",
+      properties: {
+        eventId: { type: "string", description: "The Google Calendar event ID" },
+        calendarId: { type: "string", description: "Optional: Specific calendar ID. Defaults to user's primary calendar." }
+      },
+      required: ["eventId"]
+    },
+    execute: async (params, context) => {
+      try {
+        const event = await googleCalendarService.getEvent(
+          context.userId,
+          params.eventId,
+          params.calendarId
+        );
+
+        return {
+          success: true,
+          event: {
+            id: event.id,
+            title: event.summary,
+            description: event.description || null,
+            location: event.location || null,
+            startTime: event.start.dateTime || event.start.date,
+            endTime: event.end.dateTime || event.end.date,
+            isAllDay: !event.start.dateTime,
+            attendees: event.attendees?.map(a => ({
+              email: a.email,
+              name: a.displayName,
+              status: a.responseStatus
+            })) || [],
+            link: event.htmlLink,
+            status: event.status
+          },
+          message: `Event details for "${event.summary}"`
+        };
+      } catch (error: any) {
+        console.error('Error getting calendar event:', error);
+        if (error.message?.includes('No Google Calendar connection')) {
+          return {
+            success: false,
+            event: null,
+            message: "Google Calendar is not connected. Please go to Settings > Integrations to connect your Google Calendar."
+          };
+        }
+        throw new Error('Failed to fetch calendar event');
+      }
+    }
+  },
+
+  // Google Calendar Integration - Writing Events
+  {
+    name: "create_google_calendar_event",
+    description: "CREATE A NEW EVENT ON USER'S GOOGLE CALENDAR - Use when user wants to schedule a meeting, add an event, or block time on their calendar. IMPORTANT: Always check for conflicts first using list_google_calendar_events before creating. Ask for confirmation before creating events with attendees as it will send invitations.",
+    parameters: {
+      type: "object",
+      properties: {
+        summary: { type: "string", description: "Title/name of the event" },
+        description: { type: "string", description: "Optional: Description or notes for the event" },
+        location: { type: "string", description: "Optional: Location of the event" },
+        startDateTime: { type: "string", description: "Start date and time in ISO 8601 format (e.g., '2025-01-15T14:00:00'). For all-day events, use just the date (e.g., '2025-01-15')." },
+        endDateTime: { type: "string", description: "End date and time in ISO 8601 format. For all-day events, use the day after (e.g., '2025-01-16' for a one-day event on Jan 15)." },
+        attendees: { 
+          type: "array", 
+          items: { type: "string" },
+          description: "Optional: Array of email addresses to invite to the event. Use with caution as this sends actual invitations." 
+        },
+        calendarId: { type: "string", description: "Optional: Specific calendar ID. Defaults to user's primary calendar." }
+      },
+      required: ["summary", "startDateTime", "endDateTime"]
+    },
+    execute: async (params, context) => {
+      try {
+        const userTimezone = context.userTimezone || 'UTC';
+        
+        // Determine if this is an all-day event (no time component)
+        const isAllDay = !params.startDateTime.includes('T');
+        
+        const eventData: any = {
+          summary: params.summary,
+          description: params.description,
+          location: params.location
+        };
+
+        if (isAllDay) {
+          eventData.start = { date: params.startDateTime };
+          eventData.end = { date: params.endDateTime };
+        } else {
+          // Convert from user's timezone to proper format
+          eventData.start = { 
+            dateTime: params.startDateTime.includes('Z') ? params.startDateTime : params.startDateTime + ':00',
+            timeZone: userTimezone 
+          };
+          eventData.end = { 
+            dateTime: params.endDateTime.includes('Z') ? params.endDateTime : params.endDateTime + ':00',
+            timeZone: userTimezone 
+          };
+        }
+
+        if (params.attendees && params.attendees.length > 0) {
+          eventData.attendees = params.attendees.map((email: string) => ({ email }));
+        }
+
+        const event = await googleCalendarService.createEvent(
+          context.userId,
+          eventData,
+          params.calendarId
+        );
+
+        return {
+          success: true,
+          event: {
+            id: event.id,
+            title: event.summary,
+            startTime: event.start.dateTime || event.start.date,
+            endTime: event.end.dateTime || event.end.date,
+            link: event.htmlLink
+          },
+          message: `Successfully created "${params.summary}" on your calendar.${params.attendees?.length ? ` Invitations sent to ${params.attendees.length} attendee(s).` : ''}`
+        };
+      } catch (error: any) {
+        console.error('Error creating calendar event:', error);
+        if (error.message?.includes('No Google Calendar connection')) {
+          return {
+            success: false,
+            event: null,
+            message: "Google Calendar is not connected. Please go to Settings > Integrations to connect your Google Calendar."
+          };
+        }
+        throw new Error('Failed to create calendar event');
+      }
+    }
+  },
+
+  {
+    name: "update_google_calendar_event",
+    description: "UPDATE AN EXISTING EVENT ON USER'S GOOGLE CALENDAR - Use when user wants to reschedule, rename, or modify a meeting. Requires the event ID which can be obtained from list_google_calendar_events. Only provide fields that need to be changed.",
+    parameters: {
+      type: "object",
+      properties: {
+        eventId: { type: "string", description: "The Google Calendar event ID to update" },
+        summary: { type: "string", description: "Optional: New title/name for the event" },
+        description: { type: "string", description: "Optional: New description for the event" },
+        location: { type: "string", description: "Optional: New location for the event" },
+        startDateTime: { type: "string", description: "Optional: New start date and time in ISO 8601 format" },
+        endDateTime: { type: "string", description: "Optional: New end date and time in ISO 8601 format" },
+        attendees: { 
+          type: "array", 
+          items: { type: "string" },
+          description: "Optional: New list of attendee email addresses (replaces existing attendees)" 
+        },
+        calendarId: { type: "string", description: "Optional: Specific calendar ID. Defaults to user's primary calendar." }
+      },
+      required: ["eventId"]
+    },
+    execute: async (params, context) => {
+      try {
+        const userTimezone = context.userTimezone || 'UTC';
+        
+        const updates: any = {};
+        
+        if (params.summary) updates.summary = params.summary;
+        if (params.description) updates.description = params.description;
+        if (params.location) updates.location = params.location;
+        
+        if (params.startDateTime) {
+          const isAllDay = !params.startDateTime.includes('T');
+          if (isAllDay) {
+            updates.start = { date: params.startDateTime };
+          } else {
+            updates.start = { 
+              dateTime: params.startDateTime.includes('Z') ? params.startDateTime : params.startDateTime + ':00',
+              timeZone: userTimezone 
+            };
+          }
+        }
+        
+        if (params.endDateTime) {
+          const isAllDay = !params.endDateTime.includes('T');
+          if (isAllDay) {
+            updates.end = { date: params.endDateTime };
+          } else {
+            updates.end = { 
+              dateTime: params.endDateTime.includes('Z') ? params.endDateTime : params.endDateTime + ':00',
+              timeZone: userTimezone 
+            };
+          }
+        }
+        
+        if (params.attendees) {
+          updates.attendees = params.attendees.map((email: string) => ({ email }));
+        }
+
+        const event = await googleCalendarService.updateEvent(
+          context.userId,
+          params.eventId,
+          updates,
+          params.calendarId
+        );
+
+        return {
+          success: true,
+          event: {
+            id: event.id,
+            title: event.summary,
+            startTime: event.start.dateTime || event.start.date,
+            endTime: event.end.dateTime || event.end.date,
+            link: event.htmlLink
+          },
+          message: `Successfully updated "${event.summary}".`
+        };
+      } catch (error: any) {
+        console.error('Error updating calendar event:', error);
+        if (error.message?.includes('No Google Calendar connection')) {
+          return {
+            success: false,
+            event: null,
+            message: "Google Calendar is not connected. Please go to Settings > Integrations to connect your Google Calendar."
+          };
+        }
+        throw new Error('Failed to update calendar event');
+      }
+    }
+  },
+
+  {
+    name: "delete_google_calendar_event",
+    description: "DELETE AN EVENT FROM USER'S GOOGLE CALENDAR - Use when user wants to cancel or remove a meeting. IMPORTANT: Always confirm with the user before deleting, especially for events with attendees as this will send cancellation notices.",
+    parameters: {
+      type: "object",
+      properties: {
+        eventId: { type: "string", description: "The Google Calendar event ID to delete" },
+        calendarId: { type: "string", description: "Optional: Specific calendar ID. Defaults to user's primary calendar." }
+      },
+      required: ["eventId"]
+    },
+    execute: async (params, context) => {
+      try {
+        const result = await googleCalendarService.deleteEvent(
+          context.userId,
+          params.eventId,
+          params.calendarId
+        );
+
+        return {
+          success: true,
+          message: "Event has been deleted from your calendar."
+        };
+      } catch (error: any) {
+        console.error('Error deleting calendar event:', error);
+        if (error.message?.includes('No Google Calendar connection')) {
+          return {
+            success: false,
+            message: "Google Calendar is not connected. Please go to Settings > Integrations to connect your Google Calendar."
+          };
+        }
+        throw new Error('Failed to delete calendar event');
+      }
+    }
+  },
+
+  {
+    name: "list_google_calendars",
+    description: "LIST USER'S AVAILABLE GOOGLE CALENDARS - Use when user wants to know which calendars they have access to or when they need to specify a particular calendar for creating/viewing events.",
+    parameters: {
+      type: "object",
+      properties: {},
+      required: []
+    },
+    execute: async (params, context) => {
+      try {
+        const calendars = await googleCalendarService.listCalendars(context.userId);
+
+        return {
+          success: true,
+          calendars: calendars.map(cal => ({
+            id: cal.id,
+            name: cal.summary,
+            description: cal.description || null,
+            isPrimary: cal.primary || false,
+            accessRole: cal.accessRole,
+            color: cal.backgroundColor
+          })),
+          count: calendars.length,
+          message: `Found ${calendars.length} calendar(s).`
+        };
+      } catch (error: any) {
+        console.error('Error listing calendars:', error);
+        if (error.message?.includes('No Google Calendar connection')) {
+          return {
+            success: false,
+            calendars: [],
+            message: "Google Calendar is not connected. Please go to Settings > Integrations to connect your Google Calendar."
+          };
+        }
+        throw new Error('Failed to list calendars');
       }
     }
   }
