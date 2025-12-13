@@ -1,5 +1,5 @@
 import { Button } from "@/components/ui/button";
-import { Plus, Download, Mic, MicOff, RefreshCw } from "lucide-react";
+import { Plus, Download, Mic, MicOff, RefreshCw, Pause, Play } from "lucide-react";
 import { NotificationsCenter } from "@/components/notifications/notifications-center";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -117,11 +117,11 @@ export default function Header({ teams = [], selectedTeamId, onTeamChange, user,
               onClick={() => setVoiceMuted(!isVoiceMuted)}
               variant={isVoiceMuted ? "secondary" : "outline"}
               size="sm"
-              className={isVoiceMuted ? 'bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400' : 'border-primary/20 hover:border-primary/40'}
+              className={isVoiceMuted ? 'bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400' : 'border-primary/20 hover:border-primary/40'}
               data-testid="button-voice-mute"
-              title={isVoiceMuted ? "Unmute microphone" : "Mute microphone"}
+              title={isVoiceMuted ? "Resume listening" : "Pause listening"}
             >
-              {isVoiceMuted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+              {isVoiceMuted ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
             </Button>
           )}
           
