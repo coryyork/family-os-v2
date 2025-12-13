@@ -523,11 +523,8 @@ export function VoiceAssistant() {
   const playAudioChunk = async (base64Audio: string) => {
     if (!audioContextRef.current) return;
     
-    // Don't play audio if muted
-    if (isMuted) {
-      console.log('🔇 Audio muted - skipping playback');
-      return;
-    }
+    // Note: We continue playing AI audio even when mic is muted
+    // This allows users in noisy environments to mute their mic while still hearing the AI
     
     try {
       const binaryString = atob(base64Audio);
@@ -647,13 +644,12 @@ export function VoiceAssistant() {
     setIsMuted(newMutedState);
     isMutedRef.current = newMutedState; // Update ref so audio processor has current value
     
-    // If muting, stop all currently playing audio immediately
+    // Only mute the microphone - AI audio continues playing
+    // This allows users in noisy environments to mute their mic while still hearing the AI
     if (newMutedState) {
-      console.log('🔇 Muting - stopping all audio playback and microphone');
-      stopAllAudio();
-      updateIsSpeaking(false);
+      console.log('🔇 Muting microphone only - AI audio continues');
     } else {
-      console.log('🔊 Unmuting - microphone active');
+      console.log('🔊 Unmuting microphone - listening active');
     }
   };
   
@@ -685,12 +681,13 @@ export function VoiceAssistant() {
           
           <div className="flex gap-2">
             <Button
-              variant="outline"
+              variant={isMuted ? "secondary" : "outline"}
               size="sm"
               onClick={toggleMute}
               data-testid="button-toggle-mute"
+              title={isMuted ? "Unmute microphone" : "Mute microphone"}
             >
-              {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+              {isMuted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
             </Button>
             <Button
               variant="destructive"
