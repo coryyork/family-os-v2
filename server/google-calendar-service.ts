@@ -2,8 +2,8 @@ import { google } from 'googleapis';
 import { storage } from './storage';
 import type { GoogleCalendarConnection } from '@shared/schema';
 
-// Google Calendar scopes - read-only access
-const SCOPES = ['https://www.googleapis.com/auth/calendar.readonly'];
+// Google Calendar scopes - full read/write access
+const SCOPES = ['https://www.googleapis.com/auth/calendar'];
 
 export interface GoogleCalendarEvent {
   id: string;
@@ -380,6 +380,216 @@ export class GoogleCalendarService {
     } catch (error) {
       console.error('Connection test failed:', error);
       return false;
+    }
+  }
+
+  /**
+   * Create a new event on user's calendar
+   */
+  async createEvent(
+    userId: string,
+    eventData: {
+      summary: string;
+      description?: string;
+      location?: string;
+      start: { dateTime?: string; date?: string; timeZone?: string };
+      end: { dateTime?: string; date?: string; timeZone?: string };
+      attendees?: Array<{ email: string }>;
+    },
+    calendarId?: string
+  ): Promise<GoogleCalendarEvent> {
+    const { oauth2Client, connection } = await this.getValidConnection(userId);
+    const calendar = google.calendar('v3');
+    const targetCalendarId = calendarId || connection.selectedCalendarId || 'primary';
+
+    try {
+      const response = await calendar.events.insert({
+        auth: oauth2Client,
+        calendarId: targetCalendarId,
+        requestBody: {
+          summary: eventData.summary,
+          description: eventData.description,
+          location: eventData.location,
+          start: eventData.start,
+          end: eventData.end,
+          attendees: eventData.attendees
+        }
+      });
+
+      const event = response.data;
+      return {
+        id: event.id!,
+        summary: event.summary || 'Untitled Event',
+        description: event.description || undefined,
+        start: {
+          dateTime: event.start?.dateTime || undefined,
+          date: event.start?.date || undefined,
+          timeZone: event.start?.timeZone || undefined
+        },
+        end: {
+          dateTime: event.end?.dateTime || undefined,
+          date: event.end?.date || undefined,
+          timeZone: event.end?.timeZone || undefined
+        },
+        location: event.location || undefined,
+        attendees: event.attendees?.map(a => ({
+          email: a.email!,
+          displayName: a.displayName || undefined,
+          responseStatus: a.responseStatus || undefined
+        })),
+        htmlLink: event.htmlLink || undefined,
+        status: event.status || undefined
+      };
+    } catch (error) {
+      console.error('Error creating event:', error);
+      throw new Error('Failed to create event on Google Calendar');
+    }
+  }
+
+  /**
+   * Update an existing event on user's calendar
+   */
+  async updateEvent(
+    userId: string,
+    eventId: string,
+    updates: {
+      summary?: string;
+      description?: string;
+      location?: string;
+      start?: { dateTime?: string; date?: string; timeZone?: string };
+      end?: { dateTime?: string; date?: string; timeZone?: string };
+      attendees?: Array<{ email: string }>;
+    },
+    calendarId?: string
+  ): Promise<GoogleCalendarEvent> {
+    const { oauth2Client, connection } = await this.getValidConnection(userId);
+    const calendar = google.calendar('v3');
+    const targetCalendarId = calendarId || connection.selectedCalendarId || 'primary';
+
+    try {
+      // First get the existing event to merge with updates
+      const existingEvent = await calendar.events.get({
+        auth: oauth2Client,
+        calendarId: targetCalendarId,
+        eventId: eventId
+      });
+
+      const response = await calendar.events.patch({
+        auth: oauth2Client,
+        calendarId: targetCalendarId,
+        eventId: eventId,
+        requestBody: {
+          summary: updates.summary ?? existingEvent.data.summary,
+          description: updates.description ?? existingEvent.data.description,
+          location: updates.location ?? existingEvent.data.location,
+          start: updates.start ?? existingEvent.data.start,
+          end: updates.end ?? existingEvent.data.end,
+          attendees: updates.attendees ?? existingEvent.data.attendees
+        }
+      });
+
+      const event = response.data;
+      return {
+        id: event.id!,
+        summary: event.summary || 'Untitled Event',
+        description: event.description || undefined,
+        start: {
+          dateTime: event.start?.dateTime || undefined,
+          date: event.start?.date || undefined,
+          timeZone: event.start?.timeZone || undefined
+        },
+        end: {
+          dateTime: event.end?.dateTime || undefined,
+          date: event.end?.date || undefined,
+          timeZone: event.end?.timeZone || undefined
+        },
+        location: event.location || undefined,
+        attendees: event.attendees?.map(a => ({
+          email: a.email!,
+          displayName: a.displayName || undefined,
+          responseStatus: a.responseStatus || undefined
+        })),
+        htmlLink: event.htmlLink || undefined,
+        status: event.status || undefined
+      };
+    } catch (error) {
+      console.error('Error updating event:', error);
+      throw new Error('Failed to update event on Google Calendar');
+    }
+  }
+
+  /**
+   * Delete an event from user's calendar
+   */
+  async deleteEvent(
+    userId: string,
+    eventId: string,
+    calendarId?: string
+  ): Promise<{ success: boolean; message: string }> {
+    const { oauth2Client, connection } = await this.getValidConnection(userId);
+    const calendar = google.calendar('v3');
+    const targetCalendarId = calendarId || connection.selectedCalendarId || 'primary';
+
+    try {
+      await calendar.events.delete({
+        auth: oauth2Client,
+        calendarId: targetCalendarId,
+        eventId: eventId
+      });
+
+      return { success: true, message: 'Event deleted successfully' };
+    } catch (error) {
+      console.error('Error deleting event:', error);
+      throw new Error('Failed to delete event from Google Calendar');
+    }
+  }
+
+  /**
+   * Get a specific event by ID
+   */
+  async getEvent(
+    userId: string,
+    eventId: string,
+    calendarId?: string
+  ): Promise<GoogleCalendarEvent> {
+    const { oauth2Client, connection } = await this.getValidConnection(userId);
+    const calendar = google.calendar('v3');
+    const targetCalendarId = calendarId || connection.selectedCalendarId || 'primary';
+
+    try {
+      const response = await calendar.events.get({
+        auth: oauth2Client,
+        calendarId: targetCalendarId,
+        eventId: eventId
+      });
+
+      const event = response.data;
+      return {
+        id: event.id!,
+        summary: event.summary || 'Untitled Event',
+        description: event.description || undefined,
+        start: {
+          dateTime: event.start?.dateTime || undefined,
+          date: event.start?.date || undefined,
+          timeZone: event.start?.timeZone || undefined
+        },
+        end: {
+          dateTime: event.end?.dateTime || undefined,
+          date: event.end?.date || undefined,
+          timeZone: event.end?.timeZone || undefined
+        },
+        location: event.location || undefined,
+        attendees: event.attendees?.map(a => ({
+          email: a.email!,
+          displayName: a.displayName || undefined,
+          responseStatus: a.responseStatus || undefined
+        })),
+        htmlLink: event.htmlLink || undefined,
+        status: event.status || undefined
+      };
+    } catch (error) {
+      console.error('Error fetching event:', error);
+      throw new Error('Failed to fetch event from Google Calendar');
     }
   }
 }
