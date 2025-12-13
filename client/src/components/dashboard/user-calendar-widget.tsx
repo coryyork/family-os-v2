@@ -615,6 +615,11 @@ export default function UserCalendarWidget() {
   };
 
   const isAllDayEvent = (event: CalendarEvent) => {
+    // Check if the event has allDay property set (for Google Calendar events)
+    if (event.allDay === true) {
+      return true;
+    }
+    
     // Check if the original date strings lack time information
     const dueDateIsDateOnly = event.dueDate && /^\d{4}-\d{2}-\d{2}$/.test(event.dueDate);
     const startDateIsDateOnly = event.startDate && /^\d{4}-\d{2}-\d{2}$/.test(event.startDate);
