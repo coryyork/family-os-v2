@@ -2135,7 +2135,7 @@ export default function CalendarPage() {
                 return (
                   <div
                     key={event.id}
-                    className={cn("rounded-md p-2 text-white text-sm font-medium shadow-sm cursor-pointer hover:shadow-md transition-all", bgColor)}
+                    className={cn("rounded-md p-2 text-white text-sm font-medium shadow-sm cursor-pointer hover:shadow-md transition-all border-2 border-white/40", bgColor)}
                     onClick={() => handleEventClick(event)}
                     data-testid={`day-allday-event-${event.id}`}
                   >
@@ -2236,7 +2236,7 @@ export default function CalendarPage() {
                   <div
                     key={event.id}
                     className={cn(
-                      "absolute rounded-lg text-white font-medium shadow-md transition-all border-l-4 border-white/40 overflow-hidden",
+                      "absolute rounded-lg text-white font-medium shadow-md transition-all border-2 border-white/40 overflow-hidden",
                       bgColor,
                       isDraggable ? "cursor-move hover:shadow-lg touch-manipulation" : "cursor-pointer hover:shadow-lg touch-manipulation",
                       isNarrow ? "p-1.5" : "p-3"
