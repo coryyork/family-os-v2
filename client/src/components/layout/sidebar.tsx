@@ -453,8 +453,8 @@ function SidebarContent({
         </div>
       </div>
 
-      {/* Team Selector */}
-      <div className="hidden md:block p-3 sm:p-4 border-b border-border">
+      {/* Team Selector - Only show on mobile (desktop shows in header bar) */}
+      <div className="hidden p-3 sm:p-4 border-b border-border">
         <label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
           Current Team
         </label>

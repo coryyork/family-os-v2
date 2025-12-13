@@ -180,29 +180,68 @@ export default function Header({ teams = [], selectedTeamId, onTeamChange, user,
         onClose={() => setShowCalendarDrawer(false)}
       />
 
-      {/* Mobile Team Switcher - Separate row */}
+      {/* Team Switcher Bar - Desktop shows horizontal buttons, Mobile shows dropdown */}
       {teams && teams.length > 0 && onTeamChange && (
-        <div className="md:hidden px-4 pb-3 bg-muted/30 border-t border-border">
-          <div className="bg-background rounded-lg border border-border shadow-sm p-3">
-            <Select value={selectedTeamId || "ALL"} onValueChange={onTeamChange}>
-              <SelectTrigger className="w-full border-2 border-primary/20 hover:border-primary/40 focus:border-primary bg-background font-medium" data-testid="select-team-mobile">
-                <SelectValue placeholder="Select a team">
-                  {selectedTeamId === "ALL" ? "🏢 All Teams" : teams.find(t => t.id === selectedTeamId)?.name || "Select a team"}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="ALL" data-testid="team-option-mobile-all">
-                  <span className="font-medium">🏢 All Teams</span>
-                </SelectItem>
-                {teams.map((team) => (
-                  <SelectItem key={team.id} value={team.id} data-testid={`team-option-mobile-${team.id}`}>
-                    {team.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+        <>
+          {/* Desktop Team Bar - Horizontal button bar */}
+          <div className="hidden md:flex px-4 sm:px-6 py-2 bg-muted/30 border-t border-border items-center gap-2 overflow-x-auto">
+            <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider mr-2 flex-shrink-0">Team:</span>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <Button
+                variant={selectedTeamId === "ALL" ? "default" : "outline"}
+                size="sm"
+                onClick={() => onTeamChange("ALL")}
+                className={`h-7 px-3 text-xs font-medium ${
+                  selectedTeamId === "ALL" 
+                    ? "bg-primary text-primary-foreground" 
+                    : "border-border hover:bg-accent hover:text-accent-foreground"
+                }`}
+                data-testid="team-bar-all"
+              >
+                🏢 All Teams
+              </Button>
+              {teams.map((team) => (
+                <Button
+                  key={team.id}
+                  variant={selectedTeamId === team.id ? "default" : "outline"}
+                  size="sm"
+                  onClick={() => onTeamChange(team.id)}
+                  className={`h-7 px-3 text-xs font-medium ${
+                    selectedTeamId === team.id 
+                      ? "bg-primary text-primary-foreground" 
+                      : "border-border hover:bg-accent hover:text-accent-foreground"
+                  }`}
+                  data-testid={`team-bar-${team.id}`}
+                >
+                  {team.name}
+                </Button>
+              ))}
+            </div>
           </div>
-        </div>
+          
+          {/* Mobile Team Switcher - Dropdown */}
+          <div className="md:hidden px-4 pb-3 bg-muted/30 border-t border-border">
+            <div className="bg-background rounded-lg border border-border shadow-sm p-3">
+              <Select value={selectedTeamId || "ALL"} onValueChange={onTeamChange}>
+                <SelectTrigger className="w-full border-2 border-primary/20 hover:border-primary/40 focus:border-primary bg-background font-medium" data-testid="select-team-mobile">
+                  <SelectValue placeholder="Select a team">
+                    {selectedTeamId === "ALL" ? "🏢 All Teams" : teams.find(t => t.id === selectedTeamId)?.name || "Select a team"}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL" data-testid="team-option-mobile-all">
+                    <span className="font-medium">🏢 All Teams</span>
+                  </SelectItem>
+                  {teams.map((team) => (
+                    <SelectItem key={team.id} value={team.id} data-testid={`team-option-mobile-${team.id}`}>
+                      {team.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+        </>
       )}
     </header>
   );
