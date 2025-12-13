@@ -29,6 +29,8 @@ interface AIContextType {
   setVoiceEnabled: (enabled: boolean) => void;
   isVoiceConnected: boolean;
   setVoiceConnected: (connected: boolean) => void;
+  isVoiceMuted: boolean;
+  setVoiceMuted: (muted: boolean) => void;
   voiceTranscripts: VoiceTranscript[];
   addVoiceTranscript: (transcript: VoiceTranscript) => void;
   clearVoiceTranscripts: () => void;
@@ -60,9 +62,18 @@ export function AIProvider({ children }: { children: ReactNode }) {
   const [isSending, setIsSending] = useState(false);
   
   // Voice state
-  const [isVoiceEnabled, setIsVoiceEnabled] = useState(false);
+  const [isVoiceEnabled, setIsVoiceEnabledState] = useState(false);
   const [isVoiceConnected, setIsVoiceConnected] = useState(false);
+  const [isVoiceMuted, setIsVoiceMutedState] = useState(false);
   const [voiceTranscripts, setVoiceTranscripts] = useState<VoiceTranscript[]>([]);
+  
+  // Reset mute state when voice is disabled
+  const setIsVoiceEnabled = (enabled: boolean) => {
+    setIsVoiceEnabledState(enabled);
+    if (!enabled) {
+      setIsVoiceMutedState(false);
+    }
+  };
   
   // Chat state
   const [messages, setMessages] = useState<Message[]>([]);
@@ -272,6 +283,8 @@ export function AIProvider({ children }: { children: ReactNode }) {
     setVoiceEnabled: setIsVoiceEnabled,
     isVoiceConnected,
     setVoiceConnected: setIsVoiceConnected,
+    isVoiceMuted,
+    setVoiceMuted: setIsVoiceMutedState,
     voiceTranscripts,
     addVoiceTranscript,
     clearVoiceTranscripts,

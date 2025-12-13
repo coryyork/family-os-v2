@@ -1,10 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useAI } from "@/contexts/ai-context";
 import { useAuth } from "@/hooks/use-auth";
-import { Card } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Mic, MicOff, Volume2, VolumeX } from "lucide-react";
-import { cn } from "@/lib/utils";
 
 export function VoiceAssistant() {
   const {
@@ -12,6 +8,8 @@ export function VoiceAssistant() {
     setVoiceEnabled,
     isVoiceConnected,
     setVoiceConnected,
+    isVoiceMuted,
+    setVoiceMuted,
     addVoiceTranscript,
     voiceTranscripts,
     settings,
@@ -19,7 +17,6 @@ export function VoiceAssistant() {
   
   const { user } = useAuth();
   
-  const [isMuted, setIsMuted] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -48,6 +45,16 @@ export function VoiceAssistant() {
     setIsSpeaking(value);
     isSpeakingRef.current = value;
   };
+  
+  // Sync mute ref with context state
+  useEffect(() => {
+    isMutedRef.current = isVoiceMuted;
+    if (isVoiceMuted) {
+      console.log('🔇 Muting microphone only - AI audio continues');
+    } else if (isVoiceConnected) {
+      console.log('🔊 Unmuting microphone - listening active');
+    }
+  }, [isVoiceMuted, isVoiceConnected]);
   
   // Store user ID in a ref to avoid effect re-runs when user object changes but ID stays the same
   const userIdRef = useRef<string | null>(null);
@@ -639,73 +646,7 @@ export function VoiceAssistant() {
     console.log('✅ Voice assistant IMMEDIATE cleanup complete');
   };
   
-  const toggleMute = () => {
-    const newMutedState = !isMuted;
-    setIsMuted(newMutedState);
-    isMutedRef.current = newMutedState; // Update ref so audio processor has current value
-    
-    // Only mute the microphone - AI audio continues playing
-    // This allows users in noisy environments to mute their mic while still hearing the AI
-    if (newMutedState) {
-      console.log('🔇 Muting microphone only - AI audio continues');
-    } else {
-      console.log('🔊 Unmuting microphone - listening active');
-    }
-  };
-  
-  if (!isVoiceEnabled) return null;
-  
-  return (
-    <div className="fixed bottom-6 right-6 z-50" data-testid="voice-assistant-widget">
-      <Card className="p-4 shadow-lg bg-card/95 backdrop-blur-sm border-2 border-primary/20">
-        <div className="flex items-center gap-4">
-          <div className="relative">
-            <div className={cn(
-              "w-16 h-16 rounded-full flex items-center justify-center transition-all",
-              isListening ? "bg-green-500" : (isVoiceConnected ? "bg-primary" : "bg-muted"),
-              isSpeaking && "animate-pulse"
-            )}>
-              {isMuted ? (
-                <MicOff className="w-8 h-8 text-primary-foreground" />
-              ) : (
-                <Mic className={cn(
-                  "w-8 h-8",
-                  (isListening || isVoiceConnected) ? "text-primary-foreground" : "text-muted-foreground"
-                )} />
-              )}
-            </div>
-            {isSpeaking && (
-              <div className="absolute -bottom-1 -right-1 w-4 h-4 bg-blue-500 rounded-full animate-pulse" />
-            )}
-          </div>
-          
-          <div className="flex gap-2">
-            <Button
-              variant={isMuted ? "secondary" : "outline"}
-              size="sm"
-              onClick={toggleMute}
-              data-testid="button-toggle-mute"
-              title={isMuted ? "Unmute microphone" : "Mute microphone"}
-            >
-              {isMuted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-            </Button>
-            <Button
-              variant="destructive"
-              size="sm"
-              onClick={() => setVoiceEnabled(false)}
-              data-testid="button-stop-voice"
-            >
-              Stop
-            </Button>
-          </div>
-        </div>
-        
-        {error && (
-          <div className="mt-3 text-sm text-destructive">
-            {error}
-          </div>
-        )}
-      </Card>
-    </div>
-  );
+  // No UI - voice controls are now in the header
+  // This component just handles the audio processing logic
+  return null;
 }

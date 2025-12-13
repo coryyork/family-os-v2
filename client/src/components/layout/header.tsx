@@ -25,7 +25,7 @@ interface HeaderProps {
 
 export default function Header({ teams = [], selectedTeamId, onTeamChange, user, title, subtitle, hideTitle = false }: HeaderProps) {
   const pwa = usePWAInstall();
-  const { isVoiceEnabled, isVoiceConnected, setVoiceEnabled } = useAI();
+  const { isVoiceEnabled, isVoiceConnected, setVoiceEnabled, isVoiceMuted, setVoiceMuted } = useAI();
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -100,20 +100,30 @@ export default function Header({ teams = [], selectedTeamId, onTeamChange, user,
             variant={isVoiceEnabled ? "default" : "outline"}
             size="sm"
             className={`relative ${
-              isVoiceEnabled 
-                ? 'bg-primary text-primary-foreground hover:opacity-90' 
+              isVoiceEnabled && isVoiceConnected
+                ? 'bg-green-600 hover:bg-green-700 text-white' 
+                : isVoiceEnabled
+                ? 'bg-yellow-500 hover:bg-yellow-600 text-white'
                 : 'border-primary/20 hover:border-primary/40'
             }`}
             data-testid="button-voice-toggle"
           >
-            {isVoiceEnabled ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}
-            {isVoiceEnabled && isVoiceConnected && (
-              <span 
-                className="absolute -top-1 -right-1 w-2 h-2 bg-green-500 rounded-full animate-pulse" 
-                data-testid="status-voice-connected"
-              />
-            )}
+            <Mic className="w-4 h-4" />
           </Button>
+          
+          {/* Mute Button - Only show when voice is active */}
+          {isVoiceEnabled && isVoiceConnected && (
+            <Button
+              onClick={() => setVoiceMuted(!isVoiceMuted)}
+              variant={isVoiceMuted ? "secondary" : "outline"}
+              size="sm"
+              className={isVoiceMuted ? 'bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400' : 'border-primary/20 hover:border-primary/40'}
+              data-testid="button-voice-mute"
+              title={isVoiceMuted ? "Unmute microphone" : "Mute microphone"}
+            >
+              {isVoiceMuted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+            </Button>
+          )}
           
           {/* Install App Button - only show when PWA can be installed */}
           {pwa.canInstall && pwa.showPrompt && (
