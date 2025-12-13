@@ -7,17 +7,40 @@ let globalVoiceInstance: {
   ws: WebSocket | null;
   audioContext: AudioContext | null;
   stream: MediaStream | null;
+  processor: ScriptProcessorNode | null;
+  source: MediaStreamAudioSourceNode | null;
   isActive: boolean;
+  instanceId: number;
 } = {
   ws: null,
   audioContext: null,
   stream: null,
-  isActive: false
+  processor: null,
+  source: null,
+  isActive: false,
+  instanceId: 0
 };
 
 // Force cleanup of any existing global instance
 function forceGlobalCleanup() {
-  console.log('🧹 Force cleaning global voice instance');
+  console.log('🧹 Force cleaning global voice instance (id:', globalVoiceInstance.instanceId, ')');
+  
+  // Disconnect processor FIRST to stop audio processing immediately
+  if (globalVoiceInstance.processor) {
+    try {
+      globalVoiceInstance.processor.disconnect();
+      globalVoiceInstance.processor.onaudioprocess = null;
+    } catch (e) {}
+    globalVoiceInstance.processor = null;
+  }
+  
+  if (globalVoiceInstance.source) {
+    try {
+      globalVoiceInstance.source.disconnect();
+    } catch (e) {}
+    globalVoiceInstance.source = null;
+  }
+  
   if (globalVoiceInstance.ws) {
     if (globalVoiceInstance.ws.readyState === WebSocket.OPEN || globalVoiceInstance.ws.readyState === WebSocket.CONNECTING) {
       globalVoiceInstance.ws.close(1000, 'force-cleanup');
@@ -384,6 +407,14 @@ export function VoiceAssistant() {
       processorRef.current.connect(gainNode);
       gainNode.connect(audioContextRef.current.destination);
       
+      // Store resources on global singleton for proper cleanup across React mounts
+      globalVoiceInstance.stream = stream;
+      globalVoiceInstance.audioContext = audioContextRef.current;
+      globalVoiceInstance.processor = processorRef.current;
+      globalVoiceInstance.source = sourceRef.current;
+      globalVoiceInstance.instanceId++;
+      console.log('📦 Stored resources on global instance (id:', globalVoiceInstance.instanceId, ')');
+      
     } catch (err: any) {
       const errorMessage = isMobileDevice 
         ? `Microphone setup failed. On mobile, ensure you've granted microphone permissions in your browser settings.`
@@ -570,6 +601,7 @@ export function VoiceAssistant() {
     };
     
     wsRef.current = ws;
+    globalVoiceInstance.ws = ws;
   };
   
   const playAudioChunk = async (base64Audio: string) => {
