@@ -81,6 +81,7 @@ interface CalendarEvent {
   location?: string;
   description?: string;
   htmlLink?: string;
+  calendarId?: string;
 }
 
 const TIME_SLOTS = [
@@ -655,24 +656,67 @@ export default function CalendarPage() {
     }
   });
 
+  // Mutation to update Google Calendar event times
+  const updateGoogleCalendarEventMutation = useMutation({
+    mutationFn: async ({ eventId, startDateTime, endDateTime, calendarId }: { 
+      eventId: string; 
+      startDateTime: string; 
+      endDateTime: string;
+      calendarId?: string;
+    }) => {
+      const response = await fetch(`/api/google-calendar/events/${eventId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ startDateTime, endDateTime, calendarId })
+      });
+      
+      if (!response.ok) {
+        throw new Error('Failed to update Google Calendar event');
+      }
+      
+      return response.json();
+    },
+    onSuccess: () => {
+      // Refresh Google Calendar events
+      queryClient.invalidateQueries({ queryKey: ['/api/google-calendar/events'] });
+      toast({
+        title: "Event updated",
+        description: "Google Calendar event has been moved successfully",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: `Failed to update event: ${error.message}`,
+        variant: "destructive",
+      });
+    }
+  });
+
   // Stable refs to avoid re-subscribing on every state change
   const resizeStateRef = useRef(resizeState);
   resizeStateRef.current = resizeState;
 
   // Drag and drop handlers for day view
-  const handleDragStart = (e: React.DragEvent, todo: CalendarEvent) => {
-    if (todo.type !== 'todo') return; // Only allow dragging todos
+  const handleDragStart = (e: React.DragEvent, event: CalendarEvent) => {
+    if (event.type !== 'todo' && event.type !== 'google-calendar') return; // Only allow dragging todos and google calendar events
     
     setDayDragState({
       isDragging: true,
-      draggedTodo: todo,
-      draggedFromDate: todo.startTime ? new Date(todo.startTime) : new Date(todo.date),
+      draggedTodo: event,
+      draggedFromDate: event.startTime ? new Date(event.startTime) : new Date(event.date),
       dragOverHour: null,
       dragOffset: { x: 0, y: 0 }
     });
 
-    // Set drag data
-    e.dataTransfer.setData('text/plain', todo.id);
+    // Set drag data - include type info for handling different event types
+    const dragData = {
+      id: event.id,
+      type: event.type,
+      calendarId: event.calendarId
+    };
+    e.dataTransfer.setData('application/json', JSON.stringify(dragData));
+    e.dataTransfer.setData('text/plain', event.id);
     e.dataTransfer.effectAllowed = 'move';
     
     // Add visual feedback
@@ -712,54 +756,82 @@ export default function CalendarPage() {
   const handleDrop = (e: React.DragEvent, hour: number) => {
     e.preventDefault();
     
-    let draggedTodo = dayDragState.draggedTodo;
-    let todoId: string | null = null;
+    let draggedEvent = dayDragState.draggedTodo;
+    let eventId: string | null = null;
+    let eventType: string | null = null;
+    let calendarId: string | undefined;
     
-    // If we don't have the todo from state, try to get it from drag data
-    if (!draggedTodo) {
-      const draggedId = e.dataTransfer.getData('text/plain');
+    // Try to get event data from drag transfer
+    try {
+      const jsonData = e.dataTransfer.getData('application/json');
+      if (jsonData) {
+        const parsedData = JSON.parse(jsonData);
+        eventId = parsedData.id;
+        eventType = parsedData.type;
+        calendarId = parsedData.calendarId;
+      }
+    } catch (err) {
+      // Fall back to plain text
+    }
+    
+    // If we don't have the event from state, try to get it from drag data
+    if (!draggedEvent) {
+      const draggedId = eventId || e.dataTransfer.getData('text/plain');
       if (draggedId) {
-        // Find the todo in our events
+        // Find the event in our events
         const events = getEventsForRange();
         const dayEvents = events.filter(event => isSameDay(event.date, currentDate));
-        draggedTodo = dayEvents.find(event => event.id === draggedId || event.id.startsWith(draggedId)) || null;
-        todoId = draggedId;
+        draggedEvent = dayEvents.find(event => event.id === draggedId || event.id.startsWith(draggedId)) || null;
+        eventId = draggedId;
       }
     }
     
-    if (!draggedTodo) {
-      console.warn('No dragged todo found for drop operation');
+    if (!draggedEvent) {
+      console.warn('No dragged event found for drop operation');
       return;
     }
     
-    // Extract the base todo ID (remove -start or -due suffix)
-    if (!todoId) {
-      todoId = draggedTodo.id.replace(/-start$|-due$/, '');
+    // Determine event type if not already set
+    if (!eventType) {
+      eventType = draggedEvent.type;
     }
     
     // Calculate new start time based on dropped hour - use the currently viewed date, not today
     const newStartTime = new Date(currentDate);
     newStartTime.setHours(hour, 0, 0, 0);
     
-    // Calculate duration from original todo
+    // Calculate duration from original event
     let duration = 60; // Default to 1 hour
-    if (draggedTodo.startTime && draggedTodo.endTime) {
-      const originalStart = new Date(draggedTodo.startTime);
-      const originalEnd = new Date(draggedTodo.endTime);
+    if (draggedEvent.startTime && draggedEvent.endTime) {
+      const originalStart = new Date(draggedEvent.startTime);
+      const originalEnd = new Date(draggedEvent.endTime);
       duration = (originalEnd.getTime() - originalStart.getTime()) / (1000 * 60); // minutes
     }
     
     // Calculate new end time
     const newEndTime = new Date(newStartTime.getTime() + duration * 60 * 1000);
     
-    console.log('Dropping todo', todoId, 'at hour', hour, 'new times:', newStartTime.toISOString(), newEndTime.toISOString());
+    console.log('Dropping event', eventId, 'type', eventType, 'at hour', hour, 'new times:', newStartTime.toISOString(), newEndTime.toISOString());
     
-    // Update the todo
-    updateTodoDateMutation.mutate({
-      todoId,
-      startDate: newStartTime.toISOString(),
-      dueDate: newEndTime.toISOString()
-    });
+    // Handle based on event type
+    if (eventType === 'google-calendar') {
+      // Extract the Google Calendar event ID (remove 'google-' prefix)
+      const googleEventId = (eventId || draggedEvent.id).replace(/^google-/, '').replace(/-start$|-due$/, '');
+      updateGoogleCalendarEventMutation.mutate({
+        eventId: googleEventId,
+        startDateTime: newStartTime.toISOString(),
+        endDateTime: newEndTime.toISOString(),
+        calendarId: calendarId || draggedEvent.calendarId
+      });
+    } else if (eventType === 'todo') {
+      // Extract the base todo ID (remove -start or -due suffix)
+      const todoId = (eventId || draggedEvent.id).replace(/-start$|-due$/, '');
+      updateTodoDateMutation.mutate({
+        todoId,
+        startDate: newStartTime.toISOString(),
+        dueDate: newEndTime.toISOString()
+      });
+    }
     
     // Reset drag state
     setDayDragState({
@@ -773,7 +845,7 @@ export default function CalendarPage() {
 
   // Touch event handlers for mobile drag and drop
   const handleTouchStart = (e: React.TouchEvent, todo: CalendarEvent) => {
-    if (todo.type !== 'todo') return; // Only allow dragging todos
+    if (todo.type !== 'todo' && todo.type !== 'google-calendar') return; // Only allow dragging todos and google calendar events
     
     const touch = e.touches[0];
     const touchStart = { x: touch.clientX, y: touch.clientY };
@@ -1745,10 +1817,11 @@ export default function CalendarPage() {
               startTime: startTime,
               endTime: endTime && !isNaN(endTime.getTime()) ? endTime : startTime,
               allDay: isAllDay,
-              isReadOnly: true,
+              isReadOnly: false,
               location: googleEvent.location,
               description: googleEvent.description,
-              htmlLink: googleEvent.htmlLink
+              htmlLink: googleEvent.htmlLink,
+              calendarId: googleCalendarConnection?.selectedCalendarId
             };
             
             console.log('🎯 Adding calendar event:', calendarEvent);
@@ -2146,7 +2219,7 @@ export default function CalendarPage() {
                     bgColor = "bg-gray-500";
                 }
 
-                const isDraggable = event.type === 'todo';
+                const isDraggable = event.type === 'todo' || event.type === 'google-calendar';
                 const isNarrow = columnInfo.totalColumns > 1;
 
                 return (
@@ -2738,8 +2811,8 @@ export default function CalendarPage() {
                           bgColor = "bg-gray-500";
                       }
 
-                      // Only make todos draggable, not goals or other events
-                      const isDraggable = event.type === "todo" && !event.isReadOnly;
+                      // Make todos and google calendar events draggable
+                      const isDraggable = (event.type === "todo" || event.type === "google-calendar") && !event.isReadOnly;
 
                       return (
                         <div
