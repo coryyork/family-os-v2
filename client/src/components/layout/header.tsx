@@ -92,7 +92,21 @@ export default function Header({ teams = [], selectedTeamId, onTeamChange, user,
             <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
           </Button>
           
-          <ThemeToggle />
+          {/* Mute Button replaces ThemeToggle when voice is active, otherwise show ThemeToggle */}
+          {isVoiceEnabled && isVoiceConnected ? (
+            <Button
+              onClick={() => setVoiceMuted(!isVoiceMuted)}
+              variant={isVoiceMuted ? "secondary" : "outline"}
+              size="sm"
+              className={isVoiceMuted ? 'bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400' : 'border-primary/20 hover:border-primary/40'}
+              data-testid="button-voice-mute"
+              title={isVoiceMuted ? "Resume listening" : "Pause listening"}
+            >
+              {isVoiceMuted ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
+            </Button>
+          ) : (
+            <ThemeToggle />
+          )}
           
           {/* Voice Assistant Toggle */}
           <Button
@@ -110,20 +124,6 @@ export default function Header({ teams = [], selectedTeamId, onTeamChange, user,
           >
             <Mic className="w-4 h-4" />
           </Button>
-          
-          {/* Mute Button - Only show when voice is active */}
-          {isVoiceEnabled && isVoiceConnected && (
-            <Button
-              onClick={() => setVoiceMuted(!isVoiceMuted)}
-              variant={isVoiceMuted ? "secondary" : "outline"}
-              size="sm"
-              className={isVoiceMuted ? 'bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400' : 'border-primary/20 hover:border-primary/40'}
-              data-testid="button-voice-mute"
-              title={isVoiceMuted ? "Resume listening" : "Pause listening"}
-            >
-              {isVoiceMuted ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
-            </Button>
-          )}
           
           {/* Install App Button - only show when PWA can be installed */}
           {pwa.canInstall && pwa.showPrompt && (
