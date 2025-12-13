@@ -8928,7 +8928,7 @@ When users ask about their metrics, KPIs, measurables, or performance data:
     try {
       const { google } = await import('googleapis');
       const userId = req.user!.id;
-      const { startDate, endDate, maxResults = 50 } = req.query;
+      const { startDate, endDate, maxResults = 250 } = req.query;
 
       // Support flexible date parameters like the working implementation
       let timeMin: string;
