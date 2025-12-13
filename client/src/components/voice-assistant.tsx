@@ -2,6 +2,39 @@ import { useEffect, useRef, useState } from "react";
 import { useAI } from "@/contexts/ai-context";
 import { useAuth } from "@/hooks/use-auth";
 
+// Module-level singleton to prevent multiple instances (React StrictMode protection)
+let globalVoiceInstance: {
+  ws: WebSocket | null;
+  audioContext: AudioContext | null;
+  stream: MediaStream | null;
+  isActive: boolean;
+} = {
+  ws: null,
+  audioContext: null,
+  stream: null,
+  isActive: false
+};
+
+// Force cleanup of any existing global instance
+function forceGlobalCleanup() {
+  console.log('🧹 Force cleaning global voice instance');
+  if (globalVoiceInstance.ws) {
+    if (globalVoiceInstance.ws.readyState === WebSocket.OPEN || globalVoiceInstance.ws.readyState === WebSocket.CONNECTING) {
+      globalVoiceInstance.ws.close(1000, 'force-cleanup');
+    }
+    globalVoiceInstance.ws = null;
+  }
+  if (globalVoiceInstance.stream) {
+    globalVoiceInstance.stream.getTracks().forEach(track => track.stop());
+    globalVoiceInstance.stream = null;
+  }
+  if (globalVoiceInstance.audioContext && globalVoiceInstance.audioContext.state !== 'closed') {
+    globalVoiceInstance.audioContext.close().catch(() => {});
+    globalVoiceInstance.audioContext = null;
+  }
+  globalVoiceInstance.isActive = false;
+}
+
 export function VoiceAssistant() {
   const {
     isVoiceEnabled,
@@ -92,8 +125,15 @@ export function VoiceAssistant() {
       if (!isVoiceEnabled || !user) {
         // Immediate synchronous cleanup when disabled
         console.log('🛑 Voice disabled or no user - cleaning up', { isVoiceEnabled, hasUser: !!user });
+        forceGlobalCleanup();
         cleanupSync();
         return;
+      }
+      
+      // Check global singleton for existing active instance
+      if (globalVoiceInstance.isActive) {
+        console.log('⚠️ Global voice instance already active, cleaning up first');
+        forceGlobalCleanup();
       }
       
       // Prevent duplicate connections
@@ -102,10 +142,13 @@ export function VoiceAssistant() {
         return;
       }
       
+      // Mark global instance as active
+      globalVoiceInstance.isActive = true;
+      
       // Wait a brief moment after cleanup to ensure resources are fully released (iOS needs this)
       await new Promise(resolve => setTimeout(resolve, 100));
       
-      if (isActive) {
+      if (isActive && globalVoiceInstance.isActive) {
         await initializeVoiceChat();
       }
     };
@@ -114,8 +157,10 @@ export function VoiceAssistant() {
     
     return () => {
       isActive = false;
+      globalVoiceInstance.isActive = false;
       // Only cleanup if this effect is actually being unmounted/re-run for a real reason
       console.log('🔄 Voice assistant effect cleanup triggered');
+      forceGlobalCleanup();
       cleanupSync();
     };
   }, [isVoiceEnabled, user?.id]); // Use user.id instead of user object to prevent spurious re-runs
