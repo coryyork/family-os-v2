@@ -240,8 +240,13 @@ export default function UserCalendarWidget() {
           } else if (typeof googleEvent.start === 'object' && googleEvent.start?.date) {
             startTime = new Date(`${googleEvent.start.date}T00:00:00`);
           } else if (typeof googleEvent.start === 'string') {
-            // Handle flat structure where start is directly a date string
-            startTime = new Date(googleEvent.start);
+            // Handle flat structure - check if date-only or datetime
+            if (/^\d{4}-\d{2}-\d{2}$/.test(googleEvent.start)) {
+              // Date-only: parse as local time to avoid timezone shift
+              startTime = new Date(`${googleEvent.start}T00:00:00`);
+            } else {
+              startTime = new Date(googleEvent.start);
+            }
           }
           
           // Parse end time - handle both nested and flat structures
@@ -254,8 +259,15 @@ export default function UserCalendarWidget() {
             endTime = new Date(exclusiveEndDate.getTime() - 24 * 60 * 60 * 1000);
             endTime.setHours(23, 59, 59, 999); // End of day
           } else if (typeof googleEvent.end === 'string') {
-            // Handle flat structure where end is directly a date string
-            endTime = new Date(googleEvent.end);
+            // Handle flat structure - check if date-only or datetime
+            if (/^\d{4}-\d{2}-\d{2}$/.test(googleEvent.end)) {
+              // For all-day events, end date is exclusive (next day), so subtract one day and set to end of day
+              const exclusiveEndDate = new Date(`${googleEvent.end}T12:00:00`);
+              endTime = new Date(exclusiveEndDate.getTime() - 24 * 60 * 60 * 1000);
+              endTime.setHours(23, 59, 59, 999);
+            } else {
+              endTime = new Date(googleEvent.end);
+            }
           }
           
           if (startTime && !isNaN(startTime.getTime())) {
