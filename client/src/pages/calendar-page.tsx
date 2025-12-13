@@ -28,7 +28,9 @@ import {
   Plus,
   MapPin,
   ExternalLink,
-  FileText
+  FileText,
+  Video,
+  Pencil
 } from "lucide-react";
 import { 
   format, 
@@ -82,6 +84,9 @@ interface CalendarEvent {
   description?: string;
   htmlLink?: string;
   calendarId?: string;
+  conferenceData?: {
+    entryPoints?: { uri: string; entryPointType: string }[];
+  };
 }
 
 const TIME_SLOTS = [
@@ -122,6 +127,10 @@ export default function CalendarPage() {
   
   // Google Calendar event details dialog
   const [selectedGoogleEvent, setSelectedGoogleEvent] = useState<CalendarEvent | null>(null);
+  const [isEditingGoogleEvent, setIsEditingGoogleEvent] = useState(false);
+  const [editEventDate, setEditEventDate] = useState<string>("");
+  const [editEventStartTime, setEditEventStartTime] = useState<string>("");
+  const [editEventEndTime, setEditEventEndTime] = useState<string>("");
   
   // Touch support for mobile drag and drop
   const [touchState, setTouchState] = useState<{
@@ -1821,7 +1830,8 @@ export default function CalendarPage() {
               location: googleEvent.location,
               description: googleEvent.description,
               htmlLink: googleEvent.htmlLink,
-              calendarId: googleCalendarConnection?.selectedCalendarId
+              calendarId: googleCalendarConnection?.selectedCalendarId,
+              conferenceData: googleEvent.conferenceData
             };
             
             console.log('🎯 Adding calendar event:', calendarEvent);
@@ -3507,7 +3517,15 @@ export default function CalendarPage() {
       )}
 
       {/* Google Calendar Event Details Dialog */}
-      <Dialog open={!!selectedGoogleEvent} onOpenChange={(open) => !open && setSelectedGoogleEvent(null)}>
+      <Dialog 
+        open={!!selectedGoogleEvent} 
+        onOpenChange={(open) => {
+          if (!open) {
+            setSelectedGoogleEvent(null);
+            setIsEditingGoogleEvent(false);
+          }
+        }}
+      >
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
@@ -3520,11 +3538,34 @@ export default function CalendarPage() {
           </DialogHeader>
           
           <div className="space-y-4">
-            {/* Time */}
-            {selectedGoogleEvent?.startTime && (
+            {/* Quick Join Button for meetings */}
+            {(() => {
+              const meetingLink = selectedGoogleEvent?.conferenceData?.entryPoints?.find(
+                ep => ep.entryPointType === 'video' || ep.entryPointType === 'more'
+              )?.uri;
+              
+              if (meetingLink) {
+                return (
+                  <div className="pb-2">
+                    <Button 
+                      className="w-full bg-green-600 hover:bg-green-700 text-white"
+                      onClick={() => window.open(meetingLink, '_blank', 'noopener,noreferrer')}
+                      data-testid="button-quick-join"
+                    >
+                      <Video className="h-4 w-4 mr-2" />
+                      Quick Join Meeting
+                    </Button>
+                  </div>
+                );
+              }
+              return null;
+            })()}
+            
+            {/* Time - View/Edit Mode */}
+            {selectedGoogleEvent?.startTime && !isEditingGoogleEvent && (
               <div className="flex items-start gap-3">
                 <Clock className="h-4 w-4 text-muted-foreground mt-0.5" />
-                <div>
+                <div className="flex-1">
                   <div className="font-medium text-sm">
                     {format(selectedGoogleEvent.startTime, 'EEEE, MMMM d, yyyy')}
                   </div>
@@ -3536,6 +3577,124 @@ export default function CalendarPage() {
                   {selectedGoogleEvent.allDay && (
                     <div className="text-sm text-muted-foreground">All day</div>
                   )}
+                </div>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    if (selectedGoogleEvent?.startTime) {
+                      setEditEventDate(format(selectedGoogleEvent.startTime, 'yyyy-MM-dd'));
+                      setEditEventStartTime(format(selectedGoogleEvent.startTime, 'HH:mm'));
+                      if (selectedGoogleEvent.endTime) {
+                        setEditEventEndTime(format(selectedGoogleEvent.endTime, 'HH:mm'));
+                      }
+                    }
+                    setIsEditingGoogleEvent(true);
+                  }}
+                  data-testid="button-edit-event-time"
+                >
+                  <Pencil className="h-4 w-4" />
+                </Button>
+              </div>
+            )}
+            
+            {/* Edit Time Form */}
+            {isEditingGoogleEvent && (
+              <div className="space-y-3 p-3 bg-muted/50 rounded-lg">
+                <div>
+                  <label className="text-sm font-medium mb-1 block">Date</label>
+                  <input
+                    type="date"
+                    value={editEventDate}
+                    onChange={(e) => setEditEventDate(e.target.value)}
+                    className="w-full px-3 py-2 border rounded-md text-sm dark:bg-background"
+                    data-testid="input-edit-event-date"
+                  />
+                </div>
+                {!selectedGoogleEvent?.allDay && (
+                  <div className="flex gap-2">
+                    <div className="flex-1">
+                      <label className="text-sm font-medium mb-1 block">Start Time</label>
+                      <input
+                        type="time"
+                        value={editEventStartTime}
+                        onChange={(e) => setEditEventStartTime(e.target.value)}
+                        className="w-full px-3 py-2 border rounded-md text-sm dark:bg-background"
+                        data-testid="input-edit-event-start-time"
+                      />
+                    </div>
+                    <div className="flex-1">
+                      <label className="text-sm font-medium mb-1 block">End Time</label>
+                      <input
+                        type="time"
+                        value={editEventEndTime}
+                        onChange={(e) => setEditEventEndTime(e.target.value)}
+                        className="w-full px-3 py-2 border rounded-md text-sm dark:bg-background"
+                        data-testid="input-edit-event-end-time"
+                      />
+                    </div>
+                  </div>
+                )}
+                <div className="flex gap-2 pt-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setIsEditingGoogleEvent(false)}
+                    data-testid="button-cancel-edit-event"
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    size="sm"
+                    disabled={updateGoogleCalendarEventMutation.isPending}
+                    onClick={() => {
+                      if (!selectedGoogleEvent) return;
+                      
+                      const eventId = selectedGoogleEvent.id.replace('google-', '');
+                      
+                      // Use edited date or fallback to current event date
+                      const dateToUse = editEventDate || (selectedGoogleEvent.startTime ? format(selectedGoogleEvent.startTime, 'yyyy-MM-dd') : '');
+                      if (!dateToUse) return;
+                      
+                      const [year, month, day] = dateToUse.split('-').map(Number);
+                      
+                      let startDateTime: Date;
+                      let endDateTime: Date;
+                      
+                      if (selectedGoogleEvent.allDay) {
+                        startDateTime = new Date(year, month - 1, day, 0, 0, 0);
+                        endDateTime = new Date(year, month - 1, day, 23, 59, 59);
+                      } else {
+                        // Fallback to current event times if inputs are empty
+                        const startTimeToUse = editEventStartTime || (selectedGoogleEvent.startTime ? format(selectedGoogleEvent.startTime, 'HH:mm') : '09:00');
+                        const endTimeToUse = editEventEndTime || (selectedGoogleEvent.endTime ? format(selectedGoogleEvent.endTime, 'HH:mm') : '10:00');
+                        
+                        const [startHour, startMin] = startTimeToUse.split(':').map(Number);
+                        const [endHour, endMin] = endTimeToUse.split(':').map(Number);
+                        startDateTime = new Date(year, month - 1, day, startHour || 0, startMin || 0, 0);
+                        endDateTime = new Date(year, month - 1, day, endHour || 0, endMin || 0, 0);
+                      }
+                      
+                      updateGoogleCalendarEventMutation.mutate({
+                        eventId,
+                        startDateTime: startDateTime.toISOString(),
+                        endDateTime: endDateTime.toISOString(),
+                        calendarId: selectedGoogleEvent.calendarId
+                      }, {
+                        onSuccess: () => {
+                          setIsEditingGoogleEvent(false);
+                          setSelectedGoogleEvent(null);
+                          toast({
+                            title: "Event updated",
+                            description: "The event time has been updated in Google Calendar.",
+                          });
+                        }
+                      });
+                    }}
+                    data-testid="button-save-edit-event"
+                  >
+                    {updateGoogleCalendarEventMutation.isPending ? "Saving..." : "Save Changes"}
+                  </Button>
                 </div>
               </div>
             )}
