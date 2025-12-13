@@ -1100,14 +1100,14 @@ export default function UserCalendarWidget() {
                           <div
                             key={event.id}
                             className={cn(
-                              "absolute rounded-md p-1.5 text-xs font-medium text-white border border-white/20 shadow-sm overflow-hidden flex flex-col",
+                              "absolute rounded-md p-1.5 text-xs font-medium text-white border-2 border-white/40 shadow-sm overflow-hidden flex flex-col",
                               getEventTypeColor(event.type),
                               isDraggable ? "cursor-move hover:opacity-80" : isClickable ? "cursor-pointer hover:opacity-80" : "cursor-default"
                             )}
                             style={{
-                              top: `${position.top}px`,
-                              height: `${position.height}px`,
-                              minHeight: '28px',
+                              top: `${position.top + 1}px`,
+                              height: `${Math.max(position.height - 3, 24)}px`,
+                              minHeight: '24px',
                               left: `calc(${leftPercent}% + 4px)`,
                               width: `calc(${widthPercent}% - 8px)`,
                             }}

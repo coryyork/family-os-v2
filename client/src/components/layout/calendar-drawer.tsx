@@ -534,13 +534,13 @@ export default function CalendarDrawer({ isOpen, onClose }: CalendarDrawerProps)
                         <div
                           key={event.id}
                           className={cn(
-                            "absolute left-10 right-2 rounded-md p-2 text-xs text-white cursor-pointer hover:opacity-90 transition-opacity overflow-hidden",
+                            "absolute left-10 right-2 rounded-md p-2 text-xs text-white cursor-pointer hover:opacity-90 transition-opacity overflow-hidden border-2 border-white/40",
                             getEventTypeColor(event.type)
                           )}
                           style={{
-                            top: `${pos.top}px`,
-                            height: `${pos.height}px`,
-                            minHeight: '28px'
+                            top: `${pos.top + 1}px`,
+                            height: `${Math.max(pos.height - 3, 24)}px`,
+                            minHeight: '24px'
                           }}
                           onClick={() => handleEventClick(event)}
                           data-testid={`drawer-event-${event.id}`}
