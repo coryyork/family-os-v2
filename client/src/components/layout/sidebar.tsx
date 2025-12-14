@@ -405,7 +405,12 @@ function SidebarContent({
       {/* Company Header */}
       <div className="p-3 sm:p-4 border-b border-border">
         <div className="flex items-center justify-between">
-          <div className="flex items-center space-x-2 sm:space-x-3">
+          <Link 
+            href="/dashboard" 
+            className="flex items-center space-x-2 sm:space-x-3 hover:opacity-80 transition-opacity cursor-pointer"
+            onClick={closeMobileMenu}
+            data-testid="logo-dashboard-link"
+          >
             <div className="w-9 h-9 bg-black flex items-center justify-center border-2 border-black">
               <div className="w-7 h-7 border-2 border-white flex items-center justify-center bg-black">
                 <span className="text-white font-bold text-lg">0</span>
@@ -415,7 +420,7 @@ function SidebarContent({
               <div className="font-semibold text-card-foreground leading-none">DayZero</div>
               <div className="text-[10px] text-muted-foreground tracking-wider">.TEAM</div>
             </div>
-          </div>
+          </Link>
           {/* Collapse Toggle Button - only show on desktop */}
           {toggleCollapsed && (
             <Button
