@@ -309,9 +309,9 @@ export function VoiceAssistant() {
       const MIN_BUFFER_DURATION_MS = 120; // Ensure at least 120ms of audio before commit
       
       // Interrupt cooldown prevents rapid false interruptions from background noise
-      // Desktop: 750ms gives stability while still allowing intentional interrupts
-      // Mobile: 1000ms for more variable environments  
-      const INTERRUPT_COOLDOWN = isMobileDevice ? 1000 : 750;
+      // Desktop: 500ms allows quick intentional interrupts
+      // Mobile: 600ms for responsive interruptions while filtering noise
+      const INTERRUPT_COOLDOWN = isMobileDevice ? 600 : 500;
       
       processorRef.current.onaudioprocess = (e) => {
         // Skip audio processing if muted
@@ -336,9 +336,9 @@ export function VoiceAssistant() {
           const rms = Math.sqrt(sumSquares / inputData.length);
           
           // RMS threshold for voice activity detection - higher values = less sensitive to background noise
-          // Desktop: 0.15 filters out typical office/home background noise
-          // Mobile: 0.25 accounts for more variable environments
-          const RMS_THRESHOLD = isMobileDevice ? 0.25 : 0.15;
+          // Desktop: 0.12 allows easier interruption while filtering background noise
+          // Mobile: 0.15 more sensitive for responsive interrupts
+          const RMS_THRESHOLD = isMobileDevice ? 0.15 : 0.12;
           
           // If user is speaking (RMS above threshold) AND AI is currently speaking
           // Immediately stop local playback (don't wait for server)
