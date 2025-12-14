@@ -1,5 +1,5 @@
 import { Button } from "@/components/ui/button";
-import { Plus, Download, Mic, MicOff, RefreshCw, Pause, Play, Calendar, Home } from "lucide-react";
+import { Plus, Download, Mic, MicOff, RefreshCw, Pause, Play, Calendar, Home, Bot } from "lucide-react";
 import { NotificationsCenter } from "@/components/notifications/notifications-center";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -26,7 +26,7 @@ interface HeaderProps {
 
 export default function Header({ teams = [], selectedTeamId, onTeamChange, user, title, subtitle, hideTitle = false }: HeaderProps) {
   const pwa = usePWAInstall();
-  const { isVoiceEnabled, isVoiceConnected, setVoiceEnabled, isVoiceMuted, setVoiceMuted } = useAI();
+  const { isVoiceEnabled, isVoiceConnected, setVoiceEnabled, isVoiceMuted, setVoiceMuted, setIsOpen: setAIChatOpen } = useAI();
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -145,6 +145,18 @@ export default function Header({ teams = [], selectedTeamId, onTeamChange, user,
             data-testid="button-voice-toggle"
           >
             <Mic className="w-4 h-4" />
+          </Button>
+          
+          {/* AI Chat Button */}
+          <Button
+            onClick={() => setAIChatOpen(true)}
+            variant="outline"
+            size="sm"
+            className="border-primary/20 hover:border-primary/40"
+            data-testid="button-ai-chat"
+            title="Open AI Assistant"
+          >
+            <Bot className="w-4 h-4" />
           </Button>
           
           {/* Install App Button - only show when PWA can be installed */}

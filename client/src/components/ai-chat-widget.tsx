@@ -98,25 +98,9 @@ export function AIChatWidget() {
   };
   
   
-  // FAB when closed
+  // When closed, don't render anything (button is in header)
   if (!isOpen) {
-    return (
-      <motion.div
-        initial={{ scale: 0 }}
-        animate={{ scale: 1 }}
-        exit={{ scale: 0 }}
-        className="fixed bottom-6 right-6 z-50"
-        data-testid="ai-chat-fab"
-      >
-        <Button
-          size="lg"
-          className="h-14 w-14 rounded-full shadow-lg hover:shadow-xl transition-shadow bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700"
-          onClick={() => setIsOpen(true)}
-        >
-          <Bot className="h-6 w-6" />
-        </Button>
-      </motion.div>
-    );
+    return null;
   }
   
   // Minimized state
