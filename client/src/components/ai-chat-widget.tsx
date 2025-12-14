@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAI } from "@/contexts/ai-context";
 import { Button } from "@/components/ui/button";
@@ -8,6 +8,7 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/componen
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
+import useEmblaCarousel from "embla-carousel-react";
 import { 
   Bot, 
   Send, 
@@ -23,7 +24,9 @@ import {
   Brain,
   BarChart3,
   Lightbulb,
-  ListTodo
+  ListTodo,
+  ChevronLeft,
+  ChevronRight
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -36,6 +39,85 @@ const SUGGESTED_PROMPTS = [
   { icon: Lightbulb, label: "Brainstorm ideas", prompt: "Help me brainstorm ideas for improving team productivity", color: "from-yellow-500 to-amber-500" },
   { icon: ListTodo, label: "What's due today?", prompt: "What tasks and items are due today?", color: "from-teal-500 to-green-500" },
 ];
+
+function PromptCarousel({ onSelectPrompt, disabled }: { onSelectPrompt: (prompt: string) => void; disabled: boolean }) {
+  const [emblaRef, emblaApi] = useEmblaCarousel({
+    align: 'start',
+    containScroll: 'trimSnaps',
+    dragFree: true,
+  });
+  
+  const [canScrollPrev, setCanScrollPrev] = useState(false);
+  const [canScrollNext, setCanScrollNext] = useState(true);
+  
+  const onSelect = useCallback(() => {
+    if (!emblaApi) return;
+    setCanScrollPrev(emblaApi.canScrollPrev());
+    setCanScrollNext(emblaApi.canScrollNext());
+  }, [emblaApi]);
+  
+  useEffect(() => {
+    if (!emblaApi) return;
+    onSelect();
+    emblaApi.on('select', onSelect);
+    emblaApi.on('reInit', onSelect);
+    return () => {
+      emblaApi.off('select', onSelect);
+      emblaApi.off('reInit', onSelect);
+    };
+  }, [emblaApi, onSelect]);
+  
+  return (
+    <div className="flex-1 flex flex-col justify-center">
+      <p className="text-xs font-medium text-muted-foreground mb-3 px-1">Try asking...</p>
+      <div className="relative">
+        <div className="overflow-hidden" ref={emblaRef}>
+          <div className="flex gap-3 px-1">
+            {SUGGESTED_PROMPTS.map((item, idx) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  key={idx}
+                  onClick={() => onSelectPrompt(item.prompt)}
+                  disabled={disabled}
+                  className={cn(
+                    "flex-shrink-0 w-28 p-3 rounded-xl border border-white/20",
+                    "bg-gradient-to-br text-white shadow-lg",
+                    "hover:scale-105 active:scale-95 transition-transform duration-150",
+                    "flex flex-col items-center gap-2 text-center",
+                    "disabled:opacity-50 disabled:cursor-not-allowed",
+                    item.color
+                  )}
+                  data-testid={`prompt-suggestion-${idx}`}
+                >
+                  <Icon className="h-5 w-5" />
+                  <span className="text-[10px] font-medium leading-tight">{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        {canScrollPrev && (
+          <button
+            onClick={() => emblaApi?.scrollPrev()}
+            className="absolute left-0 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-background/80 shadow-md flex items-center justify-center"
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+        )}
+        {canScrollNext && (
+          <button
+            onClick={() => emblaApi?.scrollNext()}
+            className="absolute right-0 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-background/80 shadow-md flex items-center justify-center"
+          >
+            <ChevronRight className="h-4 w-4" />
+          </button>
+        )}
+      </div>
+      <p className="text-[10px] text-muted-foreground mt-2 text-center">Swipe to see more</p>
+    </div>
+  );
+}
 
 // Clean up AI response formatting by removing excessive markdown symbols
 function cleanAIResponse(content: string): string {
@@ -225,39 +307,8 @@ export function AIChatWidget() {
                     <p className="text-xs mt-1">Tap a suggestion or type your own message</p>
                   </div>
                   
-                  {/* Horizontally scrollable prompt suggestions */}
-                  <div className="flex-1 flex flex-col justify-center">
-                    <p className="text-xs font-medium text-muted-foreground mb-3 px-1">Try asking...</p>
-                    <div 
-                      className="flex gap-3 overflow-x-auto pb-3 px-1 snap-x snap-mandatory scrollbar-hide touch-pan-x"
-                      style={{ scrollbarWidth: 'none', msOverflowStyle: 'none', WebkitOverflowScrolling: 'touch' }}
-                    >
-                      {SUGGESTED_PROMPTS.map((item, idx) => {
-                        const Icon = item.icon;
-                        return (
-                          <button
-                            key={idx}
-                            onClick={() => {
-                              sendMessage(item.prompt);
-                            }}
-                            disabled={isSending}
-                            className={cn(
-                              "flex-shrink-0 snap-start w-32 p-3 rounded-xl border border-border/50",
-                              "bg-gradient-to-br text-white shadow-md",
-                              "hover:scale-105 active:scale-95 transition-transform duration-150",
-                              "flex flex-col items-center gap-2 text-center",
-                              "disabled:opacity-50 disabled:cursor-not-allowed",
-                              item.color
-                            )}
-                            data-testid={`prompt-suggestion-${idx}`}
-                          >
-                            <Icon className="h-6 w-6" />
-                            <span className="text-xs font-medium leading-tight">{item.label}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
+                  {/* Horizontally scrollable prompt suggestions with Embla Carousel */}
+                  <PromptCarousel onSelectPrompt={sendMessage} disabled={isSending} />
                 </div>
               ) : (
                 <div className="space-y-4 py-4">
