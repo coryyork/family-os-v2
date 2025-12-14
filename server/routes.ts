@@ -10845,7 +10845,6 @@ Example output:
           id: users.id,
           name: users.name,
           username: users.username,
-          email: users.email,
           role: userCompanies.role,
           isOwner: userCompanies.isOwner,
           joinedAt: userCompanies.joinedAt,

@@ -30,7 +30,6 @@ interface CompanyUser {
   id: string;
   name: string;
   username: string;
-  email: string;
   role: "company_admin" | "team_leader" | "team_member";
   isOwner: boolean | null;
   joinedAt: string | null;
@@ -426,7 +425,7 @@ export default function AdminAccountsPage() {
                         )}
                       </div>
                       <div className="text-sm text-muted-foreground">
-                        {companyUser.email || companyUser.username}
+                        {companyUser.username}
                       </div>
                       {companyUser.lastLoginAt && (
                         <div className="text-xs text-muted-foreground mt-0.5">
