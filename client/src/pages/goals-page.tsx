@@ -485,7 +485,7 @@ export default function GoalsPage() {
       return await res.json();
     },
     onSuccess: (data) => {
-      setAiSummary(data.summary);
+      setAiSummary(data.aiSummary);
       setAiSummaryGeneratedAt(new Date(data.generatedAt));
       setAiSummaryExpanded(true);
       toast({
