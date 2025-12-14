@@ -24,7 +24,11 @@ import {
   ArrowUp,
   ArrowDown,
   Flag,
-  Eye
+  Eye,
+  ChevronDown,
+  ChevronRight,
+  Filter,
+  ListTodo
 } from "lucide-react";
 
 import { useAuth } from "@/hooks/use-auth";
@@ -50,6 +54,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar as CalendarComponent } from "@/components/ui/calendar";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { cn } from "@/lib/utils";
 
 import type { Todo, Team, User, Goal } from "@shared/schema";
@@ -97,6 +102,9 @@ export default function TodosPage() {
   
   // Manage recurring dialog state
   const [showManageRecurringDialog, setShowManageRecurringDialog] = useState(false);
+  
+  // Quick todo collapsible state
+  const [quickTodoExpanded, setQuickTodoExpanded] = useState(false);
 
   // Fetch source issue if issueId is provided - moved up to avoid reference errors
   const { data: sourceIssue } = useQuery<any>({
@@ -442,713 +450,505 @@ export default function TodosPage() {
         
         <main className="flex-1 overflow-y-auto overscroll-contain p-3 sm:p-6">
           <div className="w-full space-y-3 sm:space-y-6">
-            {/* Title and Actions */}
-            <div className="border-b border-border pb-3">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h1 className="text-2xl sm:text-3xl font-bold text-foreground">Todos</h1>
-                  <p className="text-muted-foreground text-sm">
-                    {filteredAndSortedTodos.length} todo{filteredAndSortedTodos.length !== 1 ? 's' : ''}
-                  </p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setShowManageRecurringDialog(true)}
-                    data-testid="button-manage-recurring"
-                    className="flex items-center gap-2"
-                  >
-                    <Repeat className="h-4 w-4" />
-                    <span className="hidden sm:inline">Manage Recurring</span>
-                  </Button>
+            {/* Title at the very top */}
+            <div className="border-b border-border pb-4">
+              <h1 className="text-3xl sm:text-4xl font-bold text-foreground flex items-center gap-3">
+                <ListTodo className="h-8 w-8 text-cyan-500" />
+                Todos
+              </h1>
+              <div className="flex items-center justify-between mt-3">
+                <p className="text-muted-foreground text-base">
+                  Manage tasks and track progress
+                </p>
+                <div className="flex items-center space-x-4">
+                  <div className="flex items-center space-x-2 text-muted-foreground">
+                    <CheckCircle className="h-5 w-5" />
+                    <span className="text-sm font-medium">
+                      {showArchived ? 'Archived: ' : ''}{filteredAndSortedTodos.length} todo{filteredAndSortedTodos.length !== 1 ? 's' : ''}
+                    </span>
+                  </div>
+                  
+                  <div className="flex items-center space-x-3">
+                    {!showArchived && filteredAndSortedTodos.some(todo => todo.status === 'completed') && (
+                      <Button
+                        onClick={() => archiveCompletedTodosMutation.mutate()}
+                        disabled={archiveCompletedTodosMutation.isPending}
+                        variant="outline"
+                        size="sm"
+                        className="text-xs"
+                        data-testid="button-archive-completed-todos"
+                      >
+                        {archiveCompletedTodosMutation.isPending ? 'Archiving...' : 'Archive Completed'}
+                      </Button>
+                    )}
+                    
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setShowManageRecurringDialog(true)}
+                      data-testid="button-manage-recurring"
+                      className="text-xs"
+                    >
+                      <Repeat className="h-3 w-3 mr-1" />
+                      Recurring
+                    </Button>
+                  </div>
                 </div>
               </div>
             </div>
 
-            {selectedTeamId ? (
-              <div className="space-y-4">
-                {/* Enhanced Todo Creation Form */}
-                <Card className="bg-muted/30 border-2 border-dashed border-primary/20">
-                  <CardContent className="p-4">
-                    <Form {...enhancedTodoForm}>
-                      <form onSubmit={enhancedTodoForm.handleSubmit(handleEnhancedTodoSubmit)} className="space-y-4">
-                        {/* Title Input - Primary field */}
-                        <FormField
-                          control={enhancedTodoForm.control}
-                          name="title"
-                          render={({ field }) => (
-                            <FormItem>
-                              <FormControl>
-                                <Input
-                                  {...field}
-                                  placeholder="What needs to be done?"
-                                  className="text-lg font-medium h-12"
-                                  data-testid="input-todo-title"
-                                />
-                              </FormControl>
-                              <FormMessage />
-                            </FormItem>
-                          )}
-                        />
-                        
-                        {/* Secondary Fields Row */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                          {/* Assignee Selection */}
-                          <FormField
-                            control={enhancedTodoForm.control}
-                            name="assigneeId"
-                            render={({ field }) => (
-                              <FormItem>
-                                <FormLabel className="text-sm font-medium text-muted-foreground">Assigned to</FormLabel>
-                                <FormControl>
-                                  <Select
-                                    value={field.value || ""}
-                                    onValueChange={field.onChange}
-                                    data-testid="select-assignee"
-                                  >
-                                    <SelectTrigger className="h-10">
-                                      <SelectValue placeholder="Select assignee">
-                                        {field.value && teamMembers ? (
-                                          <div className="flex items-center gap-2">
-                                            {(() => {
-                                              const assignee = teamMembers.find(m => m.id === field.value);
-                                              return assignee ? (
-                                                <>
-                                                  {assignee.profilePhotoPath ? (
-                                                    <img 
-                                                      src={assignee.profilePhotoPath} 
-                                                      alt={assignee.name}
-                                                      className="w-5 h-5 rounded-full object-cover"
-                                                    />
-                                                  ) : (
-                                                    <div className="w-5 h-5 rounded-full bg-primary/20 flex items-center justify-center text-xs font-semibold">
-                                                      {getUserInitials(assignee.name)}
-                                                    </div>
-                                                  )}
-                                                  <span className="truncate">{assignee.name}</span>
-                                                </>
-                                              ) : (
-                                                <span>Select assignee</span>
-                                              );
-                                            })()}
-                                          </div>
-                                        ) : (
-                                          <span>Select assignee</span>
-                                        )}
-                                      </SelectValue>
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                      <SelectItem value="unassigned">Unassigned</SelectItem>
-                                      {teamMembers?.map((member) => (
-                                        <SelectItem key={member.id} value={member.id}>
-                                          <div className="flex items-center gap-2">
-                                            {member.profilePhotoPath ? (
-                                              <img 
-                                                src={member.profilePhotoPath} 
-                                                alt={member.name}
-                                                className="w-5 h-5 rounded-full object-cover"
-                                              />
-                                            ) : (
-                                              <div className="w-5 h-5 rounded-full bg-primary/20 flex items-center justify-center text-xs font-semibold">
-                                                {getUserInitials(member.name)}
-                                              </div>
-                                            )}
-                                            <span>{member.name}</span>
-                                          </div>
-                                        </SelectItem>
-                                      ))}
-                                    </SelectContent>
-                                  </Select>
-                                </FormControl>
-                                <FormMessage />
-                              </FormItem>
-                            )}
-                          />
-                          
-                          {/* Due Date with Time */}
-                          <FormField
-                            control={enhancedTodoForm.control}
-                            name="dueDate"
-                            render={({ field }) => (
-                              <FormItem>
-                                <FormLabel className="text-sm font-medium text-muted-foreground">Due date</FormLabel>
-                                <FormControl>
-                                  <Popover>
-                                    <PopoverTrigger asChild>
-                                      <Button
-                                        variant="outline"
-                                        className={cn(
-                                          "h-10 justify-start text-left font-normal",
-                                          !field.value && "text-muted-foreground"
-                                        )}
-                                        data-testid="button-due-date"
-                                      >
-                                        <Calendar className="mr-2 h-4 w-4" />
-                                        {field.value 
-                                          ? format(new Date(field.value), "MMM d, yyyy 'at' h:mm a")
-                                          : "Pick a date"
-                                        }
-                                      </Button>
-                                    </PopoverTrigger>
-                                    <PopoverContent className="w-auto p-0" align="start">
-                                      <div className="p-3 space-y-3">
-                                        <CalendarComponent
-                                          mode="single"
-                                          selected={field.value ? new Date(field.value) : undefined}
-                                          onSelect={(date) => {
-                                            if (date) {
-                                              const currentTime = field.value ? new Date(field.value) : new Date();
-                                              const newDate = new Date(date);
-                                              newDate.setHours(currentTime.getHours(), currentTime.getMinutes());
-                                              field.onChange(newDate.toISOString());
-                                            } else {
-                                              field.onChange("");
-                                            }
-                                          }}
-                                          initialFocus
-                                        />
-                                        <div className="flex items-center gap-2 px-3">
-                                          <Clock className="h-4 w-4 text-muted-foreground" />
-                                          <Input
-                                            type="time"
-                                            value={field.value ? format(new Date(field.value), "HH:mm") : ""}
-                                            onChange={(e) => {
-                                              if (e.target.value && field.value) {
-                                                const date = new Date(field.value);
-                                                const [hours, minutes] = e.target.value.split(":").map(Number);
-                                                date.setHours(hours, minutes);
-                                                field.onChange(date.toISOString());
-                                              } else if (e.target.value) {
-                                                const today = new Date();
-                                                const [hours, minutes] = e.target.value.split(":").map(Number);
-                                                today.setHours(hours, minutes);
-                                                field.onChange(today.toISOString());
-                                              }
-                                            }}
-                                            className="flex-1 h-8"
-                                            data-testid="input-due-time"
-                                          />
-                                        </div>
-                                        {field.value && (
-                                          <div className="px-3">
-                                            <Button
-                                              variant="ghost"
-                                              size="sm"
-                                              onClick={() => field.onChange("")}
-                                              className="h-6 text-xs text-muted-foreground hover:text-foreground"
-                                            >
-                                              Clear date
-                                            </Button>
-                                          </div>
-                                        )}
-                                      </div>
-                                    </PopoverContent>
-                                  </Popover>
-                                </FormControl>
-                                <FormMessage />
-                              </FormItem>
-                            )}
-                          />
-                          
-                          {/* Team Selection */}
-                          <FormField
-                            control={enhancedTodoForm.control}
-                            name="teamId"
-                            render={({ field }) => (
-                              <FormItem>
-                                <FormLabel className="text-sm font-medium text-muted-foreground">Team</FormLabel>
-                                <FormControl>
-                                  <Select
-                                    value={field.value}
-                                    onValueChange={(value) => {
-                                      field.onChange(value);
-                                      setSelectedTeamId(value);
-                                      localStorage.setItem('selectedTeamId', value);
-                                    }}
-                                    data-testid="select-team"
-                                  >
-                                    <SelectTrigger className="h-10">
-                                      <SelectValue placeholder="Select team">
-                                        {field.value && teams ? (
-                                          teams.find(t => t.id === field.value)?.name || "Select team"
-                                        ) : (
-                                          "Select team"
-                                        )}
-                                      </SelectValue>
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                      {teams?.map((team) => (
-                                        <SelectItem key={team.id} value={team.id}>
-                                          {team.name}
-                                        </SelectItem>
-                                      ))}
-                                    </SelectContent>
-                                  </Select>
-                                </FormControl>
-                                <FormMessage />
-                              </FormItem>
-                            )}
-                          />
-                          
-                          {/* Priority Selection */}
-                          <FormField
-                            control={enhancedTodoForm.control}
-                            name="priority"
-                            render={({ field }) => (
-                              <FormItem>
-                                <FormLabel className="text-sm font-medium text-muted-foreground">Priority</FormLabel>
-                                <FormControl>
-                                  <Select
-                                    value={field.value || "3"}
-                                    onValueChange={field.onChange}
-                                    data-testid="select-priority"
-                                  >
-                                    <SelectTrigger className="h-10">
-                                      <SelectValue>
-                                        {(() => {
-                                          const { text, variant } = getPriorityDisplay(field.value || "3");
-                                          return (
-                                            <div className="flex items-center gap-2">
-                                              <div className={cn(
-                                                "w-2 h-2 rounded-full",
-                                                variant === "destructive" ? "bg-red-500" :
-                                                variant === "default" ? "bg-orange-500" :
-                                                variant === "secondary" ? "bg-blue-500" :
-                                                "bg-gray-400"
-                                              )} />
-                                              <span>{text}</span>
-                                            </div>
-                                          );
-                                        })()}
-                                      </SelectValue>
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                      <SelectItem value="1">
-                                        <div className="flex items-center gap-2">
-                                          <div className="w-2 h-2 rounded-full bg-red-500" />
-                                          <span>Critical</span>
-                                        </div>
-                                      </SelectItem>
-                                      <SelectItem value="2">
-                                        <div className="flex items-center gap-2">
-                                          <div className="w-2 h-2 rounded-full bg-orange-500" />
-                                          <span>High</span>
-                                        </div>
-                                      </SelectItem>
-                                      <SelectItem value="3">
-                                        <div className="flex items-center gap-2">
-                                          <div className="w-2 h-2 rounded-full bg-blue-500" />
-                                          <span>Medium</span>
-                                        </div>
-                                      </SelectItem>
-                                      <SelectItem value="4">
-                                        <div className="flex items-center gap-2">
-                                          <div className="w-2 h-2 rounded-full bg-gray-400" />
-                                          <span>Low</span>
-                                        </div>
-                                      </SelectItem>
-                                      <SelectItem value="5">
-                                        <div className="flex items-center gap-2">
-                                          <div className="w-2 h-2 rounded-full bg-gray-300" />
-                                          <span>Lowest</span>
-                                        </div>
-                                      </SelectItem>
-                                    </SelectContent>
-                                  </Select>
-                                </FormControl>
-                                <FormMessage />
-                              </FormItem>
-                            )}
-                          />
-                        </div>
-                        
-                        {/* Submit Button */}
-                        <div className="flex justify-end">
-                          <Button
-                            type="submit"
-                            disabled={enhancedCreateTodoMutation.isPending}
-                            data-testid="button-create-todo"
-                            className="flex items-center gap-2"
-                          >
-                            {enhancedCreateTodoMutation.isPending ? (
-                              <>
-                                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
-                                Creating...
-                              </>
-                            ) : (
-                              <>
-                                <Plus className="h-4 w-4" />
-                                Create Todo
-                              </>
-                            )}
-                          </Button>
-                        </div>
-                      </form>
-                    </Form>
-                  </CardContent>
-                </Card>
-
-                {/* Search, Sorting, and Archive Actions */}
-                <div className="space-y-3">
-                  {/* Search */}
-                  <div className="relative">
-                    <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                    <Input
-                      placeholder="Search todos..."
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      className="pl-10"
-                      data-testid="input-search-todos"
-                    />
-                  </div>
-
-                  {/* Sorting Controls */}
-                  <div className="bg-muted/20 rounded-lg p-3 border border-border/50">
-                    <div className="flex items-center gap-2 mb-2">
-                      <ArrowUpDown className="h-4 w-4 text-muted-foreground" />
-                      <span className="text-sm font-medium text-foreground">Sort by</span>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      {/* Sort By Selection */}
+            {/* Search and Filter Bar */}
+            <div className="flex flex-col sm:flex-row gap-3">
+              {/* Search */}
+              <div className="relative flex-1">
+                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Input
+                  placeholder="Search todos..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="pl-10"
+                  data-testid="input-search-todos"
+                />
+              </div>
+              
+              {/* Filters Popover */}
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="flex items-center gap-1 h-10"
+                    data-testid="button-toggle-filters"
+                  >
+                    <Filter className="h-4 w-4" />
+                    Sort & Filter
+                    <ChevronDown className="h-3 w-3" />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-64 p-3" align="end">
+                  <div className="space-y-3">
+                    <div>
+                      <label className="text-xs font-medium text-muted-foreground mb-1 block">Sort by</label>
                       <Select value={sortBy} onValueChange={setSortBy} data-testid="select-sort-by">
-                        <SelectTrigger className="h-9">
-                          <SelectValue placeholder="Sort by">
-                            {sortBy === "dueDate" ? "Due Date" :
-                             sortBy === "owner" ? "Owner" :
-                             sortBy === "priority" ? "Priority" : "Sort by"}
-                          </SelectValue>
+                        <SelectTrigger className="w-full h-8 text-xs">
+                          <SelectValue placeholder="Sort by" />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="dueDate">
-                            <div className="flex items-center gap-2">
-                              <Clock className="h-4 w-4" />
-                              <span>Due Date</span>
-                            </div>
-                          </SelectItem>
-                          <SelectItem value="owner">
-                            <div className="flex items-center gap-2">
-                              <UserIcon className="h-4 w-4" />
-                              <span>Owner</span>
-                            </div>
-                          </SelectItem>
-                          <SelectItem value="priority">
-                            <div className="flex items-center gap-2">
-                              <AlertCircle className="h-4 w-4" />
-                              <span>Priority</span>
-                            </div>
-                          </SelectItem>
+                          <SelectItem value="dueDate">Due Date</SelectItem>
+                          <SelectItem value="owner">Owner</SelectItem>
+                          <SelectItem value="priority">Priority</SelectItem>
                         </SelectContent>
                       </Select>
-
-                      {/* Sort Direction Toggle */}
+                    </div>
+                    <div>
+                      <label className="text-xs font-medium text-muted-foreground mb-1 block">Direction</label>
                       <Button
                         variant="outline"
                         size="sm"
                         onClick={() => setSortDirection(sortDirection === "asc" ? "desc" : "asc")}
-                        className="h-9 px-3 flex items-center gap-2"
+                        className="w-full h-8 text-xs flex items-center gap-2"
                         data-testid="button-sort-direction"
                       >
                         {sortDirection === "asc" ? (
                           <>
-                            <ArrowUp className="h-4 w-4" />
-                            <span className="text-xs">Asc</span>
+                            <ArrowUp className="h-3 w-3" />
+                            Ascending
                           </>
                         ) : (
                           <>
-                            <ArrowDown className="h-4 w-4" />
-                            <span className="text-xs">Desc</span>
+                            <ArrowDown className="h-3 w-3" />
+                            Descending
                           </>
                         )}
                       </Button>
                     </div>
-
-                    {/* Sort Description */}
-                    <div className="mt-2 text-xs text-muted-foreground">
-                      {sortBy === "dueDate" && sortDirection === "asc" && "Earliest due dates first"}
-                      {sortBy === "dueDate" && sortDirection === "desc" && "Latest due dates first"}
-                      {sortBy === "owner" && sortDirection === "asc" && "A to Z by owner name"}
-                      {sortBy === "owner" && sortDirection === "desc" && "Z to A by owner name"}
-                      {sortBy === "priority" && sortDirection === "asc" && "High to low priority"}
-                      {sortBy === "priority" && sortDirection === "desc" && "Low to high priority"}
+                    <Separator />
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-medium text-muted-foreground">Show Archived</label>
+                      <input
+                        type="checkbox"
+                        checked={showArchived}
+                        onChange={(e) => setShowArchived(e.target.checked)}
+                        className="w-4 h-4 text-blue-600 bg-gray-100 border-gray-300 rounded focus:ring-blue-500"
+                        data-testid="toggle-show-archived"
+                      />
                     </div>
                   </div>
+                </PopoverContent>
+              </Popover>
+            </div>
 
-                  {/* Archive Completed Todos Button */}
-                  {!showArchived && filteredAndSortedTodos.some(todo => todo.status === 'completed') && (
-                    <div className="flex justify-end">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => archiveCompletedTodosMutation.mutate()}
-                        disabled={archiveCompletedTodosMutation.isPending}
-                        className="text-orange-600 hover:text-orange-700 border-orange-200 hover:border-orange-300"
-                        data-testid="button-archive-completed-todos"
-                      >
-                        <Archive className="h-4 w-4 mr-2" />
-                        {archiveCompletedTodosMutation.isPending ? "Archiving..." : "Archive Completed"}
-                      </Button>
-                    </div>
-                  )}
-                </div>
-
-                {/* Clean Todos Table */}
-                {todosLoading ? (
-                  <div className="flex items-center justify-center py-8">
-                    <div className="text-muted-foreground">Loading todos...</div>
-                  </div>
-) : filteredAndSortedTodos.length > 0 ? (
-                  <div className="border rounded-lg overflow-hidden bg-card">
-                    {/* Table Header */}
-                    <div className="grid grid-cols-12 gap-2 py-3 px-4 text-xs font-medium text-muted-foreground border-b bg-muted/30">
-                      <div className="col-span-1"></div>
-                      <div className="col-span-6">Title</div>
-                      <div className="col-span-2">Due By</div>
-                      <div className="col-span-2">Owner</div>
-                      <div className="col-span-1"></div>
-                    </div>
-                    
-                    {/* Todo Rows */}
-                    <div className="divide-y">
-                      {filteredAndSortedTodos.map((todo) => {
-                        const isOverdue = todo.dueDate && new Date(todo.dueDate) < new Date() && todo.status !== "completed";
-                        
-                        return (
-                          <div 
-                            key={todo.id}
-                            className="grid grid-cols-12 gap-2 py-3 px-4 items-center hover:bg-muted/10 transition-colors cursor-pointer group"
-                            onClick={() => setLocation(`/todos/${todo.id}`)}
-                            data-testid={`todo-item-${todo.id}`}
-                          >
-                            {/* Checkbox */}
-                            <div className="col-span-1 flex items-center">
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                className="p-0 h-7 w-7 hover:bg-muted/80"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  updateTodoMutation.mutate({ 
-                                    todoId: todo.id, 
-                                    updates: { status: todo.status === "completed" ? "in_progress" : "completed" }
-                                  });
-                                }}
-                                data-testid={`checkbox-${todo.id}`}
-                              >
-                                {todo.status === "completed" ? (
-                                  <CheckCircle className="h-5 w-5 text-green-600" />
-                                ) : (
-                                  <Circle className="h-5 w-5 text-muted-foreground hover:text-primary" />
-                                )}
-                              </Button>
-                            </div>
-                            
-                            {/* Title with Goal/Milestone context */}
-                            <div className="col-span-6 min-w-0 flex items-center gap-2">
-                              {/* Priority Flag */}
-                              {isEditing(todo.id, "priority") ? (
-                                <Select
-                                  value={todo.priority || "3"}
-                                  onValueChange={(value) => handleInlineUpdate(todo.id, "priority", value)}
-                                  onOpenChange={(open) => !open && cancelEditing()}
-                                >
-                                  <SelectTrigger className="h-6 w-20 text-xs">
-                                    <SelectValue />
-                                  </SelectTrigger>
-                                  <SelectContent>
-                                    <SelectItem value="1">Critical</SelectItem>
-                                    <SelectItem value="2">High</SelectItem>
-                                    <SelectItem value="3">Medium</SelectItem>
-                                    <SelectItem value="4">Low</SelectItem>
-                                    <SelectItem value="5">Lowest</SelectItem>
-                                  </SelectContent>
-                                </Select>
-                              ) : (
-                                <button
-                                  onClick={(e) => startEditing(todo.id, "priority", e)}
-                                  className="flex-shrink-0"
-                                  data-testid={`priority-${todo.id}`}
-                                >
-                                  {(todo.priority === "1" || todo.priority === "2") && (
-                                    <Flag className={`h-4 w-4 ${
-                                      todo.priority === "1" ? "text-red-500 fill-red-500" : "text-orange-500 fill-orange-500"
-                                    }`} />
-                                  )}
-                                  {(!todo.priority || todo.priority === "3") && (
-                                    <Flag className="h-4 w-4 text-muted-foreground/40 hover:text-muted-foreground" />
-                                  )}
-                                  {(todo.priority === "4" || todo.priority === "5") && (
-                                    <Flag className="h-4 w-4 text-blue-400" />
-                                  )}
-                                </button>
-                              )}
-                              
-                              <span className={`text-sm truncate ${
-                                todo.status === 'completed' 
-                                  ? 'line-through text-muted-foreground' 
-                                  : 'text-foreground'
-                              }`}>
-                                {todo.title}
-                              </span>
-                              
-                              {/* Overdue indicator */}
-                              {isOverdue && (
-                                <span className="flex-shrink-0 w-2 h-2 rounded-full bg-red-500" title="Overdue" />
-                              )}
-                            </div>
-                            
-                            {/* Due Date */}
-                            <div className="col-span-2">
-                              {isEditing(todo.id, "dueDate") ? (
-                                <Popover onOpenChange={(open) => !open && cancelEditing()}>
-                                  <PopoverTrigger asChild>
-                                    <Button
-                                      variant="outline"
-                                      size="sm"
-                                      className="h-7 px-2 text-xs"
-                                      onClick={(e) => e.stopPropagation()}
-                                    >
-                                      {todo.dueDate ? format(new Date(todo.dueDate), "MMM d") : "Set date"}
-                                    </Button>
-                                  </PopoverTrigger>
-                                  <PopoverContent className="w-auto p-0" align="start">
-                                    <CalendarComponent
-                                      mode="single"
-                                      selected={todo.dueDate ? new Date(todo.dueDate) : undefined}
-                                      onSelect={(date) => {
-                                        handleInlineUpdate(todo.id, "dueDate", date?.toISOString() || null);
-                                      }}
-                                      initialFocus
-                                    />
-                                  </PopoverContent>
-                                </Popover>
-                              ) : (
-                                <button
-                                  onClick={(e) => startEditing(todo.id, "dueDate", e)}
-                                  className={`text-sm font-medium hover:underline ${
-                                    isOverdue
-                                      ? "text-red-500"
-                                      : todo.dueDate
-                                        ? "text-foreground"
-                                        : "text-muted-foreground"
-                                  }`}
-                                  data-testid={`duedate-${todo.id}`}
-                                >
-                                  {todo.dueDate ? format(new Date(todo.dueDate), "MMM d") : "-"}
-                                </button>
-                              )}
-                            </div>
-                            
-                            {/* Owner Avatar */}
-                            <div className="col-span-2">
-                              {isEditing(todo.id, "assigneeId") ? (
-                                <Select
-                                  value={todo.assigneeId || "unassigned"}
-                                  onValueChange={(value) => {
-                                    const assigneeId = value === "unassigned" ? null : value;
-                                    handleInlineUpdate(todo.id, "assigneeId", assigneeId);
-                                  }}
-                                  onOpenChange={(open) => !open && cancelEditing()}
-                                >
-                                  <SelectTrigger className="h-8 w-full text-xs" onClick={(e) => e.stopPropagation()}>
-                                    <SelectValue />
-                                  </SelectTrigger>
-                                  <SelectContent>
-                                    <SelectItem value="unassigned">Unassigned</SelectItem>
-                                    {teamMembers?.map((member) => (
-                                      <SelectItem key={member.id} value={member.id}>
-                                        {member.name}
-                                      </SelectItem>
-                                    ))}
-                                  </SelectContent>
-                                </Select>
-                              ) : (
-                                <button
-                                  onClick={(e) => startEditing(todo.id, "assigneeId", e)}
-                                  className="flex items-center gap-2 group/owner"
-                                  data-testid={`assignee-${todo.id}`}
-                                >
-                                  {todo.assigneeId && getAssignee(todo.assigneeId) ? (
-                                    <div className="relative h-8 w-8 rounded-full border border-muted overflow-hidden bg-gradient-to-br from-primary/20 to-primary/10 group-hover/owner:ring-2 group-hover/owner:ring-primary/30 transition-all">
-                                      {getAssignee(todo.assigneeId)?.profilePhotoPath ? (
-                                        <img 
-                                          src={getAssignee(todo.assigneeId)?.profilePhotoPath || undefined} 
-                                          alt={getAssigneeName(todo.assigneeId)}
-                                          className="w-full h-full object-cover rounded-full"
-                                          onError={(e) => {
-                                            e.currentTarget.style.display = 'none';
-                                            const fallback = e.currentTarget.nextElementSibling as HTMLElement;
-                                            if (fallback) fallback.style.display = 'flex';
-                                          }}
-                                          onLoad={(e) => {
-                                            e.currentTarget.style.display = 'block';
-                                            const fallback = e.currentTarget.nextElementSibling as HTMLElement;
-                                            if (fallback) fallback.style.display = 'none';
-                                          }}
-                                        />
-                                      ) : null}
-                                      <div className="absolute inset-0 flex items-center justify-center text-xs font-semibold text-foreground" style={{ display: getAssignee(todo.assigneeId)?.profilePhotoPath ? 'none' : 'flex' }}>
-                                        {getUserInitials(getAssigneeName(todo.assigneeId))}
-                                      </div>
-                                    </div>
-                                  ) : (
-                                    <div className="h-8 w-8 rounded-full border border-dashed border-muted-foreground/40 flex items-center justify-center bg-muted/30 group-hover/owner:border-primary/40 transition-colors">
-                                      <UserIcon className="h-4 w-4 text-muted-foreground" />
-                                    </div>
-                                  )}
-                                </button>
-                              )}
-                            </div>
-                            
-                            {/* Actions Menu */}
-                            <div className="col-span-1 flex justify-end">
-                              <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                  <Button 
-                                    variant="ghost" 
-                                    size="sm" 
-                                    className="h-7 w-7 p-0 opacity-0 group-hover:opacity-100 transition-opacity"
-                                    onClick={(e) => e.stopPropagation()}
-                                    data-testid={`menu-${todo.id}`}
-                                  >
-                                    <MoreHorizontal className="h-4 w-4" />
-                                  </Button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end">
-                                  <DropdownMenuItem 
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setLocation(`/todos/${todo.id}`);
-                                    }}
-                                  >
-                                    <Eye className="mr-2 h-4 w-4" />
-                                    View Details
-                                  </DropdownMenuItem>
-                                  <DropdownMenuItem 
-                                    className="text-destructive"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      deleteTodoMutation.mutate(todo.id);
-                                    }}
-                                  >
-                                    <Trash2 className="mr-2 h-4 w-4" />
-                                    Delete
-                                  </DropdownMenuItem>
-                                </DropdownMenuContent>
-                              </DropdownMenu>
-                            </div>
+            {selectedTeamId ? (
+              <div className="space-y-4">
+                {/* Quick Todo - Collapsible */}
+                {!showArchived && (
+                  <Collapsible open={quickTodoExpanded} onOpenChange={setQuickTodoExpanded}>
+                    <Card className="border-dashed border-2 border-muted-foreground/20 bg-muted/10 hover:bg-muted/20 transition-colors">
+                      <CollapsibleTrigger asChild>
+                        <div className="flex items-center justify-between p-4 cursor-pointer" data-testid="button-toggle-quick-todo">
+                          <div className="flex items-center space-x-2 text-muted-foreground">
+                            <Plus className="h-4 w-4" />
+                            <span className="text-sm font-medium">Quick Todo</span>
                           </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ) : (
-                  <div className="text-center py-8">
-                    <CheckCircle className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
-                    <h3 className="text-lg font-medium mb-2">No todos found</h3>
+                          {quickTodoExpanded ? (
+                            <ChevronDown className="h-4 w-4 text-muted-foreground" />
+                          ) : (
+                            <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                          )}
+                        </div>
+                      </CollapsibleTrigger>
+                      <CollapsibleContent>
+                        <CardContent className="pt-0 pb-6 px-6">
+                          <Form {...enhancedTodoForm}>
+                            <form onSubmit={enhancedTodoForm.handleSubmit(handleEnhancedTodoSubmit)} className="flex flex-col gap-4">
+                              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
+                                {/* Title Input - Takes 2 columns */}
+                                <div className="lg:col-span-2">
+                                  <FormField
+                                    control={enhancedTodoForm.control}
+                                    name="title"
+                                    render={({ field }) => (
+                                      <FormItem>
+                                        <FormControl>
+                                          <Input
+                                            {...field}
+                                            placeholder="What needs to be done?"
+                                            data-testid="input-todo-title"
+                                            onKeyPress={(e) => {
+                                              if (e.key === 'Enter') {
+                                                e.preventDefault();
+                                                enhancedTodoForm.handleSubmit(handleEnhancedTodoSubmit)();
+                                              }
+                                            }}
+                                          />
+                                        </FormControl>
+                                        <FormMessage />
+                                      </FormItem>
+                                    )}
+                                  />
+                                </div>
+
+                                {/* Assignee Selection */}
+                                <FormField
+                                  control={enhancedTodoForm.control}
+                                  name="assigneeId"
+                                  render={({ field }) => (
+                                    <FormItem>
+                                      <FormControl>
+                                        <Select
+                                          value={field.value || ""}
+                                          onValueChange={field.onChange}
+                                          data-testid="select-assignee"
+                                        >
+                                          <SelectTrigger className="h-10">
+                                            <SelectValue placeholder="Assignee">
+                                              {field.value && teamMembers ? (
+                                                <div className="flex items-center gap-2">
+                                                  {(() => {
+                                                    const assignee = teamMembers.find(m => m.id === field.value);
+                                                    return assignee ? (
+                                                      <>
+                                                        {assignee.profilePhotoPath ? (
+                                                          <img 
+                                                            src={assignee.profilePhotoPath} 
+                                                            alt={assignee.name}
+                                                            className="w-5 h-5 rounded-full object-cover"
+                                                          />
+                                                        ) : (
+                                                          <div className="w-5 h-5 rounded-full bg-primary/20 flex items-center justify-center text-xs font-semibold">
+                                                            {getUserInitials(assignee.name)}
+                                                          </div>
+                                                        )}
+                                                        <span className="truncate">{assignee.name}</span>
+                                                      </>
+                                                    ) : (
+                                                      <span>Assignee</span>
+                                                    );
+                                                  })()}
+                                                </div>
+                                              ) : (
+                                                <span>Assignee</span>
+                                              )}
+                                            </SelectValue>
+                                          </SelectTrigger>
+                                          <SelectContent>
+                                            <SelectItem value="unassigned">Unassigned</SelectItem>
+                                            {teamMembers?.map((member) => (
+                                              <SelectItem key={member.id} value={member.id}>
+                                                <div className="flex items-center gap-2">
+                                                  {member.profilePhotoPath ? (
+                                                    <img 
+                                                      src={member.profilePhotoPath} 
+                                                      alt={member.name}
+                                                      className="w-5 h-5 rounded-full object-cover"
+                                                    />
+                                                  ) : (
+                                                    <div className="w-5 h-5 rounded-full bg-primary/20 flex items-center justify-center text-xs font-semibold">
+                                                      {getUserInitials(member.name)}
+                                                    </div>
+                                                  )}
+                                                  <span>{member.name}</span>
+                                                </div>
+                                              </SelectItem>
+                                            ))}
+                                          </SelectContent>
+                                        </Select>
+                                      </FormControl>
+                                    </FormItem>
+                                  )}
+                                />
+
+                                {/* Due Date */}
+                                <FormField
+                                  control={enhancedTodoForm.control}
+                                  name="dueDate"
+                                  render={({ field }) => (
+                                    <FormItem>
+                                      <FormControl>
+                                        <Popover>
+                                          <PopoverTrigger asChild>
+                                            <Button
+                                              variant="outline"
+                                              className={cn(
+                                                "h-10 w-full justify-start text-left font-normal",
+                                                !field.value && "text-muted-foreground"
+                                              )}
+                                              data-testid="button-due-date"
+                                            >
+                                              <Calendar className="mr-2 h-4 w-4" />
+                                              {field.value 
+                                                ? format(new Date(field.value), "MMM d")
+                                                : "Due date"
+                                              }
+                                            </Button>
+                                          </PopoverTrigger>
+                                          <PopoverContent className="w-auto p-0" align="start">
+                                            <CalendarComponent
+                                              mode="single"
+                                              selected={field.value ? new Date(field.value) : undefined}
+                                              onSelect={(date) => {
+                                                if (date) {
+                                                  field.onChange(date.toISOString());
+                                                } else {
+                                                  field.onChange("");
+                                                }
+                                              }}
+                                              initialFocus
+                                            />
+                                          </PopoverContent>
+                                        </Popover>
+                                      </FormControl>
+                                    </FormItem>
+                                  )}
+                                />
+
+                                {/* Priority Selection */}
+                                <FormField
+                                  control={enhancedTodoForm.control}
+                                  name="priority"
+                                  render={({ field }) => (
+                                    <FormItem>
+                                      <FormControl>
+                                        <Select
+                                          value={field.value || "3"}
+                                          onValueChange={field.onChange}
+                                          data-testid="select-priority"
+                                        >
+                                          <SelectTrigger className="h-10">
+                                            <SelectValue>
+                                              {(() => {
+                                                const { text, variant } = getPriorityDisplay(field.value || "3");
+                                                return (
+                                                  <div className="flex items-center gap-2">
+                                                    <div className={cn(
+                                                      "w-2 h-2 rounded-full",
+                                                      variant === "destructive" ? "bg-red-500" :
+                                                      variant === "default" ? "bg-orange-500" :
+                                                      variant === "secondary" ? "bg-blue-500" :
+                                                      "bg-gray-400"
+                                                    )} />
+                                                    <span>{text}</span>
+                                                  </div>
+                                                );
+                                              })()}
+                                            </SelectValue>
+                                          </SelectTrigger>
+                                          <SelectContent>
+                                            <SelectItem value="1">
+                                              <div className="flex items-center gap-2">
+                                                <div className="w-2 h-2 rounded-full bg-red-500" />
+                                                <span>Critical</span>
+                                              </div>
+                                            </SelectItem>
+                                            <SelectItem value="2">
+                                              <div className="flex items-center gap-2">
+                                                <div className="w-2 h-2 rounded-full bg-orange-500" />
+                                                <span>High</span>
+                                              </div>
+                                            </SelectItem>
+                                            <SelectItem value="3">
+                                              <div className="flex items-center gap-2">
+                                                <div className="w-2 h-2 rounded-full bg-blue-500" />
+                                                <span>Medium</span>
+                                              </div>
+                                            </SelectItem>
+                                            <SelectItem value="4">
+                                              <div className="flex items-center gap-2">
+                                                <div className="w-2 h-2 rounded-full bg-gray-400" />
+                                                <span>Low</span>
+                                              </div>
+                                            </SelectItem>
+                                            <SelectItem value="5">
+                                              <div className="flex items-center gap-2">
+                                                <div className="w-2 h-2 rounded-full bg-gray-300" />
+                                                <span>Lowest</span>
+                                              </div>
+                                            </SelectItem>
+                                          </SelectContent>
+                                        </Select>
+                                      </FormControl>
+                                    </FormItem>
+                                  )}
+                                />
+
+                                {/* Create Button */}
+                                <Button
+                                  type="submit"
+                                  disabled={enhancedCreateTodoMutation.isPending}
+                                  data-testid="button-create-todo"
+                                  className="h-10"
+                                >
+                                  {enhancedCreateTodoMutation.isPending ? (
+                                    <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
+                                  ) : (
+                                    <Plus className="h-4 w-4" />
+                                  )}
+                                </Button>
+                              </div>
+                            </form>
+                          </Form>
+                        </CardContent>
+                      </CollapsibleContent>
+                    </Card>
+                  </Collapsible>
+                )}
+
+                {/* Todos List - Show "No todos" or actual todos */}
+                {filteredAndSortedTodos.length === 0 ? (
+                  <Card className="p-6 text-center">
                     <p className="text-muted-foreground">
-                      Get started by creating your first todo above
+                      {showArchived 
+                        ? "No archived todos found." 
+                        : "No todos yet. Click 'Quick Todo' above to create one!"
+                      }
                     </p>
+                  </Card>
+                ) : (
+                  <div className="space-y-2">
+                    {filteredAndSortedTodos.map((todo) => (
+                      <Card 
+                        key={todo.id} 
+                        className={cn(
+                          "cursor-pointer hover:shadow-md transition-shadow",
+                          todo.status === "completed" && "opacity-60"
+                        )}
+                        onClick={() => setLocation(`/todos/${todo.id}`)}
+                        data-testid={`card-todo-${todo.id}`}
+                      >
+                        <CardContent className="p-4">
+                          <div className="flex items-center gap-3">
+                            {/* Completion checkbox */}
+                            <div 
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                updateTodoMutation.mutate({
+                                  todoId: todo.id,
+                                  updates: { status: todo.status === "completed" ? "pending" : "completed" }
+                                });
+                              }}
+                              className="cursor-pointer"
+                            >
+                              {todo.status === "completed" ? (
+                                <CheckCircle className="h-5 w-5 text-green-500" />
+                              ) : (
+                                <Circle className="h-5 w-5 text-muted-foreground hover:text-primary" />
+                              )}
+                            </div>
+
+                            {/* Todo content */}
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center gap-2">
+                                <span className={cn(
+                                  "font-medium truncate",
+                                  todo.status === "completed" && "line-through text-muted-foreground"
+                                )}>
+                                  {todo.title}
+                                </span>
+                                {todo.priority && (
+                                  <Badge variant={getPriorityDisplay(todo.priority).variant} className="text-xs">
+                                    {getPriorityDisplay(todo.priority).text}
+                                  </Badge>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-3 mt-1 text-sm text-muted-foreground">
+                                {todo.dueDate && (
+                                  <span className="flex items-center gap-1">
+                                    <Calendar className="h-3 w-3" />
+                                    {format(new Date(todo.dueDate), "MMM d")}
+                                  </span>
+                                )}
+                                <span className="flex items-center gap-1">
+                                  <UserIcon className="h-3 w-3" />
+                                  {getAssigneeName(todo.assigneeId)}
+                                </span>
+                              </div>
+                            </div>
+
+                            {/* Actions dropdown */}
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
+                                <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
+                                  <MoreHorizontal className="h-4 w-4" />
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end">
+                                <DropdownMenuItem onClick={(e) => {
+                                  e.stopPropagation();
+                                  setLocation(`/todos/${todo.id}`);
+                                }}>
+                                  <Eye className="h-4 w-4 mr-2" />
+                                  View Details
+                                </DropdownMenuItem>
+                                <DropdownMenuItem 
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    updateTodoMutation.mutate({
+                                      todoId: todo.id,
+                                      updates: { archived: !(todo as any).archived }
+                                    });
+                                  }}
+                                >
+                                  <Archive className="h-4 w-4 mr-2" />
+                                  {(todo as any).archived ? "Unarchive" : "Archive"}
+                                </DropdownMenuItem>
+                                <DropdownMenuItem 
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    if (confirm("Are you sure you want to delete this todo?")) {
+                                      deleteTodoMutation.mutate(todo.id);
+                                    }
+                                  }}
+                                  className="text-red-600"
+                                >
+                                  <Trash2 className="h-4 w-4 mr-2" />
+                                  Delete
+                                </DropdownMenuItem>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          </div>
+                        </CardContent>
+                      </Card>
+                    ))}
                   </div>
                 )}
               </div>
