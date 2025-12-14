@@ -435,27 +435,6 @@ function SidebarContent({
             </Button>
           )}
         </div>
-
-        <div className="mt-3">
-          <Select value={user?.companyId || "default"} onValueChange={handleCompanyChange}>
-            <SelectTrigger className="w-full" data-testid="select-company">
-              <SelectValue placeholder="Select company" />
-            </SelectTrigger>
-            <SelectContent>
-              {companies.map((company) => (
-                <SelectItem key={company.id} value={company.id}>
-                  {company.name}
-                </SelectItem>
-              ))}
-              <SelectItem value="create-new" className="text-blue-600 font-medium" data-testid="create-new-account">
-                <div className="flex items-center space-x-2">
-                  <Plus className="h-4 w-4" />
-                  <span>Create New Account</span>
-                </div>
-              </SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
       </div>
 
       {/* Team Selector - Only show on mobile (desktop shows in header bar) */}
@@ -643,6 +622,28 @@ function SidebarContent({
             </div>
           </div>
         )}
+
+        {/* Organization Switcher - At bottom of nav */}
+        <div className="mt-auto pt-4 border-t border-border">
+          <Select value={user?.companyId || "default"} onValueChange={handleCompanyChange}>
+            <SelectTrigger className="w-full" data-testid="select-company">
+              <SelectValue placeholder="Select organization" />
+            </SelectTrigger>
+            <SelectContent>
+              {companies.map((company) => (
+                <SelectItem key={company.id} value={company.id}>
+                  {company.name}
+                </SelectItem>
+              ))}
+              <SelectItem value="create-new" className="text-blue-600 font-medium" data-testid="create-new-account">
+                <div className="flex items-center space-x-2">
+                  <Plus className="h-4 w-4" />
+                  <span>Create New Account</span>
+                </div>
+              </SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
       </nav>
 
       {/* User Profile */}
