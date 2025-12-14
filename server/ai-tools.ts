@@ -3,6 +3,7 @@ import { webSocketBroadcaster } from "./websocket-broadcaster";
 import type { User, Team, Todo, Goal, Issue, Headline, TimeEntry } from "@shared/schema";
 import { toZonedTime, fromZonedTime } from 'date-fns-tz';
 import { googleCalendarService } from './google-calendar-service';
+import { getTeamGoalAnalytics, getGoalAnalysis, generateTeamGoalAISummary, generateGoalAIAnalysis } from './goal-analytics';
 
 // Helper functions for numbered options
 function formatTeamOptions(userTeams: any[]): string {
@@ -3656,6 +3657,181 @@ export const aiToolFunctions: ToolFunction[] = [
         })) : undefined,
         message: `Found ${bestMatch.type}: "${bestMatch.title}"${bestMatch.teamName ? ` in ${bestMatch.teamName}` : ''}. Navigating there now.`
       };
+    }
+  },
+  {
+    name: "get_goal_performance",
+    description: "GET GOAL AND TEAM PERFORMANCE ANALYTICS - Use when user asks about goal progress, team performance, overdue items, or goal health. Provides comprehensive analytics including: status breakdown, completion rates, overdue goals/milestones/tasks, open issues, and team member performance stats. Can analyze a specific goal or all goals for a team. Examples: 'how are our goals doing', 'what goals are overdue', 'show me team performance', 'analyze goal X', 'which goals are at risk', 'who has the most overdue tasks'.",
+    parameters: {
+      type: "object",
+      properties: {
+        teamId: { type: "string", description: "Optional: Team ID to analyze. If not provided, will show team selection options." },
+        teamName: { type: "string", description: "Optional: Team name to find and analyze." },
+        goalId: { type: "string", description: "Optional: Specific goal ID to analyze in detail." },
+        goalTitle: { type: "string", description: "Optional: Goal title to search for and analyze." },
+        includeAISummary: { type: "boolean", description: "Optional: If true, includes an AI-generated narrative summary of the analytics. Default is true." }
+      },
+      required: []
+    },
+    execute: async (params, context) => {
+      try {
+        const userTeams = await storage.getTeamsByUser(context.userId, context.companyId);
+        
+        if (!userTeams || userTeams.length === 0) {
+          return {
+            success: false,
+            message: "You don't have access to any teams."
+          };
+        }
+
+        let targetTeamId: string | null = null;
+        let targetGoalId: string | null = null;
+
+        // Resolve team
+        if (params.teamId) {
+          const team = userTeams.find((t: any) => t.id === params.teamId);
+          if (!team) {
+            return {
+              success: false,
+              message: `Team with ID ${params.teamId} not found or you don't have access to it.`
+            };
+          }
+          targetTeamId = params.teamId;
+        } else if (params.teamName) {
+          const team = resolveTeamByName(params.teamName, userTeams);
+          if (!team) {
+            const options = formatTeamOptions(userTeams);
+            return {
+              success: false,
+              message: `Team "${params.teamName}" not found. ${promptTeamSelection(options, " for goal analytics")}`
+            };
+          }
+          targetTeamId = team.id;
+        }
+
+        // Resolve goal if provided
+        if (params.goalId) {
+          targetGoalId = params.goalId;
+        } else if (params.goalTitle && targetTeamId) {
+          const goals = await storage.getGoalsByTeam(targetTeamId);
+          const matchingGoal = goals.find((g: any) => 
+            g.title.toLowerCase().includes(params.goalTitle.toLowerCase())
+          );
+          if (matchingGoal) {
+            targetGoalId = matchingGoal.id;
+          }
+        }
+
+        // If analyzing a specific goal
+        if (targetGoalId) {
+          const analysis = await getGoalAnalysis(targetGoalId);
+          
+          if (!analysis) {
+            return {
+              success: false,
+              message: `Goal with ID ${targetGoalId} not found.`
+            };
+          }
+
+          const includeAI = params.includeAISummary !== false;
+          let aiSummary = null;
+          
+          if (includeAI) {
+            try {
+              const aiResult = await generateGoalAIAnalysis(analysis);
+              aiSummary = aiResult.summary;
+            } catch (e) {
+              console.error("Error generating AI goal analysis:", e);
+            }
+          }
+
+          return {
+            success: true,
+            analysisType: "goal",
+            goal: {
+              id: analysis.goal.id,
+              title: analysis.goal.title,
+              description: analysis.goal.description,
+              progress: analysis.goal.progress,
+              status: analysis.goal.status,
+              dueDate: analysis.goal.dueDate
+            },
+            milestones: {
+              total: analysis.milestoneStats.total,
+              completed: analysis.milestoneStats.completed,
+              overdueCount: analysis.milestoneStats.overdue.length,
+              overdue: analysis.milestoneStats.overdue
+            },
+            tasks: {
+              total: analysis.todoStats.total,
+              completed: analysis.todoStats.completed,
+              overdue: analysis.todoStats.overdue,
+              byStatus: analysis.todoStats.byStatus
+            },
+            issues: analysis.issueStats,
+            assigneePerformance: analysis.assigneeStats,
+            aiSummary,
+            message: aiSummary || `Goal "${analysis.goal.title}" is at ${analysis.goal.progress || 0}% progress with ${analysis.todoStats.completed}/${analysis.todoStats.total} tasks completed and ${analysis.milestoneStats.overdue.length} overdue milestones.`
+          };
+        }
+
+        // Team-level analysis - need a team selected
+        if (!targetTeamId) {
+          if (userTeams.length === 1) {
+            targetTeamId = userTeams[0].id;
+          } else {
+            const options = formatTeamOptions(userTeams);
+            return {
+              success: false,
+              message: promptTeamSelection(options, " for goal analytics")
+            };
+          }
+        }
+
+        const analytics = await getTeamGoalAnalytics(targetTeamId, context.companyId);
+        const team = userTeams.find((t: any) => t.id === targetTeamId);
+
+        const includeAI = params.includeAISummary !== false;
+        let aiSummary = null;
+        
+        if (includeAI && analytics.totalGoals > 0) {
+          try {
+            const aiResult = await generateTeamGoalAISummary(analytics);
+            aiSummary = aiResult.summary;
+          } catch (e) {
+            console.error("Error generating AI team summary:", e);
+          }
+        }
+
+        return {
+          success: true,
+          analysisType: "team",
+          teamName: team?.name,
+          summary: {
+            totalGoals: analytics.totalGoals,
+            completionRate: analytics.completionPercentage,
+            statusBreakdown: analytics.statusBreakdown
+          },
+          atRisk: {
+            overdueGoals: analytics.overdueGoals,
+            goalsWithOverdueMilestones: analytics.goalsWithOverdueMilestones,
+            goalsWithOverdueTodos: analytics.goalsWithOverdueTodos
+          },
+          issues: {
+            totalOpen: analytics.openIssuesCount,
+            byGoal: analytics.openIssuesByGoal
+          },
+          teamPerformance: analytics.teamMemberStats,
+          aiSummary,
+          message: aiSummary || `Team "${team?.name}" has ${analytics.totalGoals} goals with ${analytics.completionPercentage}% completion rate. ${analytics.overdueGoals.length} goals are overdue and ${analytics.openIssuesCount} issues are open.`
+        };
+      } catch (error) {
+        console.error("Error in get_goal_performance:", error);
+        return {
+          success: false,
+          message: "Failed to retrieve goal analytics. Please try again."
+        };
+      }
     }
   }
 ];
