@@ -33,7 +33,8 @@ import {
   Shield,
   Film,
   PanelLeftClose,
-  PanelLeft
+  PanelLeft,
+  LineChart as LineChartIcon
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -57,6 +58,7 @@ interface SidebarProps {
 
 const getNavigation = (overdueTodosCount: number = 0, openIssuesCount: number = 0) => [
   { name: "My Day Zero", icon: Gauge, href: "/dashboard", count: null },
+  { name: "Insights", icon: LineChartIcon, href: "/insights", count: null },
   { 
     name: "Goals", 
     icon: Target, 

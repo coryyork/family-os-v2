@@ -49,6 +49,7 @@ import AISettingsPage from "@/pages/ai-settings-page";
 import KnowledgeBasePage from "@/pages/knowledge-base-page";
 import InstallPage from "@/pages/install-page";
 import DailyPulsePage from "@/pages/daily-pulse-page";
+import InsightsPage from "@/pages/insights-page";
 import LimitlessPage from "@/pages/limitless-page";
 import LimitlessChatsPage from "@/pages/limitless-chats-page";
 import AdminAccountsPage from "@/pages/admin-accounts-page";
@@ -95,6 +96,7 @@ function Router() {
         <ProtectedRoute path="/knowledge-base" component={KnowledgeBasePage} />
         <ProtectedRoute path="/timesheets" component={TimesheetsPage} />
         <ProtectedRoute path="/daily-pulse" component={DailyPulsePage} />
+        <ProtectedRoute path="/insights" component={InsightsPage} />
         <ProtectedRoute path="/limitless" component={LimitlessPage} />
         <ProtectedRoute path="/limitless/chats" component={LimitlessChatsPage} />
         <ProtectedRoute path="/admin/accounts" component={AdminAccountsPage} />
