@@ -410,7 +410,7 @@ export default function CalendarDrawer({ isOpen, onClose }: CalendarDrawerProps)
 
   return (
     <Sheet open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent side="right" className="w-[350px] sm:w-[400px] p-0 flex flex-col">
+      <SheetContent side="right" className="w-[350px] sm:w-[400px] p-0 flex flex-col top-[57px] h-[calc(100vh-57px)]">
         <SheetHeader className="p-4 border-b">
           <SheetTitle className="flex items-center gap-2">
             <CalendarIcon className="h-5 w-5 text-amber-600" />
