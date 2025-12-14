@@ -31,13 +31,13 @@ import {
 import { cn } from "@/lib/utils";
 
 const SUGGESTED_PROMPTS = [
-  { icon: CheckCircle2, label: "Create a todo", prompt: "Help me create a new todo task", color: "from-amber-500 to-orange-500" },
-  { icon: AlertCircle, label: "Create an issue", prompt: "Help me create a new issue to track", color: "from-red-500 to-pink-500" },
-  { icon: Target, label: "Create a goal", prompt: "Help me create a new goal for my team", color: "from-green-500 to-emerald-500" },
-  { icon: Brain, label: "Remember something", prompt: "I want you to remember something important for me", color: "from-purple-500 to-violet-500" },
-  { icon: BarChart3, label: "Scorecard progress", prompt: "What's the progress on my team's scorecard metrics?", color: "from-blue-500 to-cyan-500" },
-  { icon: Lightbulb, label: "Brainstorm ideas", prompt: "Help me brainstorm ideas for improving team productivity", color: "from-yellow-500 to-amber-500" },
-  { icon: ListTodo, label: "What's due today?", prompt: "What tasks and items are due today?", color: "from-teal-500 to-green-500" },
+  { icon: CheckCircle2, label: "Create todo", prompt: "Help me create a new todo task" },
+  { icon: AlertCircle, label: "Create issue", prompt: "Help me create a new issue to track" },
+  { icon: Target, label: "Create goal", prompt: "Help me create a new goal for my team" },
+  { icon: Brain, label: "Remember", prompt: "I want you to remember something important for me" },
+  { icon: BarChart3, label: "Scorecard", prompt: "What's the progress on my team's scorecard metrics?" },
+  { icon: Lightbulb, label: "Brainstorm", prompt: "Help me brainstorm ideas for improving team productivity" },
+  { icon: ListTodo, label: "Due today", prompt: "What tasks and items are due today?" },
 ];
 
 function PromptCarousel({ onSelectPrompt, disabled }: { onSelectPrompt: (prompt: string) => void; disabled: boolean }) {
@@ -70,11 +70,11 @@ function PromptCarousel({ onSelectPrompt, disabled }: { onSelectPrompt: (prompt:
   }, [emblaApi, onSelect]);
   
   return (
-    <div className="flex-1 flex flex-col justify-center">
-      <p className="text-xs font-medium text-muted-foreground mb-3 px-1">Try asking...</p>
+    <div className="px-2">
+      <p className="text-xs font-medium text-muted-foreground mb-2">Quick actions</p>
       <div className="relative">
         <div className="overflow-hidden" ref={emblaRef}>
-          <div className="flex gap-3 px-1">
+          <div className="flex gap-2">
             {SUGGESTED_PROMPTS.map((item, idx) => {
               const Icon = item.icon;
               return (
@@ -83,17 +83,18 @@ function PromptCarousel({ onSelectPrompt, disabled }: { onSelectPrompt: (prompt:
                   onClick={() => onSelectPrompt(item.prompt)}
                   disabled={disabled}
                   className={cn(
-                    "flex-shrink-0 w-28 p-3 rounded-xl border border-white/20",
-                    "bg-gradient-to-br text-white shadow-lg",
-                    "hover:scale-105 active:scale-95 transition-transform duration-150",
-                    "flex flex-col items-center gap-2 text-center",
+                    "flex-shrink-0 px-3 py-2 rounded-lg",
+                    "bg-gradient-to-r from-blue-600 to-purple-600 text-white",
+                    "hover:from-blue-700 hover:to-purple-700",
+                    "active:scale-95 transition-all duration-150",
+                    "flex items-center gap-2",
                     "disabled:opacity-50 disabled:cursor-not-allowed",
-                    item.color
+                    "text-xs font-medium whitespace-nowrap"
                   )}
                   data-testid={`prompt-suggestion-${idx}`}
                 >
-                  <Icon className="h-5 w-5" />
-                  <span className="text-[10px] font-medium leading-tight">{item.label}</span>
+                  <Icon className="h-3.5 w-3.5" />
+                  <span>{item.label}</span>
                 </button>
               );
             })}
@@ -102,21 +103,20 @@ function PromptCarousel({ onSelectPrompt, disabled }: { onSelectPrompt: (prompt:
         {canScrollPrev && (
           <button
             onClick={() => emblaApi?.scrollPrev()}
-            className="absolute left-0 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-background/80 shadow-md flex items-center justify-center"
+            className="absolute left-0 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-background shadow border flex items-center justify-center"
           >
-            <ChevronLeft className="h-4 w-4" />
+            <ChevronLeft className="h-3 w-3" />
           </button>
         )}
         {canScrollNext && (
           <button
             onClick={() => emblaApi?.scrollNext()}
-            className="absolute right-0 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-background/80 shadow-md flex items-center justify-center"
+            className="absolute right-0 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-background shadow border flex items-center justify-center"
           >
-            <ChevronRight className="h-4 w-4" />
+            <ChevronRight className="h-3 w-3" />
           </button>
         )}
       </div>
-      <p className="text-[10px] text-muted-foreground mt-2 text-center">Swipe to see more</p>
     </div>
   );
 }
@@ -303,13 +303,12 @@ export function AIChatWidget() {
                 </div>
               ) : messages.length === 0 ? (
                 <div className="flex flex-col h-full py-4">
-                  <div className="flex flex-col items-center text-center text-muted-foreground mb-6">
-                    <MessageSquare className="h-10 w-10 mb-3 opacity-50" />
+                  <div className="flex flex-col items-center text-center text-muted-foreground mb-4 px-4">
+                    <MessageSquare className="h-8 w-8 mb-2 opacity-50" />
                     <p className="text-sm font-medium">Start a conversation</p>
-                    <p className="text-xs mt-1">Tap a suggestion or type your own message</p>
+                    <p className="text-xs mt-1 text-center">Tap a quick action or type below</p>
                   </div>
                   
-                  {/* Horizontally scrollable prompt suggestions with Embla Carousel */}
                   <PromptCarousel onSelectPrompt={sendMessage} disabled={isSending} />
                 </div>
               ) : (
