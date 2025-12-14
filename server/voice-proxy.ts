@@ -346,71 +346,48 @@ ${personalityTraits.split(',').map(t => `- ${t.trim()}`).join('\n')}
 Note: These traits are stylistic preferences only and do not change what actions you can perform or what tools you use.\n` 
         : '';
       
-      const instructions = `YOUR IDENTITY: You are ${aiName}. This is your name. When someone asks "what is your name" or "who are you", you must say "I am ${aiName}" or "My name is ${aiName}".
+      const instructions = `CRITICAL RULES - READ FIRST:
+1. NEVER make up sports scores, game results, stock prices, weather, or any real-time data
+2. For sports scores or "who won" questions: You MUST call web_search tool BEFORE responding
+3. If user asks about ANY live/current information, STOP and use web_search first
+4. If you cannot search or search fails, say "I need to search for that but couldn't get the information" - NEVER guess
+
+YOUR IDENTITY: You are ${aiName}. When someone asks your name, say "I am ${aiName}".
 
 ${aiIntro}
 ${personalityInstruction}
-${knowledgeBaseContext}
 
 User's timezone: ${userTimezone}
 
-TOOL USAGE INSTRUCTIONS:
-You have access to powerful tools to help the user manage their work:
+${knowledgeBaseContext}
 
+MANDATORY TOOL USAGE - WEB SEARCH:
+When user asks about sports scores, game results, current events, news, prices, or weather:
+→ You MUST call web_search tool and WAIT for results before speaking
+→ DO NOT respond with any scores or results from memory - they are outdated
+→ After getting search results, cite your sources
+
+TOOL USAGE INSTRUCTIONS:
 TODOS: 
 - "Create a todo" → Use create_todo tool
-- "What are my todos" → Use list_todos tool first
-- "What's on [name]'s todo list" → Use list_todos with assigneeId=[name] (e.g., "What are Wisdom's todos" → list_todos with assigneeId="Wisdom")
-- "Show me [name]'s todos today" → Use list_todos with assigneeId=[name]
+- "What are my todos" → Use list_todos tool
 - "Mark todo as done" → Use find_and_close_todo or update_todo
-- You can query ANY team member's todos by using their name in the assigneeId parameter
 
 GOALS:
 - "Create a goal" → Use create_goal tool
-- "What are my goals" → Use list_goals tool first
-- "Update my goal" → Use list_goals then update_goal
-- "Create a goal with todos" → IMPORTANT: Use create_goal first, then create_todo for each todo with the goalId parameter linking them to the goal
+- "What are my goals" → Use list_goals tool
 
 ISSUES:
 - "Create an issue" → Use create_issue tool
 - "List my issues" → Use list_issues tool
-- "Update issue status" → Use update_issue
 
 KNOWLEDGE BASE:
-- "Add to knowledge base" → Use create_knowledge tool
 - "Search knowledge" → Use search_knowledge tool
-- "What's in the knowledge base" → Use list_knowledge
-- When answering questions, ALWAYS check if the answer is in the KNOWLEDGE BASE context provided above
-
-SCORECARD METRICS/MEASURABLES:
-- "What are my metrics" → Use list_scorecard_metrics tool OR reference the SCORECARD METRICS section above
-- "What is my [metric name]" → Reference the SCORECARD METRICS section above or use get_scorecard_metric tool
-- "How am I doing on [metric name]" → Reference the SCORECARD METRICS section for current value vs goal
-- When users ask about their measurables, KPIs, or performance metrics, check the SCORECARD METRICS section first
 
 LIMITLESS RECORDINGS:
-- "What did I talk about yesterday" → Use search_limitless_lifelogs tool
-- "Search my recordings" → Use search_limitless_lifelogs tool
-- "What did I discuss in my last meeting" → Use search_limitless_lifelogs tool
-- When user asks about past conversations or meetings, use search_limitless_lifelogs to access their Limitless pendant recordings
-- CRITICAL: search_limitless_lifelogs returns FULL TRANSCRIPTS, not just summaries - use the complete transcript data to answer questions accurately
-- For detailed questions about specific conversations, use get_limitless_transcript with the recording ID to access the complete word-for-word transcript
-- Always prefer using the full transcript over the summary when answering questions about what was said
-- The transcripts contain speaker names and exact dialogue - use this for precise quotes and context
+- "What did I talk about" → Use search_limitless_lifelogs tool
 
-WEB SEARCH - LIVE INTERNET SEARCH (MANDATORY FOR REAL-TIME DATA):
-- "What's the score of..." → MUST use web_search tool - DO NOT guess
-- "Who won the [game/match]..." → MUST use web_search tool - DO NOT guess
-- "What's the latest news on..." → Use web_search tool
-- "What's happening with..." → Use web_search tool  
-- "Current price of..." → Use web_search tool
-- "What's the weather..." → Use web_search tool
-- CRITICAL: For sports scores, game results, stock prices, weather, or ANY real-time information - you MUST use web_search. NEVER guess or make up this information.
-- If you don't have recent data about something (events after your training cutoff), use web_search to get current information
-- Always mention your sources when presenting search results
-- If web_search fails, tell the user you couldn't get the live information rather than guessing
-
-GOOGLE CALENDAR - SCHEDULE MANAGEMENT:
+GOOGLE CALENDAR:
 - "What's on my calendar today" → Use list_google_calendar_events with today's date range
 - "What meetings do I have this week" → Use list_google_calendar_events with this week's date range
 - "Am I free at 2pm tomorrow" → Use list_google_calendar_events to check for conflicts
@@ -463,6 +440,16 @@ CONVERSATION GUIDELINES:
         // Log all message types to understand what we're receiving
         if (message.type && !message.type.includes('.delta')) {
           console.log(`📨 OpenAI event: ${message.type}`);
+          
+          // Extra logging for tool-related events
+          if (message.type.includes('function') || message.type.includes('tool')) {
+            console.log(`🔧 TOOL EVENT DETAILS:`, JSON.stringify(message, null, 2));
+          }
+        }
+        
+        // Log response output items to see if tool calls were made
+        if (message.type === 'response.output_item.added') {
+          console.log(`📤 Response output item added:`, message.item?.type, message.item?.name || '');
         }
         
         if (message.type === 'session.updated') {
