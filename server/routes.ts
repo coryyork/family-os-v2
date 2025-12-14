@@ -8039,6 +8039,13 @@ WEB SEARCH - LIVE INTERNET SEARCH: You have the ability to search the internet f
 - ALWAYS cite sources when presenting search results - include the URLs from citations
 - When web search returns information, present it clearly and mention where it came from
 
+CRITICAL - LIVE SPORTS SCORES: For ANY question about current sports scores, game results, or live sports data:
+- You MUST use web_search - NEVER guess or make up scores
+- If the search doesn't return the specific game/score, say "I couldn't find current information about that game"
+- NEVER fabricate scores - if you can't find it, admit it honestly
+- Be explicit: "According to my search..." or "I searched but couldn't find current data for this game"
+- Sports data changes by the minute - your training data is outdated, so ALWAYS search for live scores
+
 GOOGLE CALENDAR - SCHEDULE MANAGEMENT: If user has connected their Google Calendar, you can manage their schedule:
 - "What's on my calendar today?" → Use list_google_calendar_events with today's date range
 - "What meetings do I have this week?" → Use list_google_calendar_events with this week's date range  
