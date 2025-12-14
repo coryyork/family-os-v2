@@ -569,9 +569,7 @@ function SidebarContent({
         </div>
 
         <div className="mt-8">
-          <div className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-3">
-            Management
-          </div>
+          <div className="border-t border-border mb-3"></div>
           <div className="space-y-2">
             {management.map((item) => {
               const Icon = item.icon;
