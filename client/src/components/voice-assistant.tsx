@@ -479,7 +479,9 @@ export function VoiceAssistant() {
     
     ws.onmessage = async (event) => {
       try {
+        console.log('📨 Received WebSocket message:', event.data.substring(0, 100));
         const data = JSON.parse(event.data);
+        console.log('📦 Parsed message type:', data.type);
         
         // Handle heartbeat ping from server - respond with pong
         if (data.type === 'ping') {
@@ -533,13 +535,19 @@ export function VoiceAssistant() {
           updateIsSpeaking(false);
         } else if (data.type === 'tool_executed') {
           // Handle navigation actions from AI tools
-          console.log('🔧 Tool executed:', data.toolName, data.result);
+          console.log('🔧 Tool executed:', data.toolName);
+          console.log('🔧 Result object:', data.result);
           
-          if (data.result?.action === 'navigate' && data.result?.route) {
-            console.log('🧭 Navigating to:', data.result.route);
+          // Check if this is a navigation action (from navigate_to_page or search_and_navigate tools)
+          if (data.result && data.result.action === 'navigate' && data.result.route) {
+            const targetRoute = data.result.route;
+            console.log('🧭 Navigation triggered for route:', targetRoute);
+            
             // Small delay to let AI finish speaking about the navigation
             setTimeout(() => {
-              setLocation(data.result.route);
+              console.log('🧭 Executing navigation to:', targetRoute);
+              setLocation(targetRoute);
+              console.log('✅ Navigation command sent');
             }, 500);
           }
         }
