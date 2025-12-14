@@ -357,7 +357,11 @@ YOUR IDENTITY: You are ${aiName}. When someone asks your name, say "I am ${aiNam
 ${aiIntro}
 ${personalityInstruction}
 
-User's timezone: ${userTimezone}
+USER'S CURRENT TIME AND LOCATION:
+- Timezone: ${userTimezone}
+- Current date/time: ${new Date().toLocaleString('en-US', { timeZone: userTimezone, weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true })}
+- When user says "today", "tonight", "this morning", etc., interpret based on THEIR timezone above
+- Include date context in web searches (e.g., "Lakers game December 14 2024" not just "Lakers game")
 
 ${knowledgeBaseContext}
 
