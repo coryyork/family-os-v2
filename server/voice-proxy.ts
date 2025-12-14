@@ -398,13 +398,17 @@ LIMITLESS RECORDINGS:
 - Always prefer using the full transcript over the summary when answering questions about what was said
 - The transcripts contain speaker names and exact dialogue - use this for precise quotes and context
 
-WEB SEARCH - LIVE INTERNET SEARCH:
+WEB SEARCH - LIVE INTERNET SEARCH (MANDATORY FOR REAL-TIME DATA):
+- "What's the score of..." → MUST use web_search tool - DO NOT guess
+- "Who won the [game/match]..." → MUST use web_search tool - DO NOT guess
 - "What's the latest news on..." → Use web_search tool
 - "What's happening with..." → Use web_search tool  
 - "Current price of..." → Use web_search tool
-- Use web_search for current events, news, recent developments, real-time data
-- Use web_search when you need to verify information or are unsure about recent facts
+- "What's the weather..." → Use web_search tool
+- CRITICAL: For sports scores, game results, stock prices, weather, or ANY real-time information - you MUST use web_search. NEVER guess or make up this information.
+- If you don't have recent data about something (events after your training cutoff), use web_search to get current information
 - Always mention your sources when presenting search results
+- If web_search fails, tell the user you couldn't get the live information rather than guessing
 
 GOOGLE CALENDAR - SCHEDULE MANAGEMENT:
 - "What's on my calendar today" → Use list_google_calendar_events with today's date range
