@@ -17,9 +17,25 @@ import {
   Settings,
   Trash2,
   MessageSquare,
-  AlertCircle
+  AlertCircle,
+  CheckCircle2,
+  Target,
+  Brain,
+  BarChart3,
+  Lightbulb,
+  ListTodo
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+
+const SUGGESTED_PROMPTS = [
+  { icon: CheckCircle2, label: "Create a todo", prompt: "Help me create a new todo task", color: "from-amber-500 to-orange-500" },
+  { icon: AlertCircle, label: "Create an issue", prompt: "Help me create a new issue to track", color: "from-red-500 to-pink-500" },
+  { icon: Target, label: "Create a goal", prompt: "Help me create a new goal for my team", color: "from-green-500 to-emerald-500" },
+  { icon: Brain, label: "Remember something", prompt: "I want you to remember something important for me", color: "from-purple-500 to-violet-500" },
+  { icon: BarChart3, label: "Scorecard progress", prompt: "What's the progress on my team's scorecard metrics?", color: "from-blue-500 to-cyan-500" },
+  { icon: Lightbulb, label: "Brainstorm ideas", prompt: "Help me brainstorm ideas for improving team productivity", color: "from-yellow-500 to-amber-500" },
+  { icon: ListTodo, label: "What's due today?", prompt: "What tasks and items are due today?", color: "from-teal-500 to-green-500" },
+];
 
 // Clean up AI response formatting by removing excessive markdown symbols
 function cleanAIResponse(content: string): string {
@@ -202,10 +218,46 @@ export function AIChatWidget() {
                   <Skeleton className="h-12 w-3/4" />
                 </div>
               ) : messages.length === 0 ? (
-                <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground py-8">
-                  <MessageSquare className="h-12 w-12 mb-4 opacity-50" />
-                  <p className="text-sm font-medium">Start a conversation</p>
-                  <p className="text-xs mt-2">Ask me anything about your tasks, goals, or team!</p>
+                <div className="flex flex-col h-full py-4">
+                  <div className="flex flex-col items-center text-center text-muted-foreground mb-6">
+                    <MessageSquare className="h-10 w-10 mb-3 opacity-50" />
+                    <p className="text-sm font-medium">Start a conversation</p>
+                    <p className="text-xs mt-1">Tap a suggestion or type your own message</p>
+                  </div>
+                  
+                  {/* Horizontally scrollable prompt suggestions */}
+                  <div className="flex-1 flex flex-col justify-center">
+                    <p className="text-xs font-medium text-muted-foreground mb-3 px-1">Try asking...</p>
+                    <div 
+                      className="flex gap-3 overflow-x-auto pb-3 px-1 snap-x snap-mandatory scrollbar-hide"
+                      style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
+                    >
+                      {SUGGESTED_PROMPTS.map((item, idx) => {
+                        const Icon = item.icon;
+                        return (
+                          <button
+                            key={idx}
+                            onClick={() => {
+                              sendMessage(item.prompt);
+                            }}
+                            disabled={isSending}
+                            className={cn(
+                              "flex-shrink-0 snap-start w-32 p-3 rounded-xl border border-border/50",
+                              "bg-gradient-to-br text-white shadow-md",
+                              "hover:scale-105 active:scale-95 transition-transform duration-150",
+                              "flex flex-col items-center gap-2 text-center",
+                              "disabled:opacity-50 disabled:cursor-not-allowed",
+                              item.color
+                            )}
+                            data-testid={`prompt-suggestion-${idx}`}
+                          >
+                            <Icon className="h-6 w-6" />
+                            <span className="text-xs font-medium leading-tight">{item.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 </div>
               ) : (
                 <div className="space-y-4 py-4">
