@@ -10839,35 +10839,59 @@ Example output:
     try {
       const { id: companyId } = req.params;
       
-      // Get users by companyId field (primary), left join with userCompanies for role info
-      const companyUsersWithRoles = await db
+      // Get users by companyId field directly
+      const companyUsersList = await db
         .select({
           id: users.id,
           name: users.name,
           username: users.username,
-          userRole: users.role,
-          ucRole: userCompanies.role,
-          isOwner: userCompanies.isOwner,
-          joinedAt: userCompanies.joinedAt,
+          role: users.role,
           lastLoginAt: users.lastLoginAt,
+          createdAt: users.createdAt,
         })
         .from(users)
-        .leftJoin(userCompanies, and(
-          eq(userCompanies.userId, users.id),
-          eq(userCompanies.companyId, companyId)
-        ))
         .where(eq(users.companyId, companyId));
       
+      // Get user_companies info separately for users who have it
+      const userIds = companyUsersList.map(u => u.id);
+      let userCompanyMap: Record<string, { role: string; isOwner: boolean | null; joinedAt: Date | null }> = {};
+      
+      if (userIds.length > 0) {
+        const userCompanyLinks = await db
+          .select({
+            userId: userCompanies.userId,
+            role: userCompanies.role,
+            isOwner: userCompanies.isOwner,
+            joinedAt: userCompanies.joinedAt,
+          })
+          .from(userCompanies)
+          .where(and(
+            eq(userCompanies.companyId, companyId),
+            inArray(userCompanies.userId, userIds)
+          ));
+        
+        userCompanyLinks.forEach(uc => {
+          userCompanyMap[uc.userId] = {
+            role: uc.role,
+            isOwner: uc.isOwner,
+            joinedAt: uc.joinedAt,
+          };
+        });
+      }
+      
       // Map to expected format, preferring userCompanies.role if available
-      const result = companyUsersWithRoles.map(u => ({
-        id: u.id,
-        name: u.name,
-        username: u.username,
-        role: u.ucRole || u.userRole || "team_member",
-        isOwner: u.isOwner || false,
-        joinedAt: u.joinedAt,
-        lastLoginAt: u.lastLoginAt,
-      }));
+      const result = companyUsersList.map(u => {
+        const ucInfo = userCompanyMap[u.id];
+        return {
+          id: u.id,
+          name: u.name,
+          username: u.username,
+          role: ucInfo?.role || u.role || "team_member",
+          isOwner: ucInfo?.isOwner || false,
+          joinedAt: ucInfo?.joinedAt || u.createdAt,
+          lastLoginAt: u.lastLoginAt,
+        };
+      });
       
       res.json(result);
     } catch (error) {
