@@ -134,14 +134,14 @@ export default function Header({ teams = [], selectedTeamId, onTeamChange, user,
           {/* Voice Assistant Toggle */}
           <Button
             onClick={() => setVoiceEnabled(!isVoiceEnabled)}
-            variant={isVoiceEnabled ? "default" : "outline"}
+            variant={isVoiceEnabled ? "default" : "ghost"}
             size="sm"
             className={`relative ${
               isVoiceEnabled && isVoiceConnected
                 ? 'bg-green-600 hover:bg-green-700 text-white' 
                 : isVoiceEnabled
                 ? 'bg-yellow-500 hover:bg-yellow-600 text-white'
-                : 'border-primary/20 hover:border-primary/40'
+                : ''
             }`}
             data-testid="button-voice-toggle"
           >
@@ -151,9 +151,8 @@ export default function Header({ teams = [], selectedTeamId, onTeamChange, user,
           {/* AI Chat Button */}
           <Button
             onClick={() => setAIChatOpen(true)}
-            variant="outline"
+            variant="ghost"
             size="sm"
-            className="border-primary/20 hover:border-primary/40"
             data-testid="button-ai-chat"
             title="Open AI Assistant"
           >
