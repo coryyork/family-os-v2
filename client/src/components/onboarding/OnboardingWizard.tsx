@@ -1,13 +1,13 @@
 import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useLocation } from "wouter";
+import { useLocation, Link } from "wouter";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { 
   Target, Bot, Users, Network, Compass, Flag, GitBranch, BarChart3, Calendar,
-  CheckCircle2, Circle, ChevronRight, X, Sparkles
+  CheckCircle2, Circle, ChevronRight, X, Sparkles, ArrowRight
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -207,49 +207,66 @@ export function OnboardingWizard({ open, onOpenChange, onDismiss }: OnboardingWi
                   const isSelected = selectedStepId === step.id;
                   
                   return (
-                    <button
+                    <div
                       key={step.id}
-                      onClick={() => setSelectedStepId(step.id)}
-                      className={cn(
-                        "w-full flex items-center gap-3 p-3 rounded-lg text-left transition-colors",
-                        isSelected 
-                          ? "bg-primary/10 text-primary" 
-                          : "hover:bg-muted",
-                        step.completed && !isSelected && "text-muted-foreground"
-                      )}
-                      data-testid={`onboarding-step-${step.id}`}
+                      className="group relative"
                     >
-                      <div className={cn(
-                        "flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center",
-                        step.completed 
-                          ? "bg-green-100 dark:bg-green-900/30" 
-                          : isSelected 
-                            ? "bg-primary/20" 
-                            : "bg-muted"
-                      )}>
-                        {step.completed ? (
-                          <CheckCircle2 className="h-4 w-4 text-green-600 dark:text-green-400" />
-                        ) : StepIcon ? (
-                          <StepIcon className={cn(
-                            "h-4 w-4",
-                            isSelected ? "text-primary" : "text-muted-foreground"
-                          )} />
-                        ) : (
-                          <Circle className="h-4 w-4" />
+                      <button
+                        onClick={() => setSelectedStepId(step.id)}
+                        className={cn(
+                          "w-full flex items-center gap-3 p-3 rounded-lg text-left transition-colors",
+                          isSelected 
+                            ? "bg-primary/10 text-primary" 
+                            : "hover:bg-muted",
+                          step.completed && !isSelected && "text-muted-foreground"
                         )}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className={cn(
-                          "text-sm font-medium truncate",
-                          step.completed && !isSelected && "line-through"
+                        data-testid={`onboarding-step-${step.id}`}
+                      >
+                        <div className={cn(
+                          "flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center",
+                          step.completed 
+                            ? "bg-green-100 dark:bg-green-900/30" 
+                            : isSelected 
+                              ? "bg-primary/20" 
+                              : "bg-muted"
                         )}>
-                          {step.title}
-                        </p>
-                      </div>
-                      {isSelected && (
-                        <ChevronRight className="h-4 w-4 flex-shrink-0" />
-                      )}
-                    </button>
+                          {step.completed ? (
+                            <CheckCircle2 className="h-4 w-4 text-green-600 dark:text-green-400" />
+                          ) : StepIcon ? (
+                            <StepIcon className={cn(
+                              "h-4 w-4",
+                              isSelected ? "text-primary" : "text-muted-foreground"
+                            )} />
+                          ) : (
+                            <Circle className="h-4 w-4" />
+                          )}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className={cn(
+                            "text-sm font-medium truncate",
+                            step.completed && !isSelected && "line-through"
+                          )}>
+                            {step.title}
+                          </p>
+                        </div>
+                        {isSelected && (
+                          <ChevronRight className="h-4 w-4 flex-shrink-0" />
+                        )}
+                      </button>
+                      <Link href={step.route}>
+                        <button
+                          onClick={(e) => e.stopPropagation()}
+                          className={cn(
+                            "absolute right-0 top-1/2 -translate-y-1/2 mr-2 p-2 rounded transition-all opacity-0 group-hover:opacity-100",
+                            "hover:bg-primary/10 text-primary"
+                          )}
+                          title={`Go to ${step.title}`}
+                          data-testid={`onboarding-step-link-${step.id}`}
+                        >
+                          <ArrowRight className="h-4 w-4" />
+                        </button>
+                      </Link>
+                    </div>
                   );
                 })}
               </div>
