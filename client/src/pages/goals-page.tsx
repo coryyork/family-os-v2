@@ -1005,6 +1005,22 @@ export default function GoalsPage() {
                             data-testid="toggle-show-archived-goals"
                           />
                         </div>
+                        
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setFiltersExpanded(!filtersExpanded)}
+                          className="flex items-center gap-1 text-xs"
+                          data-testid="button-toggle-filters"
+                        >
+                          <Filter className="h-3 w-3" />
+                          Filter
+                          {filtersExpanded ? (
+                            <ChevronDown className="h-3 w-3" />
+                          ) : (
+                            <ChevronRight className="h-3 w-3" />
+                          )}
+                        </Button>
                       </div>
                     </div>
                   </div>
@@ -1012,31 +1028,15 @@ export default function GoalsPage() {
 
         {/* Search and Filters */}
         <div className="flex flex-col gap-2 bg-card p-4 rounded-lg border">
-          <div className="flex flex-col sm:flex-row gap-2">
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground h-4 w-4" />
-              <Input
-                placeholder="Search goals..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-10"
-                data-testid="input-search-goals"
-              />
-            </div>
-            <Button
-              variant="outline"
-              onClick={() => setFiltersExpanded(!filtersExpanded)}
-              className="flex items-center gap-2"
-              data-testid="button-toggle-filters"
-            >
-              <Filter className="h-4 w-4" />
-              Filter
-              {filtersExpanded ? (
-                <ChevronDown className="h-4 w-4" />
-              ) : (
-                <ChevronRight className="h-4 w-4" />
-              )}
-            </Button>
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground h-4 w-4" />
+            <Input
+              placeholder="Search goals..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="pl-10"
+              data-testid="input-search-goals"
+            />
           </div>
           
           {filtersExpanded && (
