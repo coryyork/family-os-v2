@@ -118,6 +118,44 @@ export default function SettingsPage() {
     }
   }, [teams?.length, teamsLoading]); // Add teamsLoading to prevent validation during loading
 
+  // Handle OAuth redirect callback (for mobile browsers using same-window navigation)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const googleCalendarStatus = params.get('google_calendar');
+    const reason = params.get('reason');
+    
+    if (googleCalendarStatus) {
+      // Clear the URL parameters
+      const newUrl = window.location.pathname;
+      window.history.replaceState({}, '', newUrl);
+      
+      if (googleCalendarStatus === 'connected') {
+        toast({
+          title: "Google Calendar Connected",
+          description: "Your Google Calendar has been successfully connected.",
+        });
+        // Refetch connection status
+        queryClient.invalidateQueries({ queryKey: ["/api/google-calendar/connection"] });
+        queryClient.invalidateQueries({ queryKey: ["/api/google-calendar/calendars"] });
+      } else if (googleCalendarStatus === 'error') {
+        const errorMessages: Record<string, string> = {
+          oauth_denied: "You denied access to Google Calendar.",
+          no_code: "No authorization code received from Google.",
+          no_state: "Invalid authentication state.",
+          config_error: "Server configuration error.",
+          invalid_state: "Invalid or expired authentication state. Please try again.",
+          state_expired: "Authentication expired. Please try again.",
+          token_error: "Failed to get access token from Google.",
+        };
+        toast({
+          title: "Connection Failed",
+          description: errorMessages[reason || ''] || "Failed to connect Google Calendar. Please try again.",
+          variant: "destructive",
+        });
+      }
+    }
+  }, [toast, queryClient]);
+
   const copyRedirectUri = () => {
     if (setupInfo?.redirectUri) {
       navigator.clipboard.writeText(setupInfo.redirectUri);
@@ -157,6 +195,12 @@ export default function SettingsPage() {
     queryKey: ["/api/google-calendar/setup-info"],
   });
 
+  // Detect if user is on mobile
+  const isMobile = () => {
+    return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) ||
+           (window.innerWidth <= 768);
+  };
+
   // Google Calendar connect mutation
   const connectGoogleCalendar = useMutation({
     mutationFn: async () => {
@@ -167,8 +211,20 @@ export default function SettingsPage() {
       if (!response.ok) throw new Error("Failed to get auth URL");
       const { authUrl } = await response.json();
       
-      // Open OAuth popup
+      // On mobile, use same-window navigation (popups are often blocked)
+      if (isMobile()) {
+        window.location.href = authUrl;
+        return; // Navigation will redirect, no need to resolve
+      }
+      
+      // On desktop, use popup
       const popup = window.open(authUrl, "google-auth", "width=500,height=600");
+      
+      // If popup was blocked, fall back to same-window navigation
+      if (!popup || popup.closed || typeof popup.closed === 'undefined') {
+        window.location.href = authUrl;
+        return;
+      }
       
       // Poll for popup closure (indicating success)
       return new Promise<void>((resolve, reject) => {
