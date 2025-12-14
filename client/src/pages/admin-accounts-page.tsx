@@ -2,7 +2,7 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Building2, Users, Target, CheckSquare, Calendar, Clock, Trash2 } from "lucide-react";
+import { Building2, Users, Target, CheckSquare, Calendar, Clock, Trash2, ChevronRight, Shield, UserCog, User as UserIcon } from "lucide-react";
 import { format } from "date-fns";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
@@ -10,6 +10,8 @@ import { useAuth } from "@/hooks/use-auth";
 import { useTeam } from "@/contexts/team-context";
 import { Button } from "@/components/ui/button";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useState } from "react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -24,12 +26,25 @@ interface AccountStats {
   totalTodosCount: number;
 }
 
+interface CompanyUser {
+  id: string;
+  name: string;
+  username: string;
+  email: string;
+  role: "company_admin" | "team_leader" | "team_member";
+  isOwner: boolean | null;
+  joinedAt: string | null;
+  lastLoginAt: string | null;
+}
+
 export default function AdminAccountsPage() {
   const { user } = useAuth();
   const { selectedTeamId, teams, handleTeamChange } = useTeam();
   const { toast } = useToast();
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [accountToDelete, setAccountToDelete] = useState<AccountStats | null>(null);
+  const [usersDialogOpen, setUsersDialogOpen] = useState(false);
+  const [selectedAccount, setSelectedAccount] = useState<AccountStats | null>(null);
 
   // Only allow cory@webware.io to access super admin accounts page
   const isSuperAdmin = user?.username === "cory@webware.io";
@@ -37,6 +52,31 @@ export default function AdminAccountsPage() {
   const { data: accounts = [], isLoading } = useQuery<AccountStats[]>({
     queryKey: ["/api/admin/accounts"],
     enabled: isSuperAdmin,
+  });
+
+  const { data: companyUsers = [], isLoading: usersLoading } = useQuery<CompanyUser[]>({
+    queryKey: ["/api/admin/accounts", selectedAccount?.id, "users"],
+    enabled: usersDialogOpen && !!selectedAccount?.id,
+  });
+
+  const updateRoleMutation = useMutation({
+    mutationFn: async ({ userId, role }: { userId: string; role: string }) => {
+      await apiRequest("PATCH", `/api/admin/accounts/${selectedAccount?.id}/users/${userId}/role`, { role });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/accounts", selectedAccount?.id, "users"] });
+      toast({
+        title: "Role updated",
+        description: "The user's role has been updated.",
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to update role",
+        variant: "destructive",
+      });
+    },
   });
 
   const deleteMutation = useMutation({
@@ -69,6 +109,33 @@ export default function AdminAccountsPage() {
   const handleConfirmDelete = () => {
     if (accountToDelete) {
       deleteMutation.mutate(accountToDelete.id);
+    }
+  };
+
+  const handleAccountClick = (account: AccountStats) => {
+    setSelectedAccount(account);
+    setUsersDialogOpen(true);
+  };
+
+  const getRoleIcon = (role: string) => {
+    switch (role) {
+      case "company_admin":
+        return <Shield className="h-4 w-4 text-amber-500" />;
+      case "team_leader":
+        return <UserCog className="h-4 w-4 text-blue-500" />;
+      default:
+        return <UserIcon className="h-4 w-4 text-muted-foreground" />;
+    }
+  };
+
+  const getRoleLabel = (role: string) => {
+    switch (role) {
+      case "company_admin":
+        return "Admin";
+      case "team_leader":
+        return "Team Leader";
+      default:
+        return "Member";
     }
   };
 
@@ -208,11 +275,17 @@ export default function AdminAccountsPage() {
                             return dateB - dateA;
                           })
                           .map((account) => (
-                          <TableRow key={account.id} data-testid={`row-account-${account.id}`}>
+                          <TableRow 
+                            key={account.id} 
+                            data-testid={`row-account-${account.id}`}
+                            className="cursor-pointer hover:bg-muted/50"
+                            onClick={() => handleAccountClick(account)}
+                          >
                             <TableCell className="font-medium">
                               <div className="flex items-center gap-2">
                                 <Building2 className="h-4 w-4 text-muted-foreground" />
                                 {account.name}
+                                <ChevronRight className="h-4 w-4 text-muted-foreground ml-auto" />
                               </div>
                             </TableCell>
                             <TableCell className="text-center" data-testid={`cell-users-${account.id}`}>
@@ -252,7 +325,10 @@ export default function AdminAccountsPage() {
                               <Button
                                 variant="ghost"
                                 size="sm"
-                                onClick={() => handleDeleteClick(account)}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleDeleteClick(account);
+                                }}
                                 className="h-8 w-8 p-0 text-destructive hover:text-destructive hover:bg-destructive/10"
                                 data-testid={`button-delete-${account.id}`}
                               >
@@ -309,6 +385,94 @@ export default function AdminAccountsPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <Dialog open={usersDialogOpen} onOpenChange={setUsersDialogOpen}>
+        <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Building2 className="h-5 w-5" />
+              {selectedAccount?.name}
+            </DialogTitle>
+            <DialogDescription>
+              Manage users and their roles in this organization
+            </DialogDescription>
+          </DialogHeader>
+          
+          {usersLoading ? (
+            <div className="text-center py-8 text-muted-foreground">
+              Loading users...
+            </div>
+          ) : companyUsers.length === 0 ? (
+            <div className="text-center py-8 text-muted-foreground">
+              No users found in this organization
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {companyUsers.map((companyUser) => (
+                <div 
+                  key={companyUser.id} 
+                  className="flex items-center justify-between p-3 rounded-lg border bg-card"
+                  data-testid={`user-row-${companyUser.id}`}
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="flex items-center justify-center w-10 h-10 rounded-full bg-muted">
+                      {getRoleIcon(companyUser.role)}
+                    </div>
+                    <div>
+                      <div className="font-medium flex items-center gap-2">
+                        {companyUser.name || "Unnamed User"}
+                        {companyUser.isOwner && (
+                          <Badge variant="outline" className="text-xs">Owner</Badge>
+                        )}
+                      </div>
+                      <div className="text-sm text-muted-foreground">
+                        {companyUser.email || companyUser.username}
+                      </div>
+                      {companyUser.lastLoginAt && (
+                        <div className="text-xs text-muted-foreground mt-0.5">
+                          Last login: {format(new Date(companyUser.lastLoginAt), "MMM d, yyyy h:mm a")}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  
+                  <div className="flex items-center gap-2">
+                    <Select
+                      value={companyUser.role}
+                      onValueChange={(value) => updateRoleMutation.mutate({ userId: companyUser.id, role: value })}
+                      disabled={updateRoleMutation.isPending}
+                    >
+                      <SelectTrigger className="w-[140px]" data-testid={`select-role-${companyUser.id}`}>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="company_admin">
+                          <div className="flex items-center gap-2">
+                            <Shield className="h-4 w-4 text-amber-500" />
+                            Admin
+                          </div>
+                        </SelectItem>
+                        <SelectItem value="team_leader">
+                          <div className="flex items-center gap-2">
+                            <UserCog className="h-4 w-4 text-blue-500" />
+                            Team Leader
+                          </div>
+                        </SelectItem>
+                        <SelectItem value="team_member">
+                          <div className="flex items-center gap-2">
+                            <UserIcon className="h-4 w-4 text-muted-foreground" />
+                            Member
+                          </div>
+                        </SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

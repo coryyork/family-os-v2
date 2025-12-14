@@ -10834,6 +10834,69 @@ Example output:
     }
   });
 
+  // Get users for a specific company (super admin only)
+  app.get("/api/admin/accounts/:id/users", requireSuperAdmin, async (req, res, next) => {
+    try {
+      const { id: companyId } = req.params;
+      
+      // Get all user-company relationships with user details
+      const companyUsersWithRoles = await db
+        .select({
+          id: users.id,
+          name: users.name,
+          username: users.username,
+          email: users.email,
+          role: userCompanies.role,
+          isOwner: userCompanies.isOwner,
+          joinedAt: userCompanies.joinedAt,
+          lastLoginAt: users.lastLoginAt,
+        })
+        .from(userCompanies)
+        .innerJoin(users, eq(userCompanies.userId, users.id))
+        .where(eq(userCompanies.companyId, companyId));
+      
+      res.json(companyUsersWithRoles);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Update user role in a company (super admin only)
+  app.patch("/api/admin/accounts/:companyId/users/:userId/role", requireSuperAdmin, async (req, res, next) => {
+    try {
+      const { companyId, userId } = req.params;
+      const { role } = req.body;
+      
+      // Validate role
+      const validRoles = ["company_admin", "team_leader", "team_member"];
+      if (!role || !validRoles.includes(role)) {
+        return res.status(400).json({ error: "Invalid role. Must be one of: company_admin, team_leader, team_member" });
+      }
+      
+      // Verify the user-company relationship exists
+      const existingLink = await db.query.userCompanies.findFirst({
+        where: (uc, { and: andWhere, eq: eqWhere }) => andWhere(
+          eqWhere(uc.companyId, companyId),
+          eqWhere(uc.userId, userId)
+        )
+      });
+      
+      if (!existingLink) {
+        return res.status(404).json({ error: "User is not a member of this organization" });
+      }
+      
+      // Update the role in user_companies table
+      await db
+        .update(userCompanies)
+        .set({ role })
+        .where(and(eq(userCompanies.companyId, companyId), eq(userCompanies.userId, userId)));
+      
+      res.json({ success: true, message: "User role updated successfully" });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Helper function to broadcast presence updates
   function broadcastPresenceUpdate(companyId: string, userId: string, isOnline: boolean) {
     const message = JSON.stringify({
