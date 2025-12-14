@@ -224,17 +224,19 @@ export default function CalendarPage() {
     dragOffset: { x: 0, y: 0 }
   });
 
-  // Quick todo creation state
+  // Quick todo/event creation state
   const [quickTodoState, setQuickTodoState] = useState<{
     isCreating: boolean;
     selectedDate: Date | null;
     selectedTime: { hour: number; minute: number } | null;
     title: string;
+    creationType: "todo" | "google-calendar";
   }>({
     isCreating: false,
     selectedDate: null,
     selectedTime: null,
-    title: ""
+    title: "",
+    creationType: "todo"
   });
 
   // Refs for scroll containers
@@ -368,7 +370,8 @@ export default function CalendarPage() {
         isCreating: false,
         selectedDate: null,
         selectedTime: null,
-        title: ""
+        title: "",
+        creationType: "todo"
       });
       toast({
         title: "Success",
@@ -400,7 +403,8 @@ export default function CalendarPage() {
       isCreating: true,
       selectedDate: date,
       selectedTime: { hour, minute: 0 },
-      title: ""
+      title: "",
+      creationType: "todo"
     });
   };
 
@@ -434,8 +438,71 @@ export default function CalendarPage() {
       isCreating: false,
       selectedDate: null,
       selectedTime: null,
-      title: ""
+      title: "",
+      creationType: "todo"
     });
+  };
+
+  // Create Google Calendar event mutation
+  const createGoogleEventMutation = useMutation({
+    mutationFn: async (eventData: { summary: string; startDateTime: string; endDateTime: string }) => {
+      const res = await apiRequest("POST", "/api/google-calendar/events", eventData);
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/google-calendar/events'] });
+      setQuickTodoState({
+        isCreating: false,
+        selectedDate: null,
+        selectedTime: null,
+        title: "",
+        creationType: "todo"
+      });
+      toast({
+        title: "Success",
+        description: "Google Calendar event created successfully",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: `Failed to create event: ${error.message}`,
+        variant: "destructive",
+      });
+    }
+  });
+
+  // Handler for creating the quick event (todo or google calendar)
+  const handleQuickEventSubmit = () => {
+    if (!quickTodoState.title.trim() || !quickTodoState.selectedDate || !quickTodoState.selectedTime || !user) {
+      return;
+    }
+
+    const startDateTime = setHours(
+      setMinutes(quickTodoState.selectedDate, quickTodoState.selectedTime.minute), 
+      quickTodoState.selectedTime.hour
+    );
+    const endDateTime = setHours(
+      setMinutes(quickTodoState.selectedDate, quickTodoState.selectedTime.minute), 
+      quickTodoState.selectedTime.hour + 1
+    );
+
+    if (quickTodoState.creationType === "google-calendar") {
+      createGoogleEventMutation.mutate({
+        summary: quickTodoState.title,
+        startDateTime: startDateTime.toISOString(),
+        endDateTime: endDateTime.toISOString()
+      });
+    } else {
+      if (!selectedTeamId) return;
+      createTodoMutation.mutate({
+        title: quickTodoState.title,
+        assigneeId: user.id,
+        teamId: selectedTeamId,
+        startDate: startDateTime.toISOString(),
+        dueDate: endDateTime.toISOString()
+      });
+    }
   };
 
   // Fetch team members
@@ -3450,12 +3517,14 @@ export default function CalendarPage() {
         </main>
       </div>
       
-      {/* Quick Todo Creation Overlay */}
+      {/* Quick Todo/Event Creation Overlay */}
       {quickTodoState.isCreating && quickTodoState.selectedDate && quickTodoState.selectedTime && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" data-testid="quick-todo-overlay">
           <div className="bg-white dark:bg-card rounded-lg shadow-lg p-6 w-full max-w-md mx-4">
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-semibold">Create Todo</h3>
+              <h3 className="text-lg font-semibold">
+                {quickTodoState.creationType === "todo" ? "Create Todo" : "Create Calendar Event"}
+              </h3>
               <Button
                 variant="ghost"
                 size="sm"
@@ -3467,6 +3536,46 @@ export default function CalendarPage() {
             </div>
             
             <div className="space-y-4">
+              {/* Type Toggle */}
+              <div className="flex rounded-lg border overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setQuickTodoState(prev => ({ ...prev, creationType: "todo" }))}
+                  className={cn(
+                    "flex-1 px-4 py-2 text-sm font-medium transition-colors flex items-center justify-center gap-2",
+                    quickTodoState.creationType === "todo"
+                      ? "bg-amber-500 text-white"
+                      : "bg-muted hover:bg-muted/80 text-muted-foreground"
+                  )}
+                  data-testid="button-toggle-todo"
+                >
+                  <CheckSquare className="h-4 w-4" />
+                  Todo
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setQuickTodoState(prev => ({ ...prev, creationType: "google-calendar" }))}
+                  disabled={!googleCalendarConnection?.connected}
+                  className={cn(
+                    "flex-1 px-4 py-2 text-sm font-medium transition-colors flex items-center justify-center gap-2",
+                    quickTodoState.creationType === "google-calendar"
+                      ? "bg-blue-500 text-white"
+                      : "bg-muted hover:bg-muted/80 text-muted-foreground",
+                    !googleCalendarConnection?.connected && "opacity-50 cursor-not-allowed"
+                  )}
+                  data-testid="button-toggle-google-calendar"
+                >
+                  <Calendar className="h-4 w-4" />
+                  Google Calendar
+                </button>
+              </div>
+
+              {!googleCalendarConnection?.connected && quickTodoState.creationType === "todo" && (
+                <p className="text-xs text-muted-foreground">
+                  Connect Google Calendar in settings to create calendar events
+                </p>
+              )}
+
               <div>
                 <label className="text-sm text-muted-foreground">
                   {format(quickTodoState.selectedDate, "EEEE, MMMM d, yyyy")} at{" "}
@@ -3480,17 +3589,20 @@ export default function CalendarPage() {
               
               <input
                 type="text"
-                placeholder="What needs to be done?"
+                placeholder={quickTodoState.creationType === "todo" ? "What needs to be done?" : "Event title"}
                 value={quickTodoState.title}
                 onChange={(e) => setQuickTodoState(prev => ({ ...prev, title: e.target.value }))}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
-                    handleQuickTodoSubmit();
+                    handleQuickEventSubmit();
                   } else if (e.key === 'Escape') {
                     handleQuickTodoCancel();
                   }
                 }}
-                className="w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-amber-500 dark:bg-muted dark:border-muted-foreground/20"
+                className={cn(
+                  "w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 dark:bg-muted dark:border-muted-foreground/20",
+                  quickTodoState.creationType === "todo" ? "focus:ring-amber-500" : "focus:ring-blue-500"
+                )}
                 autoFocus
                 data-testid="input-quick-todo-title"
               />
@@ -3504,11 +3616,16 @@ export default function CalendarPage() {
                   Cancel
                 </Button>
                 <Button
-                  onClick={handleQuickTodoSubmit}
-                  disabled={!quickTodoState.title.trim() || createTodoMutation.isPending}
+                  onClick={handleQuickEventSubmit}
+                  disabled={!quickTodoState.title.trim() || createTodoMutation.isPending || createGoogleEventMutation.isPending}
+                  className={quickTodoState.creationType === "google-calendar" ? "bg-blue-500 hover:bg-blue-600" : ""}
                   data-testid="button-create-quick-todo"
                 >
-                  {createTodoMutation.isPending ? "Creating..." : "Create Todo"}
+                  {(createTodoMutation.isPending || createGoogleEventMutation.isPending) 
+                    ? "Creating..." 
+                    : quickTodoState.creationType === "todo" 
+                      ? "Create Todo" 
+                      : "Create Event"}
                 </Button>
               </div>
             </div>
