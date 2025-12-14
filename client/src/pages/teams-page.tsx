@@ -19,7 +19,7 @@ import { Switch } from "@/components/ui/switch";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Plus, Users, Settings, Crown, Loader2, Trash2, Lock, UserPlus, X, Edit2, Check, Copy, Download, Share2, Link2, QrCode } from "lucide-react";
+import { Plus, Users, Settings, Crown, Loader2, Trash2, Lock, UserPlus, X, Edit2, Check, Copy, Download, Share2, Link2, QrCode, Search } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import QRCode from "qrcode";
 
@@ -50,6 +50,7 @@ export default function TeamsPage() {
   const [teamToDelete, setTeamToDelete] = useState<Team | null>(null);
   const [editingTeamId, setEditingTeamId] = useState<string | null>(null);
   const [editingTeamName, setEditingTeamName] = useState<string>("");
+  const [searchQuery, setSearchQuery] = useState<string>("");
 
   // Fetch all teams in the user's company
   const { data: teams, isLoading: teamsLoading } = useQuery<Team[]>({
@@ -366,6 +367,12 @@ export default function TeamsPage() {
     const isUserLeader = team.leaderId === user?.id;
     
     return isUserMember || isUserLeader;
+  }).filter(team => {
+    // Filter by search query
+    if (!searchQuery.trim()) return true;
+    const query = searchQuery.toLowerCase();
+    return team.name.toLowerCase().includes(query) || 
+           (team.description?.toLowerCase().includes(query) ?? false);
   });
 
   return (
@@ -386,13 +393,25 @@ export default function TeamsPage() {
         
         <main className="flex-1 overflow-y-auto p-6">
           <div className="max-w-6xl mx-auto space-y-6">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
               <div>
                 <h1 className="text-3xl font-bold text-foreground">Teams</h1>
                 <p className="text-muted-foreground mt-1">
                   Manage teams and team members in your organization
                 </p>
               </div>
+              
+              <div className="flex items-center gap-3">
+                <div className="relative">
+                  <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground h-4 w-4" />
+                  <Input
+                    placeholder="Search teams..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="pl-10 w-64"
+                    data-testid="input-search-teams"
+                  />
+                </div>
               
               <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
                 <DialogTrigger asChild>
@@ -493,6 +512,7 @@ export default function TeamsPage() {
                   </Form>
                 </DialogContent>
               </Dialog>
+              </div>
             </div>
 
             {displayTeams.length === 0 ? (
