@@ -518,130 +518,89 @@ export default function TeamsPage() {
                   const isUserMember = teams?.some(userTeam => userTeam.id === team.id);
                   
                   return (
-                    <Card key={team.id} data-testid={`card-team-${index}`} className="group">
-                      <CardHeader className="pb-3">
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center space-x-2 flex-1">
-                            {editingTeamId === team.id ? (
-                              <div className="flex items-center space-x-2 flex-1">
-                                <Input
-                                  value={editingTeamName}
-                                  onChange={(e) => setEditingTeamName(e.target.value)}
-                                  onKeyDown={(e) => {
-                                    if (e.key === 'Enter') {
-                                      saveTeamName(team.id);
-                                    } else if (e.key === 'Escape') {
-                                      cancelEditingTeam();
-                                    }
-                                  }}
-                                  className="h-8 flex-1"
-                                  autoFocus
-                                  data-testid={`input-edit-team-name-${index}`}
-                                />
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  onClick={() => saveTeamName(team.id)}
-                                  disabled={updateTeamMutation.isPending}
-                                  className="h-8 w-8 p-0"
-                                  data-testid={`button-save-team-name-${index}`}
-                                >
-                                  <Check className="h-4 w-4 text-green-600" />
-                                </Button>
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  onClick={cancelEditingTeam}
-                                  disabled={updateTeamMutation.isPending}
-                                  className="h-8 w-8 p-0"
-                                  data-testid={`button-cancel-edit-team-name-${index}`}
-                                >
-                                  <X className="h-4 w-4 text-destructive" />
-                                </Button>
-                              </div>
-                            ) : (
-                              <div className="flex items-center space-x-2">
-                                <div className="flex items-center space-x-2">
-                                  <CardTitle className="text-lg font-semibold" data-testid={`text-team-name-${index}`}>
+                    <Card key={team.id} data-testid={`card-team-${index}`} className="group hover:shadow-md transition-shadow">
+                      <CardHeader className="pb-2">
+                        {editingTeamId === team.id ? (
+                          <div className="flex items-center gap-2">
+                            <Input
+                              value={editingTeamName}
+                              onChange={(e) => setEditingTeamName(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') saveTeamName(team.id);
+                                else if (e.key === 'Escape') cancelEditingTeam();
+                              }}
+                              className="h-9 flex-1"
+                              autoFocus
+                              data-testid={`input-edit-team-name-${index}`}
+                            />
+                            <Button size="icon" variant="ghost" onClick={() => saveTeamName(team.id)} disabled={updateTeamMutation.isPending} className="h-9 w-9" data-testid={`button-save-team-name-${index}`}>
+                              <Check className="h-4 w-4 text-green-600" />
+                            </Button>
+                            <Button size="icon" variant="ghost" onClick={cancelEditingTeam} disabled={updateTeamMutation.isPending} className="h-9 w-9" data-testid={`button-cancel-edit-team-name-${index}`}>
+                              <X className="h-4 w-4 text-destructive" />
+                            </Button>
+                          </div>
+                        ) : (
+                          <>
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="flex-1 min-w-0">
+                                <div className="flex items-center gap-2">
+                                  <CardTitle className="text-lg font-semibold truncate" data-testid={`text-team-name-${index}`}>
                                     {team.name}
                                   </CardTitle>
                                   {team.isPrivate && (
-                                    <Lock className="h-4 w-4 text-muted-foreground" data-testid={`icon-private-${index}`} />
+                                    <Lock className="h-4 w-4 text-muted-foreground flex-shrink-0" data-testid={`icon-private-${index}`} />
                                   )}
                                   {(user?.role === 'company_admin' || isUserTeamLeader) && (
-                                    <Button
-                                      size="sm"
-                                      variant="ghost"
-                                      onClick={() => startEditingTeam(team)}
-                                      className="h-6 w-6 p-0 opacity-0 group-hover:opacity-100 hover:bg-muted"
-                                      data-testid={`button-edit-team-name-${index}`}
-                                    >
+                                    <Button size="icon" variant="ghost" onClick={() => startEditingTeam(team)} className="h-6 w-6 opacity-0 group-hover:opacity-100 flex-shrink-0" data-testid={`button-edit-team-name-${index}`}>
                                       <Edit2 className="h-3 w-3" />
                                     </Button>
                                   )}
                                 </div>
-                                <div className="flex items-center space-x-1">
-                                  {isUserTeamLeader && (
-                                    <Badge variant="default" className="text-xs bg-amber-500 hover:bg-amber-600 text-white" data-testid={`badge-leader-${index}`}>
-                                      <Crown className="h-3 w-3 mr-1" />
-                                      Leader
-                                    </Badge>
-                                  )}
-                                  {isUserMember && !isUserTeamLeader && (
-                                    <Badge variant="secondary" className="text-xs bg-green-100 text-green-800 hover:bg-green-200" data-testid={`badge-member-${index}`}>
-                                      <Users className="h-3 w-3 mr-1" />
-                                      Member
-                                    </Badge>
-                                  )}
-                                </div>
+                                {team.description && (
+                                  <CardDescription className="mt-1 line-clamp-2" data-testid={`text-team-description-${index}`}>
+                                    {team.description}
+                                  </CardDescription>
+                                )}
                               </div>
-                            )}
-                          </div>
-                          
-                          <div className="flex items-center gap-2">
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => openMembersDialog(team.id)}
-                              className="hover:bg-muted"
-                              data-testid={`button-manage-members-${index}`}
-                            >
-                              <Settings className="h-4 w-4" />
-                            </Button>
-                            {user?.role === 'company_admin' && (
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => openDeleteDialog(team)}
-                                className="text-destructive hover:text-destructive hover:bg-destructive/10"
-                                data-testid={`button-delete-team-${index}`}
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </Button>
-                            )}
-                          </div>
-                        </div>
-                        
-                        {team.description && (
-                          <CardDescription data-testid={`text-team-description-${index}`}>
-                            {team.description}
-                          </CardDescription>
+                              <div className="flex items-center gap-1 flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
+                                <Button variant="ghost" size="icon" onClick={() => openMembersDialog(team.id)} className="h-8 w-8" title="Manage team" data-testid={`button-manage-members-${index}`}>
+                                  <Settings className="h-4 w-4" />
+                                </Button>
+                                {user?.role === 'company_admin' && (
+                                  <Button variant="ghost" size="icon" onClick={() => openDeleteDialog(team)} className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive/10" title="Delete team" data-testid={`button-delete-team-${index}`}>
+                                    <Trash2 className="h-4 w-4" />
+                                  </Button>
+                                )}
+                              </div>
+                            </div>
+                          </>
                         )}
                       </CardHeader>
                       
-                      <CardContent className="pt-0">
+                      <CardContent className="pt-2">
                         <div className="flex items-center justify-between">
-                          <div className="flex items-center space-x-2">
-                            <Users className="h-4 w-4 text-muted-foreground" />
-                            <span className="text-sm text-muted-foreground">
-                              Team Members
-                            </span>
+                          <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
+                              <Users className="h-4 w-4" />
+                              <span>Team</span>
+                            </div>
                           </div>
-                          
-                          <div className="flex items-center space-x-1">
+                          <div className="flex items-center gap-1.5">
+                            {isUserTeamLeader && (
+                              <Badge className="text-xs bg-amber-100 text-amber-700 hover:bg-amber-100 border-amber-200" data-testid={`badge-leader-${index}`}>
+                                <Crown className="h-3 w-3 mr-1" />
+                                Leader
+                              </Badge>
+                            )}
+                            {isUserMember && !isUserTeamLeader && (
+                              <Badge variant="secondary" className="text-xs bg-green-50 text-green-700 hover:bg-green-50 border-green-200" data-testid={`badge-member-${index}`}>
+                                Member
+                              </Badge>
+                            )}
                             {!isUserMember && (
-                              <Badge variant="outline" className="text-xs text-gray-500 border-gray-300" data-testid={`badge-not-member-${index}`}>
-                                Not a Member
+                              <Badge variant="outline" className="text-xs text-muted-foreground" data-testid={`badge-not-member-${index}`}>
+                                Not a member
                               </Badge>
                             )}
                           </div>
