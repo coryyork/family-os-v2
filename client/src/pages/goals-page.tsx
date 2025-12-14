@@ -20,7 +20,7 @@ interface GoalWithMilestones extends Goal {
 }
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
-import { Target, Search, Plus, Calendar, User as UserIcon, CheckCircle2, Circle, Trash2, Eye, ChevronDown, ChevronRight, Building2, TrendingUp, Filter } from "lucide-react";
+import { Target, Search, Plus, Calendar, User as UserIcon, CheckCircle2, Circle, Trash2, Eye, ChevronDown, ChevronRight, Building2, TrendingUp, Filter, Sparkles, RefreshCw } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar as CalendarComponent } from "@/components/ui/calendar";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -461,6 +461,9 @@ export default function GoalsPage() {
   const [expandedGoals, setExpandedGoals] = useState<Record<string, boolean>>({});
   const [collapsedCompanySection, setCollapsedCompanySection] = useState<boolean>(false);
   const [filtersExpanded, setFiltersExpanded] = useState<boolean>(false);
+  const [aiSummaryExpanded, setAiSummaryExpanded] = useState<boolean>(false);
+  const [aiSummary, setAiSummary] = useState<string>("");
+  const [aiSummaryGeneratedAt, setAiSummaryGeneratedAt] = useState<Date | null>(null);
 
 
   // Get team members for current team
@@ -473,6 +476,29 @@ export default function GoalsPage() {
   const { data: goals, isLoading } = useQuery<GoalWithMilestones[]>({
     queryKey: ["/api/teams", selectedTeamId, "goals"],
     enabled: !!selectedTeamId
+  });
+
+  // AI Summary mutation
+  const generateAiSummaryMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest("POST", `/api/teams/${selectedTeamId}/goals/ai-summary`);
+      return await res.json();
+    },
+    onSuccess: (data) => {
+      setAiSummary(data.summary);
+      setAiSummaryGeneratedAt(new Date(data.generatedAt));
+      toast({
+        title: "AI Summary Generated",
+        description: "Your team goals summary is ready",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: "Failed to generate AI summary",
+        variant: "destructive",
+      });
+    },
   });
 
 
@@ -1078,6 +1104,81 @@ export default function GoalsPage() {
                     </div>
                   </div>
                 </div>
+
+                {/* AI Summary Banner */}
+                {selectedTeamId && selectedTeamId !== "ALL" && (
+                  <Collapsible open={aiSummaryExpanded} onOpenChange={setAiSummaryExpanded}>
+                    <Card className="border border-purple-200 dark:border-purple-800 bg-gradient-to-r from-purple-50 to-indigo-50 dark:from-purple-950/30 dark:to-indigo-950/30">
+                      <CollapsibleTrigger asChild>
+                        <div className="flex items-center justify-between p-4 cursor-pointer hover:bg-purple-100/50 dark:hover:bg-purple-900/20 transition-colors" data-testid="button-toggle-ai-summary">
+                          <div className="flex items-center space-x-2">
+                            <Sparkles className="h-5 w-5 text-purple-600 dark:text-purple-400" />
+                            <span className="text-sm font-medium text-purple-700 dark:text-purple-300">AI Goals Summary</span>
+                            {aiSummaryGeneratedAt && (
+                              <span className="text-xs text-muted-foreground">
+                                (Generated {format(aiSummaryGeneratedAt, 'MMM d, h:mm a')})
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2">
+                            {aiSummaryExpanded && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  generateAiSummaryMutation.mutate();
+                                }}
+                                disabled={generateAiSummaryMutation.isPending}
+                                className="h-7 px-2 text-purple-600 hover:text-purple-700 hover:bg-purple-100 dark:hover:bg-purple-900/50"
+                                data-testid="button-refresh-ai-summary"
+                              >
+                                <RefreshCw className={`h-4 w-4 ${generateAiSummaryMutation.isPending ? 'animate-spin' : ''}`} />
+                              </Button>
+                            )}
+                            {aiSummaryExpanded ? (
+                              <ChevronDown className="h-4 w-4 text-purple-600" />
+                            ) : (
+                              <ChevronRight className="h-4 w-4 text-purple-600" />
+                            )}
+                          </div>
+                        </div>
+                      </CollapsibleTrigger>
+                      <CollapsibleContent>
+                        <CardContent className="pt-0 pb-4 px-4">
+                          {!aiSummary && !generateAiSummaryMutation.isPending ? (
+                            <div className="text-center py-6">
+                              <Sparkles className="h-10 w-10 text-purple-300 mx-auto mb-3" />
+                              <p className="text-sm text-muted-foreground mb-4">
+                                Get AI-powered insights about your team's goal performance
+                              </p>
+                              <Button
+                                onClick={() => generateAiSummaryMutation.mutate()}
+                                disabled={generateAiSummaryMutation.isPending}
+                                className="bg-gradient-to-r from-purple-500 to-indigo-500 hover:from-purple-600 hover:to-indigo-600"
+                                data-testid="button-generate-ai-summary"
+                              >
+                                <Sparkles className="h-4 w-4 mr-2" />
+                                Generate Summary
+                              </Button>
+                            </div>
+                          ) : generateAiSummaryMutation.isPending ? (
+                            <div className="text-center py-6">
+                              <RefreshCw className="h-8 w-8 text-purple-400 mx-auto mb-3 animate-spin" />
+                              <p className="text-sm text-muted-foreground">Analyzing your goals...</p>
+                            </div>
+                          ) : (
+                            <div className="prose prose-sm dark:prose-invert max-w-none">
+                              <div className="whitespace-pre-wrap text-sm text-gray-700 dark:text-gray-300 leading-relaxed">
+                                {aiSummary}
+                              </div>
+                            </div>
+                          )}
+                        </CardContent>
+                      </CollapsibleContent>
+                    </Card>
+                  </Collapsible>
+                )}
 
         {/* Search */}
         <div className="relative">

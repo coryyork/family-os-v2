@@ -40,7 +40,9 @@ import {
   Pencil,
   Play,
   Plus,
+  RefreshCw,
   Save, 
+  Sparkles,
   Square,
   Target, 
   Trash2,
@@ -748,6 +750,11 @@ export default function GoalDetailsPage() {
   // File upload state
   const [isUploadingFile, setIsUploadingFile] = useState(false);
   
+  // AI Analysis state
+  const [showAiAnalysis, setShowAiAnalysis] = useState(false);
+  const [aiAnalysis, setAiAnalysis] = useState<string>("");
+  const [aiAnalysisGeneratedAt, setAiAnalysisGeneratedAt] = useState<Date | null>(null);
+  
 
   // Fetch goal details
   const { data: goal, isLoading, error } = useQuery<GoalWithDetails>({
@@ -889,6 +896,29 @@ export default function GoalDetailsPage() {
         title: "Delete failed", 
         description: error.message || "Failed to delete file",
         variant: "destructive" 
+      });
+    },
+  });
+
+  // AI Analysis mutation
+  const generateAiAnalysisMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest("POST", `/api/goals/${goalId}/ai-analysis`);
+      return await res.json();
+    },
+    onSuccess: (data) => {
+      setAiAnalysis(data.summary);
+      setAiAnalysisGeneratedAt(new Date(data.generatedAt));
+      toast({
+        title: "AI Analysis Generated",
+        description: "Your goal analysis is ready",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: "Failed to generate AI analysis",
+        variant: "destructive",
       });
     },
   });
@@ -1506,12 +1536,95 @@ export default function GoalDetailsPage() {
                   <ArrowLeft className="h-4 w-4 mr-2" />
                   Back to Goals
                 </Button>
-                <FollowButton
-                  entityType="goal"
-                  entityId={goalId!}
-                  entityTitle={goal.title}
-                />
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setShowAiAnalysis(true);
+                      if (!aiAnalysis) {
+                        generateAiAnalysisMutation.mutate();
+                      }
+                    }}
+                    disabled={generateAiAnalysisMutation.isPending}
+                    className="text-purple-600 border-purple-200 hover:bg-purple-50 dark:hover:bg-purple-950/50"
+                    data-testid="button-ai-analysis"
+                  >
+                    {generateAiAnalysisMutation.isPending ? (
+                      <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
+                    ) : (
+                      <Sparkles className="h-4 w-4 mr-2" />
+                    )}
+                    AI Analysis
+                  </Button>
+                  <FollowButton
+                    entityType="goal"
+                    entityId={goalId!}
+                    entityTitle={goal.title}
+                  />
+                </div>
               </div>
+
+              {/* AI Analysis Dialog */}
+              <Dialog open={showAiAnalysis} onOpenChange={setShowAiAnalysis}>
+                <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
+                  <DialogHeader>
+                    <DialogTitle className="flex items-center gap-2">
+                      <Sparkles className="h-5 w-5 text-purple-600" />
+                      AI Goal Analysis
+                      {aiAnalysisGeneratedAt && (
+                        <span className="text-xs font-normal text-muted-foreground ml-2">
+                          Generated {format(aiAnalysisGeneratedAt, 'MMM d, h:mm a')}
+                        </span>
+                      )}
+                    </DialogTitle>
+                  </DialogHeader>
+                  <div className="mt-4">
+                    {generateAiAnalysisMutation.isPending ? (
+                      <div className="text-center py-8">
+                        <RefreshCw className="h-10 w-10 text-purple-400 mx-auto mb-4 animate-spin" />
+                        <p className="text-muted-foreground">Analyzing your goal...</p>
+                      </div>
+                    ) : aiAnalysis ? (
+                      <div className="space-y-4">
+                        <div className="prose prose-sm dark:prose-invert max-w-none">
+                          <div className="whitespace-pre-wrap text-sm text-gray-700 dark:text-gray-300 leading-relaxed">
+                            {aiAnalysis}
+                          </div>
+                        </div>
+                        <div className="flex justify-end pt-4 border-t">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => generateAiAnalysisMutation.mutate()}
+                            disabled={generateAiAnalysisMutation.isPending}
+                            className="text-purple-600"
+                            data-testid="button-refresh-ai-analysis"
+                          >
+                            <RefreshCw className="h-4 w-4 mr-2" />
+                            Regenerate
+                          </Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="text-center py-8">
+                        <Sparkles className="h-10 w-10 text-purple-300 mx-auto mb-4" />
+                        <p className="text-muted-foreground mb-4">
+                          Get AI-powered insights about this goal's performance
+                        </p>
+                        <Button
+                          onClick={() => generateAiAnalysisMutation.mutate()}
+                          className="bg-gradient-to-r from-purple-500 to-indigo-500 hover:from-purple-600 hover:to-indigo-600"
+                          data-testid="button-generate-ai-analysis"
+                        >
+                          <Sparkles className="h-4 w-4 mr-2" />
+                          Generate Analysis
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                </DialogContent>
+              </Dialog>
 
               {/* Goal Title */}
               <div className="mb-6">
