@@ -10846,7 +10846,7 @@ Example output:
           name: users.name,
           username: users.username,
           role: users.role,
-          lastLoginAt: users.lastLoginAt,
+          lastLogin: users.lastLogin,
           createdAt: users.createdAt,
         })
         .from(users)
@@ -10889,7 +10889,7 @@ Example output:
           role: ucInfo?.role || u.role || "team_member",
           isOwner: ucInfo?.isOwner || false,
           joinedAt: ucInfo?.joinedAt || u.createdAt,
-          lastLoginAt: u.lastLoginAt,
+          lastLoginAt: u.lastLogin,
         };
       });
       
