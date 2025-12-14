@@ -229,8 +229,8 @@ export function AIChatWidget() {
                   <div className="flex-1 flex flex-col justify-center">
                     <p className="text-xs font-medium text-muted-foreground mb-3 px-1">Try asking...</p>
                     <div 
-                      className="flex gap-3 overflow-x-auto pb-3 px-1 snap-x snap-mandatory scrollbar-hide"
-                      style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
+                      className="flex gap-3 overflow-x-auto pb-3 px-1 snap-x snap-mandatory scrollbar-hide touch-pan-x"
+                      style={{ scrollbarWidth: 'none', msOverflowStyle: 'none', WebkitOverflowScrolling: 'touch' }}
                     >
                       {SUGGESTED_PROMPTS.map((item, idx) => {
                         const Icon = item.icon;
