@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAI } from "@/contexts/ai-context";
 import { Button } from "@/components/ui/button";
@@ -41,11 +41,13 @@ const SUGGESTED_PROMPTS = [
 ];
 
 function PromptCarousel({ onSelectPrompt, disabled }: { onSelectPrompt: (prompt: string) => void; disabled: boolean }) {
-  const [emblaRef, emblaApi] = useEmblaCarousel({
-    align: 'start',
-    containScroll: 'trimSnaps',
+  const emblaOptions = useMemo(() => ({
+    align: 'start' as const,
+    containScroll: 'trimSnaps' as const,
     dragFree: true,
-  });
+  }), []);
+  
+  const [emblaRef, emblaApi] = useEmblaCarousel(emblaOptions);
   
   const [canScrollPrev, setCanScrollPrev] = useState(false);
   const [canScrollNext, setCanScrollNext] = useState(true);
