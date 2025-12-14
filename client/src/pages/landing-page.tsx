@@ -22,8 +22,7 @@ import {
   Lightbulb,
   Building2,
   Video,
-  GitBranch,
-  Mail
+  GitBranch
 } from "lucide-react";
 import heroImage from "@assets/stock_images/diverse_team_collabo_65148d16.jpg";
 import meetingImage from "@assets/stock_images/business_team_meetin_f5469ec8.jpg";
@@ -74,8 +73,7 @@ export default function LandingPage() {
       "Todo Templates Library",
       "Video Conferencing",
       "Process Mapping",
-      "Multi-Organization Support",
-      "Limitless AI Integration"
+      "Multi-Organization Support"
     ]
   };
   const features = [
@@ -148,11 +146,6 @@ export default function LandingPage() {
       icon: <Calendar className="h-6 w-6" />,
       title: "Google Calendar",
       description: "Read-only Google Calendar integration to view your schedule alongside tasks and meetings.",
-    },
-    {
-      icon: <Mail className="h-6 w-6" />,
-      title: "Email-to-Todo",
-      description: "Forward emails to create todos automatically. SendGrid integration for seamless task capture.",
     },
     {
       icon: <Calendar className="h-6 w-6" />,
