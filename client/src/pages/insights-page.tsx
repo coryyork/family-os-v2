@@ -7,6 +7,7 @@ import Header from "@/components/layout/header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Plus, BarChart3, TrendingUp, RefreshCw } from "lucide-react";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, PieChart, Pie, Cell } from "recharts";
 
@@ -14,6 +15,23 @@ type InsightTab = "rocks" | "meetings" | "todos" | "issues";
 type TeamFilter = "all" | string;
 type TypeFilter = "all" | string;
 type TimePeriodFilter = "current_quarter" | "this_month" | "last_30_days" | "this_year";
+
+interface RockStats {
+  totalRocks: number;
+  onTrack: number;
+  offTrack: number;
+  completed: number;
+  cancelled: number;
+  completionRate: number;
+}
+
+interface MilestoneProgress {
+  totalMilestones: number;
+  completedMilestones: number;
+  remainingMilestones: number;
+  completionPercent: number;
+  progressData: Array<{ date: string; actual: number; target: number }>;
+}
 
 export default function InsightsPage() {
   const { user } = useAuth();
@@ -23,40 +41,36 @@ export default function InsightsPage() {
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
   const [timePeriodFilter, setTimePeriodFilter] = useState<TimePeriodFilter>("current_quarter");
 
-  // Mock data for rock progress
-  const rockProgressData = {
-    completionRate: 9,
-    totalRocks: 195,
-    onTrack: 42,
-    offTrack: 58,
-    completed: 64,
-    canceled: 31,
+  const { data: rockStats, isLoading: rocksLoading, refetch: refetchRocks } = useQuery<RockStats>({
+    queryKey: ['/api/insights/rocks', { teamId: teamFilter, timePeriod: timePeriodFilter }],
+  });
+
+  const { data: milestoneProgress, isLoading: milestonesLoading, refetch: refetchMilestones } = useQuery<MilestoneProgress>({
+    queryKey: ['/api/insights/milestones', { teamId: teamFilter, timePeriod: timePeriodFilter }],
+  });
+
+  const handleRefresh = () => {
+    refetchRocks();
+    refetchMilestones();
   };
 
-  // Mock data for milestone progress
-  const milestoneProgressData = [
-    { date: "Sep 29", actual: 900, target: 1000 },
-    { date: "Oct 6", actual: 850, target: 950 },
-    { date: "Oct 13", actual: 820, target: 920 },
-    { date: "Oct 20", actual: 780, target: 880 },
-    { date: "Oct 27", actual: 750, target: 850 },
-    { date: "Nov 3", actual: 720, target: 800 },
-    { date: "Nov 10", actual: 650, target: 750 },
-    { date: "Nov 17", actual: 600, target: 700 },
-    { date: "Nov 24", actual: 520, target: 620 },
-    { date: "Dec 1", actual: 450, target: 550 },
-    { date: "Dec 8", actual: 380, target: 480 },
-    { date: "Dec 15", actual: 323, target: 400 },
-    { date: "Dec 22", actual: 280, target: 320 },
-    { date: "Dec 29", actual: 250, target: 250 },
-  ];
+  const rockProgressData = rockStats || {
+    completionRate: 0,
+    totalRocks: 0,
+    onTrack: 0,
+    offTrack: 0,
+    completed: 0,
+    cancelled: 0,
+  };
 
   const pieChartData = [
     { name: "On-track", value: rockProgressData.onTrack, color: "#06b6d4" },
     { name: "Off-track", value: rockProgressData.offTrack, color: "#ef4444" },
     { name: "Complete", value: rockProgressData.completed, color: "#10b981" },
-    { name: "Canceled", value: rockProgressData.canceled, color: "#6b7280" },
+    { name: "Canceled", value: rockProgressData.cancelled, color: "#6b7280" },
   ];
+
+  const hasRockData = pieChartData.some(item => item.value > 0);
 
   const tabs: { id: InsightTab; label: string }[] = [
     { id: "rocks", label: "Rocks" },
@@ -74,7 +88,6 @@ export default function InsightsPage() {
         
         <main className="flex-1 overflow-auto">
           <div className="p-6 space-y-6">
-            {/* Header Section */}
             <div className="flex items-start justify-between">
               <div>
                 <h1 className="text-3xl font-bold text-foreground">Insights</h1>
@@ -88,7 +101,6 @@ export default function InsightsPage() {
               </Button>
             </div>
 
-            {/* Tabs */}
             <div className="border-b border-border">
               <div className="flex space-x-6">
                 {tabs.map((tab) => (
@@ -108,7 +120,6 @@ export default function InsightsPage() {
               </div>
             </div>
 
-            {/* Filters */}
             <div className="flex flex-wrap gap-3 items-center">
               <div className="flex items-center gap-2">
                 <label className="text-sm font-medium text-muted-foreground">Team:</label>
@@ -157,15 +168,13 @@ export default function InsightsPage() {
                 </Select>
               </div>
 
-              <Button variant="outline" size="sm" className="ml-auto gap-2" data-testid="button-refresh-insights">
+              <Button variant="outline" size="sm" className="ml-auto gap-2" onClick={handleRefresh} data-testid="button-refresh-insights">
                 <RefreshCw className="w-4 h-4" />
                 Refresh
               </Button>
             </div>
 
-            {/* Insights Cards Grid */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              {/* Rock Progress Card */}
               <Card className="hover:shadow-lg transition-shadow" data-testid="card-rock-progress">
                 <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-4">
                   <CardTitle className="text-base font-semibold flex items-center gap-2">
@@ -181,58 +190,71 @@ export default function InsightsPage() {
                     Rock progress and delays, based on due dates.
                   </p>
                   
-                  <div className="flex justify-center mb-6">
-                    <div className="relative w-48 h-48">
-                      <ResponsiveContainer width={200} height={200}>
-                        <PieChart>
-                          <Pie
-                            data={pieChartData}
-                            cx={100}
-                            cy={100}
-                            innerRadius={60}
-                            outerRadius={90}
-                            startAngle={90}
-                            endAngle={450}
-                            dataKey="value"
-                          >
-                            {pieChartData.map((entry, index) => (
-                              <Cell key={`cell-${index}`} fill={entry.color} />
-                            ))}
-                          </Pie>
-                        </PieChart>
-                      </ResponsiveContainer>
-                      <div className="absolute inset-0 flex items-center justify-center">
-                        <div className="text-center">
-                          <p className="text-3xl font-bold text-foreground">{rockProgressData.completionRate}%</p>
-                          <p className="text-xs text-muted-foreground">Completion rate</p>
-                          <p className="text-xs text-muted-foreground mt-1">{rockProgressData.totalRocks} Rocks</p>
+                  {rocksLoading ? (
+                    <div className="flex justify-center mb-6">
+                      <Skeleton className="w-48 h-48 rounded-full" />
+                    </div>
+                  ) : !hasRockData ? (
+                    <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
+                      <BarChart3 className="w-12 h-12 mb-4 opacity-50" />
+                      <p className="text-sm">No rocks found for the selected filters</p>
+                      <p className="text-xs mt-1">Create goals to see rock progress insights</p>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="flex justify-center mb-6">
+                        <div className="relative w-48 h-48">
+                          <ResponsiveContainer width={200} height={200}>
+                            <PieChart>
+                              <Pie
+                                data={pieChartData}
+                                cx={100}
+                                cy={100}
+                                innerRadius={60}
+                                outerRadius={90}
+                                startAngle={90}
+                                endAngle={450}
+                                dataKey="value"
+                              >
+                                {pieChartData.map((entry, index) => (
+                                  <Cell key={`cell-${index}`} fill={entry.color} />
+                                ))}
+                              </Pie>
+                            </PieChart>
+                          </ResponsiveContainer>
+                          <div className="absolute inset-0 flex items-center justify-center">
+                            <div className="text-center">
+                              <p className="text-3xl font-bold text-foreground">{rockProgressData.completionRate}%</p>
+                              <p className="text-xs text-muted-foreground">Completion rate</p>
+                              <p className="text-xs text-muted-foreground mt-1">{rockProgressData.totalRocks} Rocks</p>
+                            </div>
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  </div>
 
-                  <div className="space-y-2">
-                    <div className="flex items-center gap-2 text-sm">
-                      <div className="w-3 h-3 rounded-full" style={{ backgroundColor: "#06b6d4" }} />
-                      <span className="text-muted-foreground">On-track</span>
-                    </div>
-                    <div className="flex items-center gap-2 text-sm">
-                      <div className="w-3 h-3 rounded-full" style={{ backgroundColor: "#ef4444" }} />
-                      <span className="text-muted-foreground">Off-track</span>
-                    </div>
-                    <div className="flex items-center gap-2 text-sm">
-                      <div className="w-3 h-3 rounded-full" style={{ backgroundColor: "#10b981" }} />
-                      <span className="text-muted-foreground">Complete</span>
-                    </div>
-                    <div className="flex items-center gap-2 text-sm">
-                      <div className="w-3 h-3 rounded-full" style={{ backgroundColor: "#6b7280" }} />
-                      <span className="text-muted-foreground">Canceled</span>
-                    </div>
-                  </div>
+                      <div className="space-y-2">
+                        <div className="flex items-center gap-2 text-sm">
+                          <div className="w-3 h-3 rounded-full" style={{ backgroundColor: "#06b6d4" }} />
+                          <span className="text-muted-foreground">On-track ({rockProgressData.onTrack})</span>
+                        </div>
+                        <div className="flex items-center gap-2 text-sm">
+                          <div className="w-3 h-3 rounded-full" style={{ backgroundColor: "#ef4444" }} />
+                          <span className="text-muted-foreground">Off-track ({rockProgressData.offTrack})</span>
+                        </div>
+                        <div className="flex items-center gap-2 text-sm">
+                          <div className="w-3 h-3 rounded-full" style={{ backgroundColor: "#10b981" }} />
+                          <span className="text-muted-foreground">Complete ({rockProgressData.completed})</span>
+                        </div>
+                        <div className="flex items-center gap-2 text-sm">
+                          <div className="w-3 h-3 rounded-full" style={{ backgroundColor: "#6b7280" }} />
+                          <span className="text-muted-foreground">Canceled ({rockProgressData.cancelled})</span>
+                        </div>
+                      </div>
+                    </>
+                  )}
                 </CardContent>
               </Card>
 
-              {/* Milestones Progress Card */}
               <Card className="hover:shadow-lg transition-shadow" data-testid="card-milestones-progress">
                 <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-4">
                   <CardTitle className="text-base font-semibold flex items-center gap-2">
@@ -248,60 +270,81 @@ export default function InsightsPage() {
                     Number of remaining Milestones at the end of each time period. The goal is to reach 0 Milestones at the end of the date range.
                   </p>
 
-                  <div className="grid grid-cols-3 gap-4 mb-6">
-                    <div className="text-center">
-                      <p className="text-sm text-muted-foreground">Total Milestones</p>
-                      <p className="text-2xl font-bold text-foreground">856</p>
+                  {milestonesLoading ? (
+                    <div className="space-y-4">
+                      <div className="grid grid-cols-3 gap-4">
+                        <Skeleton className="h-16" />
+                        <Skeleton className="h-16" />
+                        <Skeleton className="h-16" />
+                      </div>
+                      <Skeleton className="h-[250px]" />
                     </div>
-                    <div className="text-center">
-                      <p className="text-sm text-muted-foreground">Completed</p>
-                      <p className="text-2xl font-bold text-cyan-600">62%</p>
-                      <p className="text-xs text-muted-foreground">533</p>
+                  ) : !milestoneProgress || milestoneProgress.totalMilestones === 0 ? (
+                    <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
+                      <TrendingUp className="w-12 h-12 mb-4 opacity-50" />
+                      <p className="text-sm">No milestones found for the selected filters</p>
+                      <p className="text-xs mt-1">Add milestones to your goals to see progress insights</p>
                     </div>
-                    <div className="text-center">
-                      <p className="text-sm text-muted-foreground">Remaining as of today</p>
-                      <p className="text-2xl font-bold text-orange-600">38%</p>
-                      <p className="text-xs text-muted-foreground">323</p>
-                    </div>
-                  </div>
+                  ) : (
+                    <>
+                      <div className="grid grid-cols-3 gap-4 mb-6">
+                        <div className="text-center">
+                          <p className="text-sm text-muted-foreground">Total Milestones</p>
+                          <p className="text-2xl font-bold text-foreground">{milestoneProgress.totalMilestones}</p>
+                        </div>
+                        <div className="text-center">
+                          <p className="text-sm text-muted-foreground">Completed</p>
+                          <p className="text-2xl font-bold text-cyan-600">{milestoneProgress.completionPercent}%</p>
+                          <p className="text-xs text-muted-foreground">{milestoneProgress.completedMilestones}</p>
+                        </div>
+                        <div className="text-center">
+                          <p className="text-sm text-muted-foreground">Remaining as of today</p>
+                          <p className="text-2xl font-bold text-orange-600">{100 - milestoneProgress.completionPercent}%</p>
+                          <p className="text-xs text-muted-foreground">{milestoneProgress.remainingMilestones}</p>
+                        </div>
+                      </div>
 
-                  <ResponsiveContainer width="100%" height={250}>
-                    <LineChart data={milestoneProgressData}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-                      <XAxis 
-                        dataKey="date" 
-                        tick={{ fontSize: 12 }}
-                        stroke="#9ca3af"
-                      />
-                      <YAxis 
-                        tick={{ fontSize: 12 }}
-                        stroke="#9ca3af"
-                      />
-                      <Tooltip 
-                        contentStyle={{
-                          backgroundColor: "#fff",
-                          border: "1px solid #e5e7eb",
-                          borderRadius: "6px"
-                        }}
-                      />
-                      <Legend />
-                      <Line 
-                        type="monotone" 
-                        dataKey="actual" 
-                        stroke="#06b6d4" 
-                        name="Q4 2025 Actual"
-                        isAnimationActive={false}
-                      />
-                      <Line 
-                        type="monotone" 
-                        dataKey="target" 
-                        stroke="#06b6d4" 
-                        strokeDasharray="5 5"
-                        name="Q4 2025 Target"
-                        isAnimationActive={false}
-                      />
-                    </LineChart>
-                  </ResponsiveContainer>
+                      {milestoneProgress.progressData.length > 0 && (
+                        <ResponsiveContainer width="100%" height={250}>
+                          <LineChart data={milestoneProgress.progressData}>
+                            <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
+                            <XAxis 
+                              dataKey="date" 
+                              tick={{ fontSize: 12 }}
+                              stroke="#9ca3af"
+                            />
+                            <YAxis 
+                              tick={{ fontSize: 12 }}
+                              stroke="#9ca3af"
+                            />
+                            <Tooltip 
+                              contentStyle={{
+                                backgroundColor: "#fff",
+                                border: "1px solid #e5e7eb",
+                                borderRadius: "6px"
+                              }}
+                            />
+                            <Legend />
+                            <Line 
+                              type="monotone" 
+                              dataKey="actual" 
+                              stroke="#06b6d4" 
+                              name="Actual"
+                              isAnimationActive={false}
+                            />
+                            <Line 
+                              type="monotone" 
+                              dataKey="target" 
+                              stroke="#06b6d4" 
+                              strokeDasharray="5 5"
+                              name="Target"
+                              isAnimationActive={false}
+                            />
+                          </LineChart>
+                        </ResponsiveContainer>
+                      )}
+                    </>
+                  )}
                 </CardContent>
               </Card>
             </div>

@@ -665,6 +665,10 @@ export interface IStorage {
   castPublicVote(optionId: string, voterName: string, voterHash: string): Promise<void>;
   removePublicVote(optionId: string, voterHash: string): Promise<void>;
   getPublicVotesByVoterHash(assignmentId: string, voterHash: string): Promise<string[]>;
+
+  // Insights methods
+  getInsightsRockStats(companyId: string, filters: { teamId?: string; timePeriod?: string }): Promise<{totalRocks: number, onTrack: number, offTrack: number, completed: number, cancelled: number, completionRate: number}>;
+  getInsightsMilestoneProgress(companyId: string, filters: { teamId?: string; timePeriod?: string }): Promise<{totalMilestones: number, completedMilestones: number, remainingMilestones: number, completionPercent: number, progressData: Array<{date: string, actual: number, target: number}>}>;
 }
 
 // Helper function to calculate period bounds for scorecard entries
@@ -9789,6 +9793,187 @@ export class DatabaseStorage implements IStorage {
       );
 
     return votes.map(v => v.optionId);
+  }
+
+  async getInsightsRockStats(companyId: string, filters: { teamId?: string; timePeriod?: string }): Promise<{totalRocks: number, onTrack: number, offTrack: number, completed: number, cancelled: number, completionRate: number}> {
+    const now = new Date();
+    let dateFilter: Date | undefined;
+
+    switch (filters.timePeriod) {
+      case 'current_quarter':
+        dateFilter = startOfQuarter(now);
+        break;
+      case 'this_month':
+        dateFilter = startOfMonth(now);
+        break;
+      case 'last_30_days':
+        dateFilter = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+        break;
+      case 'this_year':
+        dateFilter = startOfYear(now);
+        break;
+      default:
+        dateFilter = startOfQuarter(now);
+    }
+
+    let goalIds: string[] = [];
+
+    if (filters.teamId && filters.teamId !== 'all') {
+      const team = await this.getTeam(filters.teamId);
+      if (!team || team.companyId !== companyId) {
+        return { totalRocks: 0, onTrack: 0, offTrack: 0, completed: 0, cancelled: 0, completionRate: 0 };
+      }
+      const teamGoals = await db
+        .select({ goalId: goalTeams.goalId })
+        .from(goalTeams)
+        .where(eq(goalTeams.teamId, filters.teamId));
+      goalIds = teamGoals.map(g => g.goalId);
+    } else {
+      const companyTeams = await db
+        .select({ id: teams.id })
+        .from(teams)
+        .where(eq(teams.companyId, companyId));
+      const teamIds = companyTeams.map(t => t.id);
+      
+      if (teamIds.length > 0) {
+        const teamGoals = await db
+          .select({ goalId: goalTeams.goalId })
+          .from(goalTeams)
+          .where(inArray(goalTeams.teamId, teamIds));
+        goalIds = [...new Set(teamGoals.map(g => g.goalId))];
+      }
+    }
+
+    if (goalIds.length === 0) {
+      return { totalRocks: 0, onTrack: 0, offTrack: 0, completed: 0, cancelled: 0, completionRate: 0 };
+    }
+
+    const conditions = [
+      inArray(goals.id, goalIds),
+      eq(goals.archived, false),
+      gte(goals.createdAt, dateFilter),
+    ];
+
+    const allGoals = await db
+      .select({
+        id: goals.id,
+        status: goals.status,
+      })
+      .from(goals)
+      .where(and(...conditions));
+
+    const totalRocks = allGoals.length;
+    const onTrack = allGoals.filter(g => g.status === 'on_track').length;
+    const offTrack = allGoals.filter(g => g.status === 'off_track').length;
+    const completed = allGoals.filter(g => g.status === 'completed').length;
+    const cancelled = allGoals.filter(g => g.status === 'cancelled').length;
+    const completionRate = totalRocks > 0 ? Math.round((completed / totalRocks) * 100) : 0;
+
+    return { totalRocks, onTrack, offTrack, completed, cancelled, completionRate };
+  }
+
+  async getInsightsMilestoneProgress(companyId: string, filters: { teamId?: string; timePeriod?: string }): Promise<{totalMilestones: number, completedMilestones: number, remainingMilestones: number, completionPercent: number, progressData: Array<{date: string, actual: number, target: number}>}> {
+    const now = new Date();
+    let startDate: Date;
+    let endDate: Date = endOfQuarter(now);
+
+    switch (filters.timePeriod) {
+      case 'current_quarter':
+        startDate = startOfQuarter(now);
+        endDate = endOfQuarter(now);
+        break;
+      case 'this_month':
+        startDate = startOfMonth(now);
+        endDate = endOfMonth(now);
+        break;
+      case 'last_30_days':
+        startDate = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+        endDate = now;
+        break;
+      case 'this_year':
+        startDate = startOfYear(now);
+        endDate = endOfYear(now);
+        break;
+      default:
+        startDate = startOfQuarter(now);
+        endDate = endOfQuarter(now);
+    }
+
+    let goalIds: string[] = [];
+
+    if (filters.teamId && filters.teamId !== 'all') {
+      const team = await this.getTeam(filters.teamId);
+      if (!team || team.companyId !== companyId) {
+        return { totalMilestones: 0, completedMilestones: 0, remainingMilestones: 0, completionPercent: 0, progressData: [] };
+      }
+      const teamGoals = await db
+        .select({ goalId: goalTeams.goalId })
+        .from(goalTeams)
+        .where(eq(goalTeams.teamId, filters.teamId));
+      goalIds = teamGoals.map(g => g.goalId);
+    } else {
+      const companyTeams = await db
+        .select({ id: teams.id })
+        .from(teams)
+        .where(eq(teams.companyId, companyId));
+      const teamIds = companyTeams.map(t => t.id);
+      
+      if (teamIds.length > 0) {
+        const teamGoals = await db
+          .select({ goalId: goalTeams.goalId })
+          .from(goalTeams)
+          .where(inArray(goalTeams.teamId, teamIds));
+        goalIds = [...new Set(teamGoals.map(g => g.goalId))];
+      }
+    }
+
+    if (goalIds.length === 0) {
+      return { totalMilestones: 0, completedMilestones: 0, remainingMilestones: 0, completionPercent: 0, progressData: [] };
+    }
+
+    const conditions = [
+      inArray(goalMilestones.goalId, goalIds),
+    ];
+
+    const allMilestones = await db
+      .select({
+        id: goalMilestones.id,
+        completed: goalMilestones.completed,
+        completedAt: goalMilestones.completedAt,
+        dueDate: goalMilestones.dueDate,
+        createdAt: goalMilestones.createdAt,
+      })
+      .from(goalMilestones)
+      .where(and(...conditions));
+
+    const totalMilestones = allMilestones.length;
+    const completedMilestones = allMilestones.filter(m => m.completed).length;
+    const remainingMilestones = totalMilestones - completedMilestones;
+    const completionPercent = totalMilestones > 0 ? Math.round((completedMilestones / totalMilestones) * 100) : 0;
+
+    const progressData: Array<{date: string, actual: number, target: number}> = [];
+    const weekMs = 7 * 24 * 60 * 60 * 1000;
+    const totalWeeks = Math.ceil((endDate.getTime() - startDate.getTime()) / weekMs);
+    
+    for (let i = 0; i <= Math.min(totalWeeks, 14); i++) {
+      const weekStart = new Date(startDate.getTime() + i * weekMs);
+      const weekLabel = weekStart.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+      
+      const completedByDate = allMilestones.filter(m => 
+        m.completed && m.completedAt && new Date(m.completedAt) <= weekStart
+      ).length;
+      
+      const remaining = totalMilestones - completedByDate;
+      const expectedRemaining = Math.max(0, Math.round(totalMilestones * (1 - (i / Math.max(totalWeeks, 1)))));
+      
+      progressData.push({
+        date: weekLabel,
+        actual: remaining,
+        target: expectedRemaining,
+      });
+    }
+
+    return { totalMilestones, completedMilestones, remainingMilestones, completionPercent, progressData };
   }
 }
 

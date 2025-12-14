@@ -2825,6 +2825,35 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Insights API endpoints
+  app.get("/api/insights/rocks", requireAuth, async (req, res, next) => {
+    try {
+      const companyId = req.user!.companyId;
+      const { teamId, timePeriod } = req.query;
+      const stats = await storage.getInsightsRockStats(companyId, {
+        teamId: teamId as string | undefined,
+        timePeriod: timePeriod as string | undefined,
+      });
+      res.json(stats);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/insights/milestones", requireAuth, async (req, res, next) => {
+    try {
+      const companyId = req.user!.companyId;
+      const { teamId, timePeriod } = req.query;
+      const progress = await storage.getInsightsMilestoneProgress(companyId, {
+        teamId: teamId as string | undefined,
+        timePeriod: timePeriod as string | undefined,
+      });
+      res.json(progress);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Get goals for current user from all their teams (filtered by active company)
   app.get("/api/goals", requireAuth, async (req, res, next) => {
     try {
