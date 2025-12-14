@@ -543,11 +543,13 @@ CONVERSATION GUIDELINES:
               type: 'response.create'
             }));
             
-            clientWs.send(JSON.stringify({
+            const toolExecutedMsg = {
               type: 'tool_executed',
               toolName: message.name,
               result
-            }));
+            };
+            console.log(`📤 Sending tool_executed to client:`, JSON.stringify(toolExecutedMsg));
+            clientWs.send(JSON.stringify(toolExecutedMsg));
             
             broadcastCacheInvalidation(message.name, session.companyId);
           } catch (error: any) {
