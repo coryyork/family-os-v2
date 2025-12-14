@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Plus, BarChart3, TrendingUp, RefreshCw } from "lucide-react";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, PieChart, Pie, Cell } from "recharts";
 
-type InsightTab = "rocks" | "meetings" | "todos" | "issues" | "1on1";
+type InsightTab = "rocks" | "meetings" | "todos" | "issues";
 type TeamFilter = "all" | string;
 type TypeFilter = "all" | string;
 type TimePeriodFilter = "current_quarter" | "this_month" | "last_30_days" | "this_year";
@@ -63,7 +63,6 @@ export default function InsightsPage() {
     { id: "meetings", label: "Meetings" },
     { id: "todos", label: "To-Dos" },
     { id: "issues", label: "Issues" },
-    { id: "1on1", label: "1-on-1" },
   ];
 
   return (
@@ -83,7 +82,7 @@ export default function InsightsPage() {
                   Explore, analyze, and act on insights to drive data-driven decisions across your organization.
                 </p>
               </div>
-              <Button className="bg-orange-500 hover:bg-orange-600 text-white gap-2" data-testid="button-create-insight">
+              <Button className="bg-orange-500 hover:bg-orange-600 text-white" data-testid="button-create-insight">
                 <Plus className="w-4 h-4" />
                 Create
               </Button>
@@ -115,7 +114,7 @@ export default function InsightsPage() {
                 <label className="text-sm font-medium text-muted-foreground">Team:</label>
                 <Select value={teamFilter} onValueChange={(value) => setTeamFilter(value as TeamFilter)}>
                   <SelectTrigger className="w-32" data-testid="select-team-filter">
-                    <SelectValue />
+                    <SelectValue placeholder="All" />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all">All</SelectItem>
@@ -132,7 +131,7 @@ export default function InsightsPage() {
                 <label className="text-sm font-medium text-muted-foreground">Type:</label>
                 <Select value={typeFilter} onValueChange={(value) => setTypeFilter(value as TypeFilter)}>
                   <SelectTrigger className="w-32" data-testid="select-type-filter">
-                    <SelectValue />
+                    <SelectValue placeholder="All" />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all">All</SelectItem>
@@ -147,7 +146,7 @@ export default function InsightsPage() {
                 <label className="text-sm font-medium text-muted-foreground">Time Period:</label>
                 <Select value={timePeriodFilter} onValueChange={(value) => setTimePeriodFilter(value as TimePeriodFilter)}>
                   <SelectTrigger className="w-40" data-testid="select-time-period-filter">
-                    <SelectValue />
+                    <SelectValue placeholder="Current Quarter" />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="current_quarter">Current Quarter</SelectItem>
@@ -158,7 +157,7 @@ export default function InsightsPage() {
                 </Select>
               </div>
 
-              <Button variant="outline" size="sm" gap-2 className="ml-auto" data-testid="button-refresh-insights">
+              <Button variant="outline" size="sm" className="ml-auto gap-2" data-testid="button-refresh-insights">
                 <RefreshCw className="w-4 h-4" />
                 Refresh
               </Button>
