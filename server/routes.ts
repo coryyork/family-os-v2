@@ -640,6 +640,249 @@ export function registerRoutes(app: Express): Server {
   });
 
   // ==========================================
+  // Onboarding Status API
+  // ==========================================
+
+  // Get onboarding status for company admins - checks completion of each setup step
+  app.get("/api/onboarding/status", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const companyId = req.user!.companyId;
+      const userRole = req.user!.role;
+      
+      // Verify user membership in this company
+      const hasAccess = await storage.isUserInCompany(userId, companyId);
+      if (!hasAccess) {
+        return res.status(403).json({ message: "Access denied to this organization" });
+      }
+      
+      // Get company data for mission/vision/values check
+      const [company] = await db.select().from(companies).where(eq(companies.id, companyId)).limit(1);
+      if (!company) {
+        return res.status(404).json({ message: "Company not found" });
+      }
+      
+      // Check each onboarding step
+      const steps = [];
+      
+      // Step 1: Mission/Vision/Values
+      const hasMission = !!company.mission && company.mission.trim().length > 0;
+      const hasVision = !!company.vision && company.vision.trim().length > 0;
+      const hasCoreValues = Array.isArray(company.coreValues) && company.coreValues.length > 0;
+      steps.push({
+        id: "mission-vision-values",
+        step: 1,
+        title: "Define Mission, Vision & Values",
+        description: "Set your organization's purpose, direction, and core values",
+        completed: hasMission && hasVision && hasCoreValues,
+        route: "/mission-vision-values",
+        icon: "Target"
+      });
+      
+      // Step 2: AI Assistant Setup (Knowledge Items)
+      const knowledgeItems = await storage.listKnowledgeItems({ companyId });
+      steps.push({
+        id: "ai-assistant",
+        step: 2,
+        title: "Set Up AI Assistant",
+        description: "Add knowledge to train your AI assistant",
+        completed: knowledgeItems.length > 0,
+        route: "/settings/ai",
+        icon: "Bot"
+      });
+      
+      // Step 3: Create Team & Add Teammates
+      const companyTeams = await storage.getTeamsByCompany(companyId);
+      let hasTeamWithMembers = false;
+      for (const team of companyTeams) {
+        const members = await storage.getTeamMembers(team.id);
+        if (members.length > 1) { // More than just the creator
+          hasTeamWithMembers = true;
+          break;
+        }
+      }
+      steps.push({
+        id: "create-team",
+        step: 3,
+        title: "Create Team & Add Teammates",
+        description: "Set up your first team and invite colleagues",
+        completed: companyTeams.length > 0 && hasTeamWithMembers,
+        route: "/teams",
+        icon: "Users"
+      });
+      
+      // Step 4: Accountability Chart (Org Chart)
+      const orgChartSeats = await storage.getOrgChartSeatsByCompany(companyId);
+      steps.push({
+        id: "accountability-chart",
+        step: 4,
+        title: "Build Accountability Chart",
+        description: "Define roles and reporting structure",
+        completed: orgChartSeats.length > 0,
+        route: "/accountability-chart",
+        icon: "Network"
+      });
+      
+      // Step 5: 3-Year Vision / 1-Year Plan
+      const visionMapsData = await storage.getVisionMaps(companyId);
+      steps.push({
+        id: "vision-plan",
+        step: 5,
+        title: "Set Vision & Goals",
+        description: "Create your 3-year vision and 1-year plan",
+        completed: visionMapsData.length > 0,
+        route: "/vision-map",
+        icon: "Compass"
+      });
+      
+      // Step 6: Add Goals
+      // Query goals through goalTeams joined with teams filtered by companyId
+      const companyGoals = await db
+        .selectDistinct({ goalId: goalTeams.goalId })
+        .from(goalTeams)
+        .innerJoin(teams, eq(goalTeams.teamId, teams.id))
+        .where(eq(teams.companyId, companyId));
+      steps.push({
+        id: "add-goals",
+        step: 6,
+        title: "Add Goals",
+        description: "Set quarterly and annual goals for your teams",
+        completed: companyGoals.length > 0,
+        route: "/goals",
+        icon: "Flag"
+      });
+      
+      // Step 7: Process Map
+      const processMapsData = await storage.getAllProcessMapsByCompany(companyId);
+      steps.push({
+        id: "process-map",
+        step: 7,
+        title: "Create Process Map",
+        description: "Document your core business processes",
+        completed: processMapsData.length > 0,
+        route: "/process-maps",
+        icon: "GitBranch"
+      });
+      
+      // Step 8: Scorecard
+      const scorecardItems = await storage.getCompanyScorecardLineItemsWithLatestEntries(companyId);
+      steps.push({
+        id: "scorecard",
+        step: 8,
+        title: "Set Up Scorecard",
+        description: "Define key metrics to track weekly",
+        completed: scorecardItems.length > 0,
+        route: "/scorecards",
+        icon: "BarChart3"
+      });
+      
+      // Step 9: First Weekly Meeting
+      // Query meetings with status='completed' for teams in the company
+      const completedMeetings = await db
+        .select({ meetingId: meetings.id })
+        .from(meetings)
+        .innerJoin(teams, eq(meetings.teamId, teams.id))
+        .where(and(
+          eq(teams.companyId, companyId),
+          eq(meetings.status, "completed")
+        ))
+        .limit(1);
+      steps.push({
+        id: "first-meeting",
+        step: 9,
+        title: "Run First Meeting",
+        description: "Complete your first weekly team meeting",
+        completed: completedMeetings.length > 0,
+        route: "/meetings",
+        icon: "Calendar"
+      });
+      
+      // Calculate overall progress
+      const completedCount = steps.filter(s => s.completed).length;
+      const totalSteps = steps.length;
+      const progressPercent = Math.round((completedCount / totalSteps) * 100);
+      const isFullyCompleted = completedCount === totalSteps;
+      
+      // Check if user has dismissed onboarding for this company
+      const [userCompanyLink] = await db.select()
+        .from(userCompanies)
+        .where(and(
+          eq(userCompanies.userId, userId),
+          eq(userCompanies.companyId, companyId)
+        ))
+        .limit(1);
+      
+      const isDismissed = !!userCompanyLink?.onboardingDismissedAt;
+      
+      res.json({
+        steps,
+        progress: {
+          completed: completedCount,
+          total: totalSteps,
+          percent: progressPercent
+        },
+        isFullyCompleted,
+        isDismissed,
+        isCompanyAdmin: userRole === "company_admin"
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Dismiss onboarding wizard for this user/company
+  app.post("/api/onboarding/dismiss", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const companyId = req.user!.companyId;
+      
+      // Verify user membership in this company
+      const hasAccess = await storage.isUserInCompany(userId, companyId);
+      if (!hasAccess) {
+        return res.status(403).json({ message: "Access denied to this organization" });
+      }
+      
+      // Update the user_companies record to set onboardingDismissedAt
+      await db.update(userCompanies)
+        .set({ onboardingDismissedAt: new Date() })
+        .where(and(
+          eq(userCompanies.userId, userId),
+          eq(userCompanies.companyId, companyId)
+        ));
+      
+      res.json({ success: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Reset onboarding dismissed state (to show wizard again)
+  app.post("/api/onboarding/reset", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const companyId = req.user!.companyId;
+      
+      // Verify user membership in this company
+      const hasAccess = await storage.isUserInCompany(userId, companyId);
+      if (!hasAccess) {
+        return res.status(403).json({ message: "Access denied to this organization" });
+      }
+      
+      // Clear the onboardingDismissedAt timestamp
+      await db.update(userCompanies)
+        .set({ onboardingDismissedAt: null })
+        .where(and(
+          eq(userCompanies.userId, userId),
+          eq(userCompanies.companyId, companyId)
+        ));
+      
+      res.json({ success: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // ==========================================
   // People Analyzer API
   // ==========================================
 

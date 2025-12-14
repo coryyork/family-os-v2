@@ -80,6 +80,7 @@ export const userCompanies = pgTable("user_companies", {
   companyId: varchar("company_id").references(() => companies.id, { onDelete: "cascade" }).notNull(),
   role: userRoleEnum("role").default("team_member").notNull(),
   isOwner: boolean("is_owner").default(false), // Whether user created/owns this company
+  onboardingDismissedAt: timestamp("onboarding_dismissed_at"), // When user dismissed the onboarding wizard
   joinedAt: timestamp("joined_at").defaultNow(),
 }, (table) => ({
   uniqueUserCompany: unique().on(table.userId, table.companyId),

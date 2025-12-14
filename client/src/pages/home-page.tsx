@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useAuth } from "@/hooks/use-auth";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { useTeam } from "@/contexts/team-context";
 import { useLocation } from "wouter";
 import Sidebar from "@/components/layout/sidebar";
@@ -19,19 +19,64 @@ import { PhoneNumberPrompt } from "@/components/phone-number-prompt";
 import { PWAInstallPrompt } from "@/components/pwa-install-prompt";
 import ScorecardMetricsDashboard from "@/components/scorecard-metrics-dashboard";
 import TrophyShelf from "@/components/dashboard/trophy-shelf";
+import { OnboardingCard, OnboardingWizard } from "@/components/onboarding";
 import { Loader2 } from "lucide-react";
 import { Team, User } from "@shared/schema";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+
+interface OnboardingStatus {
+  steps: any[];
+  progress: { completed: number; total: number; percent: number };
+  isFullyCompleted: boolean;
+  isDismissed: boolean;
+  isCompanyAdmin: boolean;
+}
 
 export default function HomePage() {
   const { user } = useAuth();
   const { selectedTeamId, teams, teamsLoading, handleTeamChange } = useTeam();
   const [showPhonePrompt, setShowPhonePrompt] = useState(false);
-  const queryClient = useQueryClient();
+  const [showOnboardingWizard, setShowOnboardingWizard] = useState(false);
+  const queryClientInstance = useQueryClient();
   const [location] = useLocation();
 
   const { data: currentUser } = useQuery<User>({
     queryKey: ["/api/user"],
   });
+
+  const { data: onboardingStatus } = useQuery<OnboardingStatus>({
+    queryKey: ["/api/onboarding/status"],
+    staleTime: 30000,
+  });
+
+  const dismissOnboardingMutation = useMutation({
+    mutationFn: async () => {
+      await apiRequest("POST", "/api/onboarding/dismiss");
+    },
+    onSuccess: () => {
+      queryClientInstance.invalidateQueries({ queryKey: ["/api/onboarding/status"] });
+    },
+  });
+
+  const handleDismissOnboarding = () => {
+    dismissOnboardingMutation.mutate();
+    setShowOnboardingWizard(false);
+  };
+
+  useEffect(() => {
+    if (
+      onboardingStatus &&
+      onboardingStatus.isCompanyAdmin &&
+      !onboardingStatus.isFullyCompleted &&
+      !onboardingStatus.isDismissed &&
+      onboardingStatus.progress.completed === 0
+    ) {
+      const timer = setTimeout(() => {
+        setShowOnboardingWizard(true);
+      }, 1500);
+      return () => clearTimeout(timer);
+    }
+  }, [onboardingStatus]);
 
   // My Day Zero always shows ALL teams data, independent of team selector
   const { data: dashboardStats, isLoading: statsLoading } = useQuery<{
@@ -58,11 +103,11 @@ export default function HomePage() {
   useEffect(() => {
     if (user?.id) {
       // Invalidate active timers to ensure fresh data when visiting the page
-      queryClient.invalidateQueries({ 
+      queryClientInstance.invalidateQueries({ 
         queryKey: [`/api/users/${user.id}/active-timers`] 
       });
     }
-  }, [user?.id, queryClient]);
+  }, [user?.id, queryClientInstance]);
 
   // Handle hash navigation (e.g., #scorecard from notifications)
   // React to both initial load and navigation while on the page
@@ -155,6 +200,17 @@ export default function HomePage() {
             
             {/* Right column - narrower */}
             <div className="md:col-span-1 xl:col-span-1 flex flex-col gap-6">
+              {onboardingStatus && 
+               onboardingStatus.isCompanyAdmin && 
+               !onboardingStatus.isFullyCompleted && 
+               !onboardingStatus.isDismissed && (
+                <div className="order-0">
+                  <OnboardingCard 
+                    onOpenWizard={() => setShowOnboardingWizard(true)}
+                    onDismiss={handleDismissOnboarding}
+                  />
+                </div>
+              )}
               <div className="order-1">
                 <TimeBoxing />
               </div>
@@ -190,6 +246,13 @@ export default function HomePage() {
 
       {/* PWA Install Prompt */}
       <PWAInstallPrompt />
+
+      {/* Onboarding Wizard for new company admins */}
+      <OnboardingWizard
+        open={showOnboardingWizard}
+        onOpenChange={setShowOnboardingWizard}
+        onDismiss={handleDismissOnboarding}
+      />
     </div>
   );
 }
