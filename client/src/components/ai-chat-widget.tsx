@@ -166,12 +166,12 @@ export function AIChatWidget() {
         initial={{ y: 100, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
         exit={{ y: 100, opacity: 0 }}
-        className="fixed bottom-6 right-6 z-50 w-96 h-[600px] flex flex-col"
+        className="fixed bottom-0 right-0 left-0 md:bottom-6 md:right-6 md:left-auto z-50 w-full md:w-96 h-[100dvh] md:h-[600px] flex flex-col"
         data-testid="ai-chat-widget"
       >
-        <Card className="h-full shadow-2xl flex flex-col">
+        <Card className="h-full shadow-2xl flex flex-col rounded-none md:rounded-lg">
           {/* Header */}
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 p-4 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-t-lg">
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 p-4 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-none md:rounded-t-lg">
             <div className="flex items-center space-x-2">
               <Bot className="h-5 w-5" />
               <CardTitle className="text-base">Zero AI Assistant</CardTitle>
@@ -209,8 +209,8 @@ export function AIChatWidget() {
           
           
           {/* Messages */}
-          <CardContent className="flex-1 p-0 min-h-0">
-            <ScrollArea className="h-[460px] px-4 py-2" ref={scrollAreaRef}>
+          <CardContent className="flex-1 p-0 min-h-0 overflow-hidden">
+            <ScrollArea className="h-full md:h-[460px] px-4 py-2" ref={scrollAreaRef}>
               {isLoading ? (
                 <div className="space-y-4 mt-4">
                   <Skeleton className="h-12 w-3/4" />
@@ -246,13 +246,13 @@ export function AIChatWidget() {
                       </Avatar>
                       <div
                         className={cn(
-                          "rounded-lg px-3 py-2 max-w-[80%] break-words",
+                          "rounded-lg px-3 py-2 max-w-[85%] md:max-w-[80%] overflow-hidden",
                           msg.role === "user"
                             ? "bg-primary text-primary-foreground"
                             : "bg-muted"
                         )}
                       >
-                        <p className="text-sm whitespace-pre-wrap">
+                        <p className="text-sm whitespace-pre-wrap break-words overflow-wrap-anywhere" style={{ wordBreak: 'break-word', overflowWrap: 'anywhere' }}>
                           {msg.role === "assistant" ? cleanAIResponse(msg.content) : msg.content}
                         </p>
                         {msg.timestamp && (
