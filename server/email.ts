@@ -204,7 +204,7 @@ export async function sendTodoAssignmentEmail(
   todoId: string,
   dueDate?: string
 ): Promise<boolean> {
-  const dueDateText = dueDate ? ` due ${new Date(dueDate).toLocaleDateString()}` : '';
+  const dueDateText = dueDate ? ` (due ${new Date(dueDate).toLocaleDateString()})` : '';
   
   const primaryDomain = process.env.REPLIT_DOMAINS 
     ? process.env.REPLIT_DOMAINS.split(',')[0].trim() 
@@ -223,53 +223,67 @@ export async function sendTodoAssignmentEmail(
   });
   
   const todoUrl = `${baseUrl}/todos/${todoId}`;
+  const settingsUrl = `${baseUrl}/settings`;
   
-  const subject = `New Task Assigned: ${todoTitle}`;
+  const subject = `${assignerName} assigned you a task in ${teamName}`;
   const text = `Hi ${assigneeName},
 
-You have been assigned a new task: "${todoTitle}"${dueDateText}
+${assignerName} assigned you a new task: "${todoTitle}"${dueDateText}
 
-Assigned by: ${assignerName}
 Team: ${teamName}
 
-Click here to view this task directly:
-${todoUrl}
+View this task: ${todoUrl}
 
-Or log in to DayZero.TEAM to view all your tasks.
-
-Best regards,
-DayZero.TEAM`;
+---
+You received this email because you're a member of ${teamName} on DayZero.
+To manage your notification preferences, visit: ${settingsUrl}`;
 
   const html = `
-    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); color: white; border-radius: 12px; overflow: hidden;">
-      <div style="background: linear-gradient(90deg, #3b82f6 0%, #06b6d4 100%); padding: 20px; text-align: center;">
-        <h1 style="margin: 0; font-size: 24px; color: white;">DayZero.TEAM</h1>
-        <p style="margin: 10px 0 0 0; color: #e2e8f0;">Task Assignment Notification</p>
-      </div>
-      
-      <div style="padding: 30px;">
-        <h2 style="color: #3b82f6; margin-top: 0;">New Task Assigned</h2>
-        
-        <div style="background: rgba(59, 130, 246, 0.1); border-left: 4px solid #3b82f6; padding: 16px; margin: 20px 0; border-radius: 4px;">
-          <h3 style="margin: 0 0 10px 0; color: #60a5fa;">"${todoTitle}"</h3>
-          ${dueDateText ? `<p style="margin: 5px 0; color: #fbbf24;"><strong>Due:</strong> ${new Date(dueDate!).toLocaleDateString()}</p>` : ''}
-        </div>
-        
-        <div style="margin: 20px 0;">
-          <p style="margin: 5px 0;"><strong>Assigned by:</strong> ${assignerName}</p>
-          <p style="margin: 5px 0;"><strong>Team:</strong> ${teamName}</p>
-        </div>
-        
-        <div style="text-align: center; margin: 30px 0;">
-          <a href="${todoUrl}" style="display: inline-block; background: linear-gradient(90deg, #3b82f6 0%, #06b6d4 100%); color: white; text-decoration: none; padding: 12px 24px; border-radius: 6px; font-weight: bold; margin-bottom: 20px;">View Task</a>
-          <p style="color: #94a3b8; margin: 20px 0 0 0; font-size: 14px;">Or log in to DayZero.TEAM to view all your tasks.</p>
-        </div>
-      </div>
-      
-      <div style="background: #1e293b; padding: 15px; text-align: center; color: #64748b; font-size: 12px;">
-        <p style="margin: 0;">This is an automated message from DayZero.TEAM</p>
-      </div>
-    </div>
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    </head>
+    <body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background-color: #f9fafb;">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width: 600px; margin: 0 auto; background-color: #ffffff;">
+        <tr>
+          <td style="padding: 32px 24px;">
+            <p style="margin: 0 0 16px 0; font-size: 16px; line-height: 24px; color: #374151;">Hi ${assigneeName},</p>
+            
+            <p style="margin: 0 0 24px 0; font-size: 16px; line-height: 24px; color: #374151;">
+              <strong>${assignerName}</strong> assigned you a new task:
+            </p>
+            
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin: 0 0 24px 0;">
+              <tr>
+                <td style="padding: 16px; background-color: #f3f4f6; border-left: 4px solid #3b82f6; border-radius: 4px;">
+                  <p style="margin: 0; font-size: 16px; font-weight: 600; color: #1f2937;">${todoTitle}</p>
+                  ${dueDate ? `<p style="margin: 8px 0 0 0; font-size: 14px; color: #6b7280;">Due: ${new Date(dueDate).toLocaleDateString()}</p>` : ''}
+                  <p style="margin: 8px 0 0 0; font-size: 14px; color: #6b7280;">Team: ${teamName}</p>
+                </td>
+              </tr>
+            </table>
+            
+            <table role="presentation" cellspacing="0" cellpadding="0" style="margin: 0 0 24px 0;">
+              <tr>
+                <td style="background-color: #3b82f6; border-radius: 6px;">
+                  <a href="${todoUrl}" style="display: inline-block; padding: 12px 24px; font-size: 14px; font-weight: 600; color: #ffffff; text-decoration: none;">View Task</a>
+                </td>
+              </tr>
+            </table>
+            
+            <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 24px 0;">
+            
+            <p style="margin: 0; font-size: 12px; line-height: 18px; color: #9ca3af;">
+              You received this email because you're a member of ${teamName} on DayZero.<br>
+              <a href="${settingsUrl}" style="color: #6b7280;">Manage notification preferences</a>
+            </p>
+          </td>
+        </tr>
+      </table>
+    </body>
+    </html>
   `;
 
   return sendEmail({
@@ -387,54 +401,71 @@ export async function sendMentionEmail(
     : 'http://localhost:5000';
   
   const todoUrl = `${baseUrl}/todos/${todoId}`;
+  const settingsUrl = `${baseUrl}/settings`;
   
-  const subject = `You were mentioned by ${commenterName} in "${todoTitle}"`;
+  const subject = `${commenterName} mentioned you on "${todoTitle}"`;
   const text = `Hi ${mentionedUserName},
 
-${commenterName} mentioned you in a comment on the task: "${todoTitle}"
+${commenterName} mentioned you in a comment:
 
-Comment: "${commentContent}"
+"${commentContent}"
 
-Click here to view the task and respond:
-${todoUrl}
+Task: ${todoTitle}
 
-Best regards,
-DayZero.TEAM`;
+View and reply: ${todoUrl}
+
+---
+You received this email because you were mentioned in a comment on DayZero.
+To manage your notification preferences, visit: ${settingsUrl}`;
 
   const html = `
-    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); color: white; border-radius: 12px; overflow: hidden;">
-      <div style="background: linear-gradient(90deg, #8b5cf6 0%, #06b6d4 100%); padding: 20px; text-align: center;">
-        <h1 style="margin: 0; font-size: 24px; color: white;">DayZero.TEAM</h1>
-        <p style="margin: 10px 0 0 0; color: #e2e8f0;">You Were Mentioned</p>
-      </div>
-      
-      <div style="padding: 30px;">
-        <h2 style="color: #8b5cf6; margin-top: 0;">New Mention Notification</h2>
-        
-        <p style="color: #e2e8f0; font-size: 16px;">Hi ${mentionedUserName},</p>
-        <p style="color: #e2e8f0;">${commenterName} mentioned you in a comment on the following task:</p>
-        
-        <div style="background: rgba(139, 92, 246, 0.1); border-left: 4px solid #8b5cf6; padding: 16px; margin: 20px 0; border-radius: 4px;">
-          <h3 style="margin: 0 0 10px 0; color: #a78bfa;">"${todoTitle}"</h3>
-        </div>
-        
-        <div style="background: rgba(6, 182, 212, 0.1); border-left: 4px solid #06b6d4; padding: 16px; margin: 20px 0; border-radius: 4px;">
-          <p style="margin: 0; color: #67e8f9; font-style: italic;">"${commentContent}"</p>
-          <p style="margin: 10px 0 0 0; color: #94a3b8; font-size: 14px;">- ${commenterName}</p>
-        </div>
-        
-        <div style="text-align: center; margin: 30px 0;">
-          <a href="${todoUrl}" style="display: inline-block; background: linear-gradient(90deg, #8b5cf6 0%, #06b6d4 100%); color: white; text-decoration: none; padding: 12px 24px; border-radius: 8px; font-weight: bold; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
-            View Task & Respond
-          </a>
-        </div>
-        
-        <div style="border-top: 1px solid #374151; margin-top: 30px; padding-top: 20px; text-align: center; color: #94a3b8; font-size: 12px;">
-          <p style="margin: 0;">This notification was sent because you were mentioned in a task comment.</p>
-          <p style="margin: 5px 0 0 0;">Reply directly on the task page to join the conversation.</p>
-        </div>
-      </div>
-    </div>
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    </head>
+    <body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background-color: #f9fafb;">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width: 600px; margin: 0 auto; background-color: #ffffff;">
+        <tr>
+          <td style="padding: 32px 24px;">
+            <p style="margin: 0 0 16px 0; font-size: 16px; line-height: 24px; color: #374151;">Hi ${mentionedUserName},</p>
+            
+            <p style="margin: 0 0 24px 0; font-size: 16px; line-height: 24px; color: #374151;">
+              <strong>${commenterName}</strong> mentioned you in a comment:
+            </p>
+            
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin: 0 0 16px 0;">
+              <tr>
+                <td style="padding: 16px; background-color: #f3f4f6; border-left: 4px solid #8b5cf6; border-radius: 4px;">
+                  <p style="margin: 0; font-size: 15px; color: #374151; font-style: italic;">"${commentContent}"</p>
+                </td>
+              </tr>
+            </table>
+            
+            <p style="margin: 0 0 24px 0; font-size: 14px; color: #6b7280;">
+              On task: <strong>${todoTitle}</strong>
+            </p>
+            
+            <table role="presentation" cellspacing="0" cellpadding="0" style="margin: 0 0 24px 0;">
+              <tr>
+                <td style="background-color: #8b5cf6; border-radius: 6px;">
+                  <a href="${todoUrl}" style="display: inline-block; padding: 12px 24px; font-size: 14px; font-weight: 600; color: #ffffff; text-decoration: none;">View & Reply</a>
+                </td>
+              </tr>
+            </table>
+            
+            <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 24px 0;">
+            
+            <p style="margin: 0; font-size: 12px; line-height: 18px; color: #9ca3af;">
+              You received this email because you were mentioned in a comment on DayZero.<br>
+              <a href="${settingsUrl}" style="color: #6b7280;">Manage notification preferences</a>
+            </p>
+          </td>
+        </tr>
+      </table>
+    </body>
+    </html>
   `;
 
   return sendEmail({
@@ -462,54 +493,71 @@ export async function sendGoalMentionEmail(
     : 'http://localhost:5000';
   
   const goalUrl = `${baseUrl}/goals/${goalId}`;
+  const settingsUrl = `${baseUrl}/settings`;
   
-  const subject = `You were mentioned by ${commenterName} in goal "${goalTitle}"`;
+  const subject = `${commenterName} mentioned you on goal "${goalTitle}"`;
   const text = `Hi ${mentionedUserName},
 
-${commenterName} mentioned you in a comment on the goal: "${goalTitle}"
+${commenterName} mentioned you in a comment:
 
-Comment: "${commentContent}"
+"${commentContent}"
 
-Click here to view the goal and respond:
-${goalUrl}
+Goal: ${goalTitle}
 
-Best regards,
-DayZero.TEAM`;
+View and reply: ${goalUrl}
+
+---
+You received this email because you were mentioned in a comment on DayZero.
+To manage your notification preferences, visit: ${settingsUrl}`;
 
   const html = `
-    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); color: white; border-radius: 12px; overflow: hidden;">
-      <div style="background: linear-gradient(90deg, #10b981 0%, #06b6d4 100%); padding: 20px; text-align: center;">
-        <h1 style="margin: 0; font-size: 24px; color: white;">DayZero.TEAM</h1>
-        <p style="margin: 10px 0 0 0; color: #e2e8f0;">You Were Mentioned in a Goal</p>
-      </div>
-      
-      <div style="padding: 30px;">
-        <h2 style="color: #10b981; margin-top: 0;">New Mention in Goal</h2>
-        
-        <p style="color: #e2e8f0; font-size: 16px;">Hi ${mentionedUserName},</p>
-        <p style="color: #e2e8f0;">${commenterName} mentioned you in a comment on the following goal:</p>
-        
-        <div style="background: rgba(16, 185, 129, 0.1); border-left: 4px solid #10b981; padding: 16px; margin: 20px 0; border-radius: 4px;">
-          <h3 style="margin: 0 0 10px 0; color: #34d399;">"${goalTitle}"</h3>
-        </div>
-        
-        <div style="background: rgba(6, 182, 212, 0.1); border-left: 4px solid #06b6d4; padding: 16px; margin: 20px 0; border-radius: 4px;">
-          <p style="margin: 0; color: #67e8f9; font-style: italic;">"${commentContent}"</p>
-          <p style="margin: 10px 0 0 0; color: #94a3b8; font-size: 14px;">- ${commenterName}</p>
-        </div>
-        
-        <div style="text-align: center; margin: 30px 0;">
-          <a href="${goalUrl}" style="display: inline-block; background: linear-gradient(90deg, #10b981 0%, #06b6d4 100%); color: white; text-decoration: none; padding: 12px 24px; border-radius: 8px; font-weight: bold; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
-            View Goal & Respond
-          </a>
-        </div>
-        
-        <div style="border-top: 1px solid #374151; margin-top: 30px; padding-top: 20px; text-align: center; color: #94a3b8; font-size: 12px;">
-          <p style="margin: 0;">This notification was sent because you were mentioned in a goal comment.</p>
-          <p style="margin: 5px 0 0 0;">Reply directly on the goal page to join the conversation.</p>
-        </div>
-      </div>
-    </div>
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    </head>
+    <body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background-color: #f9fafb;">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width: 600px; margin: 0 auto; background-color: #ffffff;">
+        <tr>
+          <td style="padding: 32px 24px;">
+            <p style="margin: 0 0 16px 0; font-size: 16px; line-height: 24px; color: #374151;">Hi ${mentionedUserName},</p>
+            
+            <p style="margin: 0 0 24px 0; font-size: 16px; line-height: 24px; color: #374151;">
+              <strong>${commenterName}</strong> mentioned you in a comment:
+            </p>
+            
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin: 0 0 16px 0;">
+              <tr>
+                <td style="padding: 16px; background-color: #f3f4f6; border-left: 4px solid #10b981; border-radius: 4px;">
+                  <p style="margin: 0; font-size: 15px; color: #374151; font-style: italic;">"${commentContent}"</p>
+                </td>
+              </tr>
+            </table>
+            
+            <p style="margin: 0 0 24px 0; font-size: 14px; color: #6b7280;">
+              On goal: <strong>${goalTitle}</strong>
+            </p>
+            
+            <table role="presentation" cellspacing="0" cellpadding="0" style="margin: 0 0 24px 0;">
+              <tr>
+                <td style="background-color: #10b981; border-radius: 6px;">
+                  <a href="${goalUrl}" style="display: inline-block; padding: 12px 24px; font-size: 14px; font-weight: 600; color: #ffffff; text-decoration: none;">View & Reply</a>
+                </td>
+              </tr>
+            </table>
+            
+            <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 24px 0;">
+            
+            <p style="margin: 0; font-size: 12px; line-height: 18px; color: #9ca3af;">
+              You received this email because you were mentioned in a comment on DayZero.<br>
+              <a href="${settingsUrl}" style="color: #6b7280;">Manage notification preferences</a>
+            </p>
+          </td>
+        </tr>
+      </table>
+    </body>
+    </html>
   `;
 
   return sendEmail({
@@ -541,75 +589,81 @@ export async function sendDailyMetricReminderEmail(
     : 'http://localhost:5000';
 
   const scorecardUrl = `${baseUrl}/my-day-zero`;
+  const settingsUrl = `${baseUrl}/settings`;
   const today = new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
 
-  const subject = `📊 Daily Metrics Reminder - ${metrics.length} metric${metrics.length > 1 ? 's' : ''} to update`;
+  const subject = `Daily reminder: ${metrics.length} metric${metrics.length > 1 ? 's' : ''} to update`;
 
   const metricListText = metrics.map((m, i) => `${i + 1}. ${m.title}${m.description ? ` - ${m.description}` : ''}`).join('\n');
   
   const text = `Hi ${userName},
 
-This is your daily reminder to update your scorecard metrics for ${today}.
+Time to update your scorecard metrics for ${today}.
 
 You have ${metrics.length} daily metric${metrics.length > 1 ? 's' : ''} to update:
 
 ${metricListText}
 
-Click here to update your metrics:
-${scorecardUrl}
+Update your metrics: ${scorecardUrl}
 
-Keeping your metrics up to date helps your team stay aligned and track progress effectively.
+---
+You received this email because you have daily metrics on DayZero.
+To manage your notification preferences, visit: ${settingsUrl}`;
 
-Best regards,
-DayZero.TEAM`;
-
-  const metricListHtml = metrics.map((m, i) => `
-    <div style="background: rgba(59, 130, 246, 0.1); border-left: 4px solid #3b82f6; padding: 12px 16px; margin: 10px 0; border-radius: 4px;">
-      <div style="display: flex; align-items: center;">
-        <span style="background: #3b82f6; color: white; border-radius: 50%; width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: bold; margin-right: 12px;">${i + 1}</span>
-        <div>
-          <h4 style="margin: 0; color: #60a5fa; font-size: 14px;">${m.title}</h4>
-          ${m.description ? `<p style="margin: 4px 0 0 0; color: #94a3b8; font-size: 12px;">${m.description}</p>` : ''}
-        </div>
-      </div>
-    </div>
+  const metricListHtml = metrics.map((m) => `
+    <tr>
+      <td style="padding: 12px 16px; background-color: #f3f4f6; border-left: 4px solid #f59e0b; border-radius: 4px; margin-bottom: 8px;">
+        <p style="margin: 0; font-size: 14px; font-weight: 600; color: #1f2937;">${m.title}</p>
+        ${m.description ? `<p style="margin: 4px 0 0 0; font-size: 13px; color: #6b7280;">${m.description}</p>` : ''}
+      </td>
+    </tr>
+    <tr><td style="height: 8px;"></td></tr>
   `).join('');
 
   const html = `
-    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); color: white; border-radius: 12px; overflow: hidden;">
-      <div style="background: linear-gradient(90deg, #f59e0b 0%, #f97316 100%); padding: 20px; text-align: center;">
-        <h1 style="margin: 0; font-size: 24px; color: white;">DayZero.TEAM</h1>
-        <p style="margin: 10px 0 0 0; color: #fef3c7;">Daily Metrics Reminder</p>
-      </div>
-      
-      <div style="padding: 30px;">
-        <p style="color: #e2e8f0; font-size: 16px; margin-top: 0;">Hi ${userName},</p>
-        
-        <p style="color: #e2e8f0;">This is your daily reminder to update your scorecard metrics for <strong>${today}</strong>.</p>
-        
-        <div style="background: rgba(251, 191, 36, 0.1); border: 1px solid #f59e0b; border-radius: 8px; padding: 16px; margin: 20px 0;">
-          <h3 style="color: #fbbf24; margin: 0 0 8px 0; font-size: 16px;">
-            📊 You have ${metrics.length} daily metric${metrics.length > 1 ? 's' : ''} to update:
-          </h3>
-        </div>
-        
-        ${metricListHtml}
-        
-        <div style="text-align: center; margin: 30px 0;">
-          <a href="${scorecardUrl}" style="display: inline-block; background: linear-gradient(90deg, #f59e0b 0%, #f97316 100%); color: white; text-decoration: none; padding: 14px 28px; border-radius: 8px; font-weight: bold; font-size: 16px; box-shadow: 0 4px 6px rgba(0,0,0,0.2);">
-            Update My Metrics Now
-          </a>
-        </div>
-        
-        <p style="color: #94a3b8; font-size: 14px; text-align: center;">
-          Keeping your metrics up to date helps your team stay aligned and track progress effectively.
-        </p>
-        
-        <div style="border-top: 1px solid #374151; margin-top: 30px; padding-top: 20px; text-align: center; color: #64748b; font-size: 12px;">
-          <p style="margin: 0;">This is an automated daily reminder from DayZero.TEAM</p>
-        </div>
-      </div>
-    </div>
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    </head>
+    <body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background-color: #f9fafb;">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width: 600px; margin: 0 auto; background-color: #ffffff;">
+        <tr>
+          <td style="padding: 32px 24px;">
+            <p style="margin: 0 0 16px 0; font-size: 16px; line-height: 24px; color: #374151;">Hi ${userName},</p>
+            
+            <p style="margin: 0 0 24px 0; font-size: 16px; line-height: 24px; color: #374151;">
+              Time to update your scorecard metrics for <strong>${today}</strong>.
+            </p>
+            
+            <p style="margin: 0 0 16px 0; font-size: 14px; color: #6b7280;">
+              You have ${metrics.length} daily metric${metrics.length > 1 ? 's' : ''} to update:
+            </p>
+            
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin: 0 0 24px 0;">
+              ${metricListHtml}
+            </table>
+            
+            <table role="presentation" cellspacing="0" cellpadding="0" style="margin: 0 0 24px 0;">
+              <tr>
+                <td style="background-color: #f59e0b; border-radius: 6px;">
+                  <a href="${scorecardUrl}" style="display: inline-block; padding: 12px 24px; font-size: 14px; font-weight: 600; color: #ffffff; text-decoration: none;">Update Metrics</a>
+                </td>
+              </tr>
+            </table>
+            
+            <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 24px 0;">
+            
+            <p style="margin: 0; font-size: 12px; line-height: 18px; color: #9ca3af;">
+              You received this email because you have daily metrics on DayZero.<br>
+              <a href="${settingsUrl}" style="color: #6b7280;">Manage notification preferences</a>
+            </p>
+          </td>
+        </tr>
+      </table>
+    </body>
+    </html>
   `;
 
   return sendEmail({
@@ -638,65 +692,58 @@ export async function sendRingChallengeEmail(
 
   const dashboardUrl = `${baseUrl}/dashboard`;
   const trophyCaseUrl = `${baseUrl}/trophy-case`;
+  const settingsUrl = `${baseUrl}/settings`;
 
   let subject = '';
-  let heading = '';
   let bodyText = '';
   let ctaText = '';
   let ctaUrl = dashboardUrl;
-  let gradientColors = 'linear-gradient(90deg, #f97316 0%, #eab308 100%)'; // Orange-yellow for challenges
+  let accentColor = '#f97316';
 
   switch (type) {
     case 'new_challenge':
-      subject = `⚔️ ${challengerName} has challenged you to an Activity Ring Challenge!`;
-      heading = 'New Challenge Incoming!';
+      subject = `${challengerName} challenged you to an Activity Ring Challenge`;
       bodyText = `${challengerName} has challenged you to a 5-day Activity Ring Challenge! Compete to see who can close their activity rings more often.${message ? `\n\nTheir message: "${message}"` : ''}`;
       ctaText = 'View Challenge';
       break;
     case 'accepted':
-      subject = `✅ ${challengerName} accepted your Activity Ring Challenge!`;
-      heading = 'Challenge Accepted!';
+      subject = `${challengerName} accepted your Activity Ring Challenge`;
       bodyText = `${challengerName} has accepted your Activity Ring Challenge! The competition begins now. May the best ring-closer win!`;
       ctaText = 'View Challenge';
-      gradientColors = 'linear-gradient(90deg, #10b981 0%, #06b6d4 100%)';
+      accentColor = '#10b981';
       break;
     case 'declined':
       subject = `${challengerName} declined your Activity Ring Challenge`;
-      heading = 'Challenge Declined';
       bodyText = `${challengerName} has declined your Activity Ring Challenge. No worries - you can challenge someone else!`;
       ctaText = 'Start New Challenge';
-      gradientColors = 'linear-gradient(90deg, #6b7280 0%, #9ca3af 100%)';
+      accentColor = '#6b7280';
       break;
     case 'forfeited':
-      subject = `🏆 You won! ${challengerName} forfeited the Activity Ring Challenge`;
-      heading = 'You Won by Forfeit!';
+      subject = `You won - ${challengerName} forfeited the Activity Ring Challenge`;
       bodyText = `${challengerName} has forfeited the Activity Ring Challenge. Congratulations - you win! A trophy has been added to your Trophy Case.`;
       ctaText = 'View Trophy Case';
       ctaUrl = trophyCaseUrl;
-      gradientColors = 'linear-gradient(90deg, #eab308 0%, #f59e0b 100%)';
+      accentColor = '#eab308';
       break;
     case 'won':
-      subject = `🏆 Congratulations! You won the Activity Ring Challenge!`;
-      heading = 'Victory!';
+      subject = `Congratulations - You won the Activity Ring Challenge`;
       bodyText = `You defeated ${challengerName} in the Activity Ring Challenge! Your dedication to closing your rings paid off. A trophy has been added to your Trophy Case.`;
       ctaText = 'View Trophy Case';
       ctaUrl = trophyCaseUrl;
-      gradientColors = 'linear-gradient(90deg, #eab308 0%, #f59e0b 100%)';
+      accentColor = '#eab308';
       break;
     case 'lost':
       subject = `Activity Ring Challenge Complete - ${challengerName} wins`;
-      heading = 'Challenge Complete';
       bodyText = `Your Activity Ring Challenge against ${challengerName} has ended. They closed more rings this time. Keep pushing - you'll get them next time!`;
       ctaText = 'Start New Challenge';
-      gradientColors = 'linear-gradient(90deg, #6b7280 0%, #9ca3af 100%)';
+      accentColor = '#6b7280';
       break;
     case 'shared_victory':
-      subject = `🏆 Shared Victory! You both won the Activity Ring Challenge!`;
-      heading = 'Shared Victory!';
+      subject = `Shared Victory - You both won the Activity Ring Challenge`;
       bodyText = `Amazing! Both you and ${challengerName} completed all your rings every day! You both earn trophies for this incredible achievement.`;
       ctaText = 'View Trophy Case';
       ctaUrl = trophyCaseUrl;
-      gradientColors = 'linear-gradient(90deg, #8b5cf6 0%, #ec4899 100%)';
+      accentColor = '#8b5cf6';
       break;
   }
 
@@ -706,38 +753,50 @@ ${bodyText}
 
 ${ctaText}: ${ctaUrl}
 
-Best regards,
-DayZero.TEAM`;
+---
+You received this email because of an Activity Ring Challenge on DayZero.
+To manage your notification preferences, visit: ${settingsUrl}`;
 
   const html = `
-    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); color: white; border-radius: 12px; overflow: hidden;">
-      <div style="background: ${gradientColors}; padding: 20px; text-align: center;">
-        <h1 style="margin: 0; font-size: 24px; color: white;">DayZero.TEAM</h1>
-        <p style="margin: 10px 0 0 0; color: rgba(255,255,255,0.9);">Activity Ring Challenge</p>
-      </div>
-      
-      <div style="padding: 30px;">
-        <div style="text-align: center; margin-bottom: 20px;">
-          <span style="font-size: 48px;">⚔️</span>
-        </div>
-        
-        <h2 style="color: #f97316; margin-top: 0; text-align: center;">${heading}</h2>
-        
-        <p style="color: #e2e8f0; font-size: 16px;">Hi ${recipientName},</p>
-        
-        <p style="color: #e2e8f0; line-height: 1.6;">${bodyText.replace(/\n/g, '<br>')}</p>
-        
-        <div style="text-align: center; margin: 30px 0;">
-          <a href="${ctaUrl}" style="display: inline-block; background: ${gradientColors}; color: white; text-decoration: none; padding: 14px 28px; border-radius: 8px; font-weight: bold; font-size: 16px; box-shadow: 0 4px 6px rgba(0,0,0,0.2);">
-            ${ctaText}
-          </a>
-        </div>
-        
-        <div style="border-top: 1px solid #374151; margin-top: 30px; padding-top: 20px; text-align: center; color: #64748b; font-size: 12px;">
-          <p style="margin: 0;">This is an Activity Ring Challenge notification from DayZero.TEAM</p>
-        </div>
-      </div>
-    </div>
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    </head>
+    <body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background-color: #f9fafb;">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width: 600px; margin: 0 auto; background-color: #ffffff;">
+        <tr>
+          <td style="padding: 32px 24px;">
+            <p style="margin: 0 0 16px 0; font-size: 16px; line-height: 24px; color: #374151;">Hi ${recipientName},</p>
+            
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin: 0 0 24px 0;">
+              <tr>
+                <td style="padding: 16px; background-color: #f3f4f6; border-left: 4px solid ${accentColor}; border-radius: 4px;">
+                  <p style="margin: 0; font-size: 15px; line-height: 24px; color: #374151;">${bodyText.replace(/\n/g, '<br>')}</p>
+                </td>
+              </tr>
+            </table>
+            
+            <table role="presentation" cellspacing="0" cellpadding="0" style="margin: 0 0 24px 0;">
+              <tr>
+                <td style="background-color: ${accentColor}; border-radius: 6px;">
+                  <a href="${ctaUrl}" style="display: inline-block; padding: 12px 24px; font-size: 14px; font-weight: 600; color: #ffffff; text-decoration: none;">${ctaText}</a>
+                </td>
+              </tr>
+            </table>
+            
+            <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 24px 0;">
+            
+            <p style="margin: 0; font-size: 12px; line-height: 18px; color: #9ca3af;">
+              You received this email because of an Activity Ring Challenge on DayZero.<br>
+              <a href="${settingsUrl}" style="color: #6b7280;">Manage notification preferences</a>
+            </p>
+          </td>
+        </tr>
+      </table>
+    </body>
+    </html>
   `;
 
   return sendEmail({
@@ -756,91 +815,80 @@ export async function sendTeamAddedEmail(
   companyName: string,
   appUrl: string
 ): Promise<boolean> {
-  const subject = `You've been added to ${teamName} on DayZero.TEAM`;
+  const primaryDomain = process.env.REPLIT_DOMAINS 
+    ? process.env.REPLIT_DOMAINS.split(',')[0].trim() 
+    : 'your-app.replit.app';
+  
+  const baseUrl = process.env.REPLIT_DOMAINS 
+    ? `https://${primaryDomain}` 
+    : 'http://localhost:5000';
+  
+  const settingsUrl = `${baseUrl}/settings`;
+  
+  const subject = `${addedByName} added you to ${teamName}`;
   
   const htmlContent = `
     <!DOCTYPE html>
     <html>
     <head>
-        <style>
-            body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }
-            .container { max-width: 600px; margin: 0 auto; padding: 20px; }
-            .header { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 30px; border-radius: 8px 8px 0 0; text-align: center; }
-            .header h1 { margin: 0; color: white; font-size: 24px; }
-            .content { padding: 30px; background-color: #f8f9fa; }
-            .highlight { 
-                background-color: white; 
-                padding: 20px; 
-                border-radius: 8px; 
-                margin: 20px 0;
-                border-left: 4px solid #667eea;
-            }
-            .button { 
-                display: inline-block; 
-                background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-                color: white; 
-                padding: 14px 28px; 
-                text-decoration: none; 
-                border-radius: 6px; 
-                margin: 20px 0;
-                font-weight: bold;
-            }
-            .footer { 
-                padding: 20px; 
-                text-align: center;
-                font-size: 12px; 
-                color: #666;
-                background-color: #f1f1f1;
-                border-radius: 0 0 8px 8px;
-            }
-        </style>
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
     </head>
-    <body>
-        <div class="container">
-            <div class="header">
-                <h1>Welcome to the Team!</h1>
-            </div>
+    <body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background-color: #f9fafb;">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width: 600px; margin: 0 auto; background-color: #ffffff;">
+        <tr>
+          <td style="padding: 32px 24px;">
+            <p style="margin: 0 0 16px 0; font-size: 16px; line-height: 24px; color: #374151;">Hi ${userName},</p>
             
-            <div class="content">
-                <p>Hi ${userName},</p>
-                
-                <p>Great news! <strong>${addedByName}</strong> has added you to the <strong>${teamName}</strong> team at ${companyName}.</p>
-                
-                <div class="highlight">
-                    <p style="margin: 0;"><strong>Team:</strong> ${teamName}</p>
-                    <p style="margin: 10px 0 0 0;"><strong>Organization:</strong> ${companyName}</p>
-                </div>
-                
-                <p>You now have access to all team resources, including:</p>
-                <ul>
-                    <li>Team goals and metrics</li>
-                    <li>Shared todos and projects</li>
-                    <li>Team meetings and discussions</li>
-                    <li>Scorecards and accountability tracking</li>
-                </ul>
-                
-                <div style="text-align: center;">
-                    <a href="${appUrl}" class="button">View Your Team</a>
-                </div>
-            </div>
+            <p style="margin: 0 0 24px 0; font-size: 16px; line-height: 24px; color: #374151;">
+              <strong>${addedByName}</strong> has added you to the <strong>${teamName}</strong> team at ${companyName}.
+            </p>
             
-            <div class="footer">
-                <p>This notification was sent by DayZero.TEAM</p>
-            </div>
-        </div>
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin: 0 0 24px 0;">
+              <tr>
+                <td style="padding: 16px; background-color: #f3f4f6; border-left: 4px solid #667eea; border-radius: 4px;">
+                  <p style="margin: 0; font-size: 14px; color: #1f2937;"><strong>Team:</strong> ${teamName}</p>
+                  <p style="margin: 8px 0 0 0; font-size: 14px; color: #1f2937;"><strong>Organization:</strong> ${companyName}</p>
+                </td>
+              </tr>
+            </table>
+            
+            <p style="margin: 0 0 16px 0; font-size: 14px; color: #6b7280;">
+              You now have access to team goals, shared todos, meetings, and scorecards.
+            </p>
+            
+            <table role="presentation" cellspacing="0" cellpadding="0" style="margin: 0 0 24px 0;">
+              <tr>
+                <td style="background-color: #667eea; border-radius: 6px;">
+                  <a href="${appUrl}" style="display: inline-block; padding: 12px 24px; font-size: 14px; font-weight: 600; color: #ffffff; text-decoration: none;">View Your Team</a>
+                </td>
+              </tr>
+            </table>
+            
+            <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 24px 0;">
+            
+            <p style="margin: 0; font-size: 12px; line-height: 18px; color: #9ca3af;">
+              You received this email because you were added to a team on DayZero.<br>
+              <a href="${settingsUrl}" style="color: #6b7280;">Manage notification preferences</a>
+            </p>
+          </td>
+        </tr>
+      </table>
     </body>
     </html>
   `;
   
   const textContent = `Hi ${userName},
 
-Great news! ${addedByName} has added you to the ${teamName} team at ${companyName}.
+${addedByName} has added you to the ${teamName} team at ${companyName}.
 
-You now have access to all team resources, including team goals, shared todos, meetings, and scorecards.
+You now have access to team goals, shared todos, meetings, and scorecards.
 
-Visit ${appUrl} to view your team.
+View your team: ${appUrl}
 
-- The DayZero.TEAM`;
+---
+You received this email because you were added to a team on DayZero.
+To manage your notification preferences, visit: ${settingsUrl}`;
 
   return sendEmail({
     to: userEmail,

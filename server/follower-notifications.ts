@@ -105,84 +105,52 @@ interface FollowerEmailParams {
 async function sendFollowerNotificationEmail(params: FollowerEmailParams): Promise<boolean> {
   const { toEmail, toName, entityType, entityTitle, action, actorName, details } = params;
   
-  const subject = `[DayZero] ${actorName} ${action} a ${entityType} you follow`;
+  const subject = `${actorName} ${action} a ${entityType} you follow`;
   
   const htmlContent = `
     <!DOCTYPE html>
     <html>
     <head>
-        <style>
-            body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }
-            .container { max-width: 600px; margin: 0 auto; padding: 20px; }
-            .header { background-color: #0ea5e9; padding: 20px; border-radius: 8px 8px 0 0; }
-            .header h1 { margin: 0; color: white; font-size: 24px; }
-            .content { padding: 20px; background-color: #f8f9fa; border-radius: 0 0 8px 8px; }
-            .entity-title { 
-                font-size: 18px; 
-                font-weight: bold; 
-                color: #333; 
-                margin: 15px 0; 
-                padding: 15px;
-                background-color: white;
-                border-radius: 4px;
-                border-left: 4px solid #0ea5e9;
-            }
-            .details { 
-                margin: 15px 0; 
-                padding: 10px;
-                background-color: white;
-                border-radius: 4px;
-                font-style: italic;
-            }
-            .footer { 
-                margin-top: 20px; 
-                padding-top: 15px; 
-                border-top: 1px solid #ddd; 
-                font-size: 12px; 
-                color: #666; 
-            }
-            .badge {
-                display: inline-block;
-                padding: 4px 12px;
-                background-color: #0ea5e9;
-                color: white;
-                border-radius: 20px;
-                font-size: 12px;
-                text-transform: uppercase;
-            }
-        </style>
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
     </head>
-    <body>
-        <div class="container">
-            <div class="header">
-                <h1>DayZero Update</h1>
-            </div>
+    <body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background-color: #f9fafb;">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width: 600px; margin: 0 auto; background-color: #ffffff;">
+        <tr>
+          <td style="padding: 32px 24px;">
+            <p style="margin: 0 0 16px 0; font-size: 16px; line-height: 24px; color: #374151;">Hi ${toName},</p>
             
-            <div class="content">
-                <p>Hi ${toName},</p>
-                
-                <p><strong>${actorName}</strong> ${action} a <span class="badge">${entityType}</span> you're following:</p>
-                
-                <div class="entity-title">
-                    ${entityTitle}
-                </div>
-                
-                ${details ? `<div class="details">${details}</div>` : ''}
-                
-                <p>Log in to DayZero to see the full details and stay up to date.</p>
-                
-                <div class="footer">
-                    <p>You're receiving this because you're following this ${entityType.toLowerCase()}.</p>
-                    <p>You can unfollow this item to stop receiving updates.</p>
-                </div>
-            </div>
-        </div>
+            <p style="margin: 0 0 24px 0; font-size: 16px; line-height: 24px; color: #374151;">
+              <strong>${actorName}</strong> ${action} a ${entityType} you're following:
+            </p>
+            
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin: 0 0 16px 0;">
+              <tr>
+                <td style="padding: 16px; background-color: #f3f4f6; border-left: 4px solid #0ea5e9; border-radius: 4px;">
+                  <p style="margin: 0; font-size: 16px; font-weight: 600; color: #1f2937;">${entityTitle}</p>
+                  ${details ? `<p style="margin: 8px 0 0 0; font-size: 14px; color: #6b7280;">${details}</p>` : ''}
+                </td>
+              </tr>
+            </table>
+            
+            <p style="margin: 0 0 24px 0; font-size: 14px; color: #6b7280;">
+              Log in to DayZero to see the full details.
+            </p>
+            
+            <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 24px 0;">
+            
+            <p style="margin: 0; font-size: 12px; line-height: 18px; color: #9ca3af;">
+              You received this email because you're following this ${entityType.toLowerCase()}.<br>
+              Unfollow this item to stop receiving updates.
+            </p>
+          </td>
+        </tr>
+      </table>
     </body>
     </html>
   `;
   
-  const textContent = `
-Hi ${toName},
+  const textContent = `Hi ${toName},
 
 ${actorName} ${action} a ${entityType} you're following:
 
@@ -193,9 +161,8 @@ ${details ? `Details: ${details}` : ''}
 Log in to DayZero to see the full details.
 
 ---
-You're receiving this because you're following this ${entityType.toLowerCase()}.
-You can unfollow this item to stop receiving updates.
-  `.trim();
+You received this email because you're following this ${entityType.toLowerCase()}.
+Unfollow this item to stop receiving updates.`;
   
   try {
     return await sendEmail({
