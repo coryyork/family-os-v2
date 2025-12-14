@@ -126,6 +126,8 @@ export default function CalendarDrawer({ isOpen, onClose }: CalendarDrawerProps)
   const [selectedEvent, setSelectedEvent] = useState<CalendarEvent | null>(null);
   const [isEditMode, setIsEditMode] = useState(false);
   const [editDueDate, setEditDueDate] = useState("");
+  const [editStartTime, setEditStartTime] = useState("");
+  const [editEndTime, setEditEndTime] = useState("");
   const [activeDragId, setActiveDragId] = useState<string | null>(null);
   const { toast } = useToast();
 
@@ -440,6 +442,16 @@ export default function CalendarDrawer({ isOpen, onClose }: CalendarDrawerProps)
     } else {
       setEditDueDate(format(event.date, 'yyyy-MM-dd'));
     }
+    if (event.startTime) {
+      setEditStartTime(format(event.startTime, 'HH:mm'));
+    } else {
+      setEditStartTime("");
+    }
+    if (event.endTime) {
+      setEditEndTime(format(event.endTime, 'HH:mm'));
+    } else {
+      setEditEndTime("");
+    }
   };
 
   const handleViewDetails = () => {
@@ -474,15 +486,20 @@ export default function CalendarDrawer({ isOpen, onClose }: CalendarDrawerProps)
     
     const originalId = extractEntityId(selectedEvent.id);
     
+    let finalDueDate = editDueDate;
+    if (editStartTime) {
+      finalDueDate = `${editDueDate}T${editStartTime}:00`;
+    }
+    
     switch (selectedEvent.type) {
       case 'todo':
-        updateTodoMutation.mutate({ id: originalId, dueDate: editDueDate });
+        updateTodoMutation.mutate({ id: originalId, dueDate: finalDueDate });
         break;
       case 'goal':
-        updateGoalMutation.mutate({ id: originalId, dueDate: editDueDate });
+        updateGoalMutation.mutate({ id: originalId, dueDate: finalDueDate });
         break;
       case 'issue':
-        updateIssueMutation.mutate({ id: originalId, dueDate: editDueDate });
+        updateIssueMutation.mutate({ id: originalId, dueDate: finalDueDate });
         break;
     }
   };
@@ -910,6 +927,28 @@ export default function CalendarDrawer({ isOpen, onClose }: CalendarDrawerProps)
                           data-testid="event-detail-edit-due-date"
                         />
                       </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <Label htmlFor="edit-start-time">Start Time</Label>
+                          <Input
+                            id="edit-start-time"
+                            type="time"
+                            value={editStartTime}
+                            onChange={(e) => setEditStartTime(e.target.value)}
+                            data-testid="event-detail-edit-start-time"
+                          />
+                        </div>
+                        <div>
+                          <Label htmlFor="edit-end-time">End Time</Label>
+                          <Input
+                            id="edit-end-time"
+                            type="time"
+                            value={editEndTime}
+                            onChange={(e) => setEditEndTime(e.target.value)}
+                            data-testid="event-detail-edit-end-time"
+                          />
+                        </div>
+                      </div>
                       <div className="flex gap-2">
                         <Button
                           variant="outline"
@@ -938,7 +977,7 @@ export default function CalendarDrawer({ isOpen, onClose }: CalendarDrawerProps)
                         data-testid="event-detail-edit-button"
                       >
                         <Edit2 className="h-4 w-4 mr-2" />
-                        Edit Date
+                        Edit
                       </Button>
                       <Button
                         onClick={handleViewDetails}
