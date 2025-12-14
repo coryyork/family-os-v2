@@ -487,6 +487,7 @@ export default function GoalsPage() {
     onSuccess: (data) => {
       setAiSummary(data.summary);
       setAiSummaryGeneratedAt(new Date(data.generatedAt));
+      setAiSummaryExpanded(true);
       toast({
         title: "AI Summary Generated",
         description: "Your team goals summary is ready",
