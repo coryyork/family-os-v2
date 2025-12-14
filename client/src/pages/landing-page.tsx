@@ -21,7 +21,6 @@ import {
   Activity,
   Lightbulb,
   Building2,
-  Wallet,
   Video,
   GitBranch,
   Mail
@@ -76,7 +75,6 @@ export default function LandingPage() {
       "Video Conferencing",
       "Process Mapping",
       "Multi-Organization Support",
-      "Apple Wallet Integration",
       "Limitless AI Integration"
     ]
   };
@@ -162,11 +160,6 @@ export default function LandingPage() {
       description: "Run effective meetings with structured agendas and automatic content display.",
     },
     {
-      icon: <Wallet className="h-6 w-6" />,
-      title: "Apple Wallet Pass",
-      description: "Day Zero pass for iPhone with push notifications for mentions, todo assignments, and updates.",
-    },
-    {
       icon: <Headphones className="h-6 w-6" />,
       title: "Limitless AI",
       description: "Connect your Limitless AI pendant to access and manage your recorded conversations and insights.",
@@ -201,7 +194,7 @@ export default function LandingPage() {
       <SEOHead
         title="DayZero - Team Management Platform | Drive Performance"
         description="Team management platform with goal tracking, activity ring challenges, AI-powered daily pulse, todo templates with ICE framework, video conferencing, process mapping, and multi-organization support. Drive team performance today."
-        keywords="team management software, goal tracking, OKR software, activity ring challenges, todo templates, ICE framework, AI research agent, video conferencing, process mapping, multi-organization, apple wallet, daily pulse, scorecard analytics, team collaboration"
+        keywords="team management software, goal tracking, OKR software, activity ring challenges, todo templates, ICE framework, AI research agent, video conferencing, process mapping, multi-organization, daily pulse, scorecard analytics, team collaboration"
         structuredData={organizationSchema}
         url="https://dayzero.team"
       />
