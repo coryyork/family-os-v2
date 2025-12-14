@@ -1,5 +1,5 @@
 import { Button } from "@/components/ui/button";
-import { Plus, Download, Mic, MicOff, RefreshCw, Pause, Play, Calendar } from "lucide-react";
+import { Plus, Download, Mic, MicOff, RefreshCw, Pause, Play, Calendar, Home } from "lucide-react";
 import { NotificationsCenter } from "@/components/notifications/notifications-center";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -66,12 +66,6 @@ export default function Header({ teams = [], selectedTeamId, onTeamChange, user,
               </div>
             </div>
 
-            {/* Mobile title - simplified with space for menu button */}
-            <div className="sm:hidden flex-shrink-0 ml-8 lg:ml-0">
-              <h1 className="text-lg font-bold text-card-foreground whitespace-nowrap">
-                {title ? title.split(' ')[0] : "Dashboard"}
-              </h1>
-            </div>
           </>
         )}
 
@@ -80,6 +74,20 @@ export default function Header({ teams = [], selectedTeamId, onTeamChange, user,
         
         {/* Right section - Actions */}
         <div className="flex items-center space-x-1 sm:space-x-3 flex-shrink-0">
+          {/* My Day Zero Button - visible on mobile */}
+          <Button
+            asChild
+            variant="ghost"
+            size="sm"
+            className="sm:hidden"
+            data-testid="button-my-day-zero"
+            title="My Day Zero"
+          >
+            <Link href="/dashboard">
+              <Home className="w-4 h-4" />
+            </Link>
+          </Button>
+          
           <SuperSearch variant="icon" />
           
           {/* Calendar Drawer Button */}
