@@ -46,6 +46,7 @@ import {
   sendPassUpdateNotification, 
   getPassTypeIdentifier 
 } from "./wallet-pass-service";
+import { getTeamGoalAnalytics, getGoalAnalysis, generateTeamGoalAISummary, generateGoalAIAnalysis } from "./goal-analytics";
 
 const scryptAsync = promisify(scrypt);
 
@@ -2766,6 +2767,64 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Get team goal analytics summary
+  app.get("/api/teams/:teamId/goals/summary", requireAuth, async (req, res, next) => {
+    try {
+      const { teamId } = req.params;
+      const userId = req.user!.id;
+      const companyId = req.user!.companyId;
+
+      // Verify user has access to this team
+      const team = await storage.getTeam(teamId);
+      if (!team) {
+        return res.status(404).json({ error: "Team not found" });
+      }
+      if (team.companyId !== companyId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+
+      const analytics = await getTeamGoalAnalytics(teamId, companyId);
+      res.json(analytics);
+    } catch (error) {
+      console.error("Error fetching team goal analytics:", error);
+      next(error);
+    }
+  });
+
+  // Generate AI summary for team goals
+  app.post("/api/teams/:teamId/goals/ai-summary", requireAuth, async (req, res, next) => {
+    try {
+      const { teamId } = req.params;
+      const companyId = req.user!.companyId;
+
+      // Verify user has access to this team
+      const team = await storage.getTeam(teamId);
+      if (!team) {
+        return res.status(404).json({ error: "Team not found" });
+      }
+      if (team.companyId !== companyId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+
+      // Get analytics data
+      const analytics = await getTeamGoalAnalytics(teamId, companyId);
+      
+      // Generate AI summary
+      const aiSummary = await generateTeamGoalAISummary(analytics);
+      
+      res.json({
+        teamId,
+        teamName: team.name,
+        analytics,
+        aiSummary: aiSummary.summary,
+        generatedAt: aiSummary.generatedAt,
+      });
+    } catch (error) {
+      console.error("Error generating team goal AI summary:", error);
+      next(error);
+    }
+  });
+
   // Get goals for current user from all their teams (filtered by active company)
   app.get("/api/goals", requireAuth, async (req, res, next) => {
     try {
@@ -3573,6 +3632,92 @@ export function registerRoutes(app: Express): Server {
     } catch (error) {
       console.error('Error fetching goal details:', error);
       res.status(500).json({ error: 'Failed to fetch goal details' });
+    }
+  });
+
+  // Get goal analysis with detailed stats
+  app.get("/api/goals/:goalId/analysis", requireAuth, async (req, res, next) => {
+    try {
+      const { goalId } = req.params;
+      const userCompanyId = req.user!.companyId;
+
+      // First verify the goal exists and user has access
+      const goal = await storage.getGoal(goalId);
+      if (!goal) {
+        return res.status(404).json({ error: "Goal not found" });
+      }
+
+      // Check if goal belongs to user's company via goalTeams or legacy teamId
+      const goalTeamsList = await storage.getGoalTeams(goalId);
+      if (goalTeamsList.length > 0) {
+        const hasAccess = goalTeamsList.some(team => team.companyId === userCompanyId);
+        if (!hasAccess) {
+          return res.status(403).json({ error: "Access denied" });
+        }
+      } else if (goal.teamId) {
+        const goalTeam = await storage.getTeam(goal.teamId);
+        if (!goalTeam || goalTeam.companyId !== userCompanyId) {
+          return res.status(403).json({ error: "Access denied" });
+        }
+      }
+
+      const analysis = await getGoalAnalysis(goalId);
+      if (!analysis) {
+        return res.status(404).json({ error: "Goal not found" });
+      }
+
+      res.json(analysis);
+    } catch (error) {
+      console.error("Error fetching goal analysis:", error);
+      next(error);
+    }
+  });
+
+  // Generate AI analysis for a single goal
+  app.post("/api/goals/:goalId/ai-analysis", requireAuth, async (req, res, next) => {
+    try {
+      const { goalId } = req.params;
+      const userCompanyId = req.user!.companyId;
+
+      // First verify the goal exists and user has access
+      const goal = await storage.getGoal(goalId);
+      if (!goal) {
+        return res.status(404).json({ error: "Goal not found" });
+      }
+
+      // Check if goal belongs to user's company via goalTeams or legacy teamId
+      const goalTeamsList = await storage.getGoalTeams(goalId);
+      if (goalTeamsList.length > 0) {
+        const hasAccess = goalTeamsList.some(team => team.companyId === userCompanyId);
+        if (!hasAccess) {
+          return res.status(403).json({ error: "Access denied" });
+        }
+      } else if (goal.teamId) {
+        const goalTeam = await storage.getTeam(goal.teamId);
+        if (!goalTeam || goalTeam.companyId !== userCompanyId) {
+          return res.status(403).json({ error: "Access denied" });
+        }
+      }
+
+      // Get goal analysis data
+      const analysis = await getGoalAnalysis(goalId);
+      if (!analysis) {
+        return res.status(404).json({ error: "Goal not found" });
+      }
+
+      // Generate AI analysis
+      const aiAnalysis = await generateGoalAIAnalysis(analysis);
+
+      res.json({
+        goalId,
+        goalTitle: analysis.goal.title,
+        analysis,
+        aiAnalysis: aiAnalysis.summary,
+        generatedAt: aiAnalysis.generatedAt,
+      });
+    } catch (error) {
+      console.error("Error generating goal AI analysis:", error);
+      next(error);
     }
   });
 
