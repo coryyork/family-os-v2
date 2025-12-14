@@ -500,9 +500,7 @@ function SidebarContent({
                   <div>
                     <button
                       onClick={() => {
-                        setLocation(item.href);
                         setExpandedMenus(prev => ({ ...prev, [item.name]: !prev[item.name] }));
-                        closeMobileMenu();
                       }}
                       className={cn(
                         "w-full flex items-center space-x-3 px-3 py-2 rounded-md transition-colors text-left",
