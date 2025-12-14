@@ -20,9 +20,9 @@ import {
   CheckCircle2,
   Target,
   Brain,
-  BarChart3,
   Lightbulb,
-  ListTodo
+  ListTodo,
+  CalendarPlus
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -30,7 +30,7 @@ const SUGGESTED_PROMPTS = [
   { icon: CheckCircle2, label: "Todo", prompt: "Help me create a new todo task" },
   { icon: AlertCircle, label: "Issue", prompt: "Help me create a new issue to track" },
   { icon: Target, label: "Goal", prompt: "Help me create a new goal for my team" },
-  { icon: Brain, label: "Remember", prompt: "I want you to remember something important for me" },
+  { icon: CalendarPlus, label: "Event", prompt: "Help me schedule a new event or meeting" },
   { icon: ListTodo, label: "Due today", prompt: "What tasks and items are due today?" },
   { icon: Lightbulb, label: "Ideas", prompt: "Help me brainstorm ideas for improving team productivity" },
 ];
