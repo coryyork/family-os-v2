@@ -944,7 +944,7 @@ export default function GoalsPage() {
             <>
               <div className="flex items-center space-x-2">
                 <label htmlFor="goal-archive-toggle" className="text-xs text-muted-foreground cursor-pointer">
-                  Show Archived
+                  Archived
                 </label>
                 <input
                   id="goal-archive-toggle"
