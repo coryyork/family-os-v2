@@ -7977,7 +7977,23 @@ export function registerRoutes(app: Express): Server {
       // Send initial connection confirmation
       res.write(`data: ${JSON.stringify({ type: 'connected', content: '' })}\n\n`);
       
+      // Get current date/time for context
+      const now = new Date();
+      const currentDateStr = now.toLocaleDateString('en-US', { 
+        weekday: 'long', 
+        year: 'numeric', 
+        month: 'long', 
+        day: 'numeric' 
+      });
+      const currentTimeStr = now.toLocaleTimeString('en-US', { 
+        hour: 'numeric', 
+        minute: '2-digit',
+        hour12: true 
+      });
+      
       const systemPrompt = `${baseSystemPrompt}
+
+CURRENT DATE AND TIME: Today is ${currentDateStr}. The current time is ${currentTimeStr}.
 
 You are currently assisting ${userName}. Always address them by name when appropriate and provide personalized assistance based on their work context. Remember that you're helping them manage their productivity and collaborate with their team effectively.
 
