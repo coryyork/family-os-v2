@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useLocation } from "wouter";
 import { useAI } from "@/contexts/ai-context";
 import { useAuth } from "@/hooks/use-auth";
 
@@ -72,6 +73,7 @@ export function VoiceAssistant() {
   } = useAI();
   
   const { user } = useAuth();
+  const [, setLocation] = useLocation();
   
   const [isListening, setIsListening] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
@@ -529,6 +531,17 @@ export function VoiceAssistant() {
           });
         } else if (data.type === 'speech_stopped') {
           updateIsSpeaking(false);
+        } else if (data.type === 'tool_executed') {
+          // Handle navigation actions from AI tools
+          console.log('🔧 Tool executed:', data.toolName, data.result);
+          
+          if (data.result?.action === 'navigate' && data.result?.route) {
+            console.log('🧭 Navigating to:', data.result.route);
+            // Small delay to let AI finish speaking about the navigation
+            setTimeout(() => {
+              setLocation(data.result.route);
+            }, 500);
+          }
         }
       } catch (err) {
         console.error("Error handling WebSocket message:", err);

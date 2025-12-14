@@ -3446,6 +3446,217 @@ export const aiToolFunctions: ToolFunction[] = [
         throw new Error('Failed to list calendars');
       }
     }
+  },
+
+  // Navigation Tools for Voice AI
+  {
+    name: "navigate_to_page",
+    description: "NAVIGATE USER TO A PAGE IN THE APP - Use when user says things like 'go to my todos', 'show me the dashboard', 'open the scorecard', 'take me to issues', 'show my goals'. Returns a navigation action that the frontend will execute. Available pages: dashboard (or 'my day'), todos, goals, issues, meetings, scorecard, settings, process-maps, knowledge-base, activity-feed, people-analyzer, mission-vision-values.",
+    parameters: {
+      type: "object",
+      properties: {
+        page: { 
+          type: "string", 
+          description: "The page to navigate to. Options: dashboard, todos, goals, issues, meetings, scorecard, settings, process-maps, knowledge-base, activity-feed, people-analyzer, mission-vision-values",
+          enum: ["dashboard", "todos", "goals", "issues", "meetings", "scorecard", "settings", "process-maps", "knowledge-base", "activity-feed", "people-analyzer", "mission-vision-values"]
+        }
+      },
+      required: ["page"]
+    },
+    execute: async (params, context) => {
+      // Map page names to routes
+      const pageRoutes: Record<string, string> = {
+        "dashboard": "/",
+        "todos": "/todos",
+        "goals": "/goals",
+        "issues": "/issues",
+        "meetings": "/meetings",
+        "scorecard": "/scorecard",
+        "settings": "/settings",
+        "process-maps": "/process-maps",
+        "knowledge-base": "/knowledge-base",
+        "activity-feed": "/activity",
+        "people-analyzer": "/people-analyzer",
+        "mission-vision-values": "/mission-vision-values"
+      };
+
+      const route = pageRoutes[params.page];
+      if (!route) {
+        return {
+          success: false,
+          action: "navigate",
+          message: `Unknown page: ${params.page}. Available pages: ${Object.keys(pageRoutes).join(', ')}`
+        };
+      }
+
+      return {
+        success: true,
+        action: "navigate",
+        route,
+        message: `Navigating to ${params.page}.`
+      };
+    }
+  },
+
+  {
+    name: "search_and_navigate",
+    description: "SEARCH FOR AND NAVIGATE TO A SPECIFIC ITEM - Use when user asks to 'go to this todo', 'show me the issue about X', 'open the goal for Y', 'find and open Z'. Searches todos, issues, goals, and meetings by name/title and returns navigation details. Examples: 'show me the todo about website redesign', 'go to the marketing strategy issue', 'open the Q4 sales goal'.",
+    parameters: {
+      type: "object",
+      properties: {
+        query: { 
+          type: "string", 
+          description: "Search query - the name or description of the item to find" 
+        },
+        entityType: { 
+          type: "string", 
+          description: "Optional: Type of entity to search. If not specified, searches all types.",
+          enum: ["todo", "issue", "goal", "meeting", "all"]
+        }
+      },
+      required: ["query"]
+    },
+    execute: async (params, context) => {
+      const query = params.query.toLowerCase().trim();
+      const searchType = params.entityType || "all";
+      
+      interface SearchResult {
+        type: string;
+        id: string;
+        title: string;
+        route: string;
+        score: number;
+        teamName?: string;
+      }
+      
+      const results: SearchResult[] = [];
+
+      // Get user's teams for filtering
+      const userTeams = await storage.getUserTeams(context.userId, context.companyId);
+      const teamIds = userTeams.map((t: any) => t.id);
+
+      // Search todos
+      if (searchType === "all" || searchType === "todo") {
+        for (const teamId of teamIds) {
+          const todos = await storage.getTodosByTeam(teamId);
+          const team = userTeams.find((t: any) => t.id === teamId);
+          for (const todo of todos) {
+            const titleLower = todo.title?.toLowerCase() || '';
+            const descLower = todo.description?.toLowerCase() || '';
+            if (titleLower.includes(query) || descLower.includes(query)) {
+              const score = titleLower.startsWith(query) ? 100 : titleLower.includes(query) ? 80 : 60;
+              results.push({
+                type: "todo",
+                id: todo.id.toString(),
+                title: todo.title,
+                route: `/todos/${todo.id}`,
+                score,
+                teamName: team?.name
+              });
+            }
+          }
+        }
+      }
+
+      // Search issues
+      if (searchType === "all" || searchType === "issue") {
+        for (const teamId of teamIds) {
+          const issues = await storage.getIssuesByTeam(teamId);
+          const team = userTeams.find((t: any) => t.id === teamId);
+          for (const issue of issues) {
+            const titleLower = issue.title?.toLowerCase() || '';
+            const descLower = issue.description?.toLowerCase() || '';
+            if (titleLower.includes(query) || descLower.includes(query)) {
+              const score = titleLower.startsWith(query) ? 100 : titleLower.includes(query) ? 80 : 60;
+              results.push({
+                type: "issue",
+                id: issue.id.toString(),
+                title: issue.title,
+                route: `/issues/${issue.id}`,
+                score,
+                teamName: team?.name
+              });
+            }
+          }
+        }
+      }
+
+      // Search goals
+      if (searchType === "all" || searchType === "goal") {
+        for (const teamId of teamIds) {
+          const goals = await storage.getGoalsByTeam(teamId);
+          const team = userTeams.find((t: any) => t.id === teamId);
+          for (const goal of goals) {
+            const titleLower = goal.title?.toLowerCase() || '';
+            const descLower = goal.description?.toLowerCase() || '';
+            if (titleLower.includes(query) || descLower.includes(query)) {
+              const score = titleLower.startsWith(query) ? 100 : titleLower.includes(query) ? 80 : 60;
+              results.push({
+                type: "goal",
+                id: goal.id.toString(),
+                title: goal.title,
+                route: `/goals/${goal.id}`,
+                score,
+                teamName: team?.name
+              });
+            }
+          }
+        }
+      }
+
+      // Search meetings
+      if (searchType === "all" || searchType === "meeting") {
+        for (const teamId of teamIds) {
+          const meetings = await storage.getMeetingsByTeam(teamId);
+          const team = userTeams.find((t: any) => t.id === teamId);
+          for (const meeting of meetings) {
+            const titleLower = meeting.title?.toLowerCase() || '';
+            if (titleLower.includes(query)) {
+              const score = titleLower.startsWith(query) ? 100 : 80;
+              results.push({
+                type: "meeting",
+                id: meeting.id.toString(),
+                title: meeting.title,
+                route: `/meetings/${meeting.id}`,
+                score,
+                teamName: team?.name
+              });
+            }
+          }
+        }
+      }
+
+      // Sort by score descending
+      results.sort((a, b) => b.score - a.score);
+
+      if (results.length === 0) {
+        return {
+          success: false,
+          action: "navigate",
+          message: `No ${searchType === 'all' ? 'items' : searchType + 's'} found matching "${params.query}".`
+        };
+      }
+
+      // Return the best match
+      const bestMatch = results[0];
+      const otherMatches = results.slice(1, 4);
+
+      return {
+        success: true,
+        action: "navigate",
+        route: bestMatch.route,
+        entityType: bestMatch.type,
+        entityId: bestMatch.id,
+        entityTitle: bestMatch.title,
+        teamName: bestMatch.teamName,
+        otherMatches: otherMatches.length > 0 ? otherMatches.map(m => ({
+          type: m.type,
+          title: m.title,
+          teamName: m.teamName
+        })) : undefined,
+        message: `Found ${bestMatch.type}: "${bestMatch.title}"${bestMatch.teamName ? ` in ${bestMatch.teamName}` : ''}. Navigating there now.`
+      };
+    }
   }
 ];
 
