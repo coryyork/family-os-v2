@@ -73,7 +73,9 @@ export default function LandingPage() {
       "Todo Templates Library",
       "Video Conferencing",
       "Process Mapping",
-      "Multi-Organization Support"
+      "Multi-Organization Support",
+      "AI Assistant with Custom Knowledge Base",
+      "Voice Integration with Limitless AI"
     ]
   };
   const features = [
@@ -140,7 +142,7 @@ export default function LandingPage() {
     {
       icon: <Zap className="h-6 w-6" />,
       title: "AI Assistant",
-      description: "Cross-team knowledge search, real-time updates, and AI-powered process map creation with ownership-based access.",
+      description: "Your intelligent business copilot trained on your company data. Custom train its knowledge base with policies, sales training, and company documents. Create todos, goals, and issues through conversation. Get insights on your scorecard, turn ideas into real action, and discuss your day with voice integration via Limitless AI necklace.",
     },
     {
       icon: <Calendar className="h-6 w-6" />,
