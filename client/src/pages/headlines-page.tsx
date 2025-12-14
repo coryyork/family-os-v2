@@ -176,7 +176,7 @@ export default function HeadlinesPage() {
       <div className="flex h-screen bg-background">
         <Sidebar user={user} teams={[]} selectedTeamId="" onTeamChange={() => {}} />
         <div className="flex-1 flex flex-col">
-          <Header />
+          <Header teams={[]} selectedTeamId="" onTeamChange={() => {}} />
           <main className="flex-1 p-6">
             <div className="flex items-center justify-center h-64">
               <div className="text-center">
@@ -199,7 +199,11 @@ export default function HeadlinesPage() {
         onTeamChange={handleTeamChange} 
       />
       <div className="flex-1 flex flex-col overflow-hidden">
-        <Header />
+        <Header 
+          teams={teams || []}
+          selectedTeamId={selectedTeamId}
+          onTeamChange={handleTeamChange}
+        />
         <main className="flex-1 overflow-auto p-4 md:p-6">
           <div className="max-w-7xl mx-auto space-y-6">
             {/* Page Header */}
