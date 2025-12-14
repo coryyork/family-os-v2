@@ -101,10 +101,12 @@ export default function TodoActivityFeed({ todoId }: TodoActivityFeedProps) {
   ].sort((a, b) => new Date(b.timestamp || 0).getTime() - new Date(a.timestamp || 0).getTime());
 
   // Handle mention selection
-  const handleMentionSelect = (userId: string, username: string) => {
+  const handleMentionSelect = (userId: string, userName: string) => {
     const beforeMention = comment.slice(0, cursorPosition - mentionSearch.length - 1);
     const afterMention = comment.slice(cursorPosition);
-    const newComment = `${beforeMention}@${username} ${afterMention}`;
+    // Store as @[userId:Name] format for proper rendering later
+    const mentionText = `@[${userId}:${userName}]`;
+    const newComment = `${beforeMention}${mentionText} ${afterMention}`;
     setComment(newComment);
     setShowMentions(false);
     setMentionSearch("");
@@ -112,7 +114,7 @@ export default function TodoActivityFeed({ todoId }: TodoActivityFeedProps) {
     // Focus back on textarea
     if (textareaRef.current) {
       textareaRef.current.focus();
-      const newPosition = beforeMention.length + username.length + 2;
+      const newPosition = beforeMention.length + mentionText.length + 1;
       textareaRef.current.setSelectionRange(newPosition, newPosition);
     }
   };
@@ -148,18 +150,45 @@ export default function TodoActivityFeed({ todoId }: TodoActivityFeedProps) {
     }
   };
 
+  // Helper to render comment content with proper mention names
+  const renderCommentContent = (content: string) => {
+    // Handle new format: @[userId:Name]
+    const newFormatRegex = /@\[([^:]+):([^\]]+)\]/g;
+    let rendered = content.replace(newFormatRegex, '@$2');
+    
+    // Handle legacy format: @email@domain.com -> try to find user name
+    const legacyEmailRegex = /@([a-zA-Z0-9._-]+@[a-zA-Z0-9._-]+\.[a-zA-Z]+)/g;
+    rendered = rendered.replace(legacyEmailRegex, (match, email) => {
+      const foundUser = companyUsers.find((u: any) => u.username === email || u.email === email);
+      return foundUser ? `@${foundUser.name}` : `@${email.split('@')[0]}`;
+    });
+    
+    return rendered;
+  };
+
   // Submit comment
   const handleSubmitComment = () => {
     if (!comment.trim()) return;
 
     // Extract mentioned user IDs from comment
     const mentionedUserIds: string[] = [];
-    // Updated regex to handle usernames and email addresses
-    const mentionRegex = /@([a-zA-Z0-9._@-]+)/g;
-    let match;
     
-    while ((match = mentionRegex.exec(comment)) !== null) {
+    // Handle new format: @[userId:Name]
+    const newFormatRegex = /@\[([^:]+):([^\]]+)\]/g;
+    let match;
+    while ((match = newFormatRegex.exec(comment)) !== null) {
+      const userId = match[1];
+      if (!mentionedUserIds.includes(userId)) {
+        mentionedUserIds.push(userId);
+      }
+    }
+    
+    // Also check legacy format for backwards compatibility
+    const legacyRegex = /@([a-zA-Z0-9._@-]+)/g;
+    while ((match = legacyRegex.exec(comment)) !== null) {
       const username = match[1];
+      // Skip if it looks like our new format
+      if (username.startsWith('[')) continue;
       const mentionedUser = companyUsers.find((u: any) => u.username === username);
       if (mentionedUser && !mentionedUserIds.includes(mentionedUser.id)) {
         mentionedUserIds.push(mentionedUser.id);
@@ -199,8 +228,9 @@ export default function TodoActivityFeed({ todoId }: TodoActivityFeedProps) {
   // Format activity description
   const formatActivityDescription = (item: any) => {
     if (item.type === 'comment') {
-      // Truncate long comments for the activity line
-      const truncated = item.content.length > 50 ? item.content.substring(0, 50) + '...' : item.content;
+      // Truncate long comments for the activity line and clean up mentions
+      const cleanContent = renderCommentContent(item.content);
+      const truncated = cleanContent.length > 50 ? cleanContent.substring(0, 50) + '...' : cleanContent;
       return `commented: "${truncated}"`;
     }
 
@@ -293,7 +323,7 @@ export default function TodoActivityFeed({ todoId }: TodoActivityFeedProps) {
                         </div>
                         {item.type === 'comment' && (
                           <div className="mt-2 p-3 bg-muted/50 rounded-lg border">
-                            <p className="text-sm whitespace-pre-wrap break-words">{item.content}</p>
+                            <p className="text-sm whitespace-pre-wrap break-words">{renderCommentContent(item.content)}</p>
                           </div>
                         )}
                       </div>
@@ -345,7 +375,7 @@ export default function TodoActivityFeed({ todoId }: TodoActivityFeedProps) {
                     {filteredUsers.map((u: any) => (
                       <CommandItem
                         key={u.id}
-                        onSelect={() => handleMentionSelect(u.id, u.username)}
+                        onSelect={() => handleMentionSelect(u.id, u.name)}
                         className="cursor-pointer"
                       >
                         <Avatar className="h-6 w-6 mr-2">
@@ -354,7 +384,6 @@ export default function TodoActivityFeed({ todoId }: TodoActivityFeedProps) {
                         </Avatar>
                         <div className="flex flex-col">
                           <span className="text-sm font-medium">{u.name}</span>
-                          <span className="text-xs text-muted-foreground">@{u.username}</span>
                         </div>
                       </CommandItem>
                     ))}
