@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Clock, Calendar, CalendarDays, MapPin, ExternalLink, FileText } from "lucide-react";
+import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Clock, Calendar, CalendarDays, MapPin, ExternalLink, FileText, RefreshCw } from "lucide-react";
 import { format, startOfMonth, endOfMonth, startOfWeek, endOfWeek, addDays, isSameDay, isSameMonth, addMonths, subMonths, startOfDay, endOfDay, getHours, getMinutes, subDays } from "date-fns";
 import { cn } from "@/lib/utils";
 import { Link, useLocation } from "wouter";
@@ -891,6 +891,25 @@ export default function UserCalendarWidget() {
                 <span className="sm:hidden">Full</span>
               </Button>
             </Link>
+            {googleCalendarConnection?.connected && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 sm:h-7 px-2"
+                onClick={() => {
+                  queryClient.invalidateQueries({ queryKey: ["/api/google-calendar/events"] });
+                  queryClient.invalidateQueries({ queryKey: ["/api/google-calendar/connection"] });
+                  toast({
+                    title: "Refreshing",
+                    description: "Syncing your Google Calendar events...",
+                  });
+                }}
+                disabled={eventsLoading}
+                data-testid="button-refresh-google-calendar"
+              >
+                <RefreshCw className={cn("h-4 w-4", eventsLoading && "animate-spin")} />
+              </Button>
+            )}
             <div className="hidden sm:flex items-center justify-center h-8 w-8 rounded-full bg-muted/50">
               {isExpanded ? (
                 <ChevronUp className="h-5 w-5 text-muted-foreground" />
