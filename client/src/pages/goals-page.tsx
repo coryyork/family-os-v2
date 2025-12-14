@@ -955,21 +955,71 @@ export default function GoalsPage() {
                   data-testid="toggle-show-archived-goals"
                 />
               </div>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setFiltersExpanded(!filtersExpanded)}
-                className="flex items-center gap-1 text-xs h-7"
-                data-testid="button-toggle-filters"
-              >
-                <Filter className="h-3 w-3" />
-                Filter
-                {filtersExpanded ? (
-                  <ChevronDown className="h-3 w-3" />
-                ) : (
-                  <ChevronRight className="h-3 w-3" />
-                )}
-              </Button>
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="flex items-center gap-1 text-xs h-7"
+                    data-testid="button-toggle-filters"
+                  >
+                    <Filter className="h-3 w-3" />
+                    Filter
+                    <ChevronDown className="h-3 w-3" />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-64 p-3" align="end">
+                  <div className="space-y-3">
+                    <div>
+                      <label className="text-xs font-medium text-muted-foreground mb-1 block">Status</label>
+                      <Select value={statusFilter} onValueChange={setStatusFilter}>
+                        <SelectTrigger className="w-full h-8 text-xs" data-testid="select-status-filter">
+                          <SelectValue placeholder="All Status" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="all">All Status</SelectItem>
+                          {statusOptions.map(option => (
+                            <SelectItem key={option.value} value={option.value}>
+                              {option.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div>
+                      <label className="text-xs font-medium text-muted-foreground mb-1 block">Level</label>
+                      <Select value={priorityFilter} onValueChange={setPriorityFilter}>
+                        <SelectTrigger className="w-full h-8 text-xs" data-testid="select-priority-filter">
+                          <SelectValue placeholder="All Level" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="all">All Level</SelectItem>
+                          {priorityOptions.map(option => (
+                            <SelectItem key={option.value} value={option.value}>
+                              {option.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div>
+                      <label className="text-xs font-medium text-muted-foreground mb-1 block">Sort by</label>
+                      <Select value={sortBy} onValueChange={setSortBy}>
+                        <SelectTrigger className="w-full h-8 text-xs" data-testid="select-sort-by">
+                          <SelectValue placeholder="Sort by" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="none">No Sorting</SelectItem>
+                          <SelectItem value="person">Sort by Person</SelectItem>
+                          <SelectItem value="dueDate">Sort by Due Date</SelectItem>
+                          <SelectItem value="priority">Sort by Priority</SelectItem>
+                          <SelectItem value="status">Sort by Status</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+                </PopoverContent>
+              </Popover>
             </>
           }
         />
@@ -1029,62 +1079,16 @@ export default function GoalsPage() {
                   </div>
                 </div>
 
-        {/* Search and Filters */}
-        <div className="flex flex-col gap-2 bg-card p-4 rounded-lg border">
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground h-4 w-4" />
-            <Input
-              placeholder="Search goals..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-10"
-              data-testid="input-search-goals"
-            />
-          </div>
-          
-          {filtersExpanded && (
-            <div className="flex flex-col sm:flex-row gap-2 pt-2 border-t mt-2">
-              <Select value={statusFilter} onValueChange={setStatusFilter}>
-                <SelectTrigger className="w-full sm:w-48" data-testid="select-status-filter">
-                  <SelectValue placeholder="All Status" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Status</SelectItem>
-                  {statusOptions.map(option => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <Select value={priorityFilter} onValueChange={setPriorityFilter}>
-                <SelectTrigger className="w-full sm:w-48" data-testid="select-priority-filter">
-                  <SelectValue placeholder="All Level" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Level</SelectItem>
-                  {priorityOptions.map(option => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              
-              <Select value={sortBy} onValueChange={setSortBy}>
-                <SelectTrigger className="w-full sm:w-48" data-testid="select-sort-by">
-                  <SelectValue placeholder="Sort by" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">No Sorting</SelectItem>
-                  <SelectItem value="person">Sort by Person</SelectItem>
-                  <SelectItem value="dueDate">Sort by Due Date</SelectItem>
-                  <SelectItem value="priority">Sort by Priority</SelectItem>
-                  <SelectItem value="status">Sort by Status</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          )}
+        {/* Search */}
+        <div className="relative">
+          <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground h-4 w-4" />
+          <Input
+            placeholder="Search goals..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="pl-10"
+            data-testid="input-search-goals"
+          />
         </div>
 
         {/* Quick Goal Creation - Collapsible */}
