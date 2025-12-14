@@ -796,7 +796,7 @@ export default function UserCalendarWidget() {
 
   if (isLoading) {
     return (
-      <Card className="h-[400px] flex flex-col">
+      <Card className="h-[480px] flex flex-col">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <CalendarIcon className="h-5 w-5" />
@@ -812,7 +812,7 @@ export default function UserCalendarWidget() {
 
   if (error) {
     return (
-      <Card className="h-[400px] flex flex-col">
+      <Card className="h-[480px] flex flex-col">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <CalendarIcon className="h-5 w-5 text-amber-600" />
@@ -831,7 +831,7 @@ export default function UserCalendarWidget() {
 
   return (
     <Collapsible open={isExpanded} onOpenChange={setIsExpanded}>
-      <Card className={isExpanded ? "h-[400px] flex flex-col" : "h-fit flex flex-col"}>
+      <Card className={isExpanded ? "h-[480px] flex flex-col" : "h-fit flex flex-col"}>
         <CardHeader className="border-b border-border py-3 sm:py-4">
           <div className="flex flex-col sm:flex-row sm:items-center gap-3">
             <CollapsibleTrigger asChild>
