@@ -940,6 +940,38 @@ export default function GoalsPage() {
           teams={teams || []}
           selectedTeamId={selectedTeamId}
           onTeamChange={handleTeamChange}
+          teamBarActions={
+            <>
+              <div className="flex items-center space-x-2">
+                <label htmlFor="goal-archive-toggle" className="text-xs text-muted-foreground cursor-pointer">
+                  Show Archived
+                </label>
+                <input
+                  id="goal-archive-toggle"
+                  type="checkbox"
+                  checked={showArchived}
+                  onChange={(e) => setShowArchived(e.target.checked)}
+                  className="w-3.5 h-3.5 text-blue-600 bg-gray-100 border-gray-300 rounded focus:ring-blue-500 focus:ring-2 cursor-pointer"
+                  data-testid="toggle-show-archived-goals"
+                />
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setFiltersExpanded(!filtersExpanded)}
+                className="flex items-center gap-1 text-xs h-7"
+                data-testid="button-toggle-filters"
+              >
+                <Filter className="h-3 w-3" />
+                Filter
+                {filtersExpanded ? (
+                  <ChevronDown className="h-3 w-3" />
+                ) : (
+                  <ChevronRight className="h-3 w-3" />
+                )}
+              </Button>
+            </>
+          }
         />
         
         <main className="flex-1 overflow-y-auto p-4 sm:p-6">
@@ -992,35 +1024,6 @@ export default function GoalsPage() {
                           />
                         </div>
                         
-                        <div className="flex items-center space-x-2">
-                          <label htmlFor="goal-archive-toggle" className="text-sm text-muted-foreground cursor-pointer">
-                            Show Archived
-                          </label>
-                          <input
-                            id="goal-archive-toggle"
-                            type="checkbox"
-                            checked={showArchived}
-                            onChange={(e) => setShowArchived(e.target.checked)}
-                            className="w-4 h-4 text-blue-600 bg-gray-100 border-gray-300 rounded focus:ring-blue-500 focus:ring-2 cursor-pointer"
-                            data-testid="toggle-show-archived-goals"
-                          />
-                        </div>
-                        
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setFiltersExpanded(!filtersExpanded)}
-                          className="flex items-center gap-1 text-xs"
-                          data-testid="button-toggle-filters"
-                        >
-                          <Filter className="h-3 w-3" />
-                          Filter
-                          {filtersExpanded ? (
-                            <ChevronDown className="h-3 w-3" />
-                          ) : (
-                            <ChevronRight className="h-3 w-3" />
-                          )}
-                        </Button>
                       </div>
                     </div>
                   </div>

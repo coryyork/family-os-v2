@@ -22,9 +22,10 @@ interface HeaderProps {
   title?: string;
   subtitle?: string;
   hideTitle?: boolean;
+  teamBarActions?: React.ReactNode;
 }
 
-export default function Header({ teams = [], selectedTeamId, onTeamChange, user, title, subtitle, hideTitle = false }: HeaderProps) {
+export default function Header({ teams = [], selectedTeamId, onTeamChange, user, title, subtitle, hideTitle = false, teamBarActions }: HeaderProps) {
   const pwa = usePWAInstall();
   const { isVoiceEnabled, isVoiceConnected, setVoiceEnabled, isVoiceMuted, setVoiceMuted, setIsOpen: setAIChatOpen } = useAI();
   const queryClient = useQueryClient();
@@ -202,7 +203,7 @@ export default function Header({ teams = [], selectedTeamId, onTeamChange, user,
 
       {/* Team Switcher Bar - Thin bar with dropdown */}
       {teams && teams.length > 0 && onTeamChange && (
-        <div className="px-4 sm:px-6 py-1.5 bg-muted/30 border-t border-border flex items-center gap-2">
+        <div className="px-4 sm:px-6 py-1.5 bg-muted/30 border-t border-border flex items-center gap-2 flex-wrap">
           <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider flex-shrink-0">Team:</span>
           <Select value={selectedTeamId || "ALL"} onValueChange={onTeamChange}>
             <SelectTrigger className="h-7 w-auto min-w-[140px] max-w-[250px] border border-border hover:border-primary/40 focus:border-primary bg-background text-xs font-medium" data-testid="select-team">
@@ -221,6 +222,11 @@ export default function Header({ teams = [], selectedTeamId, onTeamChange, user,
               ))}
             </SelectContent>
           </Select>
+          {teamBarActions && (
+            <div className="flex items-center gap-3 ml-auto">
+              {teamBarActions}
+            </div>
+          )}
         </div>
       )}
     </header>
