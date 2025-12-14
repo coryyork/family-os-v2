@@ -843,10 +843,15 @@ export const aiToolFunctions: ToolFunction[] = [
     },
     execute: async (params, context) => {
       try {
+        console.log(`🔍 WEB_SEARCH: Querying Perplexity with: "${params.query}"`);
+        
         // Import Perplexity function dynamically
         const { queryPerplexity } = await import("./perplexity");
         
         const result = await queryPerplexity(params.query);
+        
+        console.log(`✅ WEB_SEARCH: Got response with ${result.citations.length} citations`);
+        console.log(`📝 WEB_SEARCH: Content preview: ${result.content.substring(0, 200)}...`);
         
         return {
           success: true,
