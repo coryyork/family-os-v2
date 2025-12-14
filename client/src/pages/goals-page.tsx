@@ -485,13 +485,25 @@ export default function GoalsPage() {
       return await res.json();
     },
     onSuccess: (data) => {
-      setAiSummary(data.aiSummary);
-      setAiSummaryGeneratedAt(new Date(data.generatedAt));
-      setAiSummaryExpanded(true);
-      toast({
-        title: "AI Summary Generated",
-        description: "Your team goals summary is ready",
-      });
+      console.log("AI Summary Response:", data);
+      const summaryText = data.aiSummary || data.summary || "";
+      console.log("Setting aiSummary to:", summaryText);
+      if (summaryText) {
+        setAiSummary(summaryText);
+        setAiSummaryGeneratedAt(new Date(data.generatedAt));
+        setAiSummaryExpanded(true);
+        toast({
+          title: "AI Summary Generated",
+          description: "Your team goals summary is ready",
+        });
+      } else {
+        console.error("No summary in response:", data);
+        toast({
+          title: "Error",
+          description: "AI summary was empty",
+          variant: "destructive",
+        });
+      }
     },
     onError: (error) => {
       toast({
@@ -502,12 +514,19 @@ export default function GoalsPage() {
     },
   });
 
+  // Reset AI summary when team changes
+  useEffect(() => {
+    setAiSummary("");
+    setAiSummaryGeneratedAt(null);
+    setAiSummaryExpanded(false);
+  }, [selectedTeamId]);
 
-
-  // Set default assignee to current user
-  if (user?.id && quickGoalAssignee === "unassigned") {
-    setQuickGoalAssignee(user.id);
-  }
+  // Set default assignee to current user (wrapped in useEffect to avoid setState during render)
+  useEffect(() => {
+    if (user?.id && quickGoalAssignee === "unassigned") {
+      setQuickGoalAssignee(user.id);
+    }
+  }, [user?.id, quickGoalAssignee]);
 
   // Create goal mutation (for quick create form)
   const createGoalMutation = useMutation({
