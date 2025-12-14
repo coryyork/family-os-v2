@@ -43,6 +43,7 @@ export default function TodoActivityFeed({ todoId }: TodoActivityFeedProps) {
   const [mentionSearch, setMentionSearch] = useState("");
   const [showMentions, setShowMentions] = useState(false);
   const [cursorPosition, setCursorPosition] = useState(0);
+  const [mentionedUsers, setMentionedUsers] = useState<Array<{id: string, name: string}>>([]);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   // Fetch activities
@@ -104,10 +105,15 @@ export default function TodoActivityFeed({ todoId }: TodoActivityFeedProps) {
   const handleMentionSelect = (userId: string, userName: string) => {
     const beforeMention = comment.slice(0, cursorPosition - mentionSearch.length - 1);
     const afterMention = comment.slice(cursorPosition);
-    // Store as @[userId:Name] format for proper rendering later
-    const mentionText = `@[${userId}:${userName}]`;
+    // Display just @Name in the textarea for better UX
+    const mentionText = `@${userName}`;
     const newComment = `${beforeMention}${mentionText} ${afterMention}`;
     setComment(newComment);
+    // Track the mentioned user separately for submission
+    setMentionedUsers(prev => {
+      if (prev.some(u => u.id === userId)) return prev;
+      return [...prev, { id: userId, name: userName }];
+    });
     setShowMentions(false);
     setMentionSearch("");
     
@@ -170,35 +176,16 @@ export default function TodoActivityFeed({ todoId }: TodoActivityFeedProps) {
   const handleSubmitComment = () => {
     if (!comment.trim()) return;
 
-    // Extract mentioned user IDs from comment
-    const mentionedUserIds: string[] = [];
-    
-    // Handle new format: @[userId:Name]
-    const newFormatRegex = /@\[([^:]+):([^\]]+)\]/g;
-    let match;
-    while ((match = newFormatRegex.exec(comment)) !== null) {
-      const userId = match[1];
-      if (!mentionedUserIds.includes(userId)) {
-        mentionedUserIds.push(userId);
-      }
-    }
-    
-    // Also check legacy format for backwards compatibility
-    const legacyRegex = /@([a-zA-Z0-9._@-]+)/g;
-    while ((match = legacyRegex.exec(comment)) !== null) {
-      const username = match[1];
-      // Skip if it looks like our new format
-      if (username.startsWith('[')) continue;
-      const mentionedUser = companyUsers.find((u: any) => u.username === username);
-      if (mentionedUser && !mentionedUserIds.includes(mentionedUser.id)) {
-        mentionedUserIds.push(mentionedUser.id);
-      }
-    }
+    // Use tracked mentioned users from state
+    const mentionedUserIds = mentionedUsers.map(u => u.id);
 
     createCommentMutation.mutate({
       content: comment,
       mentionedUserIds,
     });
+    
+    // Clear mentioned users after submit
+    setMentionedUsers([]);
   };
 
   // Get activity icon
