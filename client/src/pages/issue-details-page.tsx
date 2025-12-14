@@ -56,7 +56,8 @@ import {
   Sparkles,
   ThumbsUp,
   Star,
-  ArrowRight
+  ArrowRight,
+  Share2
 } from "lucide-react";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
@@ -1197,11 +1198,25 @@ export default function IssueDetailsPage() {
                   <ArrowLeft className="h-4 w-4 mr-2" />
                   Back to Issues
                 </Button>
-                <FollowButton
-                  entityType="issue"
-                  entityId={issueId!}
-                  entityTitle={issue.title}
-                />
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      navigator.clipboard.writeText(window.location.href);
+                      toast({ title: "Link copied", description: "Share this link with your team" });
+                    }}
+                    data-testid="button-share-issue"
+                  >
+                    <Share2 className="h-4 w-4 mr-2" />
+                    Share
+                  </Button>
+                  <FollowButton
+                    entityType="issue"
+                    entityId={issueId!}
+                    entityTitle={issue.title}
+                  />
+                </div>
               </div>
 
               <div className="mb-6">

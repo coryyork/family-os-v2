@@ -12,7 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem } from "@/components/ui/command";
 import { Calendar as CalendarComponent } from "@/components/ui/calendar";
-import { ArrowLeft, Calendar, User, Target, CheckCircle, Circle, Edit, Trash2, Save, X, Upload, File, Download, X as XIcon, Loader2, Library, Timer, MoreHorizontal, RefreshCw, Archive } from "lucide-react";
+import { ArrowLeft, Calendar, User, Target, CheckCircle, Circle, Edit, Trash2, Save, X, Upload, File, Download, X as XIcon, Loader2, Library, Timer, MoreHorizontal, RefreshCw, Archive, Share2 } from "lucide-react";
 import { format, addDays, addWeeks, nextMonday, setHours, setMinutes } from "date-fns";
 import {
   DropdownMenu,
@@ -966,11 +966,25 @@ export default function TodoDetailsPage() {
                   <ArrowLeft className="mr-2 h-4 w-4" />
                   Back to Todos
                 </Button>
-                <FollowButton
-                  entityType="todo"
-                  entityId={todoId}
-                  entityTitle={todo.title}
-                />
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      navigator.clipboard.writeText(window.location.href);
+                      toast({ title: "Link copied", description: "Share this link with your team" });
+                    }}
+                    data-testid="button-share-todo"
+                  >
+                    <Share2 className="h-4 w-4 mr-2" />
+                    Share
+                  </Button>
+                  <FollowButton
+                    entityType="todo"
+                    entityId={todoId}
+                    entityTitle={todo.title}
+                  />
+                </div>
               </div>
 
               {/* Two-column layout */}

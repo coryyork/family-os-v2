@@ -49,7 +49,8 @@ import {
   Upload,
   User as UserIcon,
   Users,
-  X
+  X,
+  Share2
 } from "lucide-react";
 import { format } from "date-fns";
 import type { Goal, GoalComment, GoalTodo, GoalIssue, GoalMilestone, GoalFile, Todo, Issue, User, Team } from "@shared/schema";
@@ -1556,6 +1557,18 @@ export default function GoalDetailsPage() {
                       <Sparkles className="h-4 w-4 mr-2" />
                     )}
                     AI Analysis
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      navigator.clipboard.writeText(window.location.href);
+                      toast({ title: "Link copied", description: "Share this link with your team" });
+                    }}
+                    data-testid="button-share-goal"
+                  >
+                    <Share2 className="h-4 w-4 mr-2" />
+                    Share
                   </Button>
                   <FollowButton
                     entityType="goal"
