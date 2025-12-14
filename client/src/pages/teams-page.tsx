@@ -19,7 +19,9 @@ import { Switch } from "@/components/ui/switch";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Plus, Users, Settings, Crown, Loader2, Trash2, Lock, UserPlus, X, Edit2, Check } from "lucide-react";
+import { Plus, Users, Settings, Crown, Loader2, Trash2, Lock, UserPlus, X, Edit2, Check, Copy, Download, Share2, Link2, QrCode } from "lucide-react";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import QRCode from "qrcode";
 
 const createTeamSchema = z.object({
   name: z.string().min(1, "Team name is required"),
@@ -83,6 +85,72 @@ export default function TeamsPage() {
   });
 
   const [showAddMemberDialog, setShowAddMemberDialog] = useState(false);
+  const [inviteQrCodeUrl, setInviteQrCodeUrl] = useState<string>("");
+  const [addMemberTab, setAddMemberTab] = useState<string>("existing");
+
+  const getInviteLink = () => {
+    return `${window.location.origin}/team-invite/${selectedTeamForMembers}`;
+  };
+
+  useEffect(() => {
+    if (showAddMemberDialog && selectedTeamForMembers) {
+      const inviteUrl = getInviteLink();
+      QRCode.toDataURL(inviteUrl, {
+        width: 200,
+        margin: 2,
+        color: { dark: "#000000", light: "#ffffff" }
+      }).then(setInviteQrCodeUrl).catch(console.error);
+    }
+  }, [showAddMemberDialog, selectedTeamForMembers]);
+
+  const copyInviteLink = async () => {
+    try {
+      await navigator.clipboard.writeText(getInviteLink());
+      toast({ title: "Link copied!", description: "Invite link copied to clipboard" });
+    } catch {
+      toast({ title: "Failed to copy", variant: "destructive" });
+    }
+  };
+
+  const downloadQrCode = () => {
+    if (!inviteQrCodeUrl) return;
+    const link = document.createElement("a");
+    link.download = `team-invite-qr-${selectedTeamForMembers}.png`;
+    link.href = inviteQrCodeUrl;
+    link.click();
+    toast({ title: "QR Code downloaded!" });
+  };
+
+  const shareInvite = async (type: "link" | "qr") => {
+    const inviteUrl = getInviteLink();
+    const teamName = currentTeam?.name || "the team";
+    
+    if (navigator.share) {
+      try {
+        if (type === "link") {
+          await navigator.share({
+            title: `Join ${teamName}`,
+            text: `You've been invited to join ${teamName}!`,
+            url: inviteUrl,
+          });
+        } else if (type === "qr" && inviteQrCodeUrl) {
+          const blob = await (await fetch(inviteQrCodeUrl)).blob();
+          const file = new File([blob], "team-invite-qr.png", { type: "image/png" });
+          await navigator.share({
+            title: `Join ${teamName}`,
+            text: `Scan this QR code to join ${teamName}`,
+            files: [file],
+          });
+        }
+      } catch (err) {
+        if ((err as Error).name !== "AbortError") {
+          copyInviteLink();
+        }
+      }
+    } else {
+      copyInviteLink();
+    }
+  };
   const [selectedUserToAdd, setSelectedUserToAdd] = useState<string>("");
 
   const createTeamForm = useForm<CreateTeamFormData>({
@@ -694,75 +762,194 @@ export default function TeamsPage() {
       </Dialog>
 
       {/* Add Member Dialog */}
-      <Dialog open={showAddMemberDialog} onOpenChange={setShowAddMemberDialog}>
-        <DialogContent className="sm:max-w-md">
+      <Dialog open={showAddMemberDialog} onOpenChange={(open) => {
+        setShowAddMemberDialog(open);
+        if (!open) {
+          setAddMemberTab("existing");
+          setSelectedUserToAdd("");
+        }
+      }}>
+        <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>Add Team Member</DialogTitle>
             <DialogDescription>
-              Select a user to add to the team
+              Add an existing user or invite someone new to join {currentTeam?.name}
             </DialogDescription>
           </DialogHeader>
           
-          <div className="space-y-4">
-            {availableUsersLoading ? (
-              <div className="flex items-center justify-center py-4">
-                <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+          <Tabs value={addMemberTab} onValueChange={setAddMemberTab} className="w-full">
+            <TabsList className="grid w-full grid-cols-2">
+              <TabsTrigger value="existing" className="flex items-center gap-2" data-testid="tab-existing-user">
+                <Users className="h-4 w-4" />
+                Existing User
+              </TabsTrigger>
+              <TabsTrigger value="invite" className="flex items-center gap-2" data-testid="tab-invite-new">
+                <UserPlus className="h-4 w-4" />
+                Invite New
+              </TabsTrigger>
+            </TabsList>
+            
+            <TabsContent value="existing" className="mt-4">
+              <div className="space-y-4">
+                {availableUsersLoading ? (
+                  <div className="flex items-center justify-center py-4">
+                    <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                  </div>
+                ) : availableUsers && availableUsers.length > 0 ? (
+                  <Select value={selectedUserToAdd} onValueChange={setSelectedUserToAdd}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select a user to add" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {availableUsers.map((user) => (
+                        <SelectItem key={user.id} value={user.id}>
+                          <div className="flex items-center space-x-2">
+                            <span className="font-medium">{user.name}</span>
+                            <span className="text-sm text-muted-foreground">({user.username})</span>
+                            <Badge variant="outline" className="text-xs ml-2">
+                              {user.role}
+                            </Badge>
+                          </div>
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : (
+                  <div className="text-center py-4">
+                    <Users className="h-8 w-8 text-muted-foreground mx-auto mb-2" />
+                    <p className="text-muted-foreground text-sm">No available users to add</p>
+                    <p className="text-muted-foreground text-xs mt-1">Use the "Invite New" tab to send an invitation</p>
+                  </div>
+                )}
               </div>
-            ) : availableUsers && availableUsers.length > 0 ? (
-              <Select value={selectedUserToAdd} onValueChange={setSelectedUserToAdd}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Select a user to add" />
-                </SelectTrigger>
-                <SelectContent>
-                  {availableUsers.map((user) => (
-                    <SelectItem key={user.id} value={user.id}>
-                      <div className="flex items-center space-x-2">
-                        <span className="font-medium">{user.name}</span>
-                        <span className="text-sm text-muted-foreground">({user.username})</span>
-                        <Badge variant="outline" className="text-xs ml-2">
-                          {user.role}
-                        </Badge>
-                      </div>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            ) : (
-              <div className="text-center py-4">
-                <Users className="h-8 w-8 text-muted-foreground mx-auto mb-2" />
-                <p className="text-muted-foreground text-sm">No available users to add</p>
-              </div>
-            )}
-          </div>
 
-          <div className="flex gap-3 mt-6">
-            <Button
-              variant="outline"
-              onClick={() => {
-                setShowAddMemberDialog(false);
-                setSelectedUserToAdd("");
-              }}
-              className="flex-1"
-              data-testid="button-cancel-add-member"
-            >
-              Cancel
-            </Button>
-            <Button
-              onClick={() => {
-                if (selectedUserToAdd) {
-                  addMemberMutation.mutate({ 
-                    teamId: selectedTeamForMembers, 
-                    userId: selectedUserToAdd 
-                  });
-                }
-              }}
-              disabled={!selectedUserToAdd || addMemberMutation.isPending}
-              className="flex-1"
-              data-testid="button-confirm-add-member"
-            >
-              {addMemberMutation.isPending ? "Adding..." : "Add Member"}
-            </Button>
-          </div>
+              <div className="flex gap-3 mt-6">
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setShowAddMemberDialog(false);
+                    setSelectedUserToAdd("");
+                  }}
+                  className="flex-1"
+                  data-testid="button-cancel-add-member"
+                >
+                  Cancel
+                </Button>
+                <Button
+                  onClick={() => {
+                    if (selectedUserToAdd) {
+                      addMemberMutation.mutate({ 
+                        teamId: selectedTeamForMembers, 
+                        userId: selectedUserToAdd 
+                      });
+                    }
+                  }}
+                  disabled={!selectedUserToAdd || addMemberMutation.isPending}
+                  className="flex-1"
+                  data-testid="button-confirm-add-member"
+                >
+                  {addMemberMutation.isPending ? "Adding..." : "Add Member"}
+                </Button>
+              </div>
+            </TabsContent>
+            
+            <TabsContent value="invite" className="mt-4">
+              <div className="space-y-6">
+                <div className="space-y-3">
+                  <label className="text-sm font-medium flex items-center gap-2">
+                    <Link2 className="h-4 w-4" />
+                    Shareable Invite Link
+                  </label>
+                  <div className="flex gap-2">
+                    <Input 
+                      value={getInviteLink()} 
+                      readOnly 
+                      className="text-sm bg-muted"
+                      data-testid="input-invite-link"
+                    />
+                    <Button 
+                      variant="outline" 
+                      size="icon" 
+                      onClick={copyInviteLink}
+                      title="Copy link"
+                      data-testid="button-copy-link"
+                    >
+                      <Copy className="h-4 w-4" />
+                    </Button>
+                    <Button 
+                      variant="outline" 
+                      size="icon" 
+                      onClick={() => shareInvite("link")}
+                      title="Share link"
+                      data-testid="button-share-link"
+                    >
+                      <Share2 className="h-4 w-4" />
+                    </Button>
+                  </div>
+                </div>
+                
+                <div className="space-y-3">
+                  <label className="text-sm font-medium flex items-center gap-2">
+                    <QrCode className="h-4 w-4" />
+                    QR Code
+                  </label>
+                  <div className="flex flex-col items-center gap-4">
+                    {inviteQrCodeUrl ? (
+                      <div className="p-4 bg-white rounded-lg border shadow-sm">
+                        <img 
+                          src={inviteQrCodeUrl} 
+                          alt="Team invite QR code" 
+                          className="w-48 h-48"
+                          data-testid="img-qr-code"
+                        />
+                      </div>
+                    ) : (
+                      <div className="w-48 h-48 bg-muted rounded-lg flex items-center justify-center">
+                        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                      </div>
+                    )}
+                    <div className="flex gap-2">
+                      <Button 
+                        variant="outline" 
+                        onClick={downloadQrCode}
+                        disabled={!inviteQrCodeUrl}
+                        className="flex items-center gap-2"
+                        data-testid="button-download-qr"
+                      >
+                        <Download className="h-4 w-4" />
+                        Download
+                      </Button>
+                      <Button 
+                        variant="outline" 
+                        onClick={() => shareInvite("qr")}
+                        disabled={!inviteQrCodeUrl}
+                        className="flex items-center gap-2"
+                        data-testid="button-share-qr"
+                      >
+                        <Share2 className="h-4 w-4" />
+                        Share
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+                
+                <p className="text-xs text-muted-foreground text-center">
+                  Share this link or QR code with anyone you'd like to invite. They'll be able to create an account and join the team.
+                </p>
+              </div>
+              
+              <div className="flex gap-3 mt-6">
+                <Button
+                  variant="outline"
+                  onClick={() => setShowAddMemberDialog(false)}
+                  className="flex-1"
+                  data-testid="button-close-invite"
+                >
+                  Close
+                </Button>
+              </div>
+            </TabsContent>
+          </Tabs>
         </DialogContent>
       </Dialog>
 
