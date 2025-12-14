@@ -10839,22 +10839,37 @@ Example output:
     try {
       const { id: companyId } = req.params;
       
-      // Get all user-company relationships with user details
+      // Get users by companyId field (primary), left join with userCompanies for role info
       const companyUsersWithRoles = await db
         .select({
           id: users.id,
           name: users.name,
           username: users.username,
-          role: userCompanies.role,
+          userRole: users.role,
+          ucRole: userCompanies.role,
           isOwner: userCompanies.isOwner,
           joinedAt: userCompanies.joinedAt,
           lastLoginAt: users.lastLoginAt,
         })
-        .from(userCompanies)
-        .innerJoin(users, eq(userCompanies.userId, users.id))
-        .where(eq(userCompanies.companyId, companyId));
+        .from(users)
+        .leftJoin(userCompanies, and(
+          eq(userCompanies.userId, users.id),
+          eq(userCompanies.companyId, companyId)
+        ))
+        .where(eq(users.companyId, companyId));
       
-      res.json(companyUsersWithRoles);
+      // Map to expected format, preferring userCompanies.role if available
+      const result = companyUsersWithRoles.map(u => ({
+        id: u.id,
+        name: u.name,
+        username: u.username,
+        role: u.ucRole || u.userRole || "team_member",
+        isOwner: u.isOwner || false,
+        joinedAt: u.joinedAt,
+        lastLoginAt: u.lastLoginAt,
+      }));
+      
+      res.json(result);
     } catch (error) {
       next(error);
     }
@@ -10872,7 +10887,16 @@ Example output:
         return res.status(400).json({ error: "Invalid role. Must be one of: company_admin, team_leader, team_member" });
       }
       
-      // Verify the user-company relationship exists
+      // Verify the user belongs to this company
+      const targetUser = await db.query.users.findFirst({
+        where: (u, { eq: eqWhere }) => eqWhere(u.id, userId)
+      });
+      
+      if (!targetUser || targetUser.companyId !== companyId) {
+        return res.status(404).json({ error: "User is not a member of this organization" });
+      }
+      
+      // Check if user_companies entry exists
       const existingLink = await db.query.userCompanies.findFirst({
         where: (uc, { and: andWhere, eq: eqWhere }) => andWhere(
           eqWhere(uc.companyId, companyId),
@@ -10880,15 +10904,27 @@ Example output:
         )
       });
       
-      if (!existingLink) {
-        return res.status(404).json({ error: "User is not a member of this organization" });
+      if (existingLink) {
+        // Update existing user_companies entry
+        await db
+          .update(userCompanies)
+          .set({ role })
+          .where(and(eq(userCompanies.companyId, companyId), eq(userCompanies.userId, userId)));
+      } else {
+        // Create user_companies entry if it doesn't exist
+        await db.insert(userCompanies).values({
+          userId,
+          companyId,
+          role,
+          isOwner: false,
+        });
       }
       
-      // Update the role in user_companies table
+      // Also update the legacy role field in users table for compatibility
       await db
-        .update(userCompanies)
-        .set({ role })
-        .where(and(eq(userCompanies.companyId, companyId), eq(userCompanies.userId, userId)));
+        .update(users)
+        .set({ role: role as "company_admin" | "team_leader" | "team_member" })
+        .where(eq(users.id, userId));
       
       res.json({ success: true, message: "User role updated successfully" });
     } catch (error) {
