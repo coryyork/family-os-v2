@@ -20,7 +20,7 @@ interface GoalWithMilestones extends Goal {
 }
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
-import { Target, Search, Plus, Calendar, User as UserIcon, CheckCircle2, Circle, Trash2, Eye, ChevronDown, ChevronRight, Building2, TrendingUp } from "lucide-react";
+import { Target, Search, Plus, Calendar, User as UserIcon, CheckCircle2, Circle, Trash2, Eye, ChevronDown, ChevronRight, Building2, TrendingUp, Filter } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar as CalendarComponent } from "@/components/ui/calendar";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -460,6 +460,7 @@ export default function GoalsPage() {
   const [inlineGoalTitles, setInlineGoalTitles] = useState<Record<string, string>>({});
   const [expandedGoals, setExpandedGoals] = useState<Record<string, boolean>>({});
   const [collapsedCompanySection, setCollapsedCompanySection] = useState<boolean>(false);
+  const [filtersExpanded, setFiltersExpanded] = useState<boolean>(false);
 
 
   // Get team members for current team
@@ -1010,56 +1011,77 @@ export default function GoalsPage() {
                 </div>
 
         {/* Search and Filters */}
-        <div className="flex flex-col sm:flex-row gap-4 bg-card p-4 rounded-lg border">
-          <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground h-4 w-4" />
-            <Input
-              placeholder="Search goals..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-10"
-              data-testid="input-search-goals"
-            />
+        <div className="flex flex-col gap-2 bg-card p-4 rounded-lg border">
+          <div className="flex flex-col sm:flex-row gap-2">
+            <div className="relative flex-1">
+              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground h-4 w-4" />
+              <Input
+                placeholder="Search goals..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-10"
+                data-testid="input-search-goals"
+              />
+            </div>
+            <Button
+              variant="outline"
+              onClick={() => setFiltersExpanded(!filtersExpanded)}
+              className="flex items-center gap-2"
+              data-testid="button-toggle-filters"
+            >
+              <Filter className="h-4 w-4" />
+              Filter
+              {filtersExpanded ? (
+                <ChevronDown className="h-4 w-4" />
+              ) : (
+                <ChevronRight className="h-4 w-4" />
+              )}
+            </Button>
           </div>
-          <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger className="w-full sm:w-48" data-testid="select-status-filter">
-              <SelectValue placeholder="All Status" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Status</SelectItem>
-              {statusOptions.map(option => (
-                <SelectItem key={option.value} value={option.value}>
-                  {option.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Select value={priorityFilter} onValueChange={setPriorityFilter}>
-            <SelectTrigger className="w-full sm:w-48" data-testid="select-priority-filter">
-              <SelectValue placeholder="All Level" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Level</SelectItem>
-              {priorityOptions.map(option => (
-                <SelectItem key={option.value} value={option.value}>
-                  {option.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
           
-          <Select value={sortBy} onValueChange={setSortBy}>
-            <SelectTrigger className="w-full sm:w-48" data-testid="select-sort-by">
-              <SelectValue placeholder="Sort by" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="none">No Sorting</SelectItem>
-              <SelectItem value="person">Sort by Person</SelectItem>
-              <SelectItem value="dueDate">Sort by Due Date</SelectItem>
-              <SelectItem value="priority">Sort by Priority</SelectItem>
-              <SelectItem value="status">Sort by Status</SelectItem>
-            </SelectContent>
-          </Select>
+          {filtersExpanded && (
+            <div className="flex flex-col sm:flex-row gap-2 pt-2 border-t mt-2">
+              <Select value={statusFilter} onValueChange={setStatusFilter}>
+                <SelectTrigger className="w-full sm:w-48" data-testid="select-status-filter">
+                  <SelectValue placeholder="All Status" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Status</SelectItem>
+                  {statusOptions.map(option => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Select value={priorityFilter} onValueChange={setPriorityFilter}>
+                <SelectTrigger className="w-full sm:w-48" data-testid="select-priority-filter">
+                  <SelectValue placeholder="All Level" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Level</SelectItem>
+                  {priorityOptions.map(option => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              
+              <Select value={sortBy} onValueChange={setSortBy}>
+                <SelectTrigger className="w-full sm:w-48" data-testid="select-sort-by">
+                  <SelectValue placeholder="Sort by" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">No Sorting</SelectItem>
+                  <SelectItem value="person">Sort by Person</SelectItem>
+                  <SelectItem value="dueDate">Sort by Due Date</SelectItem>
+                  <SelectItem value="priority">Sort by Priority</SelectItem>
+                  <SelectItem value="status">Sort by Status</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          )}
         </div>
 
         {/* Quick Goal Creation - Collapsible */}
@@ -1267,33 +1289,41 @@ export default function GoalsPage() {
                                 
                                 {/* Inline Status Selector */}
                                 <div className="col-span-2" onClick={(e) => e.stopPropagation()}>
-                                  <Select
-                                    value={goal.status || 'on_track'}
-                                    onValueChange={(value) => updateGoalStatusMutation.mutate({ goalId: goal.id, status: value })}
-                                  >
-                                    <SelectTrigger 
-                                      className={`h-7 w-full text-xs font-medium border-0 ${
-                                        goal.status === 'completed' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400' :
-                                        goal.status === 'off_track' ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400' :
-                                        goal.status === 'failed' ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400' :
-                                        goal.status === 'archived' ? 'bg-slate-100 text-slate-700 dark:bg-slate-900/30 dark:text-slate-400' :
-                                        'bg-cyan-100 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400'
-                                      }`}
-                                      data-testid={`status-select-${goal.id}`}
-                                    >
-                                      <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                      {statusOptions.filter(s => s.value !== 'archived').map(status => (
-                                        <SelectItem key={status.value} value={status.value}>
-                                          <div className="flex items-center gap-2">
-                                            <div className={`w-2 h-2 rounded-full ${status.color}`} />
-                                            <span>{status.label}</span>
+                                  {(() => {
+                                    const currentStatus = statusOptions.find(s => s.value === (goal.status || 'on_track'));
+                                    return (
+                                      <Select
+                                        value={goal.status || 'on_track'}
+                                        onValueChange={(value) => updateGoalStatusMutation.mutate({ goalId: goal.id, status: value })}
+                                      >
+                                        <SelectTrigger 
+                                          className={`h-7 w-full text-xs font-medium border-0 ${
+                                            goal.status === 'completed' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400' :
+                                            goal.status === 'off_track' ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400' :
+                                            goal.status === 'failed' ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400' :
+                                            goal.status === 'archived' ? 'bg-slate-100 text-slate-700 dark:bg-slate-900/30 dark:text-slate-400' :
+                                            'bg-cyan-100 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400'
+                                          }`}
+                                          data-testid={`status-select-${goal.id}`}
+                                        >
+                                          <div className="flex items-center gap-1 truncate">
+                                            <div className={`w-2 h-2 rounded-full flex-shrink-0 ${currentStatus?.color || 'bg-cyan-500'}`} />
+                                            <span className="truncate">{currentStatus?.label || 'On Track'}</span>
                                           </div>
-                                        </SelectItem>
-                                      ))}
-                                    </SelectContent>
-                                  </Select>
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                          {statusOptions.filter(s => s.value !== 'archived').map(status => (
+                                            <SelectItem key={status.value} value={status.value}>
+                                              <div className="flex items-center gap-2">
+                                                <div className={`w-2 h-2 rounded-full ${status.color}`} />
+                                                <span>{status.label}</span>
+                                              </div>
+                                            </SelectItem>
+                                          ))}
+                                        </SelectContent>
+                                      </Select>
+                                    );
+                                  })()}
                                 </div>
                                 
                                 {/* Milestone Progress */}
