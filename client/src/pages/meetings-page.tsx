@@ -221,7 +221,7 @@ export default function MeetingsPage() {
     }
   };
 
-  if (teamsLoading) {
+  if (teamsLoading || !user) {
     return (
       <div className="flex h-screen overflow-hidden bg-background">
         <Sidebar 
