@@ -17,12 +17,14 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Award, Plus, Trash2, UserPlus, Loader2, Edit, Users, X } from "lucide-react";
+import { Award, Plus, Trash2, UserPlus, Loader2, Edit, Users, X, Upload, Image } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
 import { Helmet } from "react-helmet-async";
 import type { Badge as BadgeType, User } from "@shared/schema";
+
+const MAX_IMAGE_SIZE = 5 * 1024 * 1024; // 5MB
 
 const ICON_OPTIONS = [
   { value: "award", label: "Award" },
@@ -61,9 +63,26 @@ interface BadgeRecipient {
   };
 }
 
-function BadgeIcon({ icon, color, size = "md" }: { icon: string; color: string; size?: "sm" | "md" | "lg" }) {
+function BadgeIcon({ icon, color, size = "md", imagePath, badgeId }: { icon: string; color: string; size?: "sm" | "md" | "lg"; imagePath?: string | null; badgeId?: string }) {
   const sizeClass = size === "sm" ? "h-6 w-6" : size === "lg" ? "h-12 w-12" : "h-8 w-8";
   const containerSize = size === "sm" ? "w-10 h-10" : size === "lg" ? "w-20 h-20" : "w-14 h-14";
+  const imgSize = size === "sm" ? "w-8 h-8" : size === "lg" ? "w-16 h-16" : "w-12 h-12";
+  
+  // If badge has a custom image, display it
+  if (imagePath && badgeId) {
+    return (
+      <div 
+        className={`${containerSize} rounded-full flex items-center justify-center overflow-hidden`}
+        style={{ backgroundColor: `${color}20` }}
+      >
+        <img 
+          src={`/api/badges/${badgeId}/image`} 
+          alt="Badge" 
+          className={`${imgSize} object-cover rounded-full`}
+        />
+      </div>
+    );
+  }
   
   return (
     <div 
@@ -90,6 +109,11 @@ export default function BadgesPage() {
   const [newBadge, setNewBadge] = useState({ name: "", description: "", icon: "award", color: "#FFD700" });
   const [assignUserId, setAssignUserId] = useState("");
   const [assignNote, setAssignNote] = useState("");
+  
+  // Image upload state
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [imagePreview, setImagePreview] = useState<string | null>(null);
+  const [isUploading, setIsUploading] = useState(false);
 
   const isAdmin = user?.role === "company_admin";
 
@@ -186,12 +210,77 @@ export default function BadgesPage() {
     },
   });
 
-  const handleCreateBadge = () => {
+  const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    
+    if (!file.type.startsWith('image/')) {
+      toast({ title: "Please select an image file", variant: "destructive" });
+      return;
+    }
+    
+    if (file.size > MAX_IMAGE_SIZE) {
+      toast({ title: "Image must be less than 5MB", variant: "destructive" });
+      return;
+    }
+    
+    setImageFile(file);
+    const reader = new FileReader();
+    reader.onload = () => setImagePreview(reader.result as string);
+    reader.readAsDataURL(file);
+  };
+
+  const uploadBadgeImage = async (badgeId: string) => {
+    if (!imageFile) return;
+    
+    try {
+      // Get upload URL
+      const uploadResponse = await apiRequest("POST", "/api/badges/upload-url");
+      const { uploadURL } = await uploadResponse.json();
+      
+      // Upload the file
+      await fetch(uploadURL, {
+        method: 'PUT',
+        body: imageFile,
+        headers: { 'Content-Type': imageFile.type },
+      });
+      
+      // Save the image metadata
+      await apiRequest("PUT", `/api/badges/${badgeId}/image`, { imageURL: uploadURL });
+    } catch (error) {
+      console.error("Failed to upload badge image:", error);
+      throw error;
+    }
+  };
+
+  const handleCreateBadge = async () => {
     if (!newBadge.name.trim()) {
       toast({ title: "Badge name is required", variant: "destructive" });
       return;
     }
-    createBadgeMutation.mutate(newBadge);
+    
+    setIsUploading(true);
+    try {
+      // Create the badge first
+      const response = await apiRequest("POST", "/api/badges", newBadge);
+      const createdBadge = await response.json();
+      
+      // Upload image if selected
+      if (imageFile) {
+        await uploadBadgeImage(createdBadge.id);
+      }
+      
+      queryClient.invalidateQueries({ queryKey: ["/api/badges"] });
+      setCreateDialogOpen(false);
+      setNewBadge({ name: "", description: "", icon: "award", color: "#FFD700" });
+      setImageFile(null);
+      setImagePreview(null);
+      toast({ title: "Badge created successfully" });
+    } catch (error: any) {
+      toast({ title: "Failed to create badge", description: error.message, variant: "destructive" });
+    } finally {
+      setIsUploading(false);
+    }
   };
 
   const handleAssignBadge = () => {
@@ -281,7 +370,7 @@ export default function BadgesPage() {
                   >
                     <CardContent className="pt-6">
                       <div className="flex items-start gap-4">
-                        <BadgeIcon icon={badge.icon || "award"} color={badge.color || "#FFD700"} />
+                        <BadgeIcon icon={badge.icon || "award"} color={badge.color || "#FFD700"} imagePath={badge.imagePath} badgeId={badge.id} />
                         <div className="flex-1 min-w-0">
                           <h3 className="font-semibold text-lg truncate">{badge.name}</h3>
                           {badge.description && (
@@ -335,8 +424,58 @@ export default function BadgesPage() {
           </DialogHeader>
           <div className="space-y-4 py-4">
             <div className="flex justify-center">
-              <BadgeIcon icon={newBadge.icon} color={newBadge.color} size="lg" />
+              {imagePreview ? (
+                <div className="relative">
+                  <div 
+                    className="w-20 h-20 rounded-full flex items-center justify-center overflow-hidden"
+                    style={{ backgroundColor: `${newBadge.color}20` }}
+                  >
+                    <img src={imagePreview} alt="Preview" className="w-16 h-16 object-cover rounded-full" />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => { setImageFile(null); setImagePreview(null); }}
+                    className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-destructive text-white flex items-center justify-center text-xs"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </div>
+              ) : (
+                <BadgeIcon icon={newBadge.icon} color={newBadge.color} size="lg" />
+              )}
             </div>
+            
+            {/* Image Upload */}
+            <div className="space-y-2">
+              <Label>Custom Graphic (optional)</Label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handleImageSelect}
+                  className="hidden"
+                  id="badge-image-upload"
+                  data-testid="input-badge-image"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => document.getElementById('badge-image-upload')?.click()}
+                  className="flex items-center gap-2"
+                >
+                  <Upload className="h-4 w-4" />
+                  {imageFile ? 'Change Image' : 'Upload Image'}
+                </Button>
+                {imageFile && (
+                  <span className="text-sm text-muted-foreground truncate max-w-32">
+                    {imageFile.name}
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-muted-foreground">Max 5MB. Leave empty to use icon.</p>
+            </div>
+            
             <div className="space-y-2">
               <Label htmlFor="badge-name">Name</Label>
               <Input
@@ -401,10 +540,10 @@ export default function BadgesPage() {
             <Button variant="outline" onClick={() => setCreateDialogOpen(false)}>Cancel</Button>
             <Button 
               onClick={handleCreateBadge} 
-              disabled={createBadgeMutation.isPending}
+              disabled={isUploading}
               data-testid="button-save-badge"
             >
-              {createBadgeMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+              {isUploading && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
               Create Badge
             </Button>
           </DialogFooter>
@@ -426,7 +565,61 @@ export default function BadgesPage() {
               </TabsList>
               <TabsContent value="details" className="space-y-4 py-4">
                 <div className="flex justify-center">
-                  <BadgeIcon icon={selectedBadge.icon || "award"} color={selectedBadge.color || "#FFD700"} size="lg" />
+                  <BadgeIcon icon={selectedBadge.icon || "award"} color={selectedBadge.color || "#FFD700"} size="lg" imagePath={selectedBadge.imagePath} badgeId={selectedBadge.id} />
+                </div>
+                
+                {/* Image Upload for Edit */}
+                <div className="space-y-2">
+                  <Label>Custom Graphic</Label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        if (!file.type.startsWith('image/')) {
+                          toast({ title: "Please select an image file", variant: "destructive" });
+                          return;
+                        }
+                        if (file.size > MAX_IMAGE_SIZE) {
+                          toast({ title: "Image must be less than 5MB", variant: "destructive" });
+                          return;
+                        }
+                        
+                        setIsUploading(true);
+                        try {
+                          const uploadResponse = await apiRequest("POST", "/api/badges/upload-url");
+                          const { uploadURL } = await uploadResponse.json();
+                          await fetch(uploadURL, {
+                            method: 'PUT',
+                            body: file,
+                            headers: { 'Content-Type': file.type },
+                          });
+                          await apiRequest("PUT", `/api/badges/${selectedBadge.id}/image`, { imageURL: uploadURL });
+                          queryClient.invalidateQueries({ queryKey: ["/api/badges"] });
+                          toast({ title: "Badge image updated" });
+                        } catch (error: any) {
+                          toast({ title: "Failed to upload image", description: error.message, variant: "destructive" });
+                        } finally {
+                          setIsUploading(false);
+                        }
+                      }}
+                      className="hidden"
+                      id="edit-badge-image-upload"
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={isUploading}
+                      onClick={() => document.getElementById('edit-badge-image-upload')?.click()}
+                      className="flex items-center gap-2"
+                    >
+                      {isUploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+                      {selectedBadge.imagePath ? 'Change Image' : 'Upload Image'}
+                    </Button>
+                  </div>
                 </div>
                 <div className="space-y-2">
                   <Label>Name</Label>
