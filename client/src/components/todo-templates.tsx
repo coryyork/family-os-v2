@@ -1843,6 +1843,20 @@ interface QuizTemplateProps {
   onRemove: () => void;
 }
 
+interface QuizTemplateData {
+  id: string;
+  title: string;
+  description: string | null;
+  questions: Array<{
+    questionText: string;
+    questionType: 'multiple_choice' | 'true_false' | 'text';
+    options?: string[];
+    correctAnswer?: string;
+  }>;
+  passingScore: number | null;
+  isStock: boolean;
+}
+
 export function QuizTemplate({ todoId, onRemove }: QuizTemplateProps) {
   const { toast } = useToast();
   const [isExpanded, setIsExpanded] = useState(true);
@@ -1852,6 +1866,9 @@ export function QuizTemplate({ todoId, onRemove }: QuizTemplateProps) {
   const [newQuestionType, setNewQuestionType] = useState<"multiple_choice" | "true_false" | "text">("multiple_choice");
   const [newOptions, setNewOptions] = useState<string[]>(["", ""]);
   const [newCorrectAnswer, setNewCorrectAnswer] = useState("");
+  const [showTemplateDialog, setShowTemplateDialog] = useState(false);
+  const [saveTemplateDialogOpen, setSaveTemplateDialogOpen] = useState(false);
+  const [saveTemplateName, setSaveTemplateName] = useState("");
 
   const { data: quiz, isLoading: quizLoading } = useQuery<QuizWithQuestions | null>({
     queryKey: ["/api/todos", todoId, "quiz"],
@@ -1875,6 +1892,65 @@ export function QuizTemplate({ todoId, onRemove }: QuizTemplateProps) {
     },
     enabled: !!quiz?.id && showResponses,
   });
+
+  const { data: quizTemplates } = useQuery<{ stock: QuizTemplateData[]; company: QuizTemplateData[] }>({
+    queryKey: ["/api/quiz-templates"],
+    enabled: showTemplateDialog,
+  });
+
+  const loadTemplateMutation = useMutation({
+    mutationFn: async (template: QuizTemplateData) => {
+      if (!quiz?.id) throw new Error("No quiz to load into");
+      for (const q of template.questions) {
+        await apiRequest("POST", `/api/quizzes/${quiz.id}/questions`, {
+          questionText: q.questionText,
+          questionType: q.questionType,
+          options: q.options || null,
+          correctAnswer: q.correctAnswer || null,
+        });
+      }
+      return template;
+    },
+    onSuccess: (template) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/todos", todoId, "quiz"] });
+      setShowTemplateDialog(false);
+      toast({ title: "Template loaded", description: `Added ${template.questions.length} questions from "${template.title}"` });
+    },
+    onError: (error: any) => {
+      toast({ title: "Error", description: error?.message || "Failed to load template", variant: "destructive" });
+    },
+  });
+
+  const saveTemplateMutation = useMutation({
+    mutationFn: async () => {
+      if (!quiz || !sortedQuestions.length) throw new Error("No questions to save");
+      const res = await apiRequest("POST", "/api/quiz-templates", {
+        title: saveTemplateName || quiz.title || "My Quiz Template",
+        description: quiz.description,
+        questions: sortedQuestions.map(q => ({
+          questionText: q.questionText,
+          questionType: q.questionType,
+          options: q.options,
+          correctAnswer: q.correctAnswer,
+        })),
+      });
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/quiz-templates"] });
+      setSaveTemplateDialogOpen(false);
+      setSaveTemplateName("");
+      toast({ title: "Template saved", description: "Quiz saved as a reusable template" });
+    },
+    onError: (error: any) => {
+      toast({ title: "Error", description: error?.message || "Failed to save template", variant: "destructive" });
+    },
+  });
+
+  const sortedQuestions = useMemo(() => 
+    [...(quiz?.questions || [])].sort((a, b) => a.orderIndex - b.orderIndex),
+    [quiz?.questions]
+  );
 
   const createQuizMutation = useMutation({
     mutationFn: async () => {
@@ -2065,8 +2141,6 @@ export function QuizTemplate({ todoId, onRemove }: QuizTemplateProps) {
     );
   }
 
-  const sortedQuestions = [...(quiz.questions || [])].sort((a, b) => a.orderIndex - b.orderIndex);
-
   return (
     <Card className="border-purple-200 dark:border-purple-800">
       <CardHeader className="pb-3">
@@ -2146,7 +2220,7 @@ export function QuizTemplate({ todoId, onRemove }: QuizTemplateProps) {
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <Button
               variant={showResponses ? "default" : "outline"}
               size="sm"
@@ -2160,6 +2234,26 @@ export function QuizTemplate({ todoId, onRemove }: QuizTemplateProps) {
                 <Badge variant="secondary" className="ml-2">{responses.length}</Badge>
               )}
             </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setShowTemplateDialog(true)}
+              data-testid="button-load-template"
+            >
+              <Library className="h-4 w-4 mr-1" />
+              Load Template
+            </Button>
+            {sortedQuestions.length > 0 && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setSaveTemplateDialogOpen(true)}
+                data-testid="button-save-template"
+              >
+                <Save className="h-4 w-4 mr-1" />
+                Save as Template
+              </Button>
+            )}
           </div>
 
           {showResponses && (
@@ -2391,6 +2485,70 @@ export function QuizTemplate({ todoId, onRemove }: QuizTemplateProps) {
           </div>
         </CardContent>
       )}
+
+      <Dialog open={showTemplateDialog} onOpenChange={setShowTemplateDialog}>
+        <DialogContent className="max-w-lg max-h-[70vh]">
+          <DialogHeader>
+            <DialogTitle>Load Quiz Template</DialogTitle>
+            <DialogDescription>Choose a template to load questions from</DialogDescription>
+          </DialogHeader>
+          <ScrollArea className="h-[400px] pr-4">
+            {quizTemplates?.stock && quizTemplates.stock.length > 0 && (
+              <div className="mb-4">
+                <h4 className="font-medium text-sm mb-2 text-purple-600">Stock Templates</h4>
+                <div className="space-y-2">
+                  {quizTemplates.stock.map((template) => (
+                    <div key={template.id} className="p-3 border rounded-lg hover:border-purple-500 cursor-pointer" onClick={() => loadTemplateMutation.mutate(template)}>
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <p className="font-medium text-sm">{template.title}</p>
+                          <p className="text-xs text-muted-foreground">{template.questions.length} questions</p>
+                        </div>
+                        <Badge variant="secondary" className="bg-purple-100 text-purple-700">Stock</Badge>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            {quizTemplates?.company && quizTemplates.company.length > 0 && (
+              <div>
+                <h4 className="font-medium text-sm mb-2">Your Templates</h4>
+                <div className="space-y-2">
+                  {quizTemplates.company.map((template) => (
+                    <div key={template.id} className="p-3 border rounded-lg hover:border-purple-500 cursor-pointer" onClick={() => loadTemplateMutation.mutate(template)}>
+                      <p className="font-medium text-sm">{template.title}</p>
+                      <p className="text-xs text-muted-foreground">{template.questions.length} questions</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            {(!quizTemplates?.stock?.length && !quizTemplates?.company?.length) && (
+              <p className="text-center text-muted-foreground py-8">No templates available</p>
+            )}
+          </ScrollArea>
+        </DialogContent>
+      </Dialog>
+
+      <AlertDialog open={saveTemplateDialogOpen} onOpenChange={setSaveTemplateDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Save Quiz as Template</AlertDialogTitle>
+            <AlertDialogDescription>Save this quiz as a reusable template for future use.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <div className="py-4">
+            <Label>Template Name</Label>
+            <Input value={saveTemplateName} onChange={(e) => setSaveTemplateName(e.target.value)} placeholder="My Quiz Template" className="mt-2" data-testid="input-template-name" />
+          </div>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={() => saveTemplateMutation.mutate()} disabled={saveTemplateMutation.isPending} data-testid="button-confirm-save-template">
+              {saveTemplateMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save Template"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Card>
   );
 }
