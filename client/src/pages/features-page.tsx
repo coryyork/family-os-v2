@@ -31,7 +31,8 @@ import {
   Wallet,
   Mail,
   Search,
-  Sparkles
+  Sparkles,
+  Trophy
 } from "lucide-react";
 
 export default function FeaturesPage() {
@@ -275,6 +276,18 @@ export default function FeaturesPage() {
         "Secure personal API key integration",
         "Full conversation transcripts and metadata",
         "Time-stamped recording details",
+      ]
+    },
+    {
+      icon: <Trophy className="h-8 w-8" />,
+      title: "Gamification & Badges",
+      description: "Motivate your team with custom badges, achievements, and recognition systems.",
+      features: [
+        "Create custom badges with uploaded graphics",
+        "Award badges to team members for accomplishments",
+        "Trophy shelf displays earned badges on dashboard",
+        "Personal trophy case for all achievements",
+        "Admin controls for badge creation and assignment",
       ]
     },
   ];
