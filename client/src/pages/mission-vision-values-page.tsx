@@ -42,7 +42,12 @@ export default function MissionVisionValuesPage() {
   const [newValueDraft, setNewValueDraft] = useState({ title: "", description: "" });
 
   const { data: mvv, isLoading } = useQuery<MissionVisionValues>({
-    queryKey: ["/api/mission-vision-values", user?.companyId],
+    queryKey: ["/api/mission-vision-values", { companyId: user?.companyId }],
+    queryFn: async () => {
+      const res = await fetch("/api/mission-vision-values", { credentials: "include" });
+      if (!res.ok) throw new Error("Failed to fetch mission/vision/values");
+      return res.json();
+    },
     enabled: !!user?.companyId,
   });
 
@@ -52,7 +57,7 @@ export default function MissionVisionValuesPage() {
       return await res.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/mission-vision-values", user?.companyId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/mission-vision-values"] });
       toast({ title: "Changes saved successfully" });
     },
     onError: () => {
