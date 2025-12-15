@@ -1457,8 +1457,9 @@ function TodosSection({ todos, stats }: { todos: Todo[]; stats: TeamMeetingData[
     enabled: !!teamId,
   });
 
-  // Show all todos (active and recently completed) to allow strikethrough visibility
-  const displayTodos = todos.filter(todo => todo.status !== 'archived');
+  // Show all non-archived todos (active and recently completed) to allow strikethrough visibility
+  const displayTodos = todos.filter(todo => todo.status !== 'archived' && !(todo as any).archived);
+  const completedTodos = displayTodos.filter(todo => todo.status === 'completed');
   const activeTodos = todos.filter(todo => todo.status === 'not_started' || todo.status === 'in_progress');
   const overdueTodos = todos.filter(todo => 
     (todo.status === 'not_started' || todo.status === 'in_progress') && todo.dueDate && new Date(todo.dueDate) < new Date()
@@ -1554,6 +1555,29 @@ function TodosSection({ todos, stats }: { todos: Todo[]; stats: TeamMeetingData[
     },
   });
 
+  // Bulk archive completed todos mutation
+  const archiveCompletedMutation = useMutation({
+    mutationFn: async () => {
+      if (!teamId) throw new Error("No team selected");
+      const res = await apiRequest("POST", `/api/teams/${teamId}/todos/archive-completed`);
+      return await res.json();
+    },
+    onSuccess: (result) => {
+      queryClient.invalidateQueries({ queryKey: [`/api/teams/${teamId}/meeting-data`] });
+      toast({
+        title: "Success",
+        description: `Archived ${result.count} completed todo${result.count !== 1 ? 's' : ''}`,
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to archive completed todos",
+        variant: "destructive",
+      });
+    },
+  });
+
   return (
     <div className="space-y-6">
       {/* Todos Overview */}
@@ -1608,9 +1632,23 @@ function TodosSection({ todos, stats }: { todos: Todo[]; stats: TeamMeetingData[
       {/* Active Todos List */}
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <CheckSquare className="h-5 w-5" />
-            Active Action Items
+          <CardTitle className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <CheckSquare className="h-5 w-5" />
+              Active Action Items
+            </div>
+            {completedTodos.length > 0 && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => archiveCompletedMutation.mutate()}
+                disabled={archiveCompletedMutation.isPending}
+                data-testid="button-archive-completed"
+              >
+                <Archive className="h-4 w-4 mr-1" />
+                {archiveCompletedMutation.isPending ? "Archiving..." : "Archive Completed"}
+              </Button>
+            )}
           </CardTitle>
         </CardHeader>
         <CardContent>
