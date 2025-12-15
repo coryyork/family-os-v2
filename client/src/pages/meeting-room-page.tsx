@@ -642,26 +642,23 @@ export default function MeetingRoomPage() {
             {/* Main Content Area */}
             <div className="flex-1 flex flex-col overflow-hidden xl:mr-0">
               {/* Meeting Header */}
-              <div className="border-b border-border bg-card p-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
-                  <div className="flex items-center gap-4 min-w-0 flex-1">
+              <div className="border-b border-border bg-card px-4 py-2">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
                     <Button 
                       variant="ghost" 
                       size="sm"
                       onClick={() => setLocation("/meetings")}
                       data-testid="button-back-nav"
-                      className="shrink-0"
+                      className="shrink-0 h-8"
                     >
-                      <ArrowLeft className="h-4 w-4 mr-2" />
+                      <ArrowLeft className="h-4 w-4 mr-1" />
                       Back
                     </Button>
                     <div className="min-w-0 flex-1">
-                      <h1 className="text-xl sm:text-2xl font-bold text-foreground truncate" data-testid="text-meeting-title">
+                      <h1 className="text-lg sm:text-xl font-bold text-foreground truncate" data-testid="text-meeting-title">
                         {meeting.title}
                       </h1>
-                      <p className="text-muted-foreground text-sm truncate">
-                        {meeting.description}
-                      </p>
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
@@ -670,16 +667,6 @@ export default function MeetingRoomPage() {
                     </Badge>
                   </div>
                 </div>
-
-                {/* Meeting Timer */}
-                <MeetingTimer
-                  meeting={meeting}
-                  onStart={() => startMeetingMutation.mutate()}
-                  onPause={() => pauseMeetingMutation.mutate()}
-                  onResume={() => resumeMeetingMutation.mutate()}
-                  onComplete={() => completeMeetingMutation.mutate()}
-                  isLoading={startMeetingMutation.isPending || pauseMeetingMutation.isPending || resumeMeetingMutation.isPending || completeMeetingMutation.isPending}
-                />
               </div>
 
               {/* Content Sections */}
