@@ -416,6 +416,8 @@ export interface IStorage {
   // Scorecard Entry methods
   getScorecardEntries(scorecardId: string, lineItemId?: string, startDate?: Date, endDate?: Date): Promise<ScorecardEntry[]>;
   getEntriesByLineItem(lineItemId: string, startDate?: Date, endDate?: Date): Promise<ScorecardEntry[]>;
+  getEntriesByLineItemIds(lineItemIds: string[], startDate?: Date, endDate?: Date): Promise<ScorecardEntry[]>;
+  getUnassignedEntriesByLineItemIds(lineItemIds: string[], startDate?: Date, endDate?: Date): Promise<ScorecardEntry[]>;
   createScorecardEntry(entry: InsertScorecardEntry, createdBy: string): Promise<ScorecardEntry>;
   updateScorecardEntry(id: string, updates: Partial<ScorecardEntry>): Promise<ScorecardEntry>;
   deleteScorecardEntry(id: string): Promise<void>;
@@ -5350,6 +5352,54 @@ export class DatabaseStorage implements IStorage {
 
   async getEntriesByLineItem(lineItemId: string, startDate?: Date, endDate?: Date): Promise<ScorecardEntry[]> {
     const conditions = [eq(scorecardEntries.lineItemId, lineItemId)];
+    
+    if (startDate) {
+      conditions.push(gte(scorecardEntries.periodStart, startDate));
+    }
+    
+    if (endDate) {
+      conditions.push(lte(scorecardEntries.periodEnd, endDate));
+    }
+    
+    return await db
+      .select()
+      .from(scorecardEntries)
+      .where(and(...conditions))
+      .orderBy(desc(scorecardEntries.periodStart));
+  }
+
+  async getEntriesByLineItemIds(lineItemIds: string[], startDate?: Date, endDate?: Date): Promise<ScorecardEntry[]> {
+    if (lineItemIds.length === 0) {
+      return [];
+    }
+    
+    const conditions: any[] = [inArray(scorecardEntries.lineItemId, lineItemIds)];
+    
+    if (startDate) {
+      conditions.push(gte(scorecardEntries.periodStart, startDate));
+    }
+    
+    if (endDate) {
+      conditions.push(lte(scorecardEntries.periodEnd, endDate));
+    }
+    
+    return await db
+      .select()
+      .from(scorecardEntries)
+      .where(and(...conditions))
+      .orderBy(desc(scorecardEntries.periodStart));
+  }
+
+  async getUnassignedEntriesByLineItemIds(lineItemIds: string[], startDate?: Date, endDate?: Date): Promise<ScorecardEntry[]> {
+    if (lineItemIds.length === 0) {
+      return [];
+    }
+    
+    // Query entries where scorecardId is null and lineItemId is in the list
+    const conditions: any[] = [
+      inArray(scorecardEntries.lineItemId, lineItemIds),
+      isNull(scorecardEntries.scorecardId)
+    ];
     
     if (startDate) {
       conditions.push(gte(scorecardEntries.periodStart, startDate));
