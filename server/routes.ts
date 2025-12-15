@@ -8,7 +8,7 @@ import { setupAuth } from "./auth";
 import { storage } from "./storage";
 import { db } from "./db";
 import { eq, and, inArray, ne, desc, sql } from "drizzle-orm";
-import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, delegateIssueSchema, sendBackIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema, updateOrgChartSeatSchema, updateOrgChartRoleSchema, insertAIKnowledgeItemSchema, insertAIKnowledgeFileSchema, insertAISettingsSchema, insertAIConversationSchema, insertMeetingTypeSchema, insertMeetingSchema, insertMeetingSessionSchema, insertMeetingAttendeeSchema, insertVisionMapSchema, visionMaps, visionAnnuals, visionQuarterlies, visionAnnualGoalSlots, visionQuarterlyGoalSlots, insertProcessMapSchema, insertProcessStageSchema, insertRoomSchema, insertRecordingSchema, User, issues, teams, meetings, meetingAttendees, meetingSessions, todos, todoComments, todoActivities, goals, goalTeams, goalMilestones, dailyPulseReports, scorecardEntries, scorecardLineItems, timeEntries, processMaps, processStages, teamMembers, aiKnowledgeItems, dashboardPreferences, aiSettings, users, companies, rooms, recordings, todoIceIdeas, peopleAnalyzerEntries, peopleAnalyzerRatings, userCompanies } from "@shared/schema";
+import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, delegateIssueSchema, sendBackIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema, updateOrgChartSeatSchema, updateOrgChartRoleSchema, insertAIKnowledgeItemSchema, insertAIKnowledgeFileSchema, insertAISettingsSchema, insertAIConversationSchema, insertMeetingTypeSchema, insertMeetingSchema, insertMeetingSessionSchema, insertMeetingAttendeeSchema, insertVisionMapSchema, visionMaps, visionAnnuals, visionQuarterlies, visionAnnualGoalSlots, visionQuarterlyGoalSlots, insertProcessMapSchema, insertProcessStageSchema, insertRoomSchema, insertRecordingSchema, User, issues, teams, meetings, meetingAttendees, meetingSessions, todos, todoComments, todoActivities, goals, goalTeams, goalMilestones, dailyPulseReports, scorecardEntries, scorecardLineItems, timeEntries, processMaps, processStages, teamMembers, aiKnowledgeItems, dashboardPreferences, aiSettings, users, companies, rooms, recordings, todoIceIdeas, peopleAnalyzerEntries, peopleAnalyzerRatings, userCompanies, quizQuestions } from "@shared/schema";
 import { createDailyRoom, deleteDailyRoom, getDailyRoom, testDailyApiKey, DailyAPIError, startRecording, stopRecording, getRecording } from "./daily";
 import { z } from "zod";
 import { scrypt, randomBytes, timingSafeEqual, createHmac } from "crypto";
@@ -12815,6 +12815,361 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
       res.json({ success: true, options });
     } catch (error) {
       console.error("Error adding public vote option:", error);
+      next(error);
+    }
+  });
+
+  // ==========================================
+  // Quiz API Endpoints
+  // ==========================================
+
+  // Create a new quiz for a todo
+  app.post("/api/quizzes", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const { todoId, title, description } = req.body;
+      
+      if (!todoId || !title) {
+        return res.status(400).json({ error: "todoId and title are required" });
+      }
+
+      // Verify user has access to the todo
+      const todo = await storage.getTodo(todoId);
+      if (!todo) {
+        return res.status(404).json({ error: "Todo not found" });
+      }
+
+      // Check if a quiz already exists for this todo
+      const existingQuiz = await storage.getQuizByTodo(todoId);
+      if (existingQuiz) {
+        return res.status(400).json({ error: "A quiz already exists for this todo" });
+      }
+
+      const quiz = await storage.createQuiz({
+        todoId,
+        title,
+        description,
+        createdBy: user.id,
+      });
+
+      const quizWithQuestions = await storage.getQuiz(quiz.id);
+      res.status(201).json(quizWithQuestions);
+    } catch (error) {
+      console.error("Error creating quiz:", error);
+      next(error);
+    }
+  });
+
+  // Get quiz by ID
+  app.get("/api/quizzes/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const quiz = await storage.getQuiz(id);
+      
+      if (!quiz) {
+        return res.status(404).json({ error: "Quiz not found" });
+      }
+      
+      res.json(quiz);
+    } catch (error) {
+      console.error("Error fetching quiz:", error);
+      next(error);
+    }
+  });
+
+  // Get quiz by todo ID
+  app.get("/api/todos/:todoId/quiz", requireAuth, async (req, res, next) => {
+    try {
+      const { todoId } = req.params;
+      const quiz = await storage.getQuizByTodo(todoId);
+      
+      if (!quiz) {
+        return res.status(404).json({ error: "Quiz not found for this todo" });
+      }
+      
+      res.json(quiz);
+    } catch (error) {
+      console.error("Error fetching quiz by todo:", error);
+      next(error);
+    }
+  });
+
+  // Update quiz
+  app.patch("/api/quizzes/:id", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const { id } = req.params;
+      const { title, description } = req.body;
+      
+      const quiz = await storage.getQuiz(id);
+      if (!quiz) {
+        return res.status(404).json({ error: "Quiz not found" });
+      }
+      
+      // Only the quiz creator can update
+      if (quiz.createdBy !== user.id) {
+        return res.status(403).json({ error: "Only the quiz creator can update it" });
+      }
+
+      const updatedQuiz = await storage.updateQuiz(id, { title, description });
+      const quizWithQuestions = await storage.getQuiz(updatedQuiz.id);
+      res.json(quizWithQuestions);
+    } catch (error) {
+      console.error("Error updating quiz:", error);
+      next(error);
+    }
+  });
+
+  // Delete quiz
+  app.delete("/api/quizzes/:id", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const { id } = req.params;
+      
+      const quiz = await storage.getQuiz(id);
+      if (!quiz) {
+        return res.status(404).json({ error: "Quiz not found" });
+      }
+      
+      // Only the quiz creator can delete
+      if (quiz.createdBy !== user.id) {
+        return res.status(403).json({ error: "Only the quiz creator can delete it" });
+      }
+
+      await storage.deleteQuiz(id);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting quiz:", error);
+      next(error);
+    }
+  });
+
+  // Toggle quiz public/private
+  app.patch("/api/quizzes/:id/public", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const { id } = req.params;
+      const { isPublic } = req.body;
+      
+      if (typeof isPublic !== 'boolean') {
+        return res.status(400).json({ error: "isPublic must be a boolean" });
+      }
+
+      const quiz = await storage.getQuiz(id);
+      if (!quiz) {
+        return res.status(404).json({ error: "Quiz not found" });
+      }
+      
+      // Only the quiz creator can toggle public
+      if (quiz.createdBy !== user.id) {
+        return res.status(403).json({ error: "Only the quiz creator can change public settings" });
+      }
+
+      const result = await storage.toggleQuizPublic(id, isPublic);
+      res.json(result);
+    } catch (error) {
+      console.error("Error toggling quiz public:", error);
+      next(error);
+    }
+  });
+
+  // Add a question to a quiz
+  app.post("/api/quizzes/:id/questions", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const { id } = req.params;
+      const { questionText, questionType, options, correctAnswer } = req.body;
+      
+      if (!questionText || !questionType) {
+        return res.status(400).json({ error: "questionText and questionType are required" });
+      }
+
+      const quiz = await storage.getQuiz(id);
+      if (!quiz) {
+        return res.status(404).json({ error: "Quiz not found" });
+      }
+      
+      // Only the quiz creator can add questions
+      if (quiz.createdBy !== user.id) {
+        return res.status(403).json({ error: "Only the quiz creator can add questions" });
+      }
+
+      const question = await storage.createQuizQuestion({
+        quizId: id,
+        questionText,
+        questionType,
+        options: options || null,
+        correctAnswer: correctAnswer || null,
+      });
+      
+      res.status(201).json(question);
+    } catch (error) {
+      console.error("Error adding quiz question:", error);
+      next(error);
+    }
+  });
+
+  // Update a quiz question
+  app.patch("/api/quiz-questions/:id", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const { id } = req.params;
+      const { questionText, questionType, options, correctAnswer } = req.body;
+      
+      // Get the question to find the parent quiz
+      const questions = await db.select().from(quizQuestions).where(eq(quizQuestions.id, id));
+      if (questions.length === 0) {
+        return res.status(404).json({ error: "Question not found" });
+      }
+
+      const quiz = await storage.getQuiz(questions[0].quizId);
+      if (!quiz || quiz.createdBy !== user.id) {
+        return res.status(403).json({ error: "Only the quiz creator can update questions" });
+      }
+
+      const question = await storage.updateQuizQuestion(id, {
+        questionText,
+        questionType,
+        options: options ?? undefined,
+        correctAnswer: correctAnswer ?? undefined,
+      });
+      
+      res.json(question);
+    } catch (error) {
+      console.error("Error updating quiz question:", error);
+      next(error);
+    }
+  });
+
+  // Delete a quiz question
+  app.delete("/api/quiz-questions/:id", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const { id } = req.params;
+      
+      // Get the question to find the parent quiz
+      const questions = await db.select().from(quizQuestions).where(eq(quizQuestions.id, id));
+      if (questions.length === 0) {
+        return res.status(404).json({ error: "Question not found" });
+      }
+
+      const quiz = await storage.getQuiz(questions[0].quizId);
+      if (!quiz || quiz.createdBy !== user.id) {
+        return res.status(403).json({ error: "Only the quiz creator can delete questions" });
+      }
+
+      await storage.deleteQuizQuestion(id);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting quiz question:", error);
+      next(error);
+    }
+  });
+
+  // Get quiz responses
+  app.get("/api/quizzes/:id/responses", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const { id } = req.params;
+      
+      const quiz = await storage.getQuiz(id);
+      if (!quiz) {
+        return res.status(404).json({ error: "Quiz not found" });
+      }
+      
+      // Only the quiz creator can view responses
+      if (quiz.createdBy !== user.id) {
+        return res.status(403).json({ error: "Only the quiz creator can view responses" });
+      }
+
+      const responses = await storage.getQuizResponses(id);
+      res.json(responses);
+    } catch (error) {
+      console.error("Error fetching quiz responses:", error);
+      next(error);
+    }
+  });
+
+  // ==========================================
+  // Public Quiz API Endpoints (no auth)
+  // ==========================================
+
+  // Get public quiz by token
+  app.get("/api/public/quiz/:token", async (req, res, next) => {
+    try {
+      const { token } = req.params;
+      
+      const quiz = await storage.getQuizByPublicToken(token);
+      if (!quiz) {
+        return res.status(404).json({ error: "Quiz not found or no longer available" });
+      }
+      
+      // Get the parent todo for context
+      const todo = await storage.getTodo(quiz.todoId);
+      
+      // For public access, don't send correct answers
+      const questionsWithoutAnswers = quiz.questions.map(q => ({
+        ...q,
+        correctAnswer: undefined, // Hide correct answers from public
+      }));
+      
+      res.json({
+        id: quiz.id,
+        title: quiz.title,
+        description: quiz.description,
+        todoTitle: todo?.title,
+        questions: questionsWithoutAnswers,
+      });
+    } catch (error) {
+      console.error("Error fetching public quiz:", error);
+      next(error);
+    }
+  });
+
+  // Submit public quiz response
+  app.post("/api/public/quiz/:token/submit", async (req, res, next) => {
+    try {
+      const { token } = req.params;
+      const { respondentName, answers } = req.body;
+      
+      if (!respondentName || !answers) {
+        return res.status(400).json({ error: "respondentName and answers are required" });
+      }
+
+      const quiz = await storage.getQuizByPublicToken(token);
+      if (!quiz) {
+        return res.status(404).json({ error: "Quiz not found or no longer available" });
+      }
+
+      // Calculate score
+      let correctCount = 0;
+      const totalQuestions = quiz.questions.length;
+      
+      for (const question of quiz.questions) {
+        const userAnswer = answers[question.id];
+        if (userAnswer && question.correctAnswer) {
+          if (userAnswer.toLowerCase().trim() === question.correctAnswer.toLowerCase().trim()) {
+            correctCount++;
+          }
+        }
+      }
+
+      const response = await storage.createQuizResponse({
+        quizId: quiz.id,
+        respondentName,
+        answers,
+        score: correctCount,
+        totalQuestions,
+      });
+      
+      res.json({
+        success: true,
+        score: correctCount,
+        totalQuestions,
+        percentage: totalQuestions > 0 ? Math.round((correctCount / totalQuestions) * 100) : 0,
+      });
+    } catch (error) {
+      console.error("Error submitting quiz response:", error);
       next(error);
     }
   });

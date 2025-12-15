@@ -2500,3 +2500,114 @@ export type InsertPeopleAnalyzerRating = z.infer<typeof insertPeopleAnalyzerRati
 export type PeopleAnalyzerEntryWithRatings = PeopleAnalyzerEntry & {
   ratings: PeopleAnalyzerRating[];
 };
+
+// ==========================================
+// Quiz System
+// ==========================================
+
+// Quiz question type enum
+export const quizQuestionTypeEnum = pgEnum("quiz_question_type", ["multiple_choice", "true_false", "text"]);
+
+// Quizzes table - linked to todos via template assignments
+export const quizzes = pgTable("quizzes", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  todoId: varchar("todo_id").references(() => todos.id, { onDelete: "cascade" }).notNull(),
+  title: text("title").notNull(),
+  description: text("description"),
+  isPublic: boolean("is_public").default(false),
+  publicToken: text("public_token").unique(),
+  createdBy: varchar("created_by").references(() => users.id).notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Quiz questions table
+export const quizQuestions = pgTable("quiz_questions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  quizId: varchar("quiz_id").references(() => quizzes.id, { onDelete: "cascade" }).notNull(),
+  questionText: text("question_text").notNull(),
+  questionType: quizQuestionTypeEnum("question_type").notNull(),
+  options: jsonb("options").$type<string[]>(), // Array of options for multiple choice
+  correctAnswer: text("correct_answer"),
+  orderIndex: integer("order_index").default(0),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Quiz responses table - stores submitted quiz responses
+export const quizResponses = pgTable("quiz_responses", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  quizId: varchar("quiz_id").references(() => quizzes.id, { onDelete: "cascade" }).notNull(),
+  respondentName: text("respondent_name"),
+  respondentId: varchar("respondent_id").references(() => users.id),
+  answers: jsonb("answers").$type<Record<string, string>>().notNull(), // Map of questionId -> answer
+  score: integer("score"),
+  totalQuestions: integer("total_questions"),
+  completedAt: timestamp("completed_at").defaultNow(),
+});
+
+// Quiz Relations
+export const quizzesRelations = relations(quizzes, ({ one, many }) => ({
+  todo: one(todos, {
+    fields: [quizzes.todoId],
+    references: [todos.id],
+  }),
+  createdByUser: one(users, {
+    fields: [quizzes.createdBy],
+    references: [users.id],
+  }),
+  questions: many(quizQuestions),
+  responses: many(quizResponses),
+}));
+
+export const quizQuestionsRelations = relations(quizQuestions, ({ one }) => ({
+  quiz: one(quizzes, {
+    fields: [quizQuestions.quizId],
+    references: [quizzes.id],
+  }),
+}));
+
+export const quizResponsesRelations = relations(quizResponses, ({ one }) => ({
+  quiz: one(quizzes, {
+    fields: [quizResponses.quizId],
+    references: [quizzes.id],
+  }),
+  respondent: one(users, {
+    fields: [quizResponses.respondentId],
+    references: [users.id],
+  }),
+}));
+
+// Quiz Schemas
+export const insertQuizSchema = createInsertSchema(quizzes).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const insertQuizQuestionSchema = createInsertSchema(quizQuestions).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertQuizResponseSchema = createInsertSchema(quizResponses).omit({
+  id: true,
+  completedAt: true,
+});
+
+// Quiz Types
+export type Quiz = typeof quizzes.$inferSelect;
+export type InsertQuiz = z.infer<typeof insertQuizSchema>;
+export type QuizQuestion = typeof quizQuestions.$inferSelect;
+export type InsertQuizQuestion = z.infer<typeof insertQuizQuestionSchema>;
+export type QuizResponse = typeof quizResponses.$inferSelect;
+export type InsertQuizResponse = z.infer<typeof insertQuizResponseSchema>;
+
+// Extended types
+export type QuizWithQuestions = Quiz & {
+  questions: QuizQuestion[];
+  createdByUser?: Pick<User, 'id' | 'name' | 'profilePhotoPath'>;
+};
+
+export type QuizResponseWithUser = QuizResponse & {
+  respondent?: Pick<User, 'id' | 'name' | 'profilePhotoPath'>;
+};

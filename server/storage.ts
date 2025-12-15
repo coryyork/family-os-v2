@@ -8,6 +8,7 @@ import {
   processMaps, processStages, processMapTeams, walletPassRegistrations,
   activityRingChallenges, activityRingChallengeDays, activityRingTrophies,
   todoTemplates, todoTemplateAssignments, todoIceIdeas, todoAiResearchQueries, todoVotingOptions, todoVotes, publicVotes,
+  quizzes, quizQuestions, quizResponses,
   type Company, type InsertCompany,
   type Team, type InsertTeam,
   type TeamMember, type InsertTeamMember,
@@ -72,7 +73,8 @@ import {
   type TodoTemplateAssignmentWithTemplate,
   type TodoIceIdea, type InsertTodoIceIdea, type TodoIceIdeaWithAuthor,
   type TodoAiResearchQuery, type InsertTodoAiResearchQuery, type TodoAiResearchQueryWithAuthor,
-  type TodoVotingOption, type InsertTodoVotingOption, type TodoVote, type InsertTodoVote, type TodoVotingOptionWithDetails
+  type TodoVotingOption, type InsertTodoVotingOption, type TodoVote, type InsertTodoVote, type TodoVotingOptionWithDetails,
+  type Quiz, type InsertQuiz, type QuizQuestion, type InsertQuizQuestion, type QuizResponse, type InsertQuizResponse, type QuizWithQuestions, type QuizResponseWithUser
 } from "@shared/schema";
 import { db, pool } from "./db";
 import { eq, and, or, desc, count, isNull, isNotNull, inArray, ne, sql, lt, asc, gte, lte } from "drizzle-orm";
@@ -669,6 +671,25 @@ export interface IStorage {
   // Insights methods
   getInsightsRockStats(companyId: string, filters: { teamId?: string; timePeriod?: string }): Promise<{totalRocks: number, onTrack: number, offTrack: number, completed: number, cancelled: number, completionRate: number}>;
   getInsightsMilestoneProgress(companyId: string, filters: { teamId?: string; timePeriod?: string }): Promise<{totalMilestones: number, completedMilestones: number, remainingMilestones: number, completionPercent: number, progressData: Array<{date: string, actual: number, target: number}>}>;
+
+  // Quiz methods
+  createQuiz(data: InsertQuiz): Promise<Quiz>;
+  getQuiz(id: string): Promise<QuizWithQuestions | undefined>;
+  getQuizByTodo(todoId: string): Promise<QuizWithQuestions | undefined>;
+  getQuizByPublicToken(token: string): Promise<QuizWithQuestions | undefined>;
+  updateQuiz(id: string, updates: Partial<Quiz>): Promise<Quiz>;
+  deleteQuiz(id: string): Promise<void>;
+  toggleQuizPublic(id: string, isPublic: boolean): Promise<{ isPublic: boolean; publicToken: string | null }>;
+  
+  // Quiz Question methods
+  createQuizQuestion(data: InsertQuizQuestion): Promise<QuizQuestion>;
+  updateQuizQuestion(id: string, updates: Partial<QuizQuestion>): Promise<QuizQuestion>;
+  deleteQuizQuestion(id: string): Promise<void>;
+  reorderQuizQuestions(quizId: string, questionIds: string[]): Promise<void>;
+  
+  // Quiz Response methods
+  createQuizResponse(data: InsertQuizResponse): Promise<QuizResponse>;
+  getQuizResponses(quizId: string): Promise<QuizResponseWithUser[]>;
 }
 
 // Helper function to calculate period bounds for scorecard entries
@@ -9974,6 +9995,141 @@ export class DatabaseStorage implements IStorage {
     }
 
     return { totalMilestones, completedMilestones, remainingMilestones, completionPercent, progressData };
+  }
+
+  // Quiz methods
+  async createQuiz(data: InsertQuiz): Promise<Quiz> {
+    const [quiz] = await db.insert(quizzes).values(data).returning();
+    return quiz;
+  }
+
+  async getQuiz(id: string): Promise<QuizWithQuestions | undefined> {
+    const [quiz] = await db.select().from(quizzes).where(eq(quizzes.id, id));
+    if (!quiz) return undefined;
+    
+    const questions = await db.select().from(quizQuestions)
+      .where(eq(quizQuestions.quizId, id))
+      .orderBy(asc(quizQuestions.orderIndex));
+    
+    const [creator] = await db.select({
+      id: users.id,
+      name: users.name,
+      profilePhotoPath: users.profilePhotoPath,
+    }).from(users).where(eq(users.id, quiz.createdBy));
+    
+    return {
+      ...quiz,
+      questions,
+      createdByUser: creator,
+    };
+  }
+
+  async getQuizByTodo(todoId: string): Promise<QuizWithQuestions | undefined> {
+    const [quiz] = await db.select().from(quizzes).where(eq(quizzes.todoId, todoId));
+    if (!quiz) return undefined;
+    return this.getQuiz(quiz.id);
+  }
+
+  async getQuizByPublicToken(token: string): Promise<QuizWithQuestions | undefined> {
+    const [quiz] = await db.select().from(quizzes)
+      .where(and(eq(quizzes.publicToken, token), eq(quizzes.isPublic, true)));
+    if (!quiz) return undefined;
+    return this.getQuiz(quiz.id);
+  }
+
+  async updateQuiz(id: string, updates: Partial<Quiz>): Promise<Quiz> {
+    const [quiz] = await db.update(quizzes)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(quizzes.id, id))
+      .returning();
+    return quiz;
+  }
+
+  async deleteQuiz(id: string): Promise<void> {
+    await db.delete(quizzes).where(eq(quizzes.id, id));
+  }
+
+  async toggleQuizPublic(id: string, isPublic: boolean): Promise<{ isPublic: boolean; publicToken: string | null }> {
+    let publicToken: string | null = null;
+    
+    if (isPublic) {
+      publicToken = randomBytes(16).toString('hex');
+    }
+    
+    await db.update(quizzes)
+      .set({ isPublic, publicToken, updatedAt: new Date() })
+      .where(eq(quizzes.id, id));
+    
+    return { isPublic, publicToken };
+  }
+
+  // Quiz Question methods
+  async createQuizQuestion(data: InsertQuizQuestion): Promise<QuizQuestion> {
+    // Get the current max order index
+    const existing = await db.select({ maxOrder: sql<number>`COALESCE(MAX(${quizQuestions.orderIndex}), -1)` })
+      .from(quizQuestions)
+      .where(eq(quizQuestions.quizId, data.quizId));
+    
+    const orderIndex = (existing[0]?.maxOrder ?? -1) + 1;
+    
+    const [question] = await db.insert(quizQuestions)
+      .values({ ...data, orderIndex })
+      .returning();
+    return question;
+  }
+
+  async updateQuizQuestion(id: string, updates: Partial<QuizQuestion>): Promise<QuizQuestion> {
+    const [question] = await db.update(quizQuestions)
+      .set(updates)
+      .where(eq(quizQuestions.id, id))
+      .returning();
+    return question;
+  }
+
+  async deleteQuizQuestion(id: string): Promise<void> {
+    await db.delete(quizQuestions).where(eq(quizQuestions.id, id));
+  }
+
+  async reorderQuizQuestions(quizId: string, questionIds: string[]): Promise<void> {
+    for (let i = 0; i < questionIds.length; i++) {
+      await db.update(quizQuestions)
+        .set({ orderIndex: i })
+        .where(and(eq(quizQuestions.id, questionIds[i]), eq(quizQuestions.quizId, quizId)));
+    }
+  }
+
+  // Quiz Response methods
+  async createQuizResponse(data: InsertQuizResponse): Promise<QuizResponse> {
+    const [response] = await db.insert(quizResponses).values(data).returning();
+    return response;
+  }
+
+  async getQuizResponses(quizId: string): Promise<QuizResponseWithUser[]> {
+    const responses = await db.select().from(quizResponses)
+      .where(eq(quizResponses.quizId, quizId))
+      .orderBy(desc(quizResponses.completedAt));
+    
+    const result: QuizResponseWithUser[] = [];
+    
+    for (const response of responses) {
+      let respondent: Pick<User, 'id' | 'name' | 'profilePhotoPath'> | undefined;
+      
+      if (response.respondentId) {
+        const [user] = await db.select({
+          id: users.id,
+          name: users.name,
+          profilePhotoPath: users.profilePhotoPath,
+        }).from(users).where(eq(users.id, response.respondentId));
+        respondent = user;
+      }
+      
+      result.push({
+        ...response,
+        respondent,
+      });
+    }
+    
+    return result;
   }
 }
 
