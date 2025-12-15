@@ -210,16 +210,16 @@ export function MeetingTimer({
 
   return (
     <Card className="border-2 border-primary/20 bg-gradient-to-r from-primary/5 to-primary/10">
-      <CardContent className="p-3 sm:p-6">
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
+      <CardContent className="p-2 sm:p-3">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 sm:gap-3">
           {/* Timer Display */}
-          <div className="flex flex-col sm:flex-row items-center gap-4 sm:gap-8">
+          <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-4">
             <div className="text-center">
-              <div className={`text-4xl sm:text-5xl font-mono font-bold ${getTimerColor()}`} data-testid="text-meeting-timer">
+              <div className={`text-2xl sm:text-3xl font-mono font-bold ${getTimerColor()}`} data-testid="text-meeting-timer">
                 {formatTimer(timer.elapsedTime)}
               </div>
-              <div className="text-xs sm:text-sm text-muted-foreground mt-1 flex items-center justify-center gap-2">
-                <Clock className="h-3 w-3 sm:h-4 sm:w-4" />
+              <div className="text-xs text-muted-foreground mt-0.5 flex items-center justify-center gap-1">
+                <Clock className="h-3 w-3" />
                 Meeting Time
                 {getStatusBadge()}
               </div>
@@ -227,8 +227,8 @@ export function MeetingTimer({
             
             {/* Progress Indicator */}
             {meeting.plannedDuration && (
-              <div className="space-y-2 w-full sm:min-w-[200px] sm:max-w-[300px]">
-                <div className="flex items-center justify-between text-xs sm:text-sm">
+              <div className="space-y-1 w-full sm:min-w-[160px] sm:max-w-[240px]">
+                <div className="flex items-center justify-between text-xs">
                   <span className="text-muted-foreground">Progress</span>
                   <span className="text-muted-foreground">
                     {Math.round(progressPercentage())}%
@@ -236,29 +236,29 @@ export function MeetingTimer({
                 </div>
                 <Progress 
                   value={progressPercentage()} 
-                  className="h-2 sm:h-3"
+                  className="h-2"
                   data-testid="progress-meeting-duration"
                 />
                 <div className="flex items-center justify-between text-xs text-muted-foreground">
                   <span>0 min</span>
-                  <span>{meeting.plannedDuration} min planned</span>
+                  <span>{meeting.plannedDuration} min</span>
                 </div>
               </div>
             )}
           </div>
           
           {/* Control Buttons */}
-          <div className="flex items-center gap-2 sm:gap-3 justify-center sm:justify-end">
+          <div className="flex items-center gap-2 justify-center sm:justify-end flex-wrap">
             {meeting.status === "scheduled" && (
               <Button
                 onClick={handleStart}
                 disabled={isLoading}
-                size="lg"
-                className="bg-green-600 hover:bg-green-700 text-white flex-1 sm:flex-none touch-manipulation min-h-[44px]"
+                size="sm"
+                className="bg-green-600 hover:bg-green-700 text-white flex-1 sm:flex-none touch-manipulation min-h-[36px]"
                 data-testid="button-start-meeting"
               >
-                <Play className="h-4 w-4 sm:h-5 sm:w-5 mr-2" />
-                <span className="text-sm sm:text-base">Start Meeting</span>
+                <Play className="h-3 w-3 sm:h-4 sm:w-4 mr-1" />
+                <span className="text-xs sm:text-sm">Start</span>
               </Button>
             )}
             
@@ -267,12 +267,12 @@ export function MeetingTimer({
                 onClick={handlePause}
                 disabled={isLoading}
                 variant="secondary"
-                size="lg"
-                className="flex-1 sm:flex-none touch-manipulation min-h-[44px]"
+                size="sm"
+                className="flex-1 sm:flex-none touch-manipulation min-h-[36px]"
                 data-testid="button-pause-meeting"
               >
-                <Pause className="h-4 w-4 sm:h-5 sm:w-5 mr-2" />
-                <span className="text-sm sm:text-base">Pause</span>
+                <Pause className="h-3 w-3 sm:h-4 sm:w-4 mr-1" />
+                <span className="text-xs sm:text-sm">Pause</span>
               </Button>
             )}
             
@@ -280,12 +280,12 @@ export function MeetingTimer({
               <Button
                 onClick={handleResume}
                 disabled={isLoading}
-                size="lg"
-                className="bg-green-600 hover:bg-green-700 text-white flex-1 sm:flex-none touch-manipulation min-h-[44px]"
+                size="sm"
+                className="bg-green-600 hover:bg-green-700 text-white flex-1 sm:flex-none touch-manipulation min-h-[36px]"
                 data-testid="button-resume-meeting"
               >
-                <Play className="h-4 w-4 sm:h-5 sm:w-5 mr-2" />
-                <span className="text-sm sm:text-base">Resume</span>
+                <Play className="h-3 w-3 sm:h-4 sm:w-4 mr-1" />
+                <span className="text-xs sm:text-sm">Resume</span>
               </Button>
             )}
             
@@ -294,21 +294,21 @@ export function MeetingTimer({
                 onClick={handleComplete}
                 disabled={isLoading}
                 variant="destructive"
-                size="lg"
-                className="flex-1 sm:flex-none touch-manipulation min-h-[44px]"
+                size="sm"
+                className="flex-1 sm:flex-none touch-manipulation min-h-[36px]"
                 data-testid="button-complete-meeting"
               >
-                <Square className="h-4 w-4 sm:h-5 sm:w-5 mr-2" />
-                <span className="text-sm sm:text-base">End Meeting</span>
+                <Square className="h-3 w-3 sm:h-4 sm:w-4 mr-1" />
+                <span className="text-xs sm:text-sm">End</span>
               </Button>
             )}
           </div>
         </div>
 
         {/* Meeting Info */}
-        <div className="mt-3 sm:mt-4 pt-3 sm:pt-4 border-t border-border/50">
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4 text-xs sm:text-sm text-muted-foreground">
-            <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2 sm:gap-6 w-full sm:w-auto">
+        <div className="mt-2 pt-2 border-t border-border/50">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs text-muted-foreground">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center gap-1 sm:gap-4 w-full sm:w-auto">
               <div>
                 <span className="font-medium">Planned:</span> {meeting.plannedDuration || 30} min
               </div>
