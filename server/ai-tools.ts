@@ -3237,13 +3237,26 @@ export const aiToolFunctions: ToolFunction[] = [
           eventData.start = { date: params.startDateTime };
           eventData.end = { date: params.endDateTime };
         } else {
-          // Convert from user's timezone to proper format
+          // Format datetime properly - only add seconds if not already present
+          // ISO 8601 format: YYYY-MM-DDTHH:MM:SS or with timezone
+          const formatDateTime = (dt: string) => {
+            if (dt.includes('Z') || dt.includes('+') || dt.includes('-', 10)) {
+              return dt; // Already has timezone info
+            }
+            // Check if seconds are missing (format is HH:MM without SS)
+            const timePart = dt.split('T')[1];
+            if (timePart && (timePart.match(/:/g) || []).length === 1) {
+              return dt + ':00'; // Add seconds if only HH:MM
+            }
+            return dt; // Already has seconds
+          };
+          
           eventData.start = { 
-            dateTime: params.startDateTime.includes('Z') ? params.startDateTime : params.startDateTime + ':00',
+            dateTime: formatDateTime(params.startDateTime),
             timeZone: userTimezone 
           };
           eventData.end = { 
-            dateTime: params.endDateTime.includes('Z') ? params.endDateTime : params.endDateTime + ':00',
+            dateTime: formatDateTime(params.endDateTime),
             timeZone: userTimezone 
           };
         }
@@ -3314,13 +3327,25 @@ export const aiToolFunctions: ToolFunction[] = [
         if (params.description) updates.description = params.description;
         if (params.location) updates.location = params.location;
         
+        // Format datetime properly - only add seconds if not already present
+        const formatDateTime = (dt: string) => {
+          if (dt.includes('Z') || dt.includes('+') || dt.includes('-', 10)) {
+            return dt; // Already has timezone info
+          }
+          const timePart = dt.split('T')[1];
+          if (timePart && (timePart.match(/:/g) || []).length === 1) {
+            return dt + ':00'; // Add seconds if only HH:MM
+          }
+          return dt; // Already has seconds
+        };
+        
         if (params.startDateTime) {
           const isAllDay = !params.startDateTime.includes('T');
           if (isAllDay) {
             updates.start = { date: params.startDateTime };
           } else {
             updates.start = { 
-              dateTime: params.startDateTime.includes('Z') ? params.startDateTime : params.startDateTime + ':00',
+              dateTime: formatDateTime(params.startDateTime),
               timeZone: userTimezone 
             };
           }
@@ -3332,7 +3357,7 @@ export const aiToolFunctions: ToolFunction[] = [
             updates.end = { date: params.endDateTime };
           } else {
             updates.end = { 
-              dateTime: params.endDateTime.includes('Z') ? params.endDateTime : params.endDateTime + ':00',
+              dateTime: formatDateTime(params.endDateTime),
               timeZone: userTimezone 
             };
           }
