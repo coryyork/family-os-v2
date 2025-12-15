@@ -129,7 +129,7 @@ export default function BadgesPage() {
   });
 
   const { data: companyUsers = [] } = useQuery<Array<{ id: string; name: string; email: string }>>({
-    queryKey: ["/api/company/users"],
+    queryKey: ["/api/companies/users"],
     enabled: assignDialogOpen && isAdmin,
   });
 
