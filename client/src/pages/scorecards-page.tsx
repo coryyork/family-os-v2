@@ -275,6 +275,9 @@ export default function ScorecardsPage() {
   const [showChangeOwner, setShowChangeOwner] = useState(false);
   const [selectedAssignmentForOwnerChange, setSelectedAssignmentForOwnerChange] = useState<any>(null);
   
+  // Delete confirmation state
+  const [scorecardToDelete, setScorecardToDelete] = useState<Scorecard | null>(null);
+  
   // Drag and drop sensors for line items
   const lineItemSensors = useSensors(
     useSensor(PointerSensor),
@@ -1452,37 +1455,16 @@ export default function ScorecardsPage() {
                                     <Settings className="h-4 w-4 sm:mr-1" />
                                     <span className="hidden sm:inline">Edit</span>
                                   </Button>
-                                  <AlertDialog>
-                                    <AlertDialogTrigger asChild>
-                                      <Button
-                                        variant="outline"
-                                        size="sm"
-                                        disabled={deleteScorecardMutation.isPending}
-                                        data-testid={`button-delete-scorecard-${scorecard.id}`}
-                                        className="flex-1 sm:flex-none"
-                                      >
-                                        <Trash2 className="h-4 w-4" />
-                                      </Button>
-                                    </AlertDialogTrigger>
-                                    <AlertDialogContent>
-                                      <AlertDialogHeader>
-                                        <AlertDialogTitle>Delete Scorecard</AlertDialogTitle>
-                                        <AlertDialogDescription>
-                                          Are you sure you want to delete "{scorecard.name}"? This will remove the scorecard and all its data. This action cannot be undone.
-                                        </AlertDialogDescription>
-                                      </AlertDialogHeader>
-                                      <AlertDialogFooter>
-                                        <AlertDialogCancel>Cancel</AlertDialogCancel>
-                                        <AlertDialogAction
-                                          onClick={() => deleteScorecardMutation.mutate(scorecard.id)}
-                                          className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                                          data-testid={`button-confirm-delete-scorecard-${scorecard.id}`}
-                                        >
-                                          Delete
-                                        </AlertDialogAction>
-                                      </AlertDialogFooter>
-                                    </AlertDialogContent>
-                                  </AlertDialog>
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => setScorecardToDelete(scorecard)}
+                                    disabled={deleteScorecardMutation.isPending}
+                                    data-testid={`button-delete-scorecard-${scorecard.id}`}
+                                    className="flex-1 sm:flex-none"
+                                  >
+                                    <Trash2 className="h-4 w-4" />
+                                  </Button>
                                 </div>
                               </div>
                             </CardHeader>
@@ -2529,6 +2511,33 @@ export default function ScorecardsPage() {
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* Delete Scorecard Confirmation Dialog */}
+      <AlertDialog open={!!scorecardToDelete} onOpenChange={(open) => !open && setScorecardToDelete(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete Scorecard</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to delete "{scorecardToDelete?.name}"? This will remove the scorecard and all its data. This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => setScorecardToDelete(null)}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (scorecardToDelete) {
+                  deleteScorecardMutation.mutate(scorecardToDelete.id);
+                  setScorecardToDelete(null);
+                }
+              }}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              data-testid="button-confirm-delete-scorecard"
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
