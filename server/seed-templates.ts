@@ -1,5 +1,6 @@
 import { db } from "./db";
-import { todoTemplates } from "@shared/schema";
+import { todoTemplates, quizTemplates } from "@shared/schema";
+import { eq } from "drizzle-orm";
 
 const defaultTemplates = [
   {
@@ -251,5 +252,55 @@ export async function seedTodoTemplates(): Promise<void> {
     }
   } catch (error) {
     console.error("❌ Failed to seed todo templates:", error);
+  }
+}
+
+const webwareCertifiedLevel2Questions = [
+  {"questionText": "What is the primary benefit of using Conversations – Email Inbox?", "questionType": "multiple_choice" as const, "options": ["It replaces Gmail and Outlook", "It centralizes emails and links them to CRM contacts", "It automates email campaigns", "It blocks spam emails"], "correctAnswer": "It centralizes emails and links them to CRM contacts"},
+  {"questionText": "How are emails added into the Conversations Email Inbox?", "questionType": "multiple_choice" as const, "options": ["Manual upload", "Browser extension", "Email forwarding to a unique Webware address", "API integration"], "correctAnswer": "Email forwarding to a unique Webware address"},
+  {"questionText": "Emails will appear in Conversations immediately after setting up forwarding — no confirmation required.", "questionType": "true_false" as const, "options": ["True", "False"], "correctAnswer": "False"},
+  {"questionText": "What happens to emails once they are inside Conversations?", "questionType": "multiple_choice" as const, "options": ["They stay separate from CRM", "They are auto-deleted after 60 days", "Only admins can view them", "They automatically attach to the correct contact"], "correctAnswer": "They automatically attach to the correct contact"},
+  {"questionText": "Which feature helps draft or edit email replies faster?", "questionType": "multiple_choice" as const, "options": ["Email Automations", "Templates", "RIVI \"Write for Me\"", "Business Intelligence"], "correctAnswer": "RIVI \"Write for Me\""},
+  {"questionText": "You can port an existing phone number into Webware Phone.", "questionType": "true_false" as const, "options": ["True", "False"], "correctAnswer": "False"},
+  {"questionText": "What must be completed before SMS Text can be used?", "questionType": "multiple_choice" as const, "options": ["CRM pipelines must be created", "Webware Phone must be set up first", "Automations must be enabled", "A Knowledge Base must be uploaded"], "correctAnswer": "Webware Phone must be set up first"},
+  {"questionText": "Where must the Webware Phone number be added to enable SMS?", "questionType": "multiple_choice" as const, "options": ["Company record", "Payments settings", "Admin/Owner contact phone field in CRM", "Business Intelligence"], "correctAnswer": "Admin/Owner contact phone field in CRM"},
+  {"questionText": "What happens after a phone call ends?", "questionType": "multiple_choice" as const, "options": ["Only missed calls are saved", "Nothing is logged", "A task is automatically created", "Call logs, recordings, transcripts, and AI summaries save to CRM"], "correctAnswer": "Call logs, recordings, transcripts, and AI summaries save to CRM"},
+  {"questionText": "Webware Phone supports inbound calls only.", "questionType": "true_false" as const, "options": ["True", "False"], "correctAnswer": "False"},
+  {"questionText": "Where can QR Codes be created?", "questionType": "multiple_choice" as const, "options": ["Desktop only", "Webware App only", "Website editor", "CRM settings"], "correctAnswer": "Webware App only"},
+  {"questionText": "What can a QR Code link to?", "questionType": "multiple_choice" as const, "options": ["Website pages only", "Forms only", "CRM records", "Any URL, site page, or Webware form"], "correctAnswer": "Any URL, site page, or Webware form"},
+  {"questionText": "QR Code scans are tracked inside the QR Code Wallet.", "questionType": "true_false" as const, "options": ["True", "False"], "correctAnswer": "True"},
+  {"questionText": "What happens when a QR Code links to a Webware Form?", "questionType": "multiple_choice" as const, "options": ["The submission is emailed only", "Data is stored offline", "A contact is added to CRM and a notification is sent", "Nothing is tracked"], "correctAnswer": "A contact is added to CRM and a notification is sent"},
+  {"questionText": "Which feature is NOT available on the Webware mobile app?", "questionType": "multiple_choice" as const, "options": ["Managing Conversations", "Viewing CRM contacts", "Editing website pages", "Creating invoices"], "correctAnswer": "Editing website pages"},
+  {"questionText": "What must be completed before enabling Live Chat with AI?", "questionType": "multiple_choice" as const, "options": ["Automations", "Knowledge Base upload", "Payments setup", "CRM pipelines"], "correctAnswer": "Knowledge Base upload"},
+  {"questionText": "What content should be uploaded to the Knowledge Base?", "questionType": "multiple_choice" as const, "options": ["Random blogs", "Social posts", "ICP and owner bio only", "FAQs, services, help docs, product info"], "correctAnswer": "FAQs, services, help docs, product info"},
+  {"questionText": "Once Live Chat AI is enabled, the team can no longer see conversations.", "questionType": "true_false" as const, "options": ["True", "False"], "correctAnswer": "False"},
+  {"questionText": "What happens in the CRM when a visitor starts a Live Chat?", "questionType": "multiple_choice" as const, "options": ["A task is created and closed", "The chat is ignored", "The chat attaches to an existing contact or creates a new one", "Only an email notification is sent"], "correctAnswer": "The chat attaches to an existing contact or creates a new one"},
+  {"questionText": "Why is the Knowledge Base separate from Business Intelligence (BI)?", "questionType": "multiple_choice" as const, "options": ["BI replaces the Knowledge Base", "Knowledge Base trains Live Chat AI, BI supports RIVI & content creation", "They are duplicates", "BI is only for reporting"], "correctAnswer": "Knowledge Base trains Live Chat AI, BI supports RIVI & content creation"}
+];
+
+export async function seedQuizTemplates(): Promise<void> {
+  console.log("🔧 Checking quiz templates...");
+  
+  try {
+    const existing = await db.select().from(quizTemplates).where(eq(quizTemplates.isStock, true));
+    const webwareExists = existing.some(t => t.title === "Webware Certified – Exam: Level 2");
+    
+    if (!webwareExists) {
+      console.log("📦 Seeding Webware Certified Level 2 quiz template...");
+      await db.insert(quizTemplates).values({
+        title: "Webware Certified – Exam: Level 2",
+        description: "This certification exam covers advanced communication and engagement tools inside the Webware Workspace — from managing Conversations and Phone/SMS, to using QR Codes, the Webware App, and Website Live Chat with AI. Score 80% or higher (at least 16 out of 20 correct) to pass.",
+        questions: webwareCertifiedLevel2Questions,
+        passingScore: 80,
+        isStock: true,
+        companyId: null,
+        createdBy: null,
+      });
+      console.log("  ✓ Created stock template: Webware Certified – Exam: Level 2");
+    } else {
+      console.log("✓ Webware Certified Level 2 template already exists, skipping");
+    }
+  } catch (error) {
+    console.error("❌ Failed to seed quiz templates:", error);
   }
 }

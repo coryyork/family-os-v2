@@ -6,7 +6,7 @@ import { recurringTodoScheduler } from "./recurring-todo-scheduler";
 import { metricReminderScheduler } from "./metric-reminder-scheduler";
 import { ringChallengeScheduler } from "./ring-challenge-scheduler";
 import { initLimitlessProcessor } from "./limitless-processor";
-import { seedTodoTemplates } from "./seed-templates";
+import { seedTodoTemplates, seedQuizTemplates } from "./seed-templates";
 
 // Validate required environment variables before starting
 function validateEnvironment() {
@@ -212,6 +212,7 @@ async function startServer() {
     
     // Seed default data (templates, etc.)
     await seedTodoTemplates();
+    await seedQuizTemplates();
 
     // Serve SEO files (robots.txt, sitemap.xml) from public directory
     app.get('/robots.txt', (_req, res) => {
