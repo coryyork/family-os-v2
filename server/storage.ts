@@ -9,6 +9,7 @@ import {
   activityRingChallenges, activityRingChallengeDays, activityRingTrophies,
   todoTemplates, todoTemplateAssignments, todoIceIdeas, todoAiResearchQueries, todoVotingOptions, todoVotes, publicVotes,
   quizzes, quizQuestions, quizResponses, quizTemplates,
+  badges, userBadges,
   type Company, type InsertCompany,
   type Team, type InsertTeam,
   type TeamMember, type InsertTeamMember,
@@ -75,7 +76,8 @@ import {
   type TodoAiResearchQuery, type InsertTodoAiResearchQuery, type TodoAiResearchQueryWithAuthor,
   type TodoVotingOption, type InsertTodoVotingOption, type TodoVote, type InsertTodoVote, type TodoVotingOptionWithDetails,
   type Quiz, type InsertQuiz, type QuizQuestion, type InsertQuizQuestion, type QuizResponse, type InsertQuizResponse, type QuizWithQuestions, type QuizResponseWithUser,
-  type QuizTemplate, type InsertQuizTemplate
+  type QuizTemplate, type InsertQuizTemplate,
+  type Badge, type InsertBadge, type UserBadge, type InsertUserBadge, type UserBadgeWithDetails
 } from "@shared/schema";
 import { db, pool } from "./db";
 import { eq, and, or, desc, count, isNull, isNotNull, inArray, ne, sql, lt, asc, gte, lte } from "drizzle-orm";
@@ -700,6 +702,19 @@ export interface IStorage {
   getQuizTemplate(id: string): Promise<QuizTemplate | undefined>;
   createQuizTemplate(data: InsertQuizTemplate): Promise<QuizTemplate>;
   deleteQuizTemplate(id: string): Promise<void>;
+
+  // Badge methods
+  getBadges(companyId: string): Promise<Badge[]>;
+  getBadge(id: string): Promise<Badge | undefined>;
+  createBadge(data: InsertBadge): Promise<Badge>;
+  updateBadge(id: string, updates: Partial<Badge>): Promise<Badge>;
+  deleteBadge(id: string): Promise<void>;
+  
+  // User Badge methods
+  getUserBadges(userId: string): Promise<UserBadgeWithDetails[]>;
+  assignBadge(data: InsertUserBadge): Promise<UserBadge>;
+  revokeBadge(userId: string, badgeId: string): Promise<void>;
+  getBadgeRecipients(badgeId: string): Promise<Array<{ user: Pick<User, 'id' | 'name' | 'profilePhotoPath'>; userBadge: UserBadge }>>;
 }
 
 // Helper function to calculate period bounds for scorecard entries
@@ -10216,6 +10231,95 @@ export class DatabaseStorage implements IStorage {
 
   async deleteQuizTemplate(id: string): Promise<void> {
     await db.delete(quizTemplates).where(eq(quizTemplates.id, id));
+  }
+
+  // Badge methods
+  async getBadges(companyId: string): Promise<Badge[]> {
+    return await db.select().from(badges)
+      .where(eq(badges.companyId, companyId))
+      .orderBy(asc(badges.name));
+  }
+
+  async getBadge(id: string): Promise<Badge | undefined> {
+    const [badge] = await db.select().from(badges)
+      .where(eq(badges.id, id));
+    return badge;
+  }
+
+  async createBadge(data: InsertBadge): Promise<Badge> {
+    const [badge] = await db.insert(badges).values(data).returning();
+    return badge;
+  }
+
+  async updateBadge(id: string, updates: Partial<Badge>): Promise<Badge> {
+    const [badge] = await db.update(badges)
+      .set(updates)
+      .where(eq(badges.id, id))
+      .returning();
+    return badge;
+  }
+
+  async deleteBadge(id: string): Promise<void> {
+    await db.delete(badges).where(eq(badges.id, id));
+  }
+
+  // User Badge methods
+  async getUserBadges(userId: string): Promise<UserBadgeWithDetails[]> {
+    const results = await db.select()
+      .from(userBadges)
+      .innerJoin(badges, eq(userBadges.badgeId, badges.id))
+      .where(eq(userBadges.userId, userId))
+      .orderBy(desc(userBadges.awardedAt));
+
+    const detailedResults: UserBadgeWithDetails[] = [];
+    
+    for (const row of results) {
+      let awardedByUser: Pick<User, 'id' | 'name' | 'profilePhotoPath'> | undefined;
+      
+      if (row.user_badges.awardedBy) {
+        const [user] = await db.select({
+          id: users.id,
+          name: users.name,
+          profilePhotoPath: users.profilePhotoPath,
+        }).from(users).where(eq(users.id, row.user_badges.awardedBy));
+        awardedByUser = user;
+      }
+      
+      detailedResults.push({
+        ...row.user_badges,
+        badge: row.badges,
+        awardedByUser,
+      });
+    }
+    
+    return detailedResults;
+  }
+
+  async assignBadge(data: InsertUserBadge): Promise<UserBadge> {
+    const [userBadge] = await db.insert(userBadges).values(data).returning();
+    return userBadge;
+  }
+
+  async revokeBadge(userId: string, badgeId: string): Promise<void> {
+    await db.delete(userBadges)
+      .where(and(eq(userBadges.userId, userId), eq(userBadges.badgeId, badgeId)));
+  }
+
+  async getBadgeRecipients(badgeId: string): Promise<Array<{ user: Pick<User, 'id' | 'name' | 'profilePhotoPath'>; userBadge: UserBadge }>> {
+    const results = await db.select({
+      userBadge: userBadges,
+      user: {
+        id: users.id,
+        name: users.name,
+        profilePhotoPath: users.profilePhotoPath,
+      },
+    })
+      .from(userBadges)
+      .innerJoin(users, eq(userBadges.userId, users.id))
+      .where(eq(userBadges.badgeId, badgeId))
+      .orderBy(desc(userBadges.awardedAt));
+
+    return results;
   }
 }
 
