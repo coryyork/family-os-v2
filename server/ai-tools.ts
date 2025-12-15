@@ -1404,8 +1404,115 @@ export const aiToolFunctions: ToolFunction[] = [
   },
   
   {
+    name: "find_and_update_todo",
+    description: "FIND AND UPDATE TODO IN ONE OPERATION - Use this when user asks to update a todo by name (change due date, priority, status, assignee, etc). This tool finds the todo by title and updates it automatically. PREFERRED over update_todo for voice commands since it doesn't require knowing the todo ID.",
+    parameters: {
+      type: "object",
+      properties: {
+        todoTitle: { type: "string", description: "The title or partial title of the todo to find and update" },
+        updates: {
+          type: "object",
+          properties: {
+            title: { type: "string", description: "New title for the todo" },
+            description: { type: "string", description: "New description for the todo" },
+            status: { type: "string", enum: ["not_started", "in_progress", "completed", "on_hold", "blocked"], description: "Todo status" },
+            priority: { type: "string", enum: ["1", "2", "3", "4", "5"], description: "Priority: 5=Critical, 4=High, 3=Medium, 2=Low, 1=Lowest" },
+            dueDate: { type: "string", description: "Due date and time in ISO format (YYYY-MM-DDTHH:MM:SS). Use the user's local timezone. Set to 'null' to remove." }
+          }
+        }
+      },
+      required: ["todoTitle", "updates"]
+    },
+    execute: async (params, context) => {
+      try {
+        console.log(`🔍 find_and_update_todo: Searching for "${params.todoTitle}" for user ${context.userId}`);
+        
+        const todos = await storage.getUserTodos(context.userId);
+        const searchTerm = params.todoTitle.toLowerCase();
+        
+        // First try exact match
+        let todoToUpdate = todos.find((todo: any) => 
+          todo.title.toLowerCase() === searchTerm
+        );
+        
+        // If no exact match, try partial match
+        if (!todoToUpdate) {
+          const partialMatches = todos.filter((todo: any) => 
+            todo.title.toLowerCase().includes(searchTerm)
+          );
+          
+          if (partialMatches.length === 1) {
+            todoToUpdate = partialMatches[0];
+          } else if (partialMatches.length > 1) {
+            // Return list of matches for disambiguation
+            return {
+              success: false,
+              error: `Found ${partialMatches.length} todos matching "${params.todoTitle}". Please be more specific.`,
+              matches: partialMatches.map((t: any) => ({ id: t.id, title: t.title, status: t.status }))
+            };
+          }
+        }
+        
+        if (!todoToUpdate) {
+          console.log(`❌ find_and_update_todo: No todo found matching: "${params.todoTitle}"`);
+          return {
+            success: false,
+            error: `No todo found matching: "${params.todoTitle}"`
+          };
+        }
+        
+        console.log(`✅ find_and_update_todo: Found todo: "${todoToUpdate.title}" (ID: ${todoToUpdate.id})`);
+        
+        // Process updates
+        const updates = { ...params.updates };
+        const userTimezone = context.userTimezone || 'UTC';
+        
+        // Convert dueDate string to Date object if provided
+        if (updates.dueDate) {
+          if (updates.dueDate === "null" || updates.dueDate === null) {
+            updates.dueDate = null;
+          } else {
+            updates.dueDate = parseDateWithTimezone(updates.dueDate, userTimezone);
+          }
+        }
+        
+        const updatedTodo = await storage.updateTodo(todoToUpdate.id, updates);
+        
+        // Broadcast cache invalidation
+        const teamId = todoToUpdate.teamId;
+        webSocketBroadcaster.broadcastCacheInvalidation(context.companyId, [
+          `/api/users/${context.userId}/todos`,
+          `/api/teams/${teamId}/todos`,
+          `/api/dashboard/team-todos`,
+          `/api/dashboard/stats`
+        ], {
+          action: 'update',
+          entityType: 'todo',
+          entityId: todoToUpdate.id,
+          userId: context.userId
+        });
+        
+        console.log(`✅ find_and_update_todo: Successfully updated todo "${todoToUpdate.title}"`);
+        
+        return {
+          success: true,
+          message: `Successfully updated todo: "${todoToUpdate.title}"`,
+          todo: updatedTodo,
+          updatedFields: Object.keys(params.updates)
+        };
+      } catch (error) {
+        console.log(`❌ find_and_update_todo: Error:`, error);
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : 'Unknown error occurred'
+        };
+      }
+    }
+  },
+
+  {
     name: "update_todo",
-    description: "UPDATE TODO - CRITICAL: Use the actual UUID from list_todos result as todoId, NEVER use todo titles. Use this tool to change todo status (not_started, in_progress, completed, on_hold, blocked), priority (5=Critical/Highest, 4=High, 3=Medium, 2=Low, 1=Lowest), due date, or other properties. ALWAYS use this tool when user wants to mark todo as done, complete, change priority, update status, or modify due dates.",
+    description: "UPDATE TODO BY ID - Use this when you already have the todo UUID. For voice commands where user mentions todo by name, prefer find_and_update_todo instead.",
     parameters: {
       type: "object",
       properties: {

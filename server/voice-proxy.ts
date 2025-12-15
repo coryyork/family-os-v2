@@ -378,7 +378,8 @@ TOOL USAGE INSTRUCTIONS:
 TODOS: 
 - "Create a todo" → Use create_todo tool
 - "What are my todos" → Use list_todos tool
-- "Mark todo as done" → Use find_and_close_todo or update_todo
+- "Mark todo as done" → Use find_and_close_todo
+- "Change due date" or "Update todo" → Use find_and_update_todo (finds by name, updates in one step)
 
 GOALS:
 - "Create a goal" → Use create_goal tool
