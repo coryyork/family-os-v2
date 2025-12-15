@@ -292,10 +292,10 @@ export default function GoalActivityFeed({ goalId }: GoalActivityFeedProps) {
 
           {/* Mentions Popover */}
           {showMentions && filteredUsers.length > 0 && (
-            <div className="absolute bottom-full left-0 right-0 mb-1 z-10">
-              <Card className="shadow-lg border">
+            <div className="absolute left-0 right-0 top-full mt-1 z-[9999]">
+              <Card className="shadow-xl border bg-background">
                 <CardContent className="p-0">
-                  <ScrollArea className="max-h-32">
+                  <ScrollArea className="max-h-48">
                     {filteredUsers.slice(0, 5).map((user: any) => (
                       <div
                         key={user.id}
