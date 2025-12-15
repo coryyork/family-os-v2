@@ -2663,3 +2663,86 @@ export const insertQuizTemplateSchema = createInsertSchema(quizTemplates).omit({
 // Quiz Template Types
 export type QuizTemplate = typeof quizTemplates.$inferSelect;
 export type InsertQuizTemplate = z.infer<typeof insertQuizTemplateSchema>;
+
+// ==========================================
+// Badges System (Trophy Case)
+// ==========================================
+
+// Badges table - defines available badges
+export const badges = pgTable("badges", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  name: text("name").notNull(),
+  description: text("description"),
+  icon: text("icon").default("award"), // Lucide icon name
+  color: text("color").default("#FFD700"), // Badge color (hex)
+  companyId: varchar("company_id").references(() => companies.id, { onDelete: "cascade" }).notNull(),
+  createdBy: varchar("created_by").references(() => users.id),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// User badges junction table - badges assigned to users
+export const userBadges = pgTable("user_badges", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+  badgeId: varchar("badge_id").references(() => badges.id, { onDelete: "cascade" }).notNull(),
+  awardedBy: varchar("awarded_by").references(() => users.id),
+  awardedAt: timestamp("awarded_at").defaultNow(),
+  note: text("note"), // Optional note about why badge was awarded
+}, (table) => ({
+  uniqueUserBadge: unique().on(table.userId, table.badgeId),
+}));
+
+// Badge Relations
+export const badgesRelations = relations(badges, ({ one, many }) => ({
+  company: one(companies, {
+    fields: [badges.companyId],
+    references: [companies.id],
+  }),
+  createdByUser: one(users, {
+    fields: [badges.createdBy],
+    references: [users.id],
+  }),
+  userBadges: many(userBadges),
+}));
+
+export const userBadgesRelations = relations(userBadges, ({ one }) => ({
+  user: one(users, {
+    fields: [userBadges.userId],
+    references: [users.id],
+  }),
+  badge: one(badges, {
+    fields: [userBadges.badgeId],
+    references: [badges.id],
+  }),
+  awardedByUser: one(users, {
+    fields: [userBadges.awardedBy],
+    references: [users.id],
+  }),
+}));
+
+// Badge Schemas
+export const insertBadgeSchema = createInsertSchema(badges).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertUserBadgeSchema = createInsertSchema(userBadges).omit({
+  id: true,
+  awardedAt: true,
+});
+
+// Badge Types
+export type Badge = typeof badges.$inferSelect;
+export type InsertBadge = z.infer<typeof insertBadgeSchema>;
+export type UserBadge = typeof userBadges.$inferSelect;
+export type InsertUserBadge = z.infer<typeof insertUserBadgeSchema>;
+
+// Extended types
+export type BadgeWithCreator = Badge & {
+  createdByUser?: Pick<User, 'id' | 'name' | 'profilePhotoPath'>;
+};
+
+export type UserBadgeWithDetails = UserBadge & {
+  badge: Badge;
+  awardedByUser?: Pick<User, 'id' | 'name' | 'profilePhotoPath'>;
+};
