@@ -285,6 +285,26 @@ export default function AISettingsPage() {
               </div>
               
               <div className="space-y-2">
+                <Label htmlFor="greeting" className="flex items-center gap-2">
+                  <Mic className="h-4 w-4" />
+                  Voice Greeting
+                </Label>
+                <Textarea
+                  id="greeting"
+                  placeholder={`What ${(settings as AISettings | null)?.customName || "your AI assistant"} should say when you start a voice session (e.g., "Hey! How can I help you today?")...`}
+                  value={(settings as AISettings | null)?.greeting || ""}
+                  onChange={(e) =>
+                    updateSettingsMutation.mutate({ updates: { greeting: e.target.value } })
+                  }
+                  className="min-h-[80px]"
+                  data-testid="input-greeting"
+                />
+                <p className="text-xs text-muted-foreground">
+                  When you turn on voice mode, {(settings as AISettings | null)?.customName || "your AI assistant"} will automatically greet you with this message
+                </p>
+              </div>
+              
+              <div className="space-y-2">
                 <Label htmlFor="system-prompt">Custom Instructions</Label>
                 <Textarea
                   id="system-prompt"

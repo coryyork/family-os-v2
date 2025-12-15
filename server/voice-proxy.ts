@@ -18,6 +18,7 @@ interface VoiceSession {
   heartbeatInterval: NodeJS.Timeout | null; // Heartbeat to keep connection alive
   lastPongTime: number; // Track last pong received from client
   sessionStartTime: number; // Track when session started for logging
+  greetingSent: boolean; // Track if auto-greeting has been sent (only once per session)
 }
 
 const activeSessions = new Map<string, VoiceSession>();
@@ -263,7 +264,8 @@ export async function handleVoiceWebSocket(clientWs: WebSocket, request: any, us
     hasActiveResponse: false,
     heartbeatInterval: null,
     lastPongTime: Date.now(),
-    sessionStartTime: Date.now()
+    sessionStartTime: Date.now(),
+    greetingSent: false
   };
   
   activeSessions.set(sessionId, session);
@@ -335,6 +337,7 @@ export async function handleVoiceWebSocket(clientWs: WebSocket, request: any, us
       const aiName = aiSettings?.customName || 'Zero';
       const aiIntro = aiSettings?.customIntro || '';
       const personalityTraits = aiSettings?.personalityTraits || '';
+      const greeting = aiSettings?.greeting || '';
       
       console.log(`📝 AI Settings: customName="${aiSettings?.customName}", using name="${aiName}", personality="${personalityTraits}"`);
       
@@ -462,6 +465,31 @@ CONVERSATION GUIDELINES:
           clientWs.send(JSON.stringify({
             type: 'session_ready'
           }));
+          
+          // Send auto-greeting if configured (only once per session)
+          const greetingText = aiSettings?.greeting;
+          if (greetingText && greetingText.trim() && !session.greetingSent) {
+            session.greetingSent = true;
+            console.log('👋 Sending auto-greeting:', greetingText.substring(0, 50) + '...');
+            
+            // Create a conversation item with the greeting instruction
+            openaiWs.send(JSON.stringify({
+              type: 'conversation.item.create',
+              item: {
+                type: 'message',
+                role: 'user',
+                content: [{
+                  type: 'input_text',
+                  text: `[SYSTEM: The user just connected. Greet them now using this exact greeting: "${greetingText}". Say it naturally in your voice. Do not add anything extra, just deliver the greeting warmly.]`
+                }]
+              }
+            }));
+            
+            // Trigger the response to speak the greeting
+            openaiWs.send(JSON.stringify({
+              type: 'response.create'
+            }));
+          }
         } else if (message.type === 'input_audio_buffer.speech_started') {
           // Only cancel if there's an active response in progress
           if (session.hasActiveResponse) {
