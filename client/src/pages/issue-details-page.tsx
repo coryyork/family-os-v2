@@ -346,6 +346,147 @@ const ProposedSolutionInput = memo(({
 
 ProposedSolutionInput.displayName = 'ProposedSolutionInput';
 
+// Isolated Issue Title Component - Decoupled from parent to prevent typing interruption
+const IsolatedIssueTitle = memo(({ 
+  issueId, 
+  initialTitle, 
+  onTitleUpdate 
+}: { 
+  issueId: string; 
+  initialTitle: string; 
+  onTitleUpdate: (newTitle: string) => void; 
+}) => {
+  const [isEditing, setIsEditing] = useState(false);
+  const [editedTitle, setEditedTitle] = useState(initialTitle);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const { toast } = useToast();
+
+  // Only update local state when not editing
+  useEffect(() => {
+    if (!isEditing) {
+      setEditedTitle(initialTitle);
+    }
+  }, [initialTitle, isEditing]);
+
+  const handleStartEdit = useCallback(() => {
+    setEditedTitle(initialTitle);
+    setIsEditing(true);
+  }, [initialTitle]);
+
+  const handleCancel = useCallback(() => {
+    setIsEditing(false);
+    setEditedTitle(initialTitle);
+  }, [initialTitle]);
+
+  const handleSave = useCallback(async () => {
+    if (isSubmitting) return;
+    
+    const trimmed = editedTitle.trim();
+    if (!trimmed) {
+      toast({
+        title: "Title required",
+        description: "Please provide a title for the issue.",
+        variant: "destructive",
+      });
+      return;
+    }
+    
+    if (trimmed === initialTitle) {
+      setIsEditing(false);
+      return;
+    }
+
+    setIsSubmitting(true);
+    
+    try {
+      await apiRequest('PATCH', `/api/issues/${issueId}`, { title: trimmed });
+      
+      // Invalidate queries
+      queryClient.invalidateQueries({ queryKey: [`/api/issues/${issueId}`] });
+      queryClient.invalidateQueries({ queryKey: ['/api/issues'] });
+      
+      // Update parent component
+      onTitleUpdate(trimmed);
+      
+      setIsEditing(false);
+      toast({ title: "Issue title updated successfully" });
+      
+    } catch (error: any) {
+      toast({ 
+        title: "Failed to update title", 
+        description: error.message || "Please try again",
+        variant: "destructive"
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  }, [editedTitle, initialTitle, issueId, isSubmitting, onTitleUpdate, toast]);
+
+  if (isEditing) {
+    return (
+      <div className="flex-1 space-y-3">
+        <Input
+          value={editedTitle}
+          onChange={(e) => setEditedTitle(e.target.value)}
+          placeholder="Issue title..."
+          className="text-2xl font-bold h-12"
+          autoFocus
+          data-testid="input-issue-title"
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              handleSave();
+            }
+            if (e.key === 'Escape') {
+              handleCancel();
+            }
+          }}
+        />
+        <div className="flex gap-2">
+          <Button
+            size="sm"
+            onClick={handleSave}
+            disabled={isSubmitting}
+            data-testid="button-save-title"
+          >
+            {isSubmitting ? (
+              <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
+            ) : (
+              <Save className="h-4 w-4 mr-2" />
+            )}
+            Save
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={handleCancel}
+            disabled={isSubmitting}
+            data-testid="button-cancel-title"
+          >
+            <X className="h-4 w-4 mr-2" />
+            Cancel
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div 
+      className="group flex items-center gap-2 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800 rounded-lg px-2 py-1 -mx-2 transition-colors flex-1"
+      onClick={handleStartEdit}
+      data-testid="text-issue-title"
+    >
+      <h1 className="text-3xl font-bold text-gray-900 dark:text-gray-100">
+        {initialTitle}
+      </h1>
+      <Edit className="h-5 w-5 text-gray-400 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0" />
+    </div>
+  );
+});
+
+IsolatedIssueTitle.displayName = 'IsolatedIssueTitle';
+
 export default function IssueDetailsPage() {
   const { user } = useAuth();
   const { toast } = useToast();
@@ -1222,98 +1363,13 @@ export default function IssueDetailsPage() {
               <div className="mb-6">
                 <div className="flex items-start gap-3 mb-2">
                   <Bug className="h-8 w-8 text-red-500 mt-1" />
-                  {isEditingTitle ? (
-                    <div className="flex-1 space-y-3">
-                      <Input
-                        value={editedTitle}
-                        onChange={(e) => setEditedTitle(e.target.value)}
-                        placeholder="Issue title..."
-                        className="text-2xl font-bold h-12"
-                        autoFocus
-                        data-testid="input-issue-title"
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            e.preventDefault();
-                            const trimmedTitle = editedTitle.trim();
-                            if (trimmedTitle.length === 0) {
-                              toast({
-                                title: "Title required",
-                                description: "Please provide a title for the issue.",
-                                variant: "destructive",
-                              });
-                              return;
-                            }
-                            if (trimmedTitle === (issue.title || "").trim()) {
-                              setIsEditingTitle(false);
-                              return;
-                            }
-                            updateIssueTitleMutation.mutate({ title: trimmedTitle });
-                          }
-                          if (e.key === 'Escape') {
-                            setIsEditingTitle(false);
-                            setEditedTitle(issue.title || "");
-                          }
-                        }}
-                      />
-                      <div className="flex gap-2">
-                        <Button
-                          size="sm"
-                          onClick={() => {
-                            const trimmedTitle = editedTitle.trim();
-                            if (trimmedTitle.length === 0) {
-                              toast({
-                                title: "Title required",
-                                description: "Please provide a title for the issue.",
-                                variant: "destructive",
-                              });
-                              return;
-                            }
-                            if (trimmedTitle === (issue.title || "").trim()) {
-                              setIsEditingTitle(false);
-                              return;
-                            }
-                            updateIssueTitleMutation.mutate({ title: trimmedTitle });
-                          }}
-                          disabled={updateIssueTitleMutation.isPending}
-                          data-testid="button-save-title"
-                        >
-                          {updateIssueTitleMutation.isPending ? (
-                            <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
-                          ) : (
-                            <Save className="h-4 w-4 mr-2" />
-                          )}
-                          Save
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => {
-                            setIsEditingTitle(false);
-                            setEditedTitle(issue.title || "");
-                          }}
-                          disabled={updateIssueTitleMutation.isPending}
-                          data-testid="button-cancel-title"
-                        >
-                          <X className="h-4 w-4 mr-2" />
-                          Cancel
-                        </Button>
-                      </div>
-                    </div>
-                  ) : (
-                    <div 
-                      className="group flex items-center gap-2 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800 rounded-lg px-2 py-1 -mx-2 transition-colors flex-1"
-                      onClick={() => {
-                        setEditedTitle(issue.title || "");
-                        setIsEditingTitle(true);
-                      }}
-                      data-testid="text-issue-title"
-                    >
-                      <h1 className="text-3xl font-bold text-gray-900 dark:text-gray-100">
-                        {issue.title}
-                      </h1>
-                      <Edit className="h-5 w-5 text-gray-400 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0" />
-                    </div>
-                  )}
+                  <IsolatedIssueTitle
+                    issueId={issueId!}
+                    initialTitle={issue.title || ""}
+                    onTitleUpdate={(newTitle) => {
+                      // Update is handled internally by the component
+                    }}
+                  />
                 </div>
                 <div className="ml-11">
                   {isEditingDescription ? (
