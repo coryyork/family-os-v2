@@ -749,7 +749,7 @@ export default function BadgesPage() {
           <div className="space-y-4 py-4">
             <div className="flex justify-center">
               {selectedBadge && (
-                <BadgeIcon icon={selectedBadge.icon || "award"} color={selectedBadge.color || "#FFD700"} />
+                <BadgeIcon icon={selectedBadge.icon || "award"} color={selectedBadge.color || "#FFD700"} imagePath={selectedBadge.imagePath} badgeId={selectedBadge.id} size="lg" />
               )}
             </div>
             <div className="space-y-2">

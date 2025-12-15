@@ -46,6 +46,7 @@ interface BadgeData {
   icon: string | null;
   color: string | null;
   companyId: string;
+  imagePath: string | null;
 }
 
 interface UserBadgeData {
@@ -75,6 +76,7 @@ function getBadgeIcon(icon: string | null) {
 function BadgeCard({ userBadge }: { userBadge: UserBadgeData }) {
   const Icon = getBadgeIcon(userBadge.badge.icon);
   const color = userBadge.badge.color || "#FFD700";
+  const hasCustomImage = !!userBadge.badge.imagePath;
   
   return (
     <Card className="overflow-hidden hover:shadow-lg transition-shadow" data-testid={`badge-card-${userBadge.id}`}>
@@ -82,10 +84,18 @@ function BadgeCard({ userBadge }: { userBadge: UserBadgeData }) {
       <CardContent className="pt-6 text-center">
         <div className="relative inline-block mb-4">
           <div 
-            className="w-24 h-24 rounded-full flex items-center justify-center"
+            className="w-24 h-24 rounded-full flex items-center justify-center overflow-hidden"
             style={{ backgroundColor: `${color}20` }}
           >
-            <Icon className="h-12 w-12" style={{ color }} />
+            {hasCustomImage ? (
+              <img 
+                src={`/api/badges/${userBadge.badge.id}/image`} 
+                alt={userBadge.badge.name} 
+                className="w-20 h-20 object-cover rounded-full"
+              />
+            ) : (
+              <Icon className="h-12 w-12" style={{ color }} />
+            )}
           </div>
         </div>
         
