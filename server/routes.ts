@@ -13316,6 +13316,202 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
       next(error);
     }
   });
+
+  // ==========================================
+  // Badge API Endpoints (Admin Only)
+  // ==========================================
+
+  // Get all badges for company
+  app.get("/api/badges", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const badges = await storage.getBadges(user.companyId);
+      res.json(badges);
+    } catch (error) {
+      console.error("Error fetching badges:", error);
+      next(error);
+    }
+  });
+
+  // Create a new badge (admin only)
+  app.post("/api/badges", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      
+      if (user.role !== "company_admin") {
+        return res.status(403).json({ error: "Only company admins can create badges" });
+      }
+      
+      const { name, description, icon, color } = req.body;
+      
+      if (!name) {
+        return res.status(400).json({ error: "Badge name is required" });
+      }
+      
+      const badge = await storage.createBadge({
+        name,
+        description: description || null,
+        icon: icon || "award",
+        color: color || "#FFD700",
+        companyId: user.companyId,
+        createdBy: user.id,
+      });
+      
+      res.status(201).json(badge);
+    } catch (error) {
+      console.error("Error creating badge:", error);
+      next(error);
+    }
+  });
+
+  // Update a badge (admin only)
+  app.patch("/api/badges/:id", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const { id } = req.params;
+      
+      if (user.role !== "company_admin") {
+        return res.status(403).json({ error: "Only company admins can update badges" });
+      }
+      
+      const badge = await storage.getBadge(id);
+      if (!badge) {
+        return res.status(404).json({ error: "Badge not found" });
+      }
+      
+      if (badge.companyId !== user.companyId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      const { name, description, icon, color } = req.body;
+      const updates: any = {};
+      if (name !== undefined) updates.name = name;
+      if (description !== undefined) updates.description = description;
+      if (icon !== undefined) updates.icon = icon;
+      if (color !== undefined) updates.color = color;
+      
+      const updated = await storage.updateBadge(id, updates);
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating badge:", error);
+      next(error);
+    }
+  });
+
+  // Delete a badge (admin only)
+  app.delete("/api/badges/:id", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const { id } = req.params;
+      
+      if (user.role !== "company_admin") {
+        return res.status(403).json({ error: "Only company admins can delete badges" });
+      }
+      
+      const badge = await storage.getBadge(id);
+      if (!badge) {
+        return res.status(404).json({ error: "Badge not found" });
+      }
+      
+      if (badge.companyId !== user.companyId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      await storage.deleteBadge(id);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting badge:", error);
+      next(error);
+    }
+  });
+
+  // Get badge recipients
+  app.get("/api/badges/:id/recipients", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const recipients = await storage.getBadgeRecipients(id);
+      res.json(recipients);
+    } catch (error) {
+      console.error("Error fetching badge recipients:", error);
+      next(error);
+    }
+  });
+
+  // Get user badges (for trophy case)
+  app.get("/api/users/:userId/badges", requireAuth, async (req, res, next) => {
+    try {
+      const { userId } = req.params;
+      const badges = await storage.getUserBadges(userId);
+      res.json(badges);
+    } catch (error) {
+      console.error("Error fetching user badges:", error);
+      next(error);
+    }
+  });
+
+  // Assign badge to user (admin only)
+  app.post("/api/badges/:badgeId/assign/:userId", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const { badgeId, userId } = req.params;
+      const { note } = req.body;
+      
+      if (user.role !== "company_admin") {
+        return res.status(403).json({ error: "Only company admins can assign badges" });
+      }
+      
+      const badge = await storage.getBadge(badgeId);
+      if (!badge) {
+        return res.status(404).json({ error: "Badge not found" });
+      }
+      
+      if (badge.companyId !== user.companyId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      const userBadge = await storage.assignBadge({
+        userId,
+        badgeId,
+        awardedBy: user.id,
+        note: note || null,
+      });
+      
+      res.status(201).json(userBadge);
+    } catch (error: any) {
+      if (error.code === '23505') { // Unique constraint violation
+        return res.status(400).json({ error: "User already has this badge" });
+      }
+      console.error("Error assigning badge:", error);
+      next(error);
+    }
+  });
+
+  // Revoke badge from user (admin only)
+  app.delete("/api/badges/:badgeId/revoke/:userId", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const { badgeId, userId } = req.params;
+      
+      if (user.role !== "company_admin") {
+        return res.status(403).json({ error: "Only company admins can revoke badges" });
+      }
+      
+      const badge = await storage.getBadge(badgeId);
+      if (!badge) {
+        return res.status(404).json({ error: "Badge not found" });
+      }
+      
+      if (badge.companyId !== user.companyId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      await storage.revokeBadge(userId, badgeId);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error revoking badge:", error);
+      next(error);
+    }
+  });
   
   return httpServer;
 }
