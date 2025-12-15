@@ -42,6 +42,7 @@ interface AgendaSidebarProps {
   onSectionChange?: (section: string, isManual?: boolean) => void;
   isMobileOpen?: boolean;
   onMobileClose?: () => void;
+  onStart?: () => void;
   onPause?: () => void;
   onResume?: () => void;
   onComplete?: () => void;
@@ -66,7 +67,7 @@ interface AgendaSection {
   notes?: string;
 }
 
-export function AgendaSidebar({ meeting, sectionTimings = [], className = "", currentViewSection, onSectionChange, isMobileOpen = false, onMobileClose, onPause, onResume, onComplete, isControlLoading = false }: AgendaSidebarProps) {
+export function AgendaSidebar({ meeting, sectionTimings = [], className = "", currentViewSection, onSectionChange, isMobileOpen = false, onMobileClose, onStart, onPause, onResume, onComplete, isControlLoading = false }: AgendaSidebarProps) {
   const { toast } = useToast();
   const [sectionTimers, setSectionTimers] = useState<SectionTimers>({});
   const [activeSection, setActiveSection] = useState<string | null>(null);
@@ -565,6 +566,29 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
       <div className={`flex flex-col h-full bg-card ${className}`}>
       {/* Header */}
       <div className="p-3 border-b border-border">
+        {/* Start Meeting Button for Scheduled Meetings */}
+        {meeting.status === "scheduled" && onStart && (
+          <div className="mb-3 p-2 bg-primary/5 rounded-lg border border-primary/20">
+            <div className="flex items-center justify-between mb-2">
+              <div className="flex items-center gap-2">
+                <Clock className="h-4 w-4 text-primary" />
+                <span className="text-sm font-medium text-muted-foreground">Ready to start</span>
+              </div>
+              <Badge variant="outline" className="text-xs">Scheduled</Badge>
+            </div>
+            <Button
+              onClick={onStart}
+              disabled={isControlLoading}
+              size="sm"
+              className="w-full h-8 bg-green-600 hover:bg-green-700 text-white"
+              data-testid="sidebar-button-start"
+            >
+              <Play className="h-3 w-3 mr-1" />
+              Start Meeting
+            </Button>
+          </div>
+        )}
+        
         {/* Meeting Timer Display */}
         {meeting.startedAt && (meeting.status === "in_progress" || meeting.status === "paused") && (
           <div className="mb-3 p-2 bg-primary/5 rounded-lg border border-primary/20">
@@ -948,6 +972,29 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
                   </Button>
                 </div>
               </div>
+              
+              {/* Start Meeting Button for Scheduled Meetings - Mobile */}
+              {meeting.status === "scheduled" && onStart && (
+                <div className="mb-2 p-2 bg-primary/5 rounded-lg border border-primary/20">
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center gap-2">
+                      <Clock className="h-4 w-4 text-primary" />
+                      <span className="text-sm font-medium text-muted-foreground">Ready to start</span>
+                    </div>
+                    <Badge variant="outline" className="text-xs">Scheduled</Badge>
+                  </div>
+                  <Button
+                    onClick={onStart}
+                    disabled={isControlLoading}
+                    size="sm"
+                    className="w-full h-8 bg-green-600 hover:bg-green-700 text-white"
+                    data-testid="mobile-sidebar-button-start"
+                  >
+                    <Play className="h-3 w-3 mr-1" />
+                    Start Meeting
+                  </Button>
+                </div>
+              )}
               
               {/* Meeting Timer Display for Mobile */}
               {meeting.startedAt && (meeting.status === "in_progress" || meeting.status === "paused") && (
