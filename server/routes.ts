@@ -13321,6 +13321,93 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
   // Badge API Endpoints (Admin Only)
   // ==========================================
 
+  // Get badge image upload URL
+  app.post("/api/badges/upload-url", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      if (user.role !== "company_admin") {
+        return res.status(403).json({ error: "Only company admins can upload badge images" });
+      }
+      
+      const { ObjectStorageService } = await import('./objectStorage');
+      const objectStorageService = new ObjectStorageService();
+      const uploadURL = await objectStorageService.getObjectEntityUploadURL();
+      res.json({ uploadURL });
+    } catch (error) {
+      console.error('Error getting badge image upload URL:', error);
+      next(error);
+    }
+  });
+
+  // Save badge image after upload
+  app.put("/api/badges/:id/image", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const { id } = req.params;
+      
+      if (user.role !== "company_admin") {
+        return res.status(403).json({ error: "Only company admins can update badge images" });
+      }
+      
+      if (!req.body.imageURL) {
+        return res.status(400).json({ error: "imageURL is required" });
+      }
+      
+      const badge = await storage.getBadge(id);
+      if (!badge) {
+        return res.status(404).json({ error: "Badge not found" });
+      }
+      
+      if (badge.companyId !== user.companyId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      const { ObjectStorageService } = await import('./objectStorage');
+      const objectStorageService = new ObjectStorageService();
+      
+      // Set ACL policy for the uploaded badge image
+      const objectPath = await objectStorageService.trySetObjectEntityAclPolicy(
+        req.body.imageURL,
+        {
+          owner: user.id,
+          visibility: "public",
+        }
+      );
+      
+      // Update badge's image path in database
+      const updated = await storage.updateBadge(id, { imagePath: objectPath });
+      res.json(updated);
+    } catch (error) {
+      console.error('Error updating badge image:', error);
+      next(error);
+    }
+  });
+
+  // Serve badge image
+  app.get("/api/badges/:id/image", async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const badge = await storage.getBadge(id);
+      
+      if (!badge || !badge.imagePath) {
+        return res.sendStatus(404);
+      }
+      
+      const { ObjectStorageService, ObjectNotFoundError } = await import('./objectStorage');
+      const objectStorageService = new ObjectStorageService();
+      
+      const objectFile = await objectStorageService.getObjectEntityFile(`/objects/${badge.imagePath}`);
+      objectStorageService.downloadObject(objectFile, res);
+    } catch (error) {
+      console.error("Error serving badge image:", error);
+      const { ObjectNotFoundError } = await import('./objectStorage');
+      if (error instanceof ObjectNotFoundError) {
+        return res.sendStatus(404);
+      }
+      return res.sendStatus(500);
+    }
+  });
+
   // Get all badges for company
   app.get("/api/badges", requireAuth, async (req, res, next) => {
     try {
