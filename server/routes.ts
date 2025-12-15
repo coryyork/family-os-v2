@@ -13396,7 +13396,8 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
       const { ObjectStorageService, ObjectNotFoundError } = await import('./objectStorage');
       const objectStorageService = new ObjectStorageService();
       
-      const objectFile = await objectStorageService.getObjectEntityFile(`/objects/${badge.imagePath}`);
+      // imagePath is already stored with /objects/ prefix
+      const objectFile = await objectStorageService.getObjectEntityFile(badge.imagePath);
       objectStorageService.downloadObject(objectFile, res);
     } catch (error) {
       console.error("Error serving badge image:", error);
