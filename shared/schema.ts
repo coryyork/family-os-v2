@@ -1495,6 +1495,7 @@ export const aiSettings = pgTable("ai_settings", {
   customName: text("custom_name").default("Zero"),
   systemPrompt: text("system_prompt"),
   customIntro: text("custom_intro"),
+  greeting: text("greeting"), // Greeting text for voice AI to say when session starts
   personalityTraits: text("personality_traits"), // comma-separated keywords for AI personality
   allowZeroWrite: boolean("allow_zero_write").default(true),
   defaultTeamId: varchar("default_team_id").references(() => teams.id), // nullable
