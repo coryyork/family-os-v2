@@ -712,6 +712,10 @@ export default function MeetingRoomPage() {
                               onSectionChange={handleSectionChange}
                               isMobileOpen={false}
                               onMobileClose={() => {}}
+                              onPause={() => pauseMeetingMutation.mutate()}
+                              onResume={() => resumeMeetingMutation.mutate()}
+                              onComplete={() => completeMeetingMutation.mutate()}
+                              isControlLoading={pauseMeetingMutation.isPending || resumeMeetingMutation.isPending || completeMeetingMutation.isPending}
                               className="h-full"
                             />
                           </div>
@@ -727,6 +731,10 @@ export default function MeetingRoomPage() {
                             }}
                             isMobileOpen={isMobileAgendaOpen}
                             onMobileClose={() => setIsMobileAgendaOpen(false)}
+                            onPause={() => pauseMeetingMutation.mutate()}
+                            onResume={() => resumeMeetingMutation.mutate()}
+                            onComplete={() => completeMeetingMutation.mutate()}
+                            isControlLoading={pauseMeetingMutation.isPending || resumeMeetingMutation.isPending || completeMeetingMutation.isPending}
                             className="md:hidden"
                           />
                           

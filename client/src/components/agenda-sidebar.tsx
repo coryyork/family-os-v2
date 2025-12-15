@@ -10,7 +10,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/hooks/use-toast";
 import { 
-  Pause, 
+  Pause,
+  Play,
+  Square,
   CheckCircle, 
   Circle, 
   Timer,
@@ -40,6 +42,10 @@ interface AgendaSidebarProps {
   onSectionChange?: (section: string, isManual?: boolean) => void;
   isMobileOpen?: boolean;
   onMobileClose?: () => void;
+  onPause?: () => void;
+  onResume?: () => void;
+  onComplete?: () => void;
+  isControlLoading?: boolean;
 }
 
 interface SectionTimer {
@@ -60,7 +66,7 @@ interface AgendaSection {
   notes?: string;
 }
 
-export function AgendaSidebar({ meeting, sectionTimings = [], className = "", currentViewSection, onSectionChange, isMobileOpen = false, onMobileClose }: AgendaSidebarProps) {
+export function AgendaSidebar({ meeting, sectionTimings = [], className = "", currentViewSection, onSectionChange, isMobileOpen = false, onMobileClose, onPause, onResume, onComplete, isControlLoading = false }: AgendaSidebarProps) {
   const { toast } = useToast();
   const [sectionTimers, setSectionTimers] = useState<SectionTimers>({});
   const [activeSection, setActiveSection] = useState<string | null>(null);
@@ -558,21 +564,102 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
       {/* Desktop Sidebar */}
       <div className={`flex flex-col h-full bg-card ${className}`}>
       {/* Header */}
-      <div className="p-4 border-b border-border">
-        <div className="flex items-center justify-between mb-3">
-          <h3 className="font-semibold text-foreground">Meeting Agenda</h3>
+      <div className="p-3 border-b border-border">
+        {/* Meeting Timer Display */}
+        {meeting.startedAt && (meeting.status === "in_progress" || meeting.status === "paused") && (
+          <div className="mb-3 p-2 bg-primary/5 rounded-lg border border-primary/20">
+            <div className="flex items-center justify-between mb-2">
+              <div className="flex items-center gap-2">
+                <Clock className="h-4 w-4 text-primary" />
+                <span className={`text-xl font-mono font-bold ${
+                  meeting.status === "paused" ? "text-yellow-600 dark:text-yellow-400" : "text-green-600 dark:text-green-400"
+                }`}>
+                  {(() => {
+                    const totalPausedMs = meeting.totalPausedMs || 0;
+                    const startTime = new Date(meeting.startedAt!).getTime();
+                    let elapsed = 0;
+                    if (meeting.status === "paused" && meeting.pausedAt) {
+                      elapsed = Math.max(0, new Date(meeting.pausedAt).getTime() - startTime - totalPausedMs);
+                    } else {
+                      elapsed = Math.max(0, Date.now() - startTime - totalPausedMs);
+                    }
+                    const duration = intervalToDuration({ start: 0, end: elapsed });
+                    const hours = duration.hours || 0;
+                    const minutes = duration.minutes || 0;
+                    const seconds = duration.seconds || 0;
+                    if (hours > 0) {
+                      return `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+                    }
+                    return `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+                  })()}
+                </span>
+                {meeting.status === "in_progress" && (
+                  <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse" />
+                )}
+              </div>
+              <Badge variant={meeting.status === "paused" ? "secondary" : "default"} className="text-xs">
+                {meeting.status === "paused" ? "Paused" : "Live"}
+              </Badge>
+            </div>
+            
+            {/* Control Buttons */}
+            <div className="flex gap-2">
+              {meeting.status === "in_progress" && onPause && (
+                <Button
+                  onClick={onPause}
+                  disabled={isControlLoading}
+                  variant="secondary"
+                  size="sm"
+                  className="flex-1 h-8"
+                  data-testid="sidebar-button-pause"
+                >
+                  <Pause className="h-3 w-3 mr-1" />
+                  Pause
+                </Button>
+              )}
+              {meeting.status === "paused" && onResume && (
+                <Button
+                  onClick={onResume}
+                  disabled={isControlLoading}
+                  size="sm"
+                  className="flex-1 h-8 bg-green-600 hover:bg-green-700 text-white"
+                  data-testid="sidebar-button-resume"
+                >
+                  <Play className="h-3 w-3 mr-1" />
+                  Resume
+                </Button>
+              )}
+              {onComplete && (
+                <Button
+                  onClick={onComplete}
+                  disabled={isControlLoading}
+                  variant="destructive"
+                  size="sm"
+                  className="flex-1 h-8"
+                  data-testid="sidebar-button-end"
+                >
+                  <Square className="h-3 w-3 mr-1" />
+                  End
+                </Button>
+              )}
+            </div>
+          </div>
+        )}
+
+        <div className="flex items-center justify-between mb-2">
+          <h3 className="font-semibold text-foreground text-sm">Agenda</h3>
           <Badge variant="outline" className="text-xs">
             {displaySections.filter(s => s.status === "completed").length}/{displaySections.length}
           </Badge>
         </div>
         
         {/* Overall Progress */}
-        <div className="space-y-2">
-          <div className="flex items-center justify-between text-sm">
-            <span className="text-muted-foreground">Overall Progress</span>
+        <div className="space-y-1">
+          <div className="flex items-center justify-between text-xs">
+            <span className="text-muted-foreground">Progress</span>
             <span className="text-muted-foreground">{Math.round(calculateProgress())}%</span>
           </div>
-          <Progress value={calculateProgress()} className="h-2" />
+          <Progress value={calculateProgress()} className="h-1.5" />
         </div>
       </div>
 
@@ -844,9 +931,9 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
             onClick={(e) => e.stopPropagation()}
           >
             {/* Mobile Header with Close Button */}
-            <div className="p-4 border-b border-border">
-              <div className="flex items-center justify-between mb-3">
-                <h3 className="font-semibold text-foreground">Meeting Agenda</h3>
+            <div className="p-3 border-b border-border">
+              <div className="flex items-center justify-between mb-2">
+                <h3 className="font-semibold text-foreground text-sm">Agenda</h3>
                 <div className="flex items-center gap-2">
                   <Badge variant="outline" className="text-xs">
                     {displaySections.filter(s => s.status === "completed").length}/{displaySections.length}
@@ -862,13 +949,94 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
                 </div>
               </div>
               
+              {/* Meeting Timer Display for Mobile */}
+              {meeting.startedAt && (meeting.status === "in_progress" || meeting.status === "paused") && (
+                <div className="mb-2 p-2 bg-primary/5 rounded-lg border border-primary/20">
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center gap-2">
+                      <Clock className="h-4 w-4 text-primary" />
+                      <span className={`text-xl font-mono font-bold ${
+                        meeting.status === "paused" ? "text-yellow-600 dark:text-yellow-400" : "text-green-600 dark:text-green-400"
+                      }`}>
+                        {(() => {
+                          const totalPausedMs = meeting.totalPausedMs || 0;
+                          const startTime = new Date(meeting.startedAt!).getTime();
+                          let elapsed = 0;
+                          if (meeting.status === "paused" && meeting.pausedAt) {
+                            elapsed = Math.max(0, new Date(meeting.pausedAt).getTime() - startTime - totalPausedMs);
+                          } else {
+                            elapsed = Math.max(0, Date.now() - startTime - totalPausedMs);
+                          }
+                          const duration = intervalToDuration({ start: 0, end: elapsed });
+                          const hours = duration.hours || 0;
+                          const minutes = duration.minutes || 0;
+                          const seconds = duration.seconds || 0;
+                          if (hours > 0) {
+                            return `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+                          }
+                          return `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+                        })()}
+                      </span>
+                      {meeting.status === "in_progress" && (
+                        <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse" />
+                      )}
+                    </div>
+                    <Badge variant={meeting.status === "paused" ? "secondary" : "default"} className="text-xs">
+                      {meeting.status === "paused" ? "Paused" : "Live"}
+                    </Badge>
+                  </div>
+                  
+                  {/* Control Buttons for Mobile */}
+                  <div className="flex gap-2">
+                    {meeting.status === "in_progress" && onPause && (
+                      <Button
+                        onClick={onPause}
+                        disabled={isControlLoading}
+                        variant="secondary"
+                        size="sm"
+                        className="flex-1 h-8"
+                        data-testid="mobile-sidebar-button-pause"
+                      >
+                        <Pause className="h-3 w-3 mr-1" />
+                        Pause
+                      </Button>
+                    )}
+                    {meeting.status === "paused" && onResume && (
+                      <Button
+                        onClick={onResume}
+                        disabled={isControlLoading}
+                        size="sm"
+                        className="flex-1 h-8 bg-green-600 hover:bg-green-700 text-white"
+                        data-testid="mobile-sidebar-button-resume"
+                      >
+                        <Play className="h-3 w-3 mr-1" />
+                        Resume
+                      </Button>
+                    )}
+                    {onComplete && (
+                      <Button
+                        onClick={onComplete}
+                        disabled={isControlLoading}
+                        variant="destructive"
+                        size="sm"
+                        className="flex-1 h-8"
+                        data-testid="mobile-sidebar-button-end"
+                      >
+                        <Square className="h-3 w-3 mr-1" />
+                        End
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              )}
+              
               {/* Overall Progress */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between text-sm">
-                  <span className="text-muted-foreground">Overall Progress</span>
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-muted-foreground">Progress</span>
                   <span className="text-muted-foreground">{Math.round(calculateProgress())}%</span>
                 </div>
-                <Progress value={calculateProgress()} className="h-2" />
+                <Progress value={calculateProgress()} className="h-1.5" />
               </div>
             </div>
 
