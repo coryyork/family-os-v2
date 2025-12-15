@@ -1853,7 +1853,7 @@ export function QuizTemplate({ todoId, onRemove }: QuizTemplateProps) {
   const [newOptions, setNewOptions] = useState<string[]>(["", ""]);
   const [newCorrectAnswer, setNewCorrectAnswer] = useState("");
 
-  const { data: quiz, isLoading: quizLoading } = useQuery<QuizWithQuestions>({
+  const { data: quiz, isLoading: quizLoading } = useQuery<QuizWithQuestions | null>({
     queryKey: ["/api/todos", todoId, "quiz"],
     queryFn: async () => {
       const res = await fetch(`/api/todos/${todoId}/quiz`);
