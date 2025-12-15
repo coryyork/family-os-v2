@@ -1183,7 +1183,7 @@ export default function IssueDetailsPage() {
           selectedTeamId={issue?.teamId || ""}
           onTeamChange={() => {}}
         />
-        <main className="flex-1 overflow-auto p-6">
+        <main className="flex-1 overflow-x-hidden overflow-y-auto p-4 sm:p-6">
           <div className="max-w-7xl mx-auto space-y-6" data-testid="issue-details-page">
             {/* Header */}
             <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl p-6 shadow-sm">
@@ -1399,16 +1399,16 @@ export default function IssueDetailsPage() {
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-4 ml-11">
+              <div className="grid grid-cols-1 sm:flex sm:flex-wrap sm:items-center gap-3 sm:gap-4 sm:ml-11">
                 <div className="flex items-center gap-3">
-                  <span className="text-sm font-medium text-gray-600 dark:text-gray-400">Status:</span>
+                  <span className="text-sm font-medium text-gray-600 dark:text-gray-400 min-w-fit shrink-0">Status:</span>
                   <Select 
                     value={issue.status || 'open'} 
                     onValueChange={(value) => updateIssueStatusMutation.mutate({ status: value })}
                     disabled={updateIssueStatusMutation.isPending}
                   >
                     <SelectTrigger 
-                      className="w-40 sm:w-44 h-10 font-medium border-2 shadow-sm"
+                      className="w-full sm:w-44 h-10 font-medium border-2 shadow-sm"
                       data-testid="select-status-trigger"
                     >
                       <SelectValue>
@@ -1449,17 +1449,17 @@ export default function IssueDetailsPage() {
                   </Select>
                 </div>
 
-                <Separator orientation="vertical" className="h-8" />
+                <Separator orientation="vertical" className="h-8 hidden sm:block" />
 
                 <div className="flex items-center gap-3">
-                  <span className="text-sm font-medium text-gray-600 dark:text-gray-400">Priority:</span>
+                  <span className="text-sm font-medium text-gray-600 dark:text-gray-400 min-w-fit shrink-0">Priority:</span>
                   <Select 
                     value={issue.priority || '3'} 
                     onValueChange={(value) => updateIssuePriorityMutation.mutate({ priority: value })}
                     disabled={updateIssuePriorityMutation.isPending}
                   >
                     <SelectTrigger 
-                      className="w-32 sm:w-36 h-10 font-medium border-2 shadow-sm"
+                      className="w-full sm:w-36 h-10 font-medium border-2 shadow-sm"
                       data-testid="select-priority-trigger"
                     >
                       <SelectValue>
@@ -1480,17 +1480,17 @@ export default function IssueDetailsPage() {
                   </Select>
                 </div>
 
-                <Separator orientation="vertical" className="h-8" />
+                <Separator orientation="vertical" className="h-8 hidden sm:block" />
 
                 <div className="flex items-center gap-3">
-                  <span className="text-sm font-medium text-gray-600 dark:text-gray-400">Assignee:</span>
+                  <span className="text-sm font-medium text-gray-600 dark:text-gray-400 min-w-fit shrink-0">Assignee:</span>
                   <Select 
                     value={issue.assigneeId || "unassigned"} 
                     onValueChange={(value) => updateIssueAssigneeMutation.mutate({ assigneeId: value === "unassigned" ? null : value })}
                     disabled={updateIssueAssigneeMutation.isPending}
                   >
                     <SelectTrigger 
-                      className="w-44 h-10 font-medium border-2 shadow-sm"
+                      className="w-full sm:w-44 h-10 font-medium border-2 shadow-sm"
                       data-testid="select-assignee-trigger"
                     >
                       <SelectValue>
@@ -1538,17 +1538,17 @@ export default function IssueDetailsPage() {
                   </Select>
                 </div>
 
-                <Separator orientation="vertical" className="h-8" />
+                <Separator orientation="vertical" className="h-8 hidden sm:block" />
 
                 <div className="flex items-center gap-3">
-                  <span className="text-sm font-medium text-gray-600 dark:text-gray-400">Team:</span>
+                  <span className="text-sm font-medium text-gray-600 dark:text-gray-400 min-w-fit shrink-0">Team:</span>
                   <Select 
                     value={issue.teamId || ""} 
                     onValueChange={(value) => updateIssueTeamMutation.mutate({ teamId: value })}
                     disabled={updateIssueTeamMutation.isPending}
                   >
                     <SelectTrigger 
-                      className="w-44 h-10 font-medium border-2 shadow-sm"
+                      className="w-full sm:w-44 h-10 font-medium border-2 shadow-sm"
                       data-testid="select-team-trigger"
                     >
                       <SelectValue>
@@ -1573,17 +1573,17 @@ export default function IssueDetailsPage() {
                   </Select>
                 </div>
 
-                <Separator orientation="vertical" className="h-8" />
+                <Separator orientation="vertical" className="h-8 hidden sm:block" />
 
                 <div className="flex items-center gap-3">
-                  <span className="text-sm font-medium text-gray-600 dark:text-gray-400">Goal:</span>
+                  <span className="text-sm font-medium text-gray-600 dark:text-gray-400 min-w-fit shrink-0">Goal:</span>
                   <Select 
                     value={issue.goalId || "none"} 
                     onValueChange={(value) => updateIssueGoalMutation.mutate({ goalId: value === "none" ? null : value })}
                     disabled={updateIssueGoalMutation.isPending}
                   >
                     <SelectTrigger 
-                      className="w-52 h-10 font-medium border-2 shadow-sm"
+                      className="w-full sm:w-52 h-10 font-medium border-2 shadow-sm"
                       data-testid="select-goal-trigger"
                     >
                       <SelectValue>
