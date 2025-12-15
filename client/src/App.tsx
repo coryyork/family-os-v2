@@ -58,6 +58,7 @@ import PublicVotePage from "@/pages/public-vote-page";
 import PublicQuizPage from "@/pages/public-quiz-page";
 import MissionVisionValuesPage from "@/pages/mission-vision-values-page";
 import PeopleAnalyzerPage from "@/pages/people-analyzer-page";
+import BadgesPage from "@/pages/badges-page";
 
 function Router() {
   const { user } = useAuth();
@@ -89,6 +90,7 @@ function Router() {
         <ProtectedRoute path="/accountability-chart" component={AccountabilityChartPage} />
         <ProtectedRoute path="/mission-vision-values" component={MissionVisionValuesPage} />
         <ProtectedRoute path="/people-analyzer" component={PeopleAnalyzerPage} />
+        <ProtectedRoute path="/badges" component={BadgesPage} />
         <ProtectedRoute path="/calendar" component={CalendarPage} />
         <ProtectedRoute path="/meetings" component={MeetingsPage} />
         <ProtectedRoute path="/meetings/:meetingId" component={MeetingRoomPage} />

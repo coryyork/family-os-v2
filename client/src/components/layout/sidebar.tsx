@@ -34,7 +34,8 @@ import {
   Film,
   PanelLeftClose,
   PanelLeft,
-  LineChart as LineChartIcon
+  LineChart as LineChartIcon,
+  Award
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -87,6 +88,7 @@ const management = [
   { name: "Accountability Chart", icon: Users, href: "/accountability-chart" },
   { name: "Mission, Vision & Values", icon: Target, href: "/mission-vision-values" },
   { name: "People Analyzer", icon: Users, href: "/people-analyzer" },
+  { name: "Badges", icon: Award, href: "/badges", adminOnly: true },
   { name: "Knowledge Base", icon: Brain, href: "/knowledge-base" },
   { name: "Limitless", icon: Headphones, href: "/limitless" },
   { name: "Timesheets", icon: Clock, href: "/timesheets" },
@@ -573,27 +575,29 @@ function SidebarContent({
         <div className="mt-8">
           <div className="border-t border-border mb-3"></div>
           <div className="space-y-2">
-            {management.map((item) => {
-              const Icon = item.icon;
-              const isActive = location === item.href;
-              return (
-                <Link
-                  key={item.name}
-                  href={item.href}
-                  className={cn(
-                    "flex items-center space-x-3 px-3 py-2 rounded-md transition-colors",
-                    isActive
-                      ? "bg-primary text-primary-foreground"
-                      : "text-card-foreground hover:bg-accent hover:text-accent-foreground"
-                  )}
-                  data-testid={`nav-${item.name.toLowerCase().replace(' ', '-')}`}
-                  onClick={closeMobileMenu}
-                >
-                  <Icon className="w-4 h-4" />
-                  <span>{item.name}</span>
-                </Link>
-              );
-            })}
+            {management
+              .filter((item) => !('adminOnly' in item && item.adminOnly) || user?.role === 'company_admin')
+              .map((item) => {
+                const Icon = item.icon;
+                const isActive = location === item.href;
+                return (
+                  <Link
+                    key={item.name}
+                    href={item.href}
+                    className={cn(
+                      "flex items-center space-x-3 px-3 py-2 rounded-md transition-colors",
+                      isActive
+                        ? "bg-primary text-primary-foreground"
+                        : "text-card-foreground hover:bg-accent hover:text-accent-foreground"
+                    )}
+                    data-testid={`nav-${item.name.toLowerCase().replace(' ', '-')}`}
+                    onClick={closeMobileMenu}
+                  >
+                    <Icon className="w-4 h-4" />
+                    <span>{item.name}</span>
+                  </Link>
+                );
+              })}
           </div>
         </div>
 
