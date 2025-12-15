@@ -13173,6 +13173,114 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
       next(error);
     }
   });
+
+  // ==========================================
+  // Quiz Template Endpoints
+  // ==========================================
+
+  // Get all quiz templates (stock + company-specific)
+  app.get("/api/quiz-templates", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      
+      const [stockTemplates, companyTemplates] = await Promise.all([
+        storage.getStockQuizTemplates(),
+        storage.getQuizTemplates(user.companyId),
+      ]);
+      
+      res.json({
+        stock: stockTemplates,
+        company: companyTemplates,
+      });
+    } catch (error) {
+      console.error("Error fetching quiz templates:", error);
+      next(error);
+    }
+  });
+
+  // Get stock quiz templates only
+  app.get("/api/quiz-templates/stock", requireAuth, async (req, res, next) => {
+    try {
+      const templates = await storage.getStockQuizTemplates();
+      res.json(templates);
+    } catch (error) {
+      console.error("Error fetching stock quiz templates:", error);
+      next(error);
+    }
+  });
+
+  // Get a specific quiz template
+  app.get("/api/quiz-templates/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const template = await storage.getQuizTemplate(id);
+      
+      if (!template) {
+        return res.status(404).json({ error: "Quiz template not found" });
+      }
+      
+      res.json(template);
+    } catch (error) {
+      console.error("Error fetching quiz template:", error);
+      next(error);
+    }
+  });
+
+  // Create a new quiz template (save quiz as template)
+  app.post("/api/quiz-templates", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const { title, description, questions, passingScore } = req.body;
+      
+      if (!title || !questions || !Array.isArray(questions)) {
+        return res.status(400).json({ error: "title and questions array are required" });
+      }
+      
+      const template = await storage.createQuizTemplate({
+        title,
+        description: description || null,
+        questions,
+        passingScore: passingScore || null,
+        isStock: false,
+        companyId: user.companyId,
+        createdBy: user.id,
+      });
+      
+      res.status(201).json(template);
+    } catch (error) {
+      console.error("Error creating quiz template:", error);
+      next(error);
+    }
+  });
+
+  // Delete a quiz template
+  app.delete("/api/quiz-templates/:id", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const { id } = req.params;
+      
+      const template = await storage.getQuizTemplate(id);
+      if (!template) {
+        return res.status(404).json({ error: "Quiz template not found" });
+      }
+      
+      // Can only delete company templates, not stock templates
+      if (template.isStock) {
+        return res.status(403).json({ error: "Cannot delete stock templates" });
+      }
+      
+      // Only the creator or company admin can delete
+      if (template.createdBy !== user.id && user.role !== "company_admin") {
+        return res.status(403).json({ error: "Only the creator or company admin can delete this template" });
+      }
+      
+      await storage.deleteQuizTemplate(id);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting quiz template:", error);
+      next(error);
+    }
+  });
   
   return httpServer;
 }
