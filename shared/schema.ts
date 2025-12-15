@@ -2611,3 +2611,54 @@ export type QuizWithQuestions = Quiz & {
 export type QuizResponseWithUser = QuizResponse & {
   respondent?: Pick<User, 'id' | 'name' | 'profilePhotoPath'>;
 };
+
+// ==========================================
+// Quiz Templates (Saved/Stock Quizzes)
+// ==========================================
+
+// Quiz template question structure (stored as JSON)
+export type QuizTemplateQuestion = {
+  questionText: string;
+  questionType: 'multiple_choice' | 'true_false' | 'text';
+  options?: string[];
+  correctAnswer?: string;
+  correctFeedback?: string;
+  incorrectFeedback?: string;
+};
+
+// Quiz templates table - saved quizzes that can be loaded
+export const quizTemplates = pgTable("quiz_templates", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  title: text("title").notNull(),
+  description: text("description"),
+  questions: jsonb("questions").$type<QuizTemplateQuestion[]>().notNull(),
+  passingScore: integer("passing_score"), // Percentage required to pass (e.g., 80)
+  isStock: boolean("is_stock").default(false), // True for preset/system templates
+  companyId: varchar("company_id").references(() => companies.id, { onDelete: "cascade" }), // Null for stock templates
+  createdBy: varchar("created_by").references(() => users.id),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Quiz Templates Relations
+export const quizTemplatesRelations = relations(quizTemplates, ({ one }) => ({
+  company: one(companies, {
+    fields: [quizTemplates.companyId],
+    references: [companies.id],
+  }),
+  createdByUser: one(users, {
+    fields: [quizTemplates.createdBy],
+    references: [users.id],
+  }),
+}));
+
+// Quiz Templates Schemas
+export const insertQuizTemplateSchema = createInsertSchema(quizTemplates).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+// Quiz Template Types
+export type QuizTemplate = typeof quizTemplates.$inferSelect;
+export type InsertQuizTemplate = z.infer<typeof insertQuizTemplateSchema>;

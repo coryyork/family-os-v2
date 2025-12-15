@@ -1,0 +1,219 @@
+Description: 
+🧠 Webware Certified – Exam: Level 2
+🎯 Over the past quarter, you’ve been trained on advanced communication and engagement tools inside the Webware Workspace — from managing Conversations and Phone/SMS, to using QR Codes, the Webware App, and Website Live Chat with AI. Each session was designed to help you move faster, work smarter, and confidently guide clients to get the most value from Webware.
+🔥 Now it’s time to bring it all together. This exam is your opportunity to validate your understanding of these tools and earn your Webware Certified (Level 2) badge.
+✅ To pass, you’ll need to score 80% or higher (at least 16 out of 20 correct).
+💡 Tip: Every question is based directly on what was covered in WWE trainings and weekly quizzes. If you’ve been keeping up, you’re in a great position to succeed.
+
+Section 1: Conversations – Email Inbox
+
+1. What is the primary benefit of using Conversations – Email Inbox?
+A) It replaces Gmail and Outlook
+ B) It centralizes emails and links them to CRM contacts
+ C) It automates email campaigns
+ D) It blocks spam emails
+Correct Answer: B
+Correct Feedback:
+ ✅ Correct! Conversations centralizes emails and automatically connects them to CRM contacts for visibility and follow-up.
+Incorrect Feedback:
+ ❌ Not quite. The Email Inbox is about organization and visibility, not replacing email providers or running campaigns.
+
+2. How are emails added into the Conversations Email Inbox?
+A) Manual upload
+ B) Browser extension
+ C) Email forwarding to a unique Webware address
+ D) API integration
+Correct Answer: C
+Correct Feedback:
+ ✅ Right! Emails are forwarded to a unique Webware email address.
+Incorrect Feedback:
+ ❌ Not correct. Email forwarding is required to route messages into Conversations.
+
+3. True or False:
+Emails will appear in Conversations immediately after setting up forwarding — no confirmation required.
+Correct Answer: False
+Correct Feedback:
+ ✅ Correct. The forwarding email must be confirmed before setup is complete.
+Incorrect Feedback:
+ ❌ Not quite. Users must confirm the forwarding link to activate it.
+
+4. What happens to emails once they are inside Conversations?
+A) They stay separate from CRM
+ B) They are auto-deleted after 60 days
+ C) Only admins can view them
+ D) They automatically attach to the correct contact
+Correct Answer: D
+Correct Feedback:
+ ✅ Yes! Emails are automatically linked to the correct CRM contact.
+Incorrect Feedback:
+ ❌ Incorrect. One of the biggest benefits is automatic CRM attachment.
+
+5. Which feature helps draft or edit email replies faster?
+A) Email Automations
+ B) Templates
+ C) RIVI “Write for Me”
+ D) Business Intelligence
+Correct Answer: C
+Correct Feedback:
+ ✅ Correct! RIVI helps generate or improve replies directly inside Conversations.
+Incorrect Feedback:
+ ❌ Not quite. RIVI is the AI tool designed specifically for writing assistance.
+
+Section 2: Conversations – Webware Phone & SMS
+
+6. True or False:
+You can port an existing phone number into Webware Phone.
+Correct Answer: False
+Correct Feedback:
+ ✅ Correct. Numbers cannot be ported into Webware Phone.
+Incorrect Feedback:
+ ❌ Not correct. Users must select a new number inside Webware.
+
+7. What must be completed before SMS Text can be used?
+A) CRM pipelines must be created
+ B) Webware Phone must be set up first
+ C) Automations must be enabled
+ D) A Knowledge Base must be uploaded
+Correct Answer: B
+Correct Feedback:
+ ✅ Right! SMS requires an active Webware Phone number.
+Incorrect Feedback:
+ ❌ Incorrect. SMS depends on the Webware Phone setup.
+
+8. Where must the Webware Phone number be added to enable SMS?
+A) Company record
+ B) Payments settings
+ C) Admin/Owner contact phone field in CRM
+ D) Business Intelligence
+Correct Answer: C
+Correct Feedback:
+ ✅ Correct. The number must be saved on the Admin/Owner contact.
+Incorrect Feedback:
+ ❌ Not quite. SMS links to the Admin/Owner contact record.
+
+9. What happens after a phone call ends?
+A) Only missed calls are saved
+ B) Nothing is logged
+ C) A task is automatically created
+ D) Call logs, recordings, transcripts, and AI summaries save to CRM
+Correct Answer: D
+Correct Feedback:
+ ✅ Exactly! Everything is logged and attached to the contact.
+Incorrect Feedback:
+ ❌ Incorrect. Webware automatically captures full call details.
+
+10. True or False:
+Webware Phone supports inbound calls only.
+Correct Answer: False
+Correct Feedback:
+ ✅ Correct. Webware Phone supports both inbound and outbound calls.
+Incorrect Feedback:
+ ❌ Not correct. Users can make and receive calls.
+
+Section 3: QR Code Wallet & Webware App Tour
+
+11. Where can QR Codes be created?
+A) Desktop only
+ B) Webware App only
+ C) Website editor
+ D) CRM settings
+Correct Answer: B
+Correct Feedback:
+ ✅ Correct! QR Codes are created exclusively in the Webware App.
+Incorrect Feedback:
+ ❌ Incorrect. QR Code creation is mobile-only.
+
+12. What can a QR Code link to?
+A) Website pages only
+ B) Forms only
+ C) CRM records
+ D) Any URL, site page, or Webware form
+Correct Answer: D
+Correct Feedback:
+ ✅ Yes! QR Codes can link to pages, forms, or any URL.
+Incorrect Feedback:
+ ❌ Not quite. QR Codes are very flexible in Webware.
+
+13. True or False:
+QR Code scans are tracked inside the QR Code Wallet.
+Correct Answer: True
+Correct Feedback:
+ ✅ Correct. Scan counts are tracked per QR code.
+Incorrect Feedback:
+ ❌ Incorrect. Tracking is built directly into the wallet.
+
+14. What happens when a QR Code links to a Webware Form?
+A) The submission is emailed only
+ B) Data is stored offline
+ C) A contact is added to CRM and a notification is sent
+ D) Nothing is tracked
+Correct Answer: C
+Correct Feedback:
+ ✅ Correct! Form submissions create CRM contacts and notify the user.
+Incorrect Feedback:
+ ❌ Not correct. Webware automatically captures and tracks submissions.
+
+15. Which feature is NOT available on the Webware mobile app?
+A) Managing Conversations
+ B) Viewing CRM contacts
+ C) Editing website pages
+ D) Creating invoices
+Correct Answer: C
+Correct Feedback:
+ ✅ Correct. Website editing is desktop-only.
+Incorrect Feedback:
+ ❌ Incorrect. Most features are mobile-friendly — except site editing.
+
+Section 4: Website Live Chat with AI
+
+16. What must be completed before enabling Live Chat with AI?
+A) Automations
+ B) Knowledge Base upload
+ C) Payments setup
+ D) CRM pipelines
+Correct Answer: B
+Correct Feedback:
+ ✅ Correct. The Knowledge Base is required to train the AI.
+Incorrect Feedback:
+ ❌ Not quite. Live Chat AI depends on Knowledge Base content.
+
+17. What content should be uploaded to the Knowledge Base?
+A) Random blogs
+ B) Social posts
+ C) ICP and owner bio only
+ D) FAQs, services, help docs, product info
+Correct Answer: D
+Correct Feedback:
+ ✅ Exactly. Business-specific content ensures accurate AI responses.
+Incorrect Feedback:
+ ❌ Incorrect. The AI needs real business information to avoid errors.
+
+18. True or False:
+Once Live Chat AI is enabled, the team can no longer see conversations.
+Correct Answer: False
+Correct Feedback:
+ ✅ Correct. The team always has full visibility and control.
+Incorrect Feedback:
+ ❌ Not correct. AI assists — it does not replace the team.
+
+19. What happens in the CRM when a visitor starts a Live Chat?
+A) A task is created and closed
+ B) The chat is ignored
+ C) The chat attaches to an existing contact or creates a new one
+ D) Only an email notification is sent
+Correct Answer: C
+Correct Feedback:
+ ✅ Correct! Chats are always connected to CRM records.
+Incorrect Feedback:
+ ❌ Incorrect. CRM linkage is automatic with Live Chat.
+
+20. Why is the Knowledge Base separate from Business Intelligence (BI)?
+A) BI replaces the Knowledge Base
+ B) Knowledge Base trains Live Chat AI, BI supports RIVI & content creation
+ C) They are duplicates
+ D) BI is only for reporting
+Correct Answer: B
+Correct Feedback:
+ ✅ Correct. Each serves a different AI purpose inside Webware.
+Incorrect Feedback:
+ ❌ Not quite. The tools support different AI use cases.

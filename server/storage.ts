@@ -8,7 +8,7 @@ import {
   processMaps, processStages, processMapTeams, walletPassRegistrations,
   activityRingChallenges, activityRingChallengeDays, activityRingTrophies,
   todoTemplates, todoTemplateAssignments, todoIceIdeas, todoAiResearchQueries, todoVotingOptions, todoVotes, publicVotes,
-  quizzes, quizQuestions, quizResponses,
+  quizzes, quizQuestions, quizResponses, quizTemplates,
   type Company, type InsertCompany,
   type Team, type InsertTeam,
   type TeamMember, type InsertTeamMember,
@@ -74,7 +74,8 @@ import {
   type TodoIceIdea, type InsertTodoIceIdea, type TodoIceIdeaWithAuthor,
   type TodoAiResearchQuery, type InsertTodoAiResearchQuery, type TodoAiResearchQueryWithAuthor,
   type TodoVotingOption, type InsertTodoVotingOption, type TodoVote, type InsertTodoVote, type TodoVotingOptionWithDetails,
-  type Quiz, type InsertQuiz, type QuizQuestion, type InsertQuizQuestion, type QuizResponse, type InsertQuizResponse, type QuizWithQuestions, type QuizResponseWithUser
+  type Quiz, type InsertQuiz, type QuizQuestion, type InsertQuizQuestion, type QuizResponse, type InsertQuizResponse, type QuizWithQuestions, type QuizResponseWithUser,
+  type QuizTemplate, type InsertQuizTemplate
 } from "@shared/schema";
 import { db, pool } from "./db";
 import { eq, and, or, desc, count, isNull, isNotNull, inArray, ne, sql, lt, asc, gte, lte } from "drizzle-orm";
@@ -690,6 +691,13 @@ export interface IStorage {
   // Quiz Response methods
   createQuizResponse(data: InsertQuizResponse): Promise<QuizResponse>;
   getQuizResponses(quizId: string): Promise<QuizResponseWithUser[]>;
+  
+  // Quiz Template methods
+  getQuizTemplates(companyId: string): Promise<QuizTemplate[]>;
+  getStockQuizTemplates(): Promise<QuizTemplate[]>;
+  getQuizTemplate(id: string): Promise<QuizTemplate | undefined>;
+  createQuizTemplate(data: InsertQuizTemplate): Promise<QuizTemplate>;
+  deleteQuizTemplate(id: string): Promise<void>;
 }
 
 // Helper function to calculate period bounds for scorecard entries
@@ -10130,6 +10138,34 @@ export class DatabaseStorage implements IStorage {
     }
     
     return result;
+  }
+
+  // Quiz Template methods
+  async getQuizTemplates(companyId: string): Promise<QuizTemplate[]> {
+    return await db.select().from(quizTemplates)
+      .where(and(eq(quizTemplates.companyId, companyId), eq(quizTemplates.isStock, false)))
+      .orderBy(desc(quizTemplates.createdAt));
+  }
+
+  async getStockQuizTemplates(): Promise<QuizTemplate[]> {
+    return await db.select().from(quizTemplates)
+      .where(eq(quizTemplates.isStock, true))
+      .orderBy(quizTemplates.title);
+  }
+
+  async getQuizTemplate(id: string): Promise<QuizTemplate | undefined> {
+    const [template] = await db.select().from(quizTemplates)
+      .where(eq(quizTemplates.id, id));
+    return template;
+  }
+
+  async createQuizTemplate(data: InsertQuizTemplate): Promise<QuizTemplate> {
+    const [template] = await db.insert(quizTemplates).values(data).returning();
+    return template;
+  }
+
+  async deleteQuizTemplate(id: string): Promise<void> {
+    await db.delete(quizTemplates).where(eq(quizTemplates.id, id));
   }
 }
 
