@@ -105,7 +105,7 @@ export function TeamDataSections({ meeting, section }: TeamDataSectionsProps) {
     case "scorecard":
       return <ScorecardSection scorecards={teamData.scorecards} teamId={meeting.teamId} />;
     case "headlines":
-      return <HeadlinesSection headlines={teamData.headlines} />;
+      return <HeadlinesSection headlines={teamData.headlines} teamId={meeting.teamId} />;
     case "todos":
       return <TodosSection todos={teamData.todos} stats={teamData.stats} />;
     case "issues":
@@ -1246,7 +1246,13 @@ function ScorecardSection({ scorecards, teamId }: { scorecards: Scorecard[]; tea
 }
 
 // Headlines Section
-function HeadlinesSection({ headlines }: { headlines: Headline[] }) {
+function HeadlinesSection({ headlines, teamId }: { headlines: Headline[]; teamId: string }) {
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+  const [newHeadlineTitle, setNewHeadlineTitle] = useState("");
+  const [newHeadlineDescription, setNewHeadlineDescription] = useState("");
+  const [isAddingHeadline, setIsAddingHeadline] = useState(false);
+
   const getPriorityColor = (priority: number) => {
     switch (priority) {
       case 1: return "text-red-600 dark:text-red-400";
@@ -1269,19 +1275,120 @@ function HeadlinesSection({ headlines }: { headlines: Headline[] }) {
     }
   };
 
+  // Mutation for creating a new headline
+  const createHeadlineMutation = useMutation({
+    mutationFn: async (data: { title: string; description?: string }) => {
+      const res = await apiRequest("POST", "/api/headlines", {
+        title: data.title,
+        description: data.description || "",
+        teamId: teamId,
+      });
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/teams/${teamId}/meeting-data`] });
+      setNewHeadlineTitle("");
+      setNewHeadlineDescription("");
+      setIsAddingHeadline(false);
+      toast({
+        title: "Success",
+        description: "Headline created successfully",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to create headline",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleCreateHeadline = () => {
+    if (!newHeadlineTitle.trim()) return;
+    createHeadlineMutation.mutate({
+      title: newHeadlineTitle.trim(),
+      description: newHeadlineDescription.trim(),
+    });
+  };
+
   return (
     <div className="space-y-6">
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Newspaper className="h-5 w-5" />
-            Team Headlines
+          <CardTitle className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Newspaper className="h-5 w-5" />
+              Team Headlines
+            </div>
+            {!isAddingHeadline && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setIsAddingHeadline(true)}
+                data-testid="button-add-headline"
+              >
+                <Circle className="h-4 w-4 mr-1" />
+                Add Headline
+              </Button>
+            )}
           </CardTitle>
         </CardHeader>
         <CardContent>
-          {headlines.length === 0 ? (
+          {/* Add Headline Form */}
+          {isAddingHeadline && (
+            <div className="mb-4 p-4 border rounded-lg bg-muted/30">
+              <div className="space-y-3">
+                <div>
+                  <input
+                    type="text"
+                    placeholder="Headline title..."
+                    value={newHeadlineTitle}
+                    onChange={(e) => setNewHeadlineTitle(e.target.value)}
+                    className="w-full px-3 py-2 border rounded-md bg-background text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                    data-testid="input-headline-title"
+                    autoFocus
+                  />
+                </div>
+                <div>
+                  <textarea
+                    placeholder="Description (optional)..."
+                    value={newHeadlineDescription}
+                    onChange={(e) => setNewHeadlineDescription(e.target.value)}
+                    className="w-full px-3 py-2 border rounded-md bg-background text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary resize-none"
+                    rows={2}
+                    data-testid="input-headline-description"
+                  />
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    onClick={handleCreateHeadline}
+                    disabled={!newHeadlineTitle.trim() || createHeadlineMutation.isPending}
+                    size="sm"
+                    data-testid="button-save-headline"
+                  >
+                    {createHeadlineMutation.isPending ? "Saving..." : "Save Headline"}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setIsAddingHeadline(false);
+                      setNewHeadlineTitle("");
+                      setNewHeadlineDescription("");
+                    }}
+                    data-testid="button-cancel-headline"
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {headlines.length === 0 && !isAddingHeadline ? (
             <div className="text-center py-8 text-muted-foreground">
-              No headlines for this team
+              No headlines for this team. Click "Add Headline" to create one.
             </div>
           ) : (
             <ScrollArea className="h-[400px]">
