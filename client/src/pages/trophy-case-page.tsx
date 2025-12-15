@@ -6,11 +6,12 @@ import { useTeam } from "@/contexts/team-context";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { Trophy, Crown, Users, Loader2, Swords, ChevronLeft } from "lucide-react";
+import { Trophy, Crown, Users, Loader2, Swords, ChevronLeft, Award, Star, Medal, Zap, Heart, Target, Flame, Rocket } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { format } from "date-fns";
 import { useLocation } from "wouter";
 import { Helmet } from "react-helmet-async";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 interface Challenge {
   id: string;
@@ -26,7 +27,7 @@ interface User {
   profilePhotoPath?: string;
 }
 
-interface Trophy {
+interface TrophyData {
   id: string;
   ownerUserId: string;
   challengeId: string;
@@ -38,7 +39,81 @@ interface Trophy {
   challenge: Challenge;
 }
 
-function TrophyCard({ trophy }: { trophy: Trophy }) {
+interface BadgeData {
+  id: string;
+  name: string;
+  description: string | null;
+  icon: string | null;
+  color: string | null;
+  companyId: string;
+}
+
+interface UserBadgeData {
+  id: string;
+  userId: string;
+  badgeId: string;
+  awardedAt: string | null;
+  note: string | null;
+  badge: BadgeData;
+}
+
+function getBadgeIcon(icon: string | null) {
+  switch (icon) {
+    case 'star': return Star;
+    case 'trophy': return Trophy;
+    case 'medal': return Medal;
+    case 'crown': return Crown;
+    case 'zap': return Zap;
+    case 'heart': return Heart;
+    case 'target': return Target;
+    case 'flame': return Flame;
+    case 'rocket': return Rocket;
+    default: return Award;
+  }
+}
+
+function BadgeCard({ userBadge }: { userBadge: UserBadgeData }) {
+  const Icon = getBadgeIcon(userBadge.badge.icon);
+  const color = userBadge.badge.color || "#FFD700";
+  
+  return (
+    <Card className="overflow-hidden hover:shadow-lg transition-shadow" data-testid={`badge-card-${userBadge.id}`}>
+      <div className="h-2" style={{ background: `linear-gradient(to right, ${color}, ${color}CC)` }} />
+      <CardContent className="pt-6 text-center">
+        <div className="relative inline-block mb-4">
+          <div 
+            className="w-24 h-24 rounded-full flex items-center justify-center"
+            style={{ backgroundColor: `${color}20` }}
+          >
+            <Icon className="h-12 w-12" style={{ color }} />
+          </div>
+        </div>
+        
+        <h3 className="font-bold text-lg mb-1">{userBadge.badge.name}</h3>
+        
+        {userBadge.badge.description && (
+          <p className="text-sm text-muted-foreground mb-3 line-clamp-2">
+            {userBadge.badge.description}
+          </p>
+        )}
+        
+        {userBadge.note && (
+          <Badge variant="secondary" className="mb-3">
+            "{userBadge.note}"
+          </Badge>
+        )}
+        
+        {userBadge.awardedAt && (
+          <div className="mt-4 text-xs text-muted-foreground">
+            Earned {format(new Date(userBadge.awardedAt), 'MMMM d, yyyy')}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function TrophyCard({ trophy }: { trophy: TrophyData }) {
   const isSharedVictory = trophy.trophyType === 'shared_victory';
   
   return (
@@ -107,10 +182,17 @@ export default function TrophyCasePage() {
   const { selectedTeamId, teams, teamsLoading, handleTeamChange } = useTeam();
   const [, setLocation] = useLocation();
   
-  const { data: trophies = [], isLoading } = useQuery<Trophy[]>({
+  const { data: trophies = [], isLoading: trophiesLoading } = useQuery<TrophyData[]>({
     queryKey: ['/api/activity-trophies'],
     enabled: !!user?.id,
   });
+
+  const { data: userBadges = [], isLoading: badgesLoading } = useQuery<UserBadgeData[]>({
+    queryKey: ['/api/users', user?.id, 'badges'],
+    enabled: !!user?.id,
+  });
+
+  const isLoading = trophiesLoading || badgesLoading;
   
   if (teamsLoading) {
     return (
@@ -166,22 +248,26 @@ export default function TrophyCasePage() {
                 </div>
                 <h1 className="text-3xl font-bold" data-testid="trophy-case-title">Trophy Case</h1>
                 <p className="text-muted-foreground mt-2">
-                  Your Activity Ring Challenge achievements
+                  Your achievements and badges
                 </p>
               </div>
               
-              <div className="flex justify-center gap-8 py-4">
+              <div className="flex justify-center gap-6 sm:gap-8 py-4 flex-wrap">
                 <div className="text-center">
-                  <div className="text-4xl font-bold text-yellow-600">{soloWins.length}</div>
-                  <div className="text-sm text-muted-foreground">Solo Wins</div>
+                  <div className="text-3xl sm:text-4xl font-bold text-yellow-600">{soloWins.length}</div>
+                  <div className="text-xs sm:text-sm text-muted-foreground">Solo Wins</div>
                 </div>
                 <div className="text-center">
-                  <div className="text-4xl font-bold text-purple-600">{sharedVictories.length}</div>
-                  <div className="text-sm text-muted-foreground">Shared Victories</div>
+                  <div className="text-3xl sm:text-4xl font-bold text-purple-600">{sharedVictories.length}</div>
+                  <div className="text-xs sm:text-sm text-muted-foreground">Shared Victories</div>
                 </div>
                 <div className="text-center">
-                  <div className="text-4xl font-bold">{trophies.length}</div>
-                  <div className="text-sm text-muted-foreground">Total Trophies</div>
+                  <div className="text-3xl sm:text-4xl font-bold text-amber-500">{userBadges.length}</div>
+                  <div className="text-xs sm:text-sm text-muted-foreground">Badges</div>
+                </div>
+                <div className="text-center">
+                  <div className="text-3xl sm:text-4xl font-bold">{trophies.length + userBadges.length}</div>
+                  <div className="text-xs sm:text-sm text-muted-foreground">Total</div>
                 </div>
               </div>
               
@@ -189,25 +275,68 @@ export default function TrophyCasePage() {
                 <div className="flex items-center justify-center py-12">
                   <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
                 </div>
-              ) : trophies.length === 0 ? (
+              ) : trophies.length === 0 && userBadges.length === 0 ? (
                 <Card>
                   <CardContent className="text-center py-12">
                     <Swords className="h-16 w-16 mx-auto mb-4 text-muted-foreground opacity-50" />
-                    <h2 className="text-xl font-semibold mb-2">No Trophies Yet</h2>
+                    <h2 className="text-xl font-semibold mb-2">No Achievements Yet</h2>
                     <p className="text-muted-foreground mb-4">
-                      Win an Activity Ring Challenge to earn your first trophy!
+                      Win challenges and earn badges to fill your trophy case!
                     </p>
                     <Button onClick={() => setLocation('/')} data-testid="start-first-challenge">
-                      Start a Challenge
+                      Get Started
                     </Button>
                   </CardContent>
                 </Card>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-                  {trophies.map(trophy => (
-                    <TrophyCard key={trophy.id} trophy={trophy} />
-                  ))}
-                </div>
+                <Tabs defaultValue="all" className="w-full">
+                  <TabsList className="grid w-full max-w-md mx-auto grid-cols-3 mb-6">
+                    <TabsTrigger value="all" data-testid="tab-all">All ({trophies.length + userBadges.length})</TabsTrigger>
+                    <TabsTrigger value="trophies" data-testid="tab-trophies">Trophies ({trophies.length})</TabsTrigger>
+                    <TabsTrigger value="badges" data-testid="tab-badges">Badges ({userBadges.length})</TabsTrigger>
+                  </TabsList>
+                  
+                  <TabsContent value="all">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                      {userBadges.map(userBadge => (
+                        <BadgeCard key={`badge-${userBadge.id}`} userBadge={userBadge} />
+                      ))}
+                      {trophies.map(trophy => (
+                        <TrophyCard key={`trophy-${trophy.id}`} trophy={trophy} />
+                      ))}
+                    </div>
+                  </TabsContent>
+                  
+                  <TabsContent value="trophies">
+                    {trophies.length === 0 ? (
+                      <div className="text-center py-8 text-muted-foreground">
+                        <Trophy className="h-12 w-12 mx-auto mb-2 opacity-50" />
+                        <p>No trophies yet. Win a challenge to earn one!</p>
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                        {trophies.map(trophy => (
+                          <TrophyCard key={trophy.id} trophy={trophy} />
+                        ))}
+                      </div>
+                    )}
+                  </TabsContent>
+                  
+                  <TabsContent value="badges">
+                    {userBadges.length === 0 ? (
+                      <div className="text-center py-8 text-muted-foreground">
+                        <Award className="h-12 w-12 mx-auto mb-2 opacity-50" />
+                        <p>No badges yet. Keep up the great work!</p>
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                        {userBadges.map(userBadge => (
+                          <BadgeCard key={userBadge.id} userBadge={userBadge} />
+                        ))}
+                      </div>
+                    )}
+                  </TabsContent>
+                </Tabs>
               )}
             </div>
           </main>

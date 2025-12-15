@@ -6,10 +6,11 @@ import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Trophy, Crown, Users, ChevronDown, ChevronUp, Loader2, ExternalLink } from "lucide-react";
+import { Trophy, Crown, Users, ChevronDown, ChevronUp, Loader2, ExternalLink, Award, Star, Medal, Zap, Heart, Target, Flame, Rocket } from "lucide-react";
 import { format } from "date-fns";
 import { useLocation } from "wouter";
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 interface Challenge {
   id: string;
@@ -37,7 +38,85 @@ interface TrophyData {
   challenge: Challenge;
 }
 
+interface BadgeData {
+  id: string;
+  name: string;
+  description: string | null;
+  icon: string | null;
+  color: string | null;
+  companyId: string;
+}
+
+interface UserBadgeData {
+  id: string;
+  userId: string;
+  badgeId: string;
+  awardedAt: string | null;
+  note: string | null;
+  badge: BadgeData;
+}
+
 const STORAGE_KEY = "trophy-shelf-expanded";
+
+function getBadgeIcon(icon: string | null) {
+  switch (icon) {
+    case 'star': return Star;
+    case 'trophy': return Trophy;
+    case 'medal': return Medal;
+    case 'crown': return Crown;
+    case 'zap': return Zap;
+    case 'heart': return Heart;
+    case 'target': return Target;
+    case 'flame': return Flame;
+    case 'rocket': return Rocket;
+    default: return Award;
+  }
+}
+
+function MiniBadgeCard({ userBadge }: { userBadge: UserBadgeData }) {
+  const Icon = getBadgeIcon(userBadge.badge.icon);
+  const color = userBadge.badge.color || "#FFD700";
+  
+  return (
+    <TooltipProvider>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <div 
+            className="flex-shrink-0 w-32 p-3 rounded-lg border bg-card hover:shadow-md transition-shadow cursor-pointer"
+            data-testid={`mini-badge-${userBadge.id}`}
+          >
+            <div className="relative flex justify-center mb-2">
+              <div 
+                className="w-12 h-12 rounded-full flex items-center justify-center"
+                style={{ backgroundColor: `${color}20` }}
+              >
+                <Icon className="h-6 w-6" style={{ color }} />
+              </div>
+            </div>
+            
+            <div className="text-center">
+              <p className="text-xs font-medium truncate">{userBadge.badge.name}</p>
+              {userBadge.awardedAt && (
+                <p className="text-[10px] text-muted-foreground">
+                  {format(new Date(userBadge.awardedAt), 'MMM d')}
+                </p>
+              )}
+            </div>
+          </div>
+        </TooltipTrigger>
+        <TooltipContent side="top" className="max-w-xs">
+          <p className="font-medium">{userBadge.badge.name}</p>
+          {userBadge.badge.description && (
+            <p className="text-sm text-muted-foreground">{userBadge.badge.description}</p>
+          )}
+          {userBadge.note && (
+            <p className="text-sm italic mt-1">"{userBadge.note}"</p>
+          )}
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
+}
 
 function MiniTrophyCard({ trophy }: { trophy: TrophyData }) {
   const isSharedVictory = trophy.trophyType === 'shared_victory';
@@ -93,15 +172,23 @@ export default function TrophyShelf() {
     localStorage.setItem(STORAGE_KEY, String(isExpanded));
   }, [isExpanded]);
 
-  const { data: trophies = [], isLoading } = useQuery<TrophyData[]>({
+  const { data: trophies = [], isLoading: trophiesLoading } = useQuery<TrophyData[]>({
     queryKey: ['/api/activity-trophies'],
     enabled: !!user?.id,
   });
+
+  const { data: userBadges = [], isLoading: badgesLoading } = useQuery<UserBadgeData[]>({
+    queryKey: ['/api/users', user?.id, 'badges'],
+    enabled: !!user?.id,
+  });
+
+  const isLoading = trophiesLoading || badgesLoading;
 
   if (!user) return null;
   
   const soloWins = trophies.filter(t => t.trophyType === 'win').length;
   const sharedVictories = trophies.filter(t => t.trophyType === 'shared_victory').length;
+  const totalItems = trophies.length + userBadges.length;
 
   return (
     <Card data-testid="trophy-shelf">
@@ -113,7 +200,7 @@ export default function TrophyShelf() {
                 <Trophy className="h-5 w-5 text-yellow-600" />
                 <CardTitle className="text-base sm:text-lg">Trophy Shelf</CardTitle>
                 <Badge variant="secondary" className="text-xs" data-testid="trophy-count-badge">
-                  {trophies.length}
+                  {totalItems}
                 </Badge>
               </div>
               <div className="flex items-center gap-2">
@@ -127,6 +214,12 @@ export default function TrophyShelf() {
                       <Users className="h-3 w-3 text-purple-600" />
                       <span>{sharedVictories}</span>
                     </div>
+                    {userBadges.length > 0 && (
+                      <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                        <Award className="h-3 w-3 text-amber-500" />
+                        <span>{userBadges.length}</span>
+                      </div>
+                    )}
                   </div>
                 )}
                 <div className="flex items-center justify-center h-8 w-8 rounded-full bg-muted/50">
@@ -147,10 +240,10 @@ export default function TrophyShelf() {
               <div className="flex items-center justify-center py-4">
                 <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
               </div>
-            ) : trophies.length === 0 ? (
+            ) : totalItems === 0 ? (
               <div className="text-center py-4" data-testid="trophy-shelf-empty">
                 <p className="text-sm text-muted-foreground">
-                  Win an Activity Ring Challenge to earn your first trophy!
+                  Win challenges and earn badges to fill your trophy shelf!
                 </p>
                 <Button
                   variant="link"
@@ -166,8 +259,11 @@ export default function TrophyShelf() {
               <>
                 <ScrollArea className="w-full whitespace-nowrap">
                   <div className="flex gap-3 pb-2" data-testid="trophy-shelf-items">
+                    {userBadges.map(userBadge => (
+                      <MiniBadgeCard key={`badge-${userBadge.id}`} userBadge={userBadge} />
+                    ))}
                     {trophies.map(trophy => (
-                      <MiniTrophyCard key={trophy.id} trophy={trophy} />
+                      <MiniTrophyCard key={`trophy-${trophy.id}`} trophy={trophy} />
                     ))}
                   </div>
                   <ScrollBar orientation="horizontal" />

@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
 import { useTeam } from "@/contexts/team-context";
+import { useLocation } from "wouter";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -78,6 +79,7 @@ export default function BadgesPage() {
   const { user } = useAuth();
   const { selectedTeamId, teams, handleTeamChange } = useTeam();
   const { toast } = useToast();
+  const [, setLocation] = useLocation();
   
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
@@ -91,19 +93,25 @@ export default function BadgesPage() {
 
   const isAdmin = user?.role === "company_admin";
 
+  useEffect(() => {
+    if (user && !isAdmin) {
+      setLocation('/dashboard');
+    }
+  }, [user, isAdmin, setLocation]);
+
   const { data: badges = [], isLoading: badgesLoading } = useQuery<BadgeType[]>({
     queryKey: ["/api/badges"],
-    enabled: !!user,
+    enabled: !!user && isAdmin,
   });
 
   const { data: companyUsers = [] } = useQuery<Array<{ id: string; name: string; email: string }>>({
     queryKey: ["/api/company/users"],
-    enabled: assignDialogOpen,
+    enabled: assignDialogOpen && isAdmin,
   });
 
   const { data: recipients = [], isLoading: recipientsLoading } = useQuery<BadgeRecipient[]>({
     queryKey: ["/api/badges", selectedBadge?.id, "recipients"],
-    enabled: !!selectedBadge?.id && (editDialogOpen || assignDialogOpen),
+    enabled: !!selectedBadge?.id && (editDialogOpen || assignDialogOpen) && isAdmin,
   });
 
   const createBadgeMutation = useMutation({
@@ -198,12 +206,7 @@ export default function BadgesPage() {
   if (!isAdmin) {
     return (
       <div className="flex h-screen items-center justify-center">
-        <Card className="w-full max-w-md">
-          <CardHeader>
-            <CardTitle>Access Denied</CardTitle>
-            <CardDescription>Only company admins can manage badges.</CardDescription>
-          </CardHeader>
-        </Card>
+        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
       </div>
     );
   }
