@@ -60,7 +60,12 @@ export default function PeopleAnalyzerPage() {
   const [selectedPeople, setSelectedPeople] = useState<Set<string>>(new Set());
 
   const { data: mvv, isLoading: mvvLoading } = useQuery<MissionVisionValues>({
-    queryKey: ["/api/mission-vision-values", user?.companyId],
+    queryKey: ["/api/mission-vision-values", { companyId: user?.companyId }],
+    queryFn: async () => {
+      const res = await fetch("/api/mission-vision-values", { credentials: "include" });
+      if (!res.ok) throw new Error("Failed to fetch mission/vision/values");
+      return res.json();
+    },
     enabled: !!user?.companyId,
   });
 
