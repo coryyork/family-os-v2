@@ -20,8 +20,11 @@ import {
   Library, Loader2, GripVertical, Edit2, Save, ChevronDown, ChevronUp,
   Lightbulb, ArrowUpDown, Target, Zap, Shield, Globe, Send, ExternalLink, 
   Paperclip, RefreshCw, AlertCircle, ListChecks, ImagePlus, Presentation,
-  MoreVertical, Check, Merge, Skull, Undo2, Vote, Copy, Link
+  MoreVertical, Check, Merge, Skull, Undo2, Vote, Copy, Link, ClipboardList,
+  CircleDot, ToggleLeft, FileText, Eye
 } from "lucide-react";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -39,7 +42,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import type { TodoTemplate, TodoTemplateAssignmentWithTemplate, TodoIceIdeaWithAuthor, TodoAiResearchQueryWithAuthor, TodoFile, TodoVotingOptionWithDetails } from "@shared/schema";
+import type { TodoTemplate, TodoTemplateAssignmentWithTemplate, TodoIceIdeaWithAuthor, TodoAiResearchQueryWithAuthor, TodoFile, TodoVotingOptionWithDetails, Quiz, QuizQuestion, QuizResponse } from "@shared/schema";
 import { Switch } from "@/components/ui/switch";
 
 interface TemplateLibraryDialogProps {
@@ -60,6 +63,7 @@ const iconMap: Record<string, any> = {
   ImagePlus,
   Presentation,
   Vote,
+  ClipboardList,
 };
 
 const categoryColors: Record<string, string> = {
@@ -1827,6 +1831,571 @@ function ContentCreationTemplate({ assignment, todoId, onUpdate, onRemove }: Con
 }
 
 // ==========================================
+// Quiz Template Component
+// ==========================================
+
+interface QuizWithQuestions extends Quiz {
+  questions: QuizQuestion[];
+}
+
+interface QuizTemplateProps {
+  todoId: string;
+  onRemove: () => void;
+}
+
+export function QuizTemplate({ todoId, onRemove }: QuizTemplateProps) {
+  const { toast } = useToast();
+  const [isExpanded, setIsExpanded] = useState(true);
+  const [showResponses, setShowResponses] = useState(false);
+  const [editingQuestion, setEditingQuestion] = useState<string | null>(null);
+  const [newQuestionText, setNewQuestionText] = useState("");
+  const [newQuestionType, setNewQuestionType] = useState<"multiple_choice" | "true_false" | "text">("multiple_choice");
+  const [newOptions, setNewOptions] = useState<string[]>(["", ""]);
+  const [newCorrectAnswer, setNewCorrectAnswer] = useState("");
+
+  const { data: quiz, isLoading: quizLoading } = useQuery<QuizWithQuestions>({
+    queryKey: ["/api/todos", todoId, "quiz"],
+    queryFn: async () => {
+      const res = await fetch(`/api/todos/${todoId}/quiz`);
+      if (!res.ok) {
+        if (res.status === 404) return null;
+        throw new Error("Failed to fetch quiz");
+      }
+      return res.json();
+    },
+  });
+
+  const { data: responses = [], isLoading: responsesLoading } = useQuery<QuizResponse[]>({
+    queryKey: ["/api/quizzes", quiz?.id, "responses"],
+    queryFn: async () => {
+      if (!quiz?.id) return [];
+      const res = await fetch(`/api/quizzes/${quiz.id}/responses`);
+      if (!res.ok) throw new Error("Failed to fetch responses");
+      return res.json();
+    },
+    enabled: !!quiz?.id && showResponses,
+  });
+
+  const createQuizMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest("POST", "/api/quizzes", {
+        todoId,
+        title: "Quiz",
+        description: "",
+      });
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/todos", todoId, "quiz"] });
+      toast({ title: "Quiz created" });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error?.message || "Failed to create quiz",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const togglePublicMutation = useMutation({
+    mutationFn: async (makePublic: boolean) => {
+      if (!quiz?.id) return;
+      const res = await apiRequest("PATCH", `/api/quizzes/${quiz.id}/public`, { isPublic: makePublic });
+      return await res.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/todos", todoId, "quiz"] });
+      toast({
+        title: data?.isPublic ? "Quiz made public" : "Quiz made private",
+        description: data?.isPublic ? "Anyone with the link can now take the quiz" : "Only team members can access the quiz now",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error?.message || "Failed to update public setting",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const addQuestionMutation = useMutation({
+    mutationFn: async () => {
+      if (!quiz?.id) return;
+      const filteredOptions = newOptions.filter(o => o.trim());
+      const res = await apiRequest("POST", `/api/quizzes/${quiz.id}/questions`, {
+        questionText: newQuestionText,
+        questionType: newQuestionType,
+        options: newQuestionType === "multiple_choice" ? filteredOptions : null,
+        correctAnswer: newCorrectAnswer || null,
+        orderIndex: (quiz.questions?.length || 0),
+      });
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/todos", todoId, "quiz"] });
+      setNewQuestionText("");
+      setNewQuestionType("multiple_choice");
+      setNewOptions(["", ""]);
+      setNewCorrectAnswer("");
+      toast({ title: "Question added" });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error?.message || "Failed to add question",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const updateQuestionMutation = useMutation({
+    mutationFn: async ({ questionId, updates }: { questionId: string; updates: any }) => {
+      const res = await apiRequest("PATCH", `/api/quiz-questions/${questionId}`, updates);
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/todos", todoId, "quiz"] });
+      setEditingQuestion(null);
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error?.message || "Failed to update question",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const deleteQuestionMutation = useMutation({
+    mutationFn: async (questionId: string) => {
+      const res = await apiRequest("DELETE", `/api/quiz-questions/${questionId}`);
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/todos", todoId, "quiz"] });
+      toast({ title: "Question deleted" });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error?.message || "Failed to delete question",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleCopyLink = () => {
+    if (quiz?.publicToken) {
+      const publicUrl = `${window.location.origin}/quiz/${quiz.publicToken}`;
+      navigator.clipboard.writeText(publicUrl);
+      toast({
+        title: "Link copied!",
+        description: "Share this link with anyone to let them take the quiz",
+      });
+    }
+  };
+
+  const handleAddOption = () => {
+    setNewOptions([...newOptions, ""]);
+  };
+
+  const handleRemoveOption = (index: number) => {
+    setNewOptions(newOptions.filter((_, i) => i !== index));
+  };
+
+  const handleOptionChange = (index: number, value: string) => {
+    const updated = [...newOptions];
+    updated[index] = value;
+    setNewOptions(updated);
+  };
+
+  const getQuestionTypeIcon = (type: string) => {
+    switch (type) {
+      case "multiple_choice": return <CircleDot className="h-4 w-4" />;
+      case "true_false": return <ToggleLeft className="h-4 w-4" />;
+      case "text": return <FileText className="h-4 w-4" />;
+      default: return <CircleDot className="h-4 w-4" />;
+    }
+  };
+
+  const getQuestionTypeLabel = (type: string) => {
+    switch (type) {
+      case "multiple_choice": return "Multiple Choice";
+      case "true_false": return "True/False";
+      case "text": return "Text Answer";
+      default: return type;
+    }
+  };
+
+  if (quizLoading) {
+    return (
+      <Card className="border-purple-200 dark:border-purple-800">
+        <CardContent className="py-8 flex items-center justify-center">
+          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (!quiz) {
+    return (
+      <Card className="border-purple-200 dark:border-purple-800">
+        <CardContent className="py-8 text-center">
+          <ClipboardList className="h-10 w-10 mx-auto mb-4 text-purple-500 opacity-50" />
+          <p className="text-muted-foreground mb-4">No quiz created yet</p>
+          <Button
+            onClick={() => createQuizMutation.mutate()}
+            disabled={createQuizMutation.isPending}
+            className="bg-purple-600 hover:bg-purple-700"
+            data-testid="button-create-quiz"
+          >
+            {createQuizMutation.isPending ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <>
+                <Plus className="h-4 w-4 mr-1" />
+                Create Quiz
+              </>
+            )}
+          </Button>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const sortedQuestions = [...(quiz.questions || [])].sort((a, b) => a.orderIndex - b.orderIndex);
+
+  return (
+    <Card className="border-purple-200 dark:border-purple-800">
+      <CardHeader className="pb-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <div className="p-2 rounded-lg bg-purple-100 dark:bg-purple-900/30">
+              <ClipboardList className="h-4 w-4 text-purple-600 dark:text-purple-400" />
+            </div>
+            <div>
+              <CardTitle className="text-base">Quiz</CardTitle>
+              <p className="text-xs text-muted-foreground">
+                {sortedQuestions.length} questions · {responses.length} responses
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setIsExpanded(!isExpanded)}
+            >
+              {isExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="sm">
+                  <MoreVertical className="h-4 w-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem
+                  onClick={onRemove}
+                  className="text-destructive"
+                >
+                  <Trash2 className="h-4 w-4 mr-2" />
+                  Remove Template
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </div>
+      </CardHeader>
+
+      {isExpanded && (
+        <CardContent className="space-y-4">
+          <div className="p-3 bg-muted/50 rounded-lg space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Link className="h-4 w-4 text-muted-foreground" />
+                <span className="text-sm">Make quiz public</span>
+              </div>
+              <Switch
+                checked={quiz.isPublic || false}
+                onCheckedChange={(checked) => togglePublicMutation.mutate(checked)}
+                disabled={togglePublicMutation.isPending}
+                data-testid="switch-public-quiz"
+              />
+            </div>
+            
+            {quiz.isPublic && quiz.publicToken && (
+              <div className="flex items-center gap-2 p-2 bg-purple-100 dark:bg-purple-900/30 rounded border border-purple-200 dark:border-purple-800">
+                <Globe className="h-4 w-4 text-purple-600 dark:text-purple-400 flex-shrink-0" />
+                <code className="text-xs text-purple-700 dark:text-purple-300 flex-1 truncate">
+                  {window.location.origin}/quiz/{quiz.publicToken}
+                </code>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={handleCopyLink}
+                  className="h-7 px-2 text-purple-600 dark:text-purple-400 hover:text-purple-700 hover:bg-purple-200/50 dark:hover:bg-purple-800/50"
+                  data-testid="button-copy-quiz-link"
+                >
+                  <Copy className="h-3.5 w-3.5 mr-1" />
+                  Copy
+                </Button>
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <Button
+              variant={showResponses ? "default" : "outline"}
+              size="sm"
+              onClick={() => setShowResponses(!showResponses)}
+              className={showResponses ? "bg-purple-600 hover:bg-purple-700" : ""}
+              data-testid="button-toggle-responses"
+            >
+              <Eye className="h-4 w-4 mr-1" />
+              {showResponses ? "Hide Responses" : "View Responses"}
+              {responses.length > 0 && (
+                <Badge variant="secondary" className="ml-2">{responses.length}</Badge>
+              )}
+            </Button>
+          </div>
+
+          {showResponses && (
+            <div className="space-y-2 border rounded-lg p-3">
+              <h4 className="font-medium text-sm">Quiz Responses</h4>
+              {responsesLoading ? (
+                <div className="flex justify-center py-4">
+                  <Loader2 className="h-5 w-5 animate-spin" />
+                </div>
+              ) : responses.length === 0 ? (
+                <p className="text-sm text-muted-foreground py-2">No responses yet</p>
+              ) : (
+                <div className="space-y-2">
+                  {responses.map((response) => (
+                    <div
+                      key={response.id}
+                      className="flex items-center justify-between p-2 bg-muted/50 rounded"
+                    >
+                      <span className="text-sm font-medium">
+                        {response.respondentName || "Anonymous"}
+                      </span>
+                      <Badge variant={response.score === response.totalQuestions ? "default" : "secondary"}>
+                        {response.score}/{response.totalQuestions} correct
+                      </Badge>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          <Separator />
+
+          <div className="space-y-3">
+            <h4 className="font-medium text-sm">Questions</h4>
+            
+            {sortedQuestions.length === 0 ? (
+              <div className="text-center py-6 text-muted-foreground">
+                <ClipboardList className="h-8 w-8 mx-auto mb-2 opacity-50" />
+                <p className="text-sm">No questions yet. Add your first question below.</p>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {sortedQuestions.map((question, idx) => (
+                  <div
+                    key={question.id}
+                    className="p-3 border rounded-lg bg-background"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-start gap-2 flex-1">
+                        <span className="text-sm font-medium text-muted-foreground mt-0.5">
+                          {idx + 1}.
+                        </span>
+                        <div className="flex-1">
+                          <p className="text-sm font-medium">{question.questionText}</p>
+                          <div className="flex items-center gap-2 mt-1">
+                            <Badge variant="outline" className="text-xs">
+                              {getQuestionTypeIcon(question.questionType)}
+                              <span className="ml-1">{getQuestionTypeLabel(question.questionType)}</span>
+                            </Badge>
+                            {question.correctAnswer && (
+                              <span className="text-xs text-green-600 dark:text-green-400">
+                                Answer: {question.correctAnswer}
+                              </span>
+                            )}
+                          </div>
+                          {question.questionType === "multiple_choice" && question.options && (
+                            <div className="mt-2 space-y-1">
+                              {question.options.map((opt, optIdx) => (
+                                <div
+                                  key={optIdx}
+                                  className={`text-xs px-2 py-1 rounded ${
+                                    opt === question.correctAnswer
+                                      ? 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-300'
+                                      : 'bg-muted'
+                                  }`}
+                                >
+                                  {opt}
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => deleteQuestionMutation.mutate(question.id)}
+                        disabled={deleteQuestionMutation.isPending}
+                        className="text-muted-foreground hover:text-destructive"
+                        data-testid={`button-delete-question-${question.id}`}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <Separator />
+
+          <div className="space-y-3">
+            <h4 className="font-medium text-sm">Add New Question</h4>
+            
+            <div className="space-y-3">
+              <div>
+                <Label className="text-xs">Question Type</Label>
+                <Select
+                  value={newQuestionType}
+                  onValueChange={(v) => setNewQuestionType(v as any)}
+                >
+                  <SelectTrigger className="mt-1" data-testid="select-question-type">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="multiple_choice">Multiple Choice</SelectItem>
+                    <SelectItem value="true_false">True/False</SelectItem>
+                    <SelectItem value="text">Text Answer</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div>
+                <Label className="text-xs">Question Text</Label>
+                <Input
+                  value={newQuestionText}
+                  onChange={(e) => setNewQuestionText(e.target.value)}
+                  placeholder="Enter your question..."
+                  className="mt-1"
+                  data-testid="input-question-text"
+                />
+              </div>
+
+              {newQuestionType === "multiple_choice" && (
+                <div className="space-y-2">
+                  <Label className="text-xs">Options</Label>
+                  {newOptions.map((opt, idx) => (
+                    <div key={idx} className="flex gap-2">
+                      <Input
+                        value={opt}
+                        onChange={(e) => handleOptionChange(idx, e.target.value)}
+                        placeholder={`Option ${idx + 1}`}
+                        className="flex-1"
+                        data-testid={`input-option-${idx}`}
+                      />
+                      {newOptions.length > 2 && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleRemoveOption(idx)}
+                          className="text-muted-foreground hover:text-destructive"
+                        >
+                          <X className="h-4 w-4" />
+                        </Button>
+                      )}
+                    </div>
+                  ))}
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleAddOption}
+                    className="w-full"
+                    data-testid="button-add-option"
+                  >
+                    <Plus className="h-4 w-4 mr-1" />
+                    Add Option
+                  </Button>
+                </div>
+              )}
+
+              <div>
+                <Label className="text-xs">Correct Answer</Label>
+                {newQuestionType === "multiple_choice" ? (
+                  <Select
+                    value={newCorrectAnswer}
+                    onValueChange={setNewCorrectAnswer}
+                  >
+                    <SelectTrigger className="mt-1" data-testid="select-correct-answer">
+                      <SelectValue placeholder="Select correct answer" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {newOptions.filter(o => o.trim()).map((opt, idx) => (
+                        <SelectItem key={idx} value={opt}>{opt}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : newQuestionType === "true_false" ? (
+                  <Select
+                    value={newCorrectAnswer}
+                    onValueChange={setNewCorrectAnswer}
+                  >
+                    <SelectTrigger className="mt-1" data-testid="select-correct-answer-tf">
+                      <SelectValue placeholder="Select correct answer" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="True">True</SelectItem>
+                      <SelectItem value="False">False</SelectItem>
+                    </SelectContent>
+                  </Select>
+                ) : (
+                  <Input
+                    value={newCorrectAnswer}
+                    onChange={(e) => setNewCorrectAnswer(e.target.value)}
+                    placeholder="Enter correct answer (optional for text questions)"
+                    className="mt-1"
+                    data-testid="input-correct-answer"
+                  />
+                )}
+              </div>
+
+              <Button
+                onClick={() => addQuestionMutation.mutate()}
+                disabled={!newQuestionText.trim() || addQuestionMutation.isPending}
+                className="w-full bg-purple-600 hover:bg-purple-700"
+                data-testid="button-add-question"
+              >
+                {addQuestionMutation.isPending ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <>
+                    <Plus className="h-4 w-4 mr-1" />
+                    Add Question
+                  </>
+                )}
+              </Button>
+            </div>
+          </div>
+        </CardContent>
+      )}
+    </Card>
+  );
+}
+
+// ==========================================
 // Voting Template Component
 // ==========================================
 
@@ -2322,6 +2891,14 @@ export function AppliedTemplatesPanel({ todoId, assignments }: AppliedTemplatesP
                 assignment={assignment}
                 todoId={todoId}
                 onUpdate={handleUpdate}
+                onRemove={handleRemove}
+              />
+            );
+          case 'quiz':
+            return (
+              <QuizTemplate
+                key={assignment.id}
+                todoId={todoId}
                 onRemove={handleRemove}
               />
             );

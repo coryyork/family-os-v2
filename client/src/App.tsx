@@ -55,6 +55,7 @@ import LimitlessChatsPage from "@/pages/limitless-chats-page";
 import AdminAccountsPage from "@/pages/admin-accounts-page";
 import TrophyCasePage from "@/pages/trophy-case-page";
 import PublicVotePage from "@/pages/public-vote-page";
+import PublicQuizPage from "@/pages/public-quiz-page";
 import MissionVisionValuesPage from "@/pages/mission-vision-values-page";
 import PeopleAnalyzerPage from "@/pages/people-analyzer-page";
 
@@ -107,6 +108,7 @@ function Router() {
         <Route path="/install" component={InstallPage} />
         <Route path="/team-invite/:teamId" component={TeamInvitePage} />
         <Route path="/vote/:token" component={PublicVotePage} />
+        <Route path="/quiz/:token" component={PublicQuizPage} />
         <Route path="/auth" component={AuthPage} />
         <Route component={NotFound} />
       </Switch>

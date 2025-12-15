@@ -190,6 +190,18 @@ const defaultTemplates = [
       }
     },
     sortOrder: 9
+  },
+  {
+    slug: "quiz",
+    name: "Quiz",
+    description: "Create quizzes with multiple choice, true/false, and text questions. Share publicly for anyone to take.",
+    icon: "ClipboardList",
+    category: "collaboration",
+    configSchema: {
+      type: "object",
+      properties: {}
+    },
+    sortOrder: 10
   }
 ];
 
