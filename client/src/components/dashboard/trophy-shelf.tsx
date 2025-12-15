@@ -45,6 +45,7 @@ interface BadgeData {
   icon: string | null;
   color: string | null;
   companyId: string;
+  imagePath: string | null;
 }
 
 interface UserBadgeData {
@@ -76,6 +77,7 @@ function getBadgeIcon(icon: string | null) {
 function MiniBadgeCard({ userBadge }: { userBadge: UserBadgeData }) {
   const Icon = getBadgeIcon(userBadge.badge.icon);
   const color = userBadge.badge.color || "#FFD700";
+  const hasCustomImage = !!userBadge.badge.imagePath;
   
   return (
     <TooltipProvider>
@@ -87,10 +89,18 @@ function MiniBadgeCard({ userBadge }: { userBadge: UserBadgeData }) {
           >
             <div className="relative flex justify-center mb-2">
               <div 
-                className="w-12 h-12 rounded-full flex items-center justify-center"
+                className="w-12 h-12 rounded-full flex items-center justify-center overflow-hidden"
                 style={{ backgroundColor: `${color}20` }}
               >
-                <Icon className="h-6 w-6" style={{ color }} />
+                {hasCustomImage ? (
+                  <img 
+                    src={`/api/badges/${userBadge.badge.id}/image`} 
+                    alt={userBadge.badge.name} 
+                    className="w-10 h-10 object-cover rounded-full"
+                  />
+                ) : (
+                  <Icon className="h-6 w-6" style={{ color }} />
+                )}
               </div>
             </div>
             
