@@ -2675,6 +2675,7 @@ export const badges = pgTable("badges", {
   description: text("description"),
   icon: text("icon").default("award"), // Lucide icon name
   color: text("color").default("#FFD700"), // Badge color (hex)
+  imagePath: text("image_path"), // Custom graphic for badge (object storage path)
   companyId: varchar("company_id").references(() => companies.id, { onDelete: "cascade" }).notNull(),
   createdBy: varchar("created_by").references(() => users.id),
   createdAt: timestamp("created_at").defaultNow(),
