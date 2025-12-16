@@ -13207,7 +13207,7 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
     try {
       const { token } = req.params;
       
-      const goal = await storage.getPublicGoal(token);
+      const goal = await storage.getGoalByPublicToken(token);
       if (!goal) {
         return res.status(404).json({ error: "Goal not found or no longer available" });
       }
@@ -13287,7 +13287,7 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
         return res.status(400).json({ error: "Invalid email format" });
       }
 
-      const goal = await storage.getPublicGoal(token);
+      const goal = await storage.getGoalByPublicToken(token);
       if (!goal) {
         return res.status(404).json({ error: "Goal not found or no longer available" });
       }
@@ -13316,7 +13316,7 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
         return res.status(400).json({ error: "visitorId and title are required" });
       }
 
-      const goal = await storage.getPublicGoal(token);
+      const goal = await storage.getGoalByPublicToken(token);
       if (!goal) {
         return res.status(404).json({ error: "Goal not found or no longer available" });
       }
@@ -13364,7 +13364,7 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
         return res.status(400).json({ error: "visitorId and title are required" });
       }
 
-      const goal = await storage.getPublicGoal(token);
+      const goal = await storage.getGoalByPublicToken(token);
       if (!goal) {
         return res.status(404).json({ error: "Goal not found or no longer available" });
       }
@@ -13412,7 +13412,7 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
         return res.status(400).json({ error: "visitorId and content are required" });
       }
 
-      const goal = await storage.getPublicGoal(token);
+      const goal = await storage.getGoalByPublicToken(token);
       if (!goal) {
         return res.status(404).json({ error: "Goal not found or no longer available" });
       }
