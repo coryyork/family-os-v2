@@ -3564,7 +3564,7 @@ export class DatabaseStorage implements IStorage {
     return await db
       .select()
       .from(notifications)
-      .where(eq(notifications.userId, userId))
+      .where(and(eq(notifications.userId, userId), eq(notifications.archived, false)))
       .orderBy(desc(notifications.createdAt));
   }
 
@@ -3589,15 +3589,31 @@ export class DatabaseStorage implements IStorage {
     await db
       .update(notifications)
       .set({ read: true })
-      .where(and(eq(notifications.userId, userId), eq(notifications.read, false)));
+      .where(and(eq(notifications.userId, userId), eq(notifications.read, false), eq(notifications.archived, false)));
   }
 
   async getUnreadNotificationCount(userId: string): Promise<number> {
     const [result] = await db
       .select({ count: count() })
       .from(notifications)
-      .where(and(eq(notifications.userId, userId), eq(notifications.read, false)));
+      .where(and(eq(notifications.userId, userId), eq(notifications.read, false), eq(notifications.archived, false)));
     return result.count;
+  }
+
+  async archiveNotification(notificationId: string): Promise<Notification> {
+    const [result] = await db
+      .update(notifications)
+      .set({ archived: true })
+      .where(eq(notifications.id, notificationId))
+      .returning();
+    return result;
+  }
+
+  async archiveAllReadNotifications(userId: string): Promise<void> {
+    await db
+      .update(notifications)
+      .set({ archived: true })
+      .where(and(eq(notifications.userId, userId), eq(notifications.read, true), eq(notifications.archived, false)));
   }
 
   // Follower methods
