@@ -14,6 +14,7 @@ interface DailyVideoCallProps {
 export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: DailyVideoCallProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const callObjectRef = useRef<DailyCall | null>(null);
+  const currentRecordingIdRef = useRef<string | null>(null);
   const [isRecording, setIsRecording] = useState(false);
   const [isStartingRecording, setIsStartingRecording] = useState(false);
   const [isStoppingRecording, setIsStoppingRecording] = useState(false);
@@ -65,6 +66,7 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
           roomId,
           dailyRecordingId: event.recordingId || null,
         });
+        currentRecordingIdRef.current = response.id;
         setCurrentRecordingId(response.id);
         onRecordingStateChange?.(true, response.id);
         
@@ -82,10 +84,13 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
       setIsRecording(false);
       setIsStoppingRecording(false);
       
-      // Update recording record in database
-      if (currentRecordingId) {
+      // Update recording record in database - use ref to get current value
+      const recordingId = currentRecordingIdRef.current;
+      if (recordingId) {
         try {
-          await apiRequest("PATCH", `/api/recordings/${currentRecordingId}/stop`, {});
+          await apiRequest("PATCH", `/api/recordings/${recordingId}/stop`, {});
+          currentRecordingIdRef.current = null;
+          setCurrentRecordingId(null);
           onRecordingStateChange?.(false);
           
           toast({
