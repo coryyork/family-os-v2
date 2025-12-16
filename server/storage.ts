@@ -415,7 +415,7 @@ export interface IStorage {
   deleteScorecardLineItem(id: string): Promise<void>;
   
   // Pulse Metric methods
-  createPulseMetric(baseData: { title: string; definition: string; source?: string; calculationMethodology?: string; teamId?: string; unitType?: string; goalValue?: string; orientationRule?: string }, ownerId: string): Promise<ScorecardLineItem[]>;
+  createPulseMetric(baseData: { title: string; description?: string; unitType?: string; goalValue?: string; orientationRule?: string }, ownerId: string): Promise<ScorecardLineItem[]>;
   getPulseMetricGroup(pulseGroupId: string): Promise<ScorecardLineItem[]>;
   updatePulseRollups(pulseGroupId: string, date: Date): Promise<void>;
   
@@ -5207,9 +5207,7 @@ export class DatabaseStorage implements IStorage {
   async createPulseMetric(
     baseData: { 
       title: string; 
-      definition: string;
-      source?: string;
-      calculationMethodology?: string;
+      description?: string; 
       teamId?: string;
       unitType?: string; 
       goalValue?: string; 
@@ -5246,9 +5244,7 @@ export class DatabaseStorage implements IStorage {
     
     const lineItemsToCreate = periods.map(period => ({
       title: `${baseData.title} (${period.charAt(0).toUpperCase() + period.slice(1)})`,
-      definition: baseData.definition,
-      source: baseData.source || null,
-      calculationMethodology: baseData.calculationMethodology || null,
+      description: baseData.description,
       teamId: baseData.teamId || null,
       ownerId,
       periodInterval: period,
@@ -5635,12 +5631,21 @@ export class DatabaseStorage implements IStorage {
       }
     }
     
-    // Look for existing entry - match by lineItemId only (shared across all scorecards)
-    // This ensures one metric's data is shared everywhere it's displayed
+    // Look for existing entry - must match lineItemId, scorecardId (or both null), and date
+    const whereConditions = entry.scorecardId
+      ? and(
+          eq(scorecardEntries.lineItemId, entry.lineItemId),
+          eq(scorecardEntries.scorecardId, entry.scorecardId)
+        )
+      : and(
+          eq(scorecardEntries.lineItemId, entry.lineItemId),
+          isNull(scorecardEntries.scorecardId)
+        );
+    
     const existingEntries = await db
       .select()
       .from(scorecardEntries)
-      .where(eq(scorecardEntries.lineItemId, entry.lineItemId));
+      .where(whereConditions);
     
     // Find matching entry by date comparison using UTC for consistency
     const periodStart = new Date(entry.periodStart);
