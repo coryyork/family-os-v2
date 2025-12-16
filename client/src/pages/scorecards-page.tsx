@@ -326,18 +326,12 @@ export default function ScorecardsPage() {
         return newDirty;
       });
       
-      // Clear the saved entry from dailyData so it comes from database
-      setDailyData(prev => {
-        const newData = { ...prev };
-        delete newData[entryKey];
-        return newData;
-      });
-      
-      // Only invalidate the specific scorecard entries (not all at once)
-      // Use a more targeted approach to avoid refetching all scorecards
-      queryClient.invalidateQueries({ 
-        queryKey: [`/api/scorecards/${variables.scorecardId}/entries`]
-      });
+      // Update dailyData with the saved value from the response
+      // This ensures the value persists in the UI without waiting for a refetch
+      setDailyData(prev => ({
+        ...prev,
+        [entryKey]: response.value || variables.value
+      }));
     },
     onError: (error) => {
       console.error("Failed to save entry:", error);
