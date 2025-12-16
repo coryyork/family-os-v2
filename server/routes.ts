@@ -6440,6 +6440,106 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Safe formula token schema
+  const formulaTokenSchema = z.discriminatedUnion("type", [
+    z.object({
+      type: z.literal("metric"),
+      id: z.string().uuid(),
+      title: z.string()
+    }),
+    z.object({
+      type: z.literal("number"),
+      value: z.number()
+    }),
+    z.object({
+      type: z.literal("operator"),
+      value: z.enum(["+", "-", "*", "/"])
+    }),
+    z.object({
+      type: z.literal("parenthesis"),
+      value: z.enum(["(", ")"])
+    })
+  ]);
+
+  const formulaSchema = z.array(formulaTokenSchema);
+
+  // Safe stack-based formula evaluator (no eval/Function)
+  function safeEvaluateExpression(tokens: z.infer<typeof formulaSchema>, metricValues: Record<string, number>): number | null {
+    // Convert to postfix notation using shunting-yard algorithm
+    const output: (number | string)[] = [];
+    const operatorStack: string[] = [];
+    
+    const precedence: Record<string, number> = { '+': 1, '-': 1, '*': 2, '/': 2 };
+    
+    for (const token of tokens) {
+      if (token.type === 'number') {
+        output.push(token.value);
+      } else if (token.type === 'metric') {
+        const value = metricValues[token.id];
+        if (value === undefined || value === null || isNaN(value)) {
+          return null; // Missing metric value
+        }
+        output.push(value);
+      } else if (token.type === 'operator') {
+        const op = token.value;
+        while (
+          operatorStack.length > 0 &&
+          operatorStack[operatorStack.length - 1] !== '(' &&
+          precedence[operatorStack[operatorStack.length - 1]] >= precedence[op]
+        ) {
+          output.push(operatorStack.pop()!);
+        }
+        operatorStack.push(op);
+      } else if (token.type === 'parenthesis') {
+        if (token.value === '(') {
+          operatorStack.push('(');
+        } else {
+          while (operatorStack.length > 0 && operatorStack[operatorStack.length - 1] !== '(') {
+            output.push(operatorStack.pop()!);
+          }
+          if (operatorStack.length === 0) return null; // Mismatched parentheses
+          operatorStack.pop(); // Remove the '('
+        }
+      }
+    }
+    
+    while (operatorStack.length > 0) {
+      const op = operatorStack.pop()!;
+      if (op === '(' || op === ')') return null; // Mismatched parentheses
+      output.push(op);
+    }
+    
+    // Evaluate postfix expression
+    const evalStack: number[] = [];
+    
+    for (const token of output) {
+      if (typeof token === 'number') {
+        evalStack.push(token);
+      } else {
+        if (evalStack.length < 2) return null; // Invalid expression
+        const b = evalStack.pop()!;
+        const a = evalStack.pop()!;
+        let result: number;
+        switch (token) {
+          case '+': result = a + b; break;
+          case '-': result = a - b; break;
+          case '*': result = a * b; break;
+          case '/': 
+            if (b === 0) return null; // Division by zero
+            result = a / b; 
+            break;
+          default: return null;
+        }
+        evalStack.push(result);
+      }
+    }
+    
+    if (evalStack.length !== 1) return null; // Invalid expression
+    const finalResult = evalStack[0];
+    if (!isFinite(finalResult)) return null;
+    return Math.round(finalResult * 100) / 100;
+  }
+
   // Helper function to evaluate formula-based metrics
   async function evaluateFormula(
     lineItem: any,
@@ -6451,72 +6551,42 @@ export function registerRoutes(app: Express): Server {
       return null;
     }
 
-    const formula = lineItem.formula as Array<{
-      type: 'metric' | 'number' | 'operator' | 'parenthesis';
-      id?: string;
-      title?: string;
-      value?: number | string;
-    }>;
+    // Validate formula structure
+    const parseResult = formulaSchema.safeParse(lineItem.formula);
+    if (!parseResult.success) {
+      console.error("Invalid formula structure:", parseResult.error);
+      return null;
+    }
+    const formula = parseResult.data;
 
     // Collect all metric IDs from the formula
-    const metricIds = formula.filter(t => t.type === 'metric').map(t => t.id!);
+    const metricIds = formula.filter(t => t.type === 'metric').map(t => (t as any).id);
     
-    if (metricIds.length === 0) {
-      // Only numbers and operators, evaluate directly
-      try {
-        const expression = formula.map(t => {
-          if (t.type === 'number') return t.value;
-          if (t.type === 'operator') return t.value;
-          if (t.type === 'parenthesis') return t.value;
-          return '';
-        }).join(' ');
-        const result = Function(`"use strict"; return (${expression})`)();
-        return String(result);
-      } catch {
-        return null;
-      }
-    }
-
-    // Get entries for all referenced metrics for this period
-    const entries = await storage.getEntriesByLineItemIds(
-      metricIds,
-      periodStart,
-      periodEnd
-    );
-
-    // Create a map of metric ID to value
-    const metricValues: Record<string, number | null> = {};
-    for (const metricId of metricIds) {
-      const entry = entries.find((e: any) => 
-        e.lineItemId === metricId && 
-        new Date(e.periodStart).getTime() === periodStart.getTime()
+    // Create metric values map
+    const metricValues: Record<string, number> = {};
+    
+    if (metricIds.length > 0) {
+      // Get entries for all referenced metrics for this period
+      const entries = await storage.getEntriesByLineItemIds(
+        metricIds,
+        periodStart,
+        periodEnd
       );
-      metricValues[metricId] = entry?.value ? parseFloat(entry.value) : null;
-    }
 
-    // Check if any referenced metric has no value
-    if (metricIds.some(id => metricValues[id] === null || isNaN(metricValues[id]!))) {
-      return null; // Can't calculate if any source metric is missing
-    }
-
-    // Build and evaluate the expression
-    try {
-      const expression = formula.map(t => {
-        if (t.type === 'metric') return metricValues[t.id!];
-        if (t.type === 'number') return t.value;
-        if (t.type === 'operator') return t.value;
-        if (t.type === 'parenthesis') return t.value;
-        return '';
-      }).join(' ');
-      
-      const result = Function(`"use strict"; return (${expression})`)();
-      if (typeof result === 'number' && !isNaN(result) && isFinite(result)) {
-        return String(Math.round(result * 100) / 100); // Round to 2 decimal places
+      for (const metricId of metricIds) {
+        const entry = entries.find((e: any) => 
+          e.lineItemId === metricId && 
+          new Date(e.periodStart).getTime() === periodStart.getTime()
+        );
+        if (entry?.value) {
+          metricValues[metricId] = parseFloat(entry.value);
+        }
       }
-      return null;
-    } catch {
-      return null;
     }
+
+    // Safely evaluate using stack-based evaluator
+    const result = safeEvaluateExpression(formula, metricValues);
+    return result !== null ? String(result) : null;
   }
 
   app.get("/api/scorecard-line-items/:lineItemId/entries", requireAuth, async (req, res, next) => {
