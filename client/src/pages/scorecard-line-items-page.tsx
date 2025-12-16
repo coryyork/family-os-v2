@@ -10,7 +10,7 @@ import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
-import { Settings, Plus, Edit, Trash2, ArrowLeft, Target, AlertTriangle } from "lucide-react";
+import { Settings, Plus, Edit, Trash2, ArrowLeft, Target, AlertTriangle, User } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { useTeam } from "@/contexts/team-context";
 import { Link, useSearch } from "wouter";
@@ -77,11 +77,19 @@ export default function ScorecardLineItemsPage() {
   // Check if user is admin
   const isAdmin = user?.role === 'company_admin';
   
+  // Filter by user state (for admins only)
+  const [filterByUserId, setFilterByUserId] = useState<string>("all");
+  
   // Fetch line items - admins see ALL company line items (no filtering), regular users see only their own
   const { data: lineItems = [], isLoading } = useQuery<Array<ScorecardLineItem & { owner?: { id: string; name: string; email: string } }>>({
     queryKey: isAdmin ? ['/api/company/all-scorecard-line-items'] : [`/api/users/${user?.id}/scorecard-line-items`],
     enabled: !!user?.id,
   });
+  
+  // Filter line items by selected user (for admins)
+  const filteredLineItems = isAdmin && filterByUserId !== "all"
+    ? lineItems.filter(item => item.ownerId === filterByUserId)
+    : lineItems;
 
   // Set default owner when user is loaded
   useEffect(() => {
@@ -497,7 +505,24 @@ export default function ScorecardLineItemsPage() {
                   <p className="text-muted-foreground">Manage reusable measurables for your scorecards</p>
                 </div>
               </div>
-              <div className="flex gap-2">
+              <div className="flex gap-2 items-center">
+                {/* User filter for admins */}
+                {isAdmin && (
+                  <Select value={filterByUserId} onValueChange={setFilterByUserId}>
+                    <SelectTrigger className="w-[180px]" data-testid="select-filter-by-user">
+                      <User className="h-4 w-4 mr-2" />
+                      <SelectValue placeholder="Filter by user..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All Users</SelectItem>
+                      {companyUsers.map(u => (
+                        <SelectItem key={u.id} value={u.id}>
+                          {u.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
                 <Dialog open={showPulseDialog} onOpenChange={setShowPulseDialog}>
                   <DialogTrigger asChild>
                     <Button variant="outline" data-testid="button-create-pulse-metric">
@@ -1125,8 +1150,8 @@ export default function ScorecardLineItemsPage() {
                   <Target className="h-12 w-12 text-muted-foreground/50 mx-auto mb-4 animate-pulse" />
                   <p className="text-muted-foreground">Loading measurables...</p>
                 </div>
-              ) : lineItems.length > 0 ? (
-                lineItems.map((item) => (
+              ) : filteredLineItems.length > 0 ? (
+                filteredLineItems.map((item) => (
                   <Card 
                     key={item.id} 
                     ref={item.id === highlightedItemId ? highlightedRef : undefined}
