@@ -123,6 +123,50 @@ export async function testDailyApiKey(): Promise<{ success: boolean; message: st
 }
 
 /**
+ * Update an existing Daily.co room's settings
+ */
+export async function updateDailyRoom(roomName: string, properties: CreateRoomParams['properties'] = {}): Promise<DailyRoom | null> {
+  const apiKey = getDailyApiKey();
+  if (!apiKey) {
+    console.warn('⚠️ Cannot update room - Daily.co API key not configured');
+    return null;
+  }
+
+  try {
+    console.log(`📝 Updating Daily.co room ${roomName} with properties:`, properties);
+    
+    const response = await fetch(`${DAILY_API_BASE_URL}/rooms/${roomName}`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        properties: {
+          enable_recording: 'cloud',
+          enable_transcription: true,
+          enable_transcription_storage: true,
+          ...properties,
+        },
+      }),
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      console.error(`❌ Failed to update Daily.co room ${roomName}:`, errorData);
+      return null;
+    }
+
+    const room: DailyRoom = await response.json();
+    console.log(`✅ Daily.co room updated: ${room.name} - recording enabled`);
+    return room;
+  } catch (error) {
+    console.error('❌ Error updating Daily.co room:', error);
+    return null;
+  }
+}
+
+/**
  * Create a new Daily.co room
  */
 export async function createDailyRoom(params: CreateRoomParams = {}): Promise<DailyRoom> {
