@@ -492,6 +492,9 @@ export const scorecardLineItems = pgTable("scorecard_line_items", {
   isEditable: boolean("is_editable").default(true), // Only daily pulse metrics are editable; others auto-calculate
   sortOrder: integer("sort_order").default(0), // User's personal sort order for My Day Zero dashboard
   privateToTeam: boolean("private_to_team").default(false), // If true, metric can only be added to its team's scorecard
+  isFormula: boolean("is_formula").default(false), // If true, this metric is calculated from a formula
+  formula: jsonb("formula"), // Formula definition: array of tokens like [{type: 'metric', id: 'xxx'}, {type: 'operator', value: '+'}, {type: 'number', value: 10}]
+  allowManualOverride: boolean("allow_manual_override").default(false), // If true, manually entered scores can override calculated scores
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
