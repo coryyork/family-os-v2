@@ -153,6 +153,22 @@ export function setupAuth(app: Express) {
     try {
       // Update last login and online status
       await storage.updateUserLastLogin(req.user!.id);
+      
+      // Sync user to user_companies if they have a companyId but aren't in the junction table
+      // This ensures legacy users are properly linked to their company
+      if (req.user!.companyId) {
+        const isInCompany = await storage.isUserInCompany(req.user!.id, req.user!.companyId);
+        if (!isInCompany) {
+          await storage.addUserToCompany(
+            req.user!.id, 
+            req.user!.companyId, 
+            req.user!.role || 'team_member',
+            false
+          );
+          console.log(`Synced user ${req.user!.id} to company ${req.user!.companyId} in user_companies table`);
+        }
+      }
+      
       // Sanitize user object - remove sensitive fields
       const { limitlessApiKey, ...sanitizedUser } = req.user!;
       res.status(200).json(sanitizedUser);
