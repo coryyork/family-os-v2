@@ -333,8 +333,11 @@ export default function ScorecardsPage() {
         return newData;
       });
       
-      // Invalidate scorecard entries to refresh the data
-      queryClient.invalidateQueries({ queryKey: ['/api/scorecards', 'entries'] });
+      // Only invalidate the specific scorecard entries (not all at once)
+      // Use a more targeted approach to avoid refetching all scorecards
+      queryClient.invalidateQueries({ 
+        queryKey: [`/api/scorecards/${variables.scorecardId}/entries`]
+      });
     },
     onError: (error) => {
       console.error("Failed to save entry:", error);
@@ -777,7 +780,7 @@ export default function ScorecardsPage() {
 
   // Get entries for all scorecards
   const { data: entries = [] } = useQuery<ScorecardEntry[]>({
-    queryKey: ['/api/scorecards', 'entries', scorecards?.map(s => s.id)],
+    queryKey: ['/api/scorecards', 'entries', scorecards?.map(s => s.id).join(',')],
     queryFn: async () => {
       if (!scorecards?.length) return [];
       
@@ -793,7 +796,8 @@ export default function ScorecardsPage() {
       return results.flat();
     },
     enabled: !!scorecards?.length,
-    staleTime: 30000, // Cache for 30 seconds to reduce API calls
+    staleTime: 60000, // Cache for 60 seconds to reduce API calls
+    refetchOnWindowFocus: false, // Prevent refetch on window focus to avoid freeze
   });
   
   // Update dailyData when entries are loaded, preserving fields with pending saves
