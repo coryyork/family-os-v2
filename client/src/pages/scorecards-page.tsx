@@ -1744,12 +1744,12 @@ export default function ScorecardsPage() {
                                       data-testid={`checkbox-select-all-${scorecard.id}`}
                                     />
                                   </th>
-                                  <th className="text-left p-3 font-medium sticky left-[90px] z-20 bg-card shadow-[2px_0_5px_-2px_rgba(0,0,0,0.1)]" style={{ width: '250px' }}>
+                                  <th className="text-left p-3 font-medium sticky left-[90px] z-20 bg-card" style={{ width: '250px' }}>
                                     Measurable
                                   </th>
                                   {/* Add Total column if any measurable has showTotal enabled */}
                                   {assignments[scorecard.id]?.some((a: any) => a.lineItem.showTotal) && (
-                                    <th className="text-center p-3 font-medium bg-blue-50 dark:bg-blue-900/20" style={{ width: '100px' }}>
+                                    <th className="text-center p-3 font-medium bg-blue-50 dark:bg-blue-900/20 sticky z-20" style={{ width: '100px', left: '340px' }}>
                                       <div className="text-xs font-semibold text-blue-700 dark:text-blue-300">
                                         Total
                                       </div>
@@ -1757,7 +1757,7 @@ export default function ScorecardsPage() {
                                   )}
                                   {/* Add Average column if any measurable has showAverage enabled */}
                                   {assignments[scorecard.id]?.some((a: any) => a.lineItem.showAverage) && (
-                                    <th className="text-center p-3 font-medium bg-green-50 dark:bg-green-900/20" style={{ width: '100px' }}>
+                                    <th className="text-center p-3 font-medium bg-green-50 dark:bg-green-900/20 sticky z-20" style={{ width: '100px', left: `${340 + (assignments[scorecard.id]?.some((a: any) => a.lineItem.showTotal) ? 100 : 0)}px` }}>
                                       <div className="text-xs font-semibold text-green-700 dark:text-green-300">
                                         Average
                                       </div>
@@ -1765,7 +1765,7 @@ export default function ScorecardsPage() {
                                   )}
                                   {/* Add Goal column if any measurable has showGoal enabled */}
                                   {assignments[scorecard.id]?.some((a: any) => a.lineItem.showGoal) && (
-                                    <th className="text-center p-3 font-medium bg-yellow-50 dark:bg-yellow-900/20" style={{ width: '100px' }}>
+                                    <th className="text-center p-3 font-medium bg-yellow-50 dark:bg-yellow-900/20 sticky z-20 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.1)]" style={{ width: '100px', left: `${340 + (assignments[scorecard.id]?.some((a: any) => a.lineItem.showTotal) ? 100 : 0) + (assignments[scorecard.id]?.some((a: any) => a.lineItem.showAverage) ? 100 : 0)}px` }}>
                                       <div className="text-xs font-semibold text-yellow-700 dark:text-yellow-300">
                                         Goal
                                       </div>
@@ -1799,7 +1799,7 @@ export default function ScorecardsPage() {
                                             data-testid={`checkbox-assignment-${assignment.id}`}
                                           />
                                         </td>
-                                    <td className="p-3 sticky left-[90px] z-10 bg-card group-hover:bg-muted/50 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.1)]">
+                                    <td className="p-3 sticky left-[90px] z-10 bg-card group-hover:bg-muted/50">
                                       <div className="flex items-center gap-3">
                                         {getUnitIcon(assignment.lineItem.unitType || 'number')}
                                         {(() => {
@@ -1963,7 +1963,7 @@ export default function ScorecardsPage() {
                                     
                                     {/* Total Column */}
                                     {assignment.lineItem.showTotal && (
-                                      <td className="p-2 bg-blue-50 dark:bg-blue-900/20">
+                                      <td className="p-2 bg-blue-50 dark:bg-blue-900/20 sticky z-10" style={{ left: '340px' }}>
                                         <div className="text-center text-sm font-semibold text-blue-700 dark:text-blue-300 min-h-[2rem] flex items-center justify-center">
                                           {(() => {
                                             const total = generateDatePeriods(scorecard.period, periodCount).reduce((sum, period) => {
@@ -1983,7 +1983,7 @@ export default function ScorecardsPage() {
                                     
                                     {/* Average Column */}
                                     {assignment.lineItem.showAverage && (
-                                      <td className="p-2 bg-green-50 dark:bg-green-900/20">
+                                      <td className="p-2 bg-green-50 dark:bg-green-900/20 sticky z-10" style={{ left: `${340 + (assignment.lineItem.showTotal ? 100 : 0)}px` }}>
                                         <div className="text-center text-sm font-semibold text-green-700 dark:text-green-300 min-h-[2rem] flex items-center justify-center">
                                           {(() => {
                                             const values = generateDatePeriods(scorecard.period, periodCount).map(period => {
@@ -2005,7 +2005,7 @@ export default function ScorecardsPage() {
                                     
                                     {/* Goal Column */}
                                     {assignment.lineItem.showGoal && (
-                                      <td className="p-2 bg-yellow-50 dark:bg-yellow-900/20">
+                                      <td className="p-2 bg-yellow-50 dark:bg-yellow-900/20 sticky z-10 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.1)]" style={{ left: `${340 + (assignment.lineItem.showTotal ? 100 : 0) + (assignment.lineItem.showAverage ? 100 : 0)}px` }}>
                                         <div className="text-center text-sm font-semibold text-yellow-700 dark:text-yellow-300 min-h-[2rem] flex items-center justify-center">
                                           {assignment.lineItem.goalValue || '—'}
                                         </div>
