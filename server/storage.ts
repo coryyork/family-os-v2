@@ -5635,21 +5635,12 @@ export class DatabaseStorage implements IStorage {
       }
     }
     
-    // Look for existing entry - must match lineItemId, scorecardId (or both null), and date
-    const whereConditions = entry.scorecardId
-      ? and(
-          eq(scorecardEntries.lineItemId, entry.lineItemId),
-          eq(scorecardEntries.scorecardId, entry.scorecardId)
-        )
-      : and(
-          eq(scorecardEntries.lineItemId, entry.lineItemId),
-          isNull(scorecardEntries.scorecardId)
-        );
-    
+    // Look for existing entry - match by lineItemId only (shared across all scorecards)
+    // This ensures one metric's data is shared everywhere it's displayed
     const existingEntries = await db
       .select()
       .from(scorecardEntries)
-      .where(whereConditions);
+      .where(eq(scorecardEntries.lineItemId, entry.lineItemId));
     
     // Find matching entry by date comparison using UTC for consistency
     const periodStart = new Date(entry.periodStart);

@@ -6419,50 +6419,30 @@ export function registerRoutes(app: Express): Server {
   app.get("/api/scorecards/:scorecardId/entries", requireAuth, async (req, res, next) => {
     try {
       const { scorecardId } = req.params;
-      const { lineItemId, startDate, endDate } = req.query;
+      const { startDate, endDate } = req.query;
       
       // Get all assignments for this scorecard to find the lineItemIds
       const assignments = await storage.getScorecardAssignments(scorecardId);
       const lineItemIds = assignments.map(a => a.lineItemId);
       
-      // If a specific lineItemId is requested, filter to just that one
-      const targetLineItemIds = lineItemId 
-        ? lineItemIds.filter(id => id === lineItemId)
-        : lineItemIds;
+      if (lineItemIds.length === 0) {
+        return res.json([]);
+      }
       
-      // Get entries that match this scorecardId (existing behavior)
-      const scorecardSpecificEntries = await storage.getScorecardEntries(
-        scorecardId,
-        lineItemId as string | undefined,
+      // Get ALL entries for these line items, regardless of which scorecard saved them
+      // This ensures metrics share data across all scorecards they're assigned to
+      const entries = await storage.getEntriesByLineItemIds(
+        lineItemIds,
         startDate ? new Date(startDate as string) : undefined,
         endDate ? new Date(endDate as string) : undefined
       );
-      
-      // Also get entries with null scorecardId for the assigned line items
-      // These are "unassigned" entries that should still be visible
-      const unassignedEntries = await storage.getUnassignedEntriesByLineItemIds(
-        targetLineItemIds,
-        startDate ? new Date(startDate as string) : undefined,
-        endDate ? new Date(endDate as string) : undefined
-      );
-      
-      // Combine and deduplicate by entry id
-      const entryMap = new Map<string, any>();
-      for (const entry of scorecardSpecificEntries) {
-        entryMap.set(entry.id, entry);
-      }
-      for (const entry of unassignedEntries) {
-        if (!entryMap.has(entry.id)) {
-          entryMap.set(entry.id, entry);
-        }
-      }
       
       // Sort by periodStart descending
-      const entries = Array.from(entryMap.values()).sort((a, b) => 
+      const sortedEntries = entries.sort((a, b) => 
         new Date(b.periodStart).getTime() - new Date(a.periodStart).getTime()
       );
       
-      res.json(entries);
+      res.json(sortedEntries);
     } catch (error) {
       next(error);
     }
