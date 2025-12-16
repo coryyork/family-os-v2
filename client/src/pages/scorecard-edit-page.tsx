@@ -10,8 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import { ArrowLeft, Plus, Trash2, Target, TrendingUp, Calendar, Hash, Percent, DollarSign, Clock, CheckCircle, ListPlus, Library, Lock, Users, Pencil } from "lucide-react";
+import { ArrowLeft, Plus, Trash2, Target, TrendingUp, Calendar, Hash, Percent, DollarSign, Clock, CheckCircle, ListPlus, Library, Lock, Users } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { Scorecard, ScorecardLineItem, ScorecardLineItemAssignment, ScorecardEntry } from "@shared/schema";
 import { apiRequest } from "@/lib/queryClient";
@@ -37,17 +36,6 @@ export default function ScorecardEditPage() {
   
   // Daily data state
   const [dailyData, setDailyData] = useState<{[key: string]: string}>({});
-  
-  // Edit metric dialog state
-  const [editingMetric, setEditingMetric] = useState<ScorecardLineItem | null>(null);
-  const [editFormData, setEditFormData] = useState({
-    title: "",
-    description: "",
-    unitType: "number",
-    goalValue: "",
-    orientationRule: "greater_than_or_equal",
-    privateToTeam: false,
-  });
   
   // New line item form state
   const [newLineItem, setNewLineItem] = useState({
@@ -206,76 +194,16 @@ export default function ScorecardEditPage() {
       toast({ title: "Failed to save entry", variant: "destructive" });
     },
   });
-  
-  // Update metric mutation
-  const updateMetricMutation = useMutation({
-    mutationFn: (data: { id: string; updates: Partial<ScorecardLineItem> }) => 
-      apiRequest("PATCH", `/api/scorecard-line-items/${data.id}`, data.updates),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [`/api/scorecards/${scorecardId}/assignments`] });
-      queryClient.invalidateQueries({ queryKey: ['/api/company/accessible-scorecard-line-items'] });
-      setEditingMetric(null);
-      toast({ title: "Metric updated successfully" });
-    },
-    onError: () => {
-      toast({ title: "Failed to update metric", variant: "destructive" });
-    },
-  });
-  
-  // Open edit dialog with metric data
-  const handleEditMetric = (lineItem: ScorecardLineItem) => {
-    setEditFormData({
-      title: lineItem.title || "",
-      description: lineItem.description || "",
-      unitType: lineItem.unitType || "number",
-      goalValue: lineItem.goalValue || "",
-      orientationRule: lineItem.orientationRule || "greater_than_or_equal",
-      privateToTeam: lineItem.privateToTeam || false,
-    });
-    setEditingMetric(lineItem);
-  };
-  
-  // Save metric edits
-  const handleSaveMetric = () => {
-    if (!editingMetric) return;
-    updateMetricMutation.mutate({
-      id: editingMetric.id,
-      updates: {
-        title: editFormData.title,
-        description: editFormData.description || null,
-        unitType: editFormData.unitType as any,
-        goalValue: editFormData.goalValue || null,
-        orientationRule: editFormData.orientationRule as any,
-        privateToTeam: editFormData.privateToTeam,
-      }
-    });
-  };
 
   const getUnitIcon = (unit: string) => {
-    const normalizedUnit = unit?.toLowerCase();
-    switch (normalizedUnit) {
-      case "number": return <Hash className="h-4 w-4" />;
-      case "currency": return <DollarSign className="h-4 w-4" />;
-      case "percentage": return <Percent className="h-4 w-4" />;
-      case "time": return <Clock className="h-4 w-4" />;
-      case "yes_no": 
-      case "yes/no": return <CheckCircle className="h-4 w-4" />;
-      case "total": return <TrendingUp className="h-4 w-4" />;
+    switch (unit) {
+      case "Number": return <Hash className="h-4 w-4" />;
+      case "Currency": return <DollarSign className="h-4 w-4" />;
+      case "Percentage": return <Percent className="h-4 w-4" />;
+      case "Time": return <Clock className="h-4 w-4" />;
+      case "Yes/No": return <CheckCircle className="h-4 w-4" />;
+      case "Total": return <TrendingUp className="h-4 w-4" />;
       default: return <Target className="h-4 w-4" />;
-    }
-  };
-  
-  const getUnitDisplayName = (unit: string) => {
-    const normalizedUnit = unit?.toLowerCase();
-    switch (normalizedUnit) {
-      case "number": return "Number";
-      case "currency": return "Currency";
-      case "percentage": return "Percentage";
-      case "time": return "Time";
-      case "yes_no": 
-      case "yes/no": return "Yes/No";
-      case "total": return "Total";
-      default: return unit;
     }
   };
 
@@ -427,7 +355,7 @@ export default function ScorecardEditPage() {
                             )}
                             <div className="flex items-center space-x-4 mt-2 text-sm">
                               <Badge variant="outline">
-                                {getUnitDisplayName(assignment.lineItem.unitType || 'number')}
+                                {assignment.lineItem.unitType}
                               </Badge>
                               {assignment.lineItem.goalValue && (
                                 <span className="text-muted-foreground">
@@ -435,7 +363,7 @@ export default function ScorecardEditPage() {
                                 </span>
                               )}
                               <span className="text-muted-foreground">
-                                {assignment.lineItem.orientationRule === "greater_than_or_equal" ? "↑ Higher is better" : "↓ Lower is better"}
+                                {assignment.lineItem.orientationRule === "above" ? "↑ Higher is better" : "↓ Lower is better"}
                               </span>
                             </div>
                           </div>
@@ -444,17 +372,8 @@ export default function ScorecardEditPage() {
                           <Button
                             variant="ghost"
                             size="sm"
-                            onClick={() => handleEditMetric(assignment.lineItem)}
-                            data-testid={`button-edit-metric-${assignment.lineItem.id}`}
-                          >
-                            <Pencil className="h-4 w-4 text-muted-foreground" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="sm"
                             onClick={() => removeLineItemMutation.mutate(assignment.id)}
                             disabled={removeLineItemMutation.isPending}
-                            data-testid={`button-remove-metric-${assignment.lineItem.id}`}
                           >
                             <Trash2 className="h-4 w-4 text-destructive" />
                           </Button>
@@ -809,115 +728,6 @@ export default function ScorecardEditPage() {
           </div>
         </main>
       </div>
-      
-      {/* Edit Metric Dialog */}
-      <Dialog open={!!editingMetric} onOpenChange={(open) => !open && setEditingMetric(null)}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>Edit Metric</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4 py-4">
-            <div>
-              <Label htmlFor="edit-title">Name *</Label>
-              <Input
-                id="edit-title"
-                value={editFormData.title}
-                onChange={(e) => setEditFormData({ ...editFormData, title: e.target.value })}
-                data-testid="input-edit-metric-title"
-              />
-            </div>
-            
-            <div>
-              <Label htmlFor="edit-description">Description</Label>
-              <Textarea
-                id="edit-description"
-                value={editFormData.description}
-                onChange={(e) => setEditFormData({ ...editFormData, description: e.target.value })}
-                rows={3}
-                data-testid="input-edit-metric-description"
-              />
-            </div>
-            
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <Label htmlFor="edit-unit">Unit Type</Label>
-                <Select
-                  value={editFormData.unitType}
-                  onValueChange={(value) => setEditFormData({ ...editFormData, unitType: value })}
-                >
-                  <SelectTrigger id="edit-unit" data-testid="select-edit-metric-unit">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="number">Number</SelectItem>
-                    <SelectItem value="currency">Currency ($)</SelectItem>
-                    <SelectItem value="percentage">Percentage (%)</SelectItem>
-                    <SelectItem value="time">Time (hours)</SelectItem>
-                    <SelectItem value="yes_no">Yes/No</SelectItem>
-                    <SelectItem value="total">Total</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              
-              <div>
-                <Label htmlFor="edit-goal">Goal</Label>
-                <Input
-                  id="edit-goal"
-                  value={editFormData.goalValue}
-                  onChange={(e) => setEditFormData({ ...editFormData, goalValue: e.target.value })}
-                  data-testid="input-edit-metric-goal"
-                />
-              </div>
-            </div>
-            
-            <div>
-              <Label htmlFor="edit-orientation">Goal Orientation</Label>
-              <Select
-                value={editFormData.orientationRule}
-                onValueChange={(value) => setEditFormData({ ...editFormData, orientationRule: value })}
-              >
-                <SelectTrigger id="edit-orientation" data-testid="select-edit-metric-orientation">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="greater_than_or_equal">↑ Higher is better</SelectItem>
-                  <SelectItem value="less_than_or_equal">↓ Lower is better</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            
-            <div className="flex items-center justify-between p-3 rounded-lg border bg-muted/30">
-              <div className="space-y-0.5">
-                <div className="flex items-center space-x-2">
-                  <Lock className="h-4 w-4 text-muted-foreground" />
-                  <Label htmlFor="edit-privateToTeam" className="font-medium">Private to Team</Label>
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  When enabled, this metric can only be seen by team members
-                </p>
-              </div>
-              <Switch
-                id="edit-privateToTeam"
-                checked={editFormData.privateToTeam}
-                onCheckedChange={(checked) => setEditFormData({ ...editFormData, privateToTeam: checked })}
-                data-testid="switch-edit-metric-private"
-              />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setEditingMetric(null)} data-testid="button-cancel-edit-metric">
-              Cancel
-            </Button>
-            <Button 
-              onClick={handleSaveMetric} 
-              disabled={!editFormData.title.trim() || updateMetricMutation.isPending}
-              data-testid="button-save-edit-metric"
-            >
-              {updateMetricMutation.isPending ? "Saving..." : "Save Changes"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

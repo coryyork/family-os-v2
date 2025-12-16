@@ -333,11 +333,8 @@ export default function ScorecardsPage() {
         return newData;
       });
       
-      // Only invalidate the specific scorecard entries (not all at once)
-      // Use a more targeted approach to avoid refetching all scorecards
-      queryClient.invalidateQueries({ 
-        queryKey: [`/api/scorecards/${variables.scorecardId}/entries`]
-      });
+      // Invalidate scorecard entries to refresh the data
+      queryClient.invalidateQueries({ queryKey: ['/api/scorecards', 'entries'] });
     },
     onError: (error) => {
       console.error("Failed to save entry:", error);
@@ -780,7 +777,7 @@ export default function ScorecardsPage() {
 
   // Get entries for all scorecards
   const { data: entries = [] } = useQuery<ScorecardEntry[]>({
-    queryKey: ['/api/scorecards', 'entries', scorecards?.map(s => s.id).join(',')],
+    queryKey: ['/api/scorecards', 'entries', scorecards?.map(s => s.id)],
     queryFn: async () => {
       if (!scorecards?.length) return [];
       
@@ -796,8 +793,7 @@ export default function ScorecardsPage() {
       return results.flat();
     },
     enabled: !!scorecards?.length,
-    staleTime: 60000, // Cache for 60 seconds to reduce API calls
-    refetchOnWindowFocus: false, // Prevent refetch on window focus to avoid freeze
+    staleTime: 30000, // Cache for 30 seconds to reduce API calls
   });
   
   // Update dailyData when entries are loaded, preserving fields with pending saves
@@ -840,8 +836,8 @@ export default function ScorecardsPage() {
     };
   }, []);
   
-  const { data: companyLineItems = [] } = useQuery<Array<ScorecardLineItem & { owner?: { id: string; name: string; email: string }; teamName?: string }>>({
-    queryKey: ['/api/company/accessible-scorecard-line-items'],
+  const { data: userLineItems = [] } = useQuery<ScorecardLineItem[]>({
+    queryKey: [`/api/users/${user?.id}/scorecard-line-items`],
     enabled: !!user?.id,
   });
   
@@ -1207,7 +1203,7 @@ export default function ScorecardsPage() {
     }
   };
   
-  const filteredLineItems = companyLineItems.filter(item => {
+  const filteredLineItems = userLineItems.filter(item => {
     // First filter by search query
     const matchesSearch = item.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
       item.description?.toLowerCase().includes(searchQuery.toLowerCase());
@@ -1256,16 +1252,14 @@ export default function ScorecardsPage() {
                   </div>
                 </div>
                 <div className="flex gap-2">
-                  {user?.role === 'company_admin' && (
-                    <Button
-                      onClick={() => setLocation("/scorecards/line-items")}
-                      variant="outline"
-                      data-testid="button-manage-line-items"
-                    >
-                      <Settings className="h-4 w-4 mr-2" />
-                      Manage Metrics
-                    </Button>
-                  )}
+                  <Button
+                    onClick={() => setLocation("/scorecards/line-items")}
+                    variant="outline"
+                    data-testid="button-manage-line-items"
+                  >
+                    <Settings className="h-4 w-4 mr-2" />
+                    Manage Line Items
+                  </Button>
                   <Button
                     onClick={() => setShowCreateCard(!showCreateCard)}
                     data-testid="button-toggle-create-scorecard"
@@ -2442,7 +2436,7 @@ export default function ScorecardsPage() {
                   ))
                 ) : (
                   <p className="text-center text-muted-foreground py-8">
-                    {companyLineItems.length === 0 
+                    {userLineItems.length === 0 
                       ? "No measurables found. Create some in the Line Items Manager."
                       : `No ${selectedScorecard?.period} measurables found. Only measurables with matching periods can be added to this scorecard.`
                     }

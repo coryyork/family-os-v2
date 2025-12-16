@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -10,10 +10,11 @@ import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
-import { Settings, Plus, Edit, Trash2, ArrowLeft, Target, AlertTriangle, Filter, User, ShieldAlert } from "lucide-react";
+import { Settings, Plus, Edit, Trash2, ArrowLeft, Target, AlertTriangle } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
-import { Link, useSearch, useLocation } from "wouter";
-import { ScorecardLineItem, Team } from "@shared/schema";
+import { useTeam } from "@/contexts/team-context";
+import { Link, useSearch } from "wouter";
+import { ScorecardLineItem } from "@shared/schema";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import Sidebar from "@/components/layout/sidebar";
@@ -22,33 +23,7 @@ import { cn } from "@/lib/utils";
 
 export default function ScorecardLineItemsPage() {
   const { user } = useAuth();
-  const [, setLocation] = useLocation();
-  
-  // Fetch all company teams for dropdowns (not for team selection)
-  const { data: teams = [] } = useQuery<Team[]>({
-    queryKey: ['/api/teams'],
-    enabled: !!user?.id,
-  });
-  
-  // Admin-only access check - redirect non-admins
-  useEffect(() => {
-    if (user && user.role !== 'company_admin') {
-      setLocation('/scorecards');
-    }
-  }, [user, setLocation]);
-  
-  // Show access denied message for non-admins while redirecting
-  if (user && user.role !== 'company_admin') {
-    return (
-      <div className="flex h-screen items-center justify-center bg-background">
-        <div className="text-center space-y-4">
-          <ShieldAlert className="h-16 w-16 text-destructive mx-auto" />
-          <h1 className="text-2xl font-bold">Access Denied</h1>
-          <p className="text-muted-foreground">This page is only available to company administrators.</p>
-        </div>
-      </div>
-    );
-  }
+  const { selectedTeamId, teams, handleTeamChange } = useTeam();
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [showPulseDialog, setShowPulseDialog] = useState(false);
   const [showEditDialog, setShowEditDialog] = useState(false);
@@ -56,9 +31,6 @@ export default function ScorecardLineItemsPage() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [editingGoals, setEditingGoals] = useState<Record<string, string>>({});
-  
-  // Filter state
-  const [filterUserId, setFilterUserId] = useState<string>("all");
   const [editFormData, setEditFormData] = useState({
     title: "",
     description: "",
@@ -102,30 +74,11 @@ export default function ScorecardLineItemsPage() {
     goalValue: "",
   });
 
-  // Fetch all accessible line items for the company (for admins, shows all; for others, shows accessible ones)
-  const { data: lineItems = [], isLoading } = useQuery<Array<ScorecardLineItem & { owner?: { id: string; name: string; email: string }; teamName?: string }>>({
-    queryKey: ['/api/company/accessible-scorecard-line-items'],
+  // Fetch line items for the current user - must be declared before effects that use it
+  const { data: lineItems = [], isLoading } = useQuery<Array<ScorecardLineItem & { owner?: { id: string; name: string; email: string } }>>({
+    queryKey: [`/api/users/${user?.id}/scorecard-line-items`],
     enabled: !!user?.id,
   });
-  
-  // Filter line items by selected user
-  const filteredLineItems = useMemo(() => {
-    if (filterUserId === "all") {
-      return lineItems;
-    }
-    return lineItems.filter(item => item.ownerId === filterUserId);
-  }, [lineItems, filterUserId]);
-  
-  // Get unique owners from line items for filter dropdown
-  const uniqueOwners = useMemo(() => {
-    const ownersMap = new Map<string, { id: string; name: string }>();
-    lineItems.forEach(item => {
-      if (item.owner && !ownersMap.has(item.ownerId)) {
-        ownersMap.set(item.ownerId, { id: item.ownerId, name: item.owner.name });
-      }
-    });
-    return Array.from(ownersMap.values()).sort((a, b) => a.name.localeCompare(b.name));
-  }, [lineItems]);
 
   // Set default owner when user is loaded
   useEffect(() => {
@@ -501,15 +454,15 @@ export default function ScorecardLineItemsPage() {
       <Sidebar 
         user={user} 
         teams={teams || []} 
-        selectedTeamId={null}
-        onTeamChange={() => {}}
+        selectedTeamId={selectedTeamId} 
+        onTeamChange={handleTeamChange}
       />
       
       <div className="flex-1 flex flex-col overflow-hidden">
         <Header 
           teams={teams || []}
-          selectedTeamId={null}
-          onTeamChange={() => {}}
+          selectedTeamId={selectedTeamId}
+          onTeamChange={handleTeamChange}
           user={user || undefined}
         />
         
@@ -530,9 +483,8 @@ export default function ScorecardLineItemsPage() {
               <div className="flex items-center space-x-3">
                 <Settings className="h-8 w-8 text-primary" />
                 <div>
-                  <h1 className="text-3xl font-bold tracking-tight">Company Metrics Manager</h1>
-                  <p className="text-muted-foreground">Manage all measurables across your organization</p>
-                  <Badge variant="secondary" className="mt-1">Admin Only</Badge>
+                  <h1 className="text-3xl font-bold tracking-tight">Scorecard Line Items</h1>
+                  <p className="text-muted-foreground">Manage reusable measurables for your scorecards</p>
                 </div>
               </div>
               <div className="flex gap-2">
@@ -1155,40 +1107,6 @@ export default function ScorecardLineItemsPage() {
               )}
             </div>
             </div>
-            
-            {/* Filters */}
-            <div className="flex items-center gap-4 bg-muted/30 p-3 rounded-lg">
-              <div className="flex items-center gap-2">
-                <User className="h-4 w-4 text-muted-foreground" />
-                <Label className="text-sm font-medium">Filter by Owner:</Label>
-              </div>
-              <Select value={filterUserId} onValueChange={setFilterUserId}>
-                <SelectTrigger className="w-[200px]" data-testid="select-filter-owner">
-                  <SelectValue placeholder="All users" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All users</SelectItem>
-                  {uniqueOwners.map(owner => (
-                    <SelectItem key={owner.id} value={owner.id}>
-                      {owner.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {filterUserId !== "all" && (
-                <Button 
-                  variant="ghost" 
-                  size="sm" 
-                  onClick={() => setFilterUserId("all")}
-                  data-testid="button-clear-filter"
-                >
-                  Clear filter
-                </Button>
-              )}
-              <span className="text-sm text-muted-foreground ml-auto">
-                Showing {filteredLineItems.length} of {lineItems.length} metrics
-              </span>
-            </div>
 
             {/* Line Items List */}
             <div className="space-y-4">
@@ -1197,8 +1115,8 @@ export default function ScorecardLineItemsPage() {
                   <Target className="h-12 w-12 text-muted-foreground/50 mx-auto mb-4 animate-pulse" />
                   <p className="text-muted-foreground">Loading measurables...</p>
                 </div>
-              ) : filteredLineItems.length > 0 ? (
-                filteredLineItems.map((item) => (
+              ) : lineItems.length > 0 ? (
+                lineItems.map((item) => (
                   <Card 
                     key={item.id} 
                     ref={item.id === highlightedItemId ? highlightedRef : undefined}

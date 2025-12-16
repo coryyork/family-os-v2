@@ -6245,14 +6245,13 @@ export function registerRoutes(app: Express): Server {
   });
 
   // Get all accessible scorecard line items for adding to any scorecard
-  // Returns: all company metrics based on user role:
-  // - Company admins: ALL non-private metrics + private metrics from teams they're on
-  // - Regular users: Owned metrics + non-private metrics + private metrics from their teams
+  // Returns: all company metrics that are either:
+  // 1. Not private to team (privateToTeam = false), OR
+  // 2. Private but user is a member of that team
   app.get("/api/company/accessible-scorecard-line-items", requireAuth, async (req, res, next) => {
     try {
       const companyId = req.user!.companyId;
       const userId = req.user!.id;
-      const isCompanyAdmin = req.user!.role === "company_admin";
       
       // Get all company line items
       const allLineItems = await storage.getCompanyScorecardLineItemsWithLatestEntries(companyId);
@@ -6261,28 +6260,21 @@ export function registerRoutes(app: Express): Server {
       const userTeamMemberships = await storage.getUserTeamMemberships(userId);
       const userTeamIds = new Set(userTeamMemberships.map(m => m.teamId));
       
-      // Filter line items based on privateToTeam flag and user role
+      // Filter line items based on privateToTeam flag
       const accessibleLineItems = allLineItems.filter(item => {
-        // Private metrics: only team members can see them (even admins must be on the team)
-        if (item.privateToTeam) {
-          // User must be a member of that team to see private metrics
-          if (item.teamId && userTeamIds.has(item.teamId)) {
-            return true;
-          }
-          // Also allow if user owns the item (even if private)
-          if (item.ownerId === userId) {
-            return true;
-          }
-          return false;
-        }
-        
-        // Non-private metrics: admins see all, others see owned or from their teams
-        if (isCompanyAdmin) {
+        // If not private to team, anyone in the company can access
+        if (!item.privateToTeam) {
           return true;
         }
-        
-        // Regular users can access non-private metrics from any team
-        return true;
+        // If private to team, user must be a member of that team
+        if (item.teamId && userTeamIds.has(item.teamId)) {
+          return true;
+        }
+        // Also allow if user owns the item (even if private)
+        if (item.ownerId === userId) {
+          return true;
+        }
+        return false;
       });
       
       res.json(accessibleLineItems);
