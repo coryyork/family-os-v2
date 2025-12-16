@@ -6440,17 +6440,142 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Helper function to evaluate formula-based metrics
+  async function evaluateFormula(
+    lineItem: any,
+    periodStart: Date,
+    periodEnd: Date,
+    storage: any
+  ): Promise<string | null> {
+    if (!lineItem.isFormula || !lineItem.formula || !Array.isArray(lineItem.formula)) {
+      return null;
+    }
+
+    const formula = lineItem.formula as Array<{
+      type: 'metric' | 'number' | 'operator' | 'parenthesis';
+      id?: string;
+      title?: string;
+      value?: number | string;
+    }>;
+
+    // Collect all metric IDs from the formula
+    const metricIds = formula.filter(t => t.type === 'metric').map(t => t.id!);
+    
+    if (metricIds.length === 0) {
+      // Only numbers and operators, evaluate directly
+      try {
+        const expression = formula.map(t => {
+          if (t.type === 'number') return t.value;
+          if (t.type === 'operator') return t.value;
+          if (t.type === 'parenthesis') return t.value;
+          return '';
+        }).join(' ');
+        const result = Function(`"use strict"; return (${expression})`)();
+        return String(result);
+      } catch {
+        return null;
+      }
+    }
+
+    // Get entries for all referenced metrics for this period
+    const entries = await storage.getEntriesByLineItemIds(
+      metricIds,
+      periodStart,
+      periodEnd
+    );
+
+    // Create a map of metric ID to value
+    const metricValues: Record<string, number | null> = {};
+    for (const metricId of metricIds) {
+      const entry = entries.find((e: any) => 
+        e.lineItemId === metricId && 
+        new Date(e.periodStart).getTime() === periodStart.getTime()
+      );
+      metricValues[metricId] = entry?.value ? parseFloat(entry.value) : null;
+    }
+
+    // Check if any referenced metric has no value
+    if (metricIds.some(id => metricValues[id] === null || isNaN(metricValues[id]!))) {
+      return null; // Can't calculate if any source metric is missing
+    }
+
+    // Build and evaluate the expression
+    try {
+      const expression = formula.map(t => {
+        if (t.type === 'metric') return metricValues[t.id!];
+        if (t.type === 'number') return t.value;
+        if (t.type === 'operator') return t.value;
+        if (t.type === 'parenthesis') return t.value;
+        return '';
+      }).join(' ');
+      
+      const result = Function(`"use strict"; return (${expression})`)();
+      if (typeof result === 'number' && !isNaN(result) && isFinite(result)) {
+        return String(Math.round(result * 100) / 100); // Round to 2 decimal places
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
   app.get("/api/scorecard-line-items/:lineItemId/entries", requireAuth, async (req, res, next) => {
     try {
       const { lineItemId } = req.params;
       const { startDate, endDate } = req.query;
       
-      const entries = await storage.getEntriesByLineItem(
-        lineItemId,
-        startDate ? new Date(startDate as string) : undefined,
-        endDate ? new Date(endDate as string) : undefined
-      );
-      res.json(entries);
+      // First check if this is a formula-based line item
+      const lineItem = await storage.getScorecardLineItemById(lineItemId);
+      
+      if (lineItem?.isFormula && lineItem.formula) {
+        // For formula metrics, calculate values for each period
+        const entries = await storage.getEntriesByLineItem(
+          lineItemId,
+          startDate ? new Date(startDate as string) : undefined,
+          endDate ? new Date(endDate as string) : undefined
+        );
+        
+        // Generate periods for the date range and calculate formula values
+        const periodStart = startDate ? new Date(startDate as string) : new Date();
+        const periodEnd = endDate ? new Date(endDate as string) : new Date();
+        
+        // Create a map of existing entries by period
+        const entryMap = new Map(
+          entries.map((e: any) => [new Date(e.periodStart).getTime(), e])
+        );
+        
+        // Calculate formula values and merge with any manual override entries
+        const result = [];
+        for (const entry of entries) {
+          // If allowManualOverride is true and there's a manual value, use it
+          if (lineItem.allowManualOverride && entry.value) {
+            result.push(entry);
+          } else {
+            // Calculate formula value for this period
+            const calculatedValue = await evaluateFormula(
+              lineItem,
+              new Date(entry.periodStart),
+              new Date(entry.periodEnd),
+              storage
+            );
+            result.push({
+              ...entry,
+              value: calculatedValue || entry.value,
+              isCalculated: true
+            });
+          }
+        }
+        
+        res.json(result);
+      } else {
+        // Regular non-formula entries
+        const entries = await storage.getEntriesByLineItem(
+          lineItemId,
+          startDate ? new Date(startDate as string) : undefined,
+          endDate ? new Date(endDate as string) : undefined
+        );
+        res.json(entries);
+      }
     } catch (error) {
       next(error);
     }
