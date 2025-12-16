@@ -6431,18 +6431,38 @@ export function registerRoutes(app: Express): Server {
       
       // Get ALL entries for these line items, regardless of which scorecard saved them
       // This ensures metrics share data across all scorecards they're assigned to
-      const entries = await storage.getEntriesByLineItemIds(
+      const allEntries = await storage.getEntriesByLineItemIds(
         lineItemIds,
         startDate ? new Date(startDate as string) : undefined,
         endDate ? new Date(endDate as string) : undefined
       );
       
-      // Sort by periodStart descending
-      const sortedEntries = entries.sort((a, b) => 
+      // Deduplicate entries by lineItemId + periodStart (same date)
+      // Keep the most recently updated entry for each unique combination
+      const entryMap = new Map<string, typeof allEntries[0]>();
+      for (const entry of allEntries) {
+        const dateKey = new Date(entry.periodStart).toISOString().split('T')[0];
+        const key = `${entry.lineItemId}-${dateKey}`;
+        const existing = entryMap.get(key);
+        
+        if (!existing) {
+          entryMap.set(key, entry);
+        } else {
+          // Keep the one with the most recent updatedAt
+          const existingUpdated = existing.updatedAt ? new Date(existing.updatedAt).getTime() : 0;
+          const currentUpdated = entry.updatedAt ? new Date(entry.updatedAt).getTime() : 0;
+          if (currentUpdated > existingUpdated) {
+            entryMap.set(key, entry);
+          }
+        }
+      }
+      
+      // Convert back to array and sort by periodStart descending
+      const entries = Array.from(entryMap.values()).sort((a, b) => 
         new Date(b.periodStart).getTime() - new Date(a.periodStart).getTime()
       );
       
-      res.json(sortedEntries);
+      res.json(entries);
     } catch (error) {
       next(error);
     }
