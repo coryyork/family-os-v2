@@ -54,9 +54,11 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
       });
     });
 
-    // Listen for recording events
+    // Listen for recording events - add detailed logging
+    console.log("Setting up recording event listeners for room:", roomId);
+    
     const handleRecordingStarted = async (event: DailyEventObjectRecordingStarted) => {
-      console.log("Recording started:", event);
+      console.log("🎬 Recording started event received:", JSON.stringify(event));
       setIsRecording(true);
       setIsStartingRecording(false);
       
@@ -161,8 +163,36 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
     if (!callObjectRef.current) return;
     
     setIsStartingRecording(true);
+    console.log("🎬 Starting recording...");
     try {
       await callObjectRef.current.startRecording();
+      console.log("🎬 startRecording() called successfully");
+      
+      // Create recording record immediately as a fallback
+      // in case recording-started event doesn't fire
+      setTimeout(async () => {
+        if (!currentRecordingIdRef.current) {
+          console.log("🎬 Recording-started event not received, creating record manually");
+          try {
+            const response = await apiRequest("POST", "/api/recordings/create", {
+              roomId,
+              dailyRecordingId: null,
+            });
+            currentRecordingIdRef.current = response.id;
+            setCurrentRecordingId(response.id);
+            setIsRecording(true);
+            setIsStartingRecording(false);
+            onRecordingStateChange?.(true, response.id);
+            
+            toast({
+              title: "Recording started",
+              description: "The meeting is now being recorded.",
+            });
+          } catch (error) {
+            console.error("Failed to create recording record:", error);
+          }
+        }
+      }, 3000);
     } catch (error) {
       console.error("Error starting recording:", error);
       setIsStartingRecording(false);
