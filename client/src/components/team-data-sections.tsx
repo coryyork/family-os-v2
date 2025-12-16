@@ -919,47 +919,68 @@ function ScorecardSection({ scorecards, teamId }: { scorecards: Scorecard[]; tea
     enabled: lineItemIds.length > 0,
   });
 
-  // Helper functions
+  // Helper to get UTC date key (yyyy-MM-dd) from a UTC Date
+  const getUTCDateKey = (date: Date): string => {
+    return date.toISOString().slice(0, 10);
+  };
+  
+  // Helper to convert UTC date to a local-friendly date for display formatting
+  // This ensures format() shows the same date as the UTC key, not shifted by timezone
+  const toLocalDisplayDate = (utcDate: Date): Date => {
+    return new Date(utcDate.getTime() + utcDate.getTimezoneOffset() * 60000);
+  };
+
+  // Helper functions - generate date periods using UTC for consistency with database
   const generateDatePeriods = (period: string, count: number = 6, offset: number = 0) => {
+    // Get current date in UTC
+    const now = new Date();
+    const todayUTC = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+    
     switch (period) {
       case 'daily':
         return Array.from({ length: count }, (_, i) => {
-          const date = subDays(new Date(), i + offset);
+          const date = new Date(Date.UTC(todayUTC.getUTCFullYear(), todayUTC.getUTCMonth(), todayUTC.getUTCDate() - i - offset));
+          const displayDate = toLocalDisplayDate(date);
           return {
             date,
-            dateKey: format(date, 'yyyy-MM-dd'),
-            displayDate: format(date, 'MMM d')
+            dateKey: getUTCDateKey(date),
+            displayDate: format(displayDate, 'MMM d')
           };
         });
       
       case 'weekly':
         return Array.from({ length: count }, (_, i) => {
-          const weekStart = startOfWeek(subWeeks(new Date(), i + offset), { weekStartsOn: 1 });
-          const weekEnd = endOfWeek(subWeeks(new Date(), i + offset), { weekStartsOn: 1 });
+          const targetDate = new Date(Date.UTC(todayUTC.getUTCFullYear(), todayUTC.getUTCMonth(), todayUTC.getUTCDate() - ((i + offset) * 7)));
+          const displayTargetDate = toLocalDisplayDate(targetDate);
+          const weekStart = startOfWeek(displayTargetDate, { weekStartsOn: 1 });
+          const weekEnd = endOfWeek(displayTargetDate, { weekStartsOn: 1 });
+          const weekStartUTC = new Date(Date.UTC(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate()));
           return {
-            date: weekStart,
-            dateKey: format(weekStart, 'yyyy-MM-dd'),
+            date: weekStartUTC,
+            dateKey: getUTCDateKey(weekStartUTC),
             displayDate: format(weekStart, 'MMM d') + ' - ' + format(weekEnd, 'd')
           };
         });
       
       case 'monthly':
         return Array.from({ length: count }, (_, i) => {
-          const monthStart = startOfMonth(subMonths(new Date(), i + offset));
+          const targetDate = new Date(Date.UTC(todayUTC.getUTCFullYear(), todayUTC.getUTCMonth() - i - offset, 1));
+          const displayDate = toLocalDisplayDate(targetDate);
           return {
-            date: monthStart,
-            dateKey: format(monthStart, 'yyyy-MM-dd'),
-            displayDate: format(monthStart, 'MMM yyyy')
+            date: targetDate,
+            dateKey: getUTCDateKey(targetDate),
+            displayDate: format(displayDate, 'MMM yyyy')
           };
         });
       
       default:
         return Array.from({ length: count }, (_, i) => {
-          const date = subDays(new Date(), i + offset);
+          const date = new Date(Date.UTC(todayUTC.getUTCFullYear(), todayUTC.getUTCMonth(), todayUTC.getUTCDate() - i - offset));
+          const displayDate = toLocalDisplayDate(date);
           return {
             date,
-            dateKey: format(date, 'yyyy-MM-dd'),
-            displayDate: format(date, 'MMM d')
+            dateKey: getUTCDateKey(date),
+            displayDate: format(displayDate, 'MMM d')
           };
         });
     }
@@ -1025,8 +1046,11 @@ function ScorecardSection({ scorecards, teamId }: { scorecards: Scorecard[]; tea
     
     const entries = allEntries[metricId];
     const entry = entries.find(e => {
-      const periodStart = new Date(e.periodStart);
-      return format(periodStart, 'yyyy-MM-dd') === dateKey;
+      // Use ISO string slice to avoid timezone conversion issues
+      const entryDateKey = typeof e.periodStart === 'string' 
+        ? e.periodStart.slice(0, 10)
+        : new Date(e.periodStart).toISOString().slice(0, 10);
+      return entryDateKey === dateKey;
     });
     
     return entry?.value || '';

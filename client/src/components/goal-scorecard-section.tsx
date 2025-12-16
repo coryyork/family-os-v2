@@ -116,55 +116,76 @@ export default function GoalScorecardSection({ goalId, teamId }: GoalScorecardSe
     }
   };
 
+  // Helper to get UTC date key (yyyy-MM-dd) from a UTC Date
+  const getUTCDateKey = (date: Date): string => {
+    return date.toISOString().slice(0, 10);
+  };
+  
+  // Helper to convert UTC date to a local-friendly date for display formatting
+  // This ensures format() shows the same date as the UTC key, not shifted by timezone
+  const toLocalDisplayDate = (utcDate: Date): Date => {
+    return new Date(utcDate.getTime() + utcDate.getTimezoneOffset() * 60000);
+  };
+
   const generateDatePeriods = (period: string, count: number = 10) => {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    // Use UTC to match database storage
+    const now = new Date();
+    const todayUTC = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
     
     switch (period) {
       case 'daily':
         return Array.from({ length: count }, (_, i) => {
-          const date = subDays(today, i);
+          const date = new Date(Date.UTC(todayUTC.getUTCFullYear(), todayUTC.getUTCMonth(), todayUTC.getUTCDate() - i));
+          const displayDate = toLocalDisplayDate(date);
           return {
             date,
-            dateKey: format(date, 'yyyy-MM-dd'),
-            displayDate: format(date, 'MMM d')
+            dateKey: getUTCDateKey(date),
+            displayDate: format(displayDate, 'MMM d')
           };
         });
       case 'weekly':
         return Array.from({ length: count }, (_, i) => {
-          const weekStart = startOfWeek(subWeeks(today, i), { weekStartsOn: 1 });
-          const weekEnd = endOfWeek(subWeeks(today, i), { weekStartsOn: 1 });
+          const targetDate = new Date(Date.UTC(todayUTC.getUTCFullYear(), todayUTC.getUTCMonth(), todayUTC.getUTCDate() - (i * 7)));
+          const displayTargetDate = toLocalDisplayDate(targetDate);
+          const weekStart = startOfWeek(displayTargetDate, { weekStartsOn: 1 });
+          const weekEnd = endOfWeek(displayTargetDate, { weekStartsOn: 1 });
+          const weekStartUTC = new Date(Date.UTC(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate()));
           return {
-            date: weekStart,
-            dateKey: format(weekStart, 'yyyy-MM-dd'),
+            date: weekStartUTC,
+            dateKey: getUTCDateKey(weekStartUTC),
             displayDate: format(weekStart, 'MMM d') + ' - ' + format(weekEnd, 'd')
           };
         });
       case 'monthly':
         return Array.from({ length: count }, (_, i) => {
-          const monthStart = startOfMonth(subMonths(today, i));
+          const targetDate = new Date(Date.UTC(todayUTC.getUTCFullYear(), todayUTC.getUTCMonth() - i, 1));
+          const displayDate = toLocalDisplayDate(targetDate);
           return {
-            date: monthStart,
-            dateKey: format(monthStart, 'yyyy-MM-dd'),
-            displayDate: format(monthStart, 'MMM yyyy')
+            date: targetDate,
+            dateKey: getUTCDateKey(targetDate),
+            displayDate: format(displayDate, 'MMM yyyy')
           };
         });
       case 'quarterly':
         return Array.from({ length: count }, (_, i) => {
-          const quarterStart = startOfQuarter(subMonths(today, i * 3));
+          const targetMonth = todayUTC.getUTCMonth() - (i * 3);
+          const targetYear = todayUTC.getUTCFullYear() + Math.floor(targetMonth / 12);
+          const normalizedMonth = ((targetMonth % 12) + 12) % 12;
+          const quarterStartMonth = Math.floor(normalizedMonth / 3) * 3;
+          const quarterStart = new Date(Date.UTC(targetYear, quarterStartMonth, 1));
           return {
             date: quarterStart,
-            dateKey: format(quarterStart, 'yyyy-MM-dd'),
-            displayDate: 'Q' + Math.ceil((quarterStart.getMonth() + 1) / 3) + ' ' + quarterStart.getFullYear()
+            dateKey: getUTCDateKey(quarterStart),
+            displayDate: 'Q' + Math.ceil((quarterStart.getUTCMonth() + 1) / 3) + ' ' + quarterStart.getUTCFullYear()
           };
         });
       case 'annual':
         return Array.from({ length: count }, (_, i) => {
-          const yearStart = startOfYear(subMonths(today, i * 12));
+          const yearStart = new Date(Date.UTC(todayUTC.getUTCFullYear() - i, 0, 1));
           return {
             date: yearStart,
-            dateKey: format(yearStart, 'yyyy-MM-dd'),
-            displayDate: yearStart.getFullYear().toString()
+            dateKey: getUTCDateKey(yearStart),
+            displayDate: yearStart.getUTCFullYear().toString()
           };
         });
       default:
@@ -385,8 +406,10 @@ export default function GoalScorecardSection({ goalId, teamId }: GoalScorecardSe
       return await apiRequest("POST", `/api/scorecard-entries`, entryData);
     },
     onSuccess: (response, variables) => {
-      const periodStart = new Date(variables.periodStart);
-      const dateKey = format(periodStart, 'yyyy-MM-dd');
+      // Use ISO string slice to avoid timezone conversion issues
+      const dateKey = typeof variables.periodStart === 'string'
+        ? variables.periodStart.slice(0, 10)
+        : new Date(variables.periodStart).toISOString().slice(0, 10);
       const entryKey = `${variables.lineItemId}-${dateKey}`;
       
       setDirtyFields(prev => {

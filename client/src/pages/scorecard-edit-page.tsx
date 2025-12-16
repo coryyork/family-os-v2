@@ -49,13 +49,25 @@ export default function ScorecardEditPage() {
     privateToTeam: false,
   });
   
-  // Generate last 10 days
+  // Helper to get UTC date key (yyyy-MM-dd) from a UTC Date
+  const getUTCDateKey = (date: Date): string => {
+    return date.toISOString().slice(0, 10);
+  };
+  
+  // Helper to convert UTC date to a local-friendly date for display formatting
+  const toLocalDisplayDate = (utcDate: Date): Date => {
+    return new Date(utcDate.getTime() + utcDate.getTimezoneOffset() * 60000);
+  };
+
+  // Generate last 10 days using UTC for consistency with database
   const last10Days = Array.from({ length: 10 }, (_, i) => {
-    const date = subDays(new Date(), i);
+    const now = new Date();
+    const date = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - i));
+    const displayDate = toLocalDisplayDate(date);
     return {
       date,
-      dateKey: format(date, 'yyyy-MM-dd'),
-      displayDate: format(date, 'MMM d')
+      dateKey: getUTCDateKey(date),
+      displayDate: format(displayDate, 'MMM d')
     };
   }).reverse();
 
