@@ -108,7 +108,7 @@ function SortableLineItemRow({
 
   return (
     <tr ref={setNodeRef} style={style} className="border-b hover:bg-muted/50 group">
-      <td className="p-3 text-center">
+      <td className="p-3 text-center sticky left-0 z-30 bg-card group-hover:bg-muted/50">
         <button
           {...attributes}
           {...listeners}
@@ -1231,7 +1231,7 @@ export default function ScorecardsPage() {
           user={user || undefined}
         />
         
-        <main className="flex-1 overflow-y-auto overscroll-behavior-y-auto"
+        <main className="flex-1 flex flex-col overflow-hidden"
               style={{ WebkitOverflowScrolling: 'touch' }}>
           {!selectedTeamId ? (
             <div className="flex items-center justify-center h-full">
@@ -1242,194 +1242,201 @@ export default function ScorecardsPage() {
               </div>
             </div>
           ) : (
-            <div className="space-y-6 p-4 md:p-6 pb-8 md:pb-6">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center space-x-3">
-                  <ClipboardList className="h-8 w-8 text-primary" />
-                  <div>
-                    <h1 className="text-3xl font-bold tracking-tight">Scorecards</h1>
-                    <p className="text-muted-foreground">Track metrics and performance over time</p>
+            <div className="flex flex-col h-full">
+              {/* Sticky Header Section */}
+              <div className="sticky top-0 z-20 bg-background border-b px-4 md:px-6 py-4">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center space-x-3">
+                    <ClipboardList className="h-8 w-8 text-primary" />
+                    <div>
+                      <h1 className="text-3xl font-bold tracking-tight">Scorecards</h1>
+                      <p className="text-muted-foreground">Track metrics and performance over time</p>
+                    </div>
                   </div>
-                </div>
-                <div className="flex gap-2">
-                  <Button
-                    onClick={() => setLocation("/scorecards/line-items")}
-                    variant="outline"
-                    data-testid="button-manage-line-items"
-                  >
-                    <Settings className="h-4 w-4 mr-2" />
-                    Manage Line Items
-                  </Button>
-                  <Button
-                    onClick={() => setShowCreateCard(!showCreateCard)}
-                    data-testid="button-toggle-create-scorecard"
-                  >
-                    <Plus className="h-4 w-4 mr-2" />
-                    {showCreateCard ? "Cancel" : "New Scorecard"}
-                  </Button>
+                  <div className="flex gap-2">
+                    <Button
+                      onClick={() => setLocation("/scorecards/line-items")}
+                      variant="outline"
+                      data-testid="button-manage-line-items"
+                    >
+                      <Settings className="h-4 w-4 mr-2" />
+                      Manage Line Items
+                    </Button>
+                    <Button
+                      onClick={() => setShowCreateCard(!showCreateCard)}
+                      data-testid="button-toggle-create-scorecard"
+                    >
+                      <Plus className="h-4 w-4 mr-2" />
+                      {showCreateCard ? "Cancel" : "New Scorecard"}
+                    </Button>
+                  </div>
                 </div>
               </div>
 
-              {/* Quick Create Scorecard */}
-              {showCreateCard && (
-                <Card className="border-dashed border-2 border-muted-foreground/20 bg-muted/10">
-                  <CardContent className="p-6">
-                    <div className="flex flex-col gap-4">
-                      <div className="flex items-center space-x-2 text-muted-foreground">
-                        <Plus className="h-4 w-4" />
-                        <span className="text-sm font-medium">Quick Scorecard</span>
-                      </div>
-                      
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                        <div className="md:col-span-2">
-                          <Input
-                            placeholder="Scorecard name..."
-                            value={quickScorecardName}
-                            onChange={(e) => setQuickScorecardName(e.target.value)}
-                            data-testid="input-quick-scorecard-name"
-                            onKeyPress={(e) => {
-                              if (e.key === 'Enter') {
-                                handleCreateScorecard();
-                              }
-                            }}
-                          />
+              {/* Sticky Filter Bar */}
+              {scorecards && scorecards.length > 0 && (
+                <div className="sticky top-0 z-10 bg-background border-b px-4 md:px-6 py-3">
+                  <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                    <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 flex-wrap">
+                      {/* Period Filter */}
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm text-muted-foreground">Filter:</span>
+                        <div className="flex flex-wrap gap-2">
+                          <Button
+                            variant={periodFilter === "all" ? "default" : "outline"}
+                            size="sm"
+                            onClick={() => setPeriodFilter("all")}
+                            data-testid="button-filter-all"
+                          >
+                            All
+                          </Button>
+                          <Button
+                            variant={periodFilter === "daily" ? "default" : "outline"}
+                            size="sm"
+                            onClick={() => setPeriodFilter("daily")}
+                            data-testid="button-filter-daily"
+                          >
+                            Daily
+                          </Button>
+                          <Button
+                            variant={periodFilter === "weekly" ? "default" : "outline"}
+                            size="sm"
+                            onClick={() => setPeriodFilter("weekly")}
+                            data-testid="button-filter-weekly"
+                          >
+                            Weekly
+                          </Button>
+                          <Button
+                            variant={periodFilter === "monthly" ? "default" : "outline"}
+                            size="sm"
+                            onClick={() => setPeriodFilter("monthly")}
+                            data-testid="button-filter-monthly"
+                          >
+                            Monthly
+                          </Button>
+                          <Button
+                            variant={periodFilter === "quarterly" ? "default" : "outline"}
+                            size="sm"
+                            onClick={() => setPeriodFilter("quarterly")}
+                            data-testid="button-filter-quarterly"
+                          >
+                            Quarterly
+                          </Button>
+                          <Button
+                            variant={periodFilter === "annual" ? "default" : "outline"}
+                            size="sm"
+                            onClick={() => setPeriodFilter("annual")}
+                            data-testid="button-filter-annual"
+                          >
+                            Annual
+                          </Button>
                         </div>
-                        
-                        <Select value={quickScorecardPeriod} onValueChange={setQuickScorecardPeriod}>
-                          <SelectTrigger data-testid="select-quick-scorecard-period">
-                            <SelectValue placeholder="Period" />
+                      </div>
+
+                      {/* Period Count Selector */}
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm text-muted-foreground">Show:</span>
+                        <Select value={periodCount.toString()} onValueChange={(value) => setPeriodCount(parseInt(value))}>
+                          <SelectTrigger className="w-[140px] h-9" data-testid="select-period-count">
+                            <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
-                            {periodOptions.map(option => (
-                              <SelectItem key={option.value} value={option.value}>
-                                {option.label}
-                              </SelectItem>
-                            ))}
+                            <SelectItem value="10">10 periods</SelectItem>
+                            <SelectItem value="20">20 periods</SelectItem>
+                            <SelectItem value="30">30 periods</SelectItem>
+                            <SelectItem value="52">52 periods</SelectItem>
+                            <SelectItem value="90">90 periods</SelectItem>
                           </SelectContent>
                         </Select>
                       </div>
+                    </div>
 
-                      <div className="flex justify-end">
-                        <Button 
-                          onClick={handleCreateScorecard}
-                          disabled={!quickScorecardName.trim() || !quickScorecardPeriod || createScorecardMutation.isPending}
-                          data-testid="button-create-scorecard"
-                          className="min-w-24"
+                    {/* Sort Buttons */}
+                    {scorecards.length > 1 && (
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm text-muted-foreground">Sort:</span>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={handleSortDailyToAnnual}
+                          data-testid="button-sort-daily-annual"
                         >
-                          {createScorecardMutation.isPending ? "Creating..." : "Create Scorecard"}
+                          <ArrowDownAZ className="h-4 w-4 mr-1" />
+                          Daily → Annual
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={handleSortAnnualToDaily}
+                          data-testid="button-sort-annual-daily"
+                        >
+                          <ArrowUpAZ className="h-4 w-4 mr-1" />
+                          Annual → Daily
                         </Button>
                       </div>
-                    </div>
-                  </CardContent>
-                </Card>
-              )}
-
-              {/* Filter and Sort Controls */}
-              {scorecards && scorecards.length > 0 && (
-                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-                  <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 flex-wrap">
-                    {/* Period Filter */}
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm text-muted-foreground">Filter:</span>
-                      <div className="flex flex-wrap gap-2">
-                        <Button
-                          variant={periodFilter === "all" ? "default" : "outline"}
-                          size="sm"
-                          onClick={() => setPeriodFilter("all")}
-                          data-testid="button-filter-all"
-                        >
-                          All
-                        </Button>
-                        <Button
-                          variant={periodFilter === "daily" ? "default" : "outline"}
-                          size="sm"
-                          onClick={() => setPeriodFilter("daily")}
-                          data-testid="button-filter-daily"
-                        >
-                          Daily
-                        </Button>
-                        <Button
-                          variant={periodFilter === "weekly" ? "default" : "outline"}
-                          size="sm"
-                          onClick={() => setPeriodFilter("weekly")}
-                          data-testid="button-filter-weekly"
-                        >
-                          Weekly
-                        </Button>
-                        <Button
-                          variant={periodFilter === "monthly" ? "default" : "outline"}
-                          size="sm"
-                          onClick={() => setPeriodFilter("monthly")}
-                          data-testid="button-filter-monthly"
-                        >
-                          Monthly
-                        </Button>
-                        <Button
-                          variant={periodFilter === "quarterly" ? "default" : "outline"}
-                          size="sm"
-                          onClick={() => setPeriodFilter("quarterly")}
-                          data-testid="button-filter-quarterly"
-                        >
-                          Quarterly
-                        </Button>
-                        <Button
-                          variant={periodFilter === "annual" ? "default" : "outline"}
-                          size="sm"
-                          onClick={() => setPeriodFilter("annual")}
-                          data-testid="button-filter-annual"
-                        >
-                          Annual
-                        </Button>
-                      </div>
-                    </div>
-
-                    {/* Period Count Selector */}
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm text-muted-foreground">Show:</span>
-                      <Select value={periodCount.toString()} onValueChange={(value) => setPeriodCount(parseInt(value))}>
-                        <SelectTrigger className="w-[140px] h-9" data-testid="select-period-count">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="10">10 periods</SelectItem>
-                          <SelectItem value="20">20 periods</SelectItem>
-                          <SelectItem value="30">30 periods</SelectItem>
-                          <SelectItem value="52">52 periods</SelectItem>
-                          <SelectItem value="90">90 periods</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
+                    )}
                   </div>
-
-                  {/* Sort Buttons */}
-                  {scorecards.length > 1 && (
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm text-muted-foreground">Sort:</span>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={handleSortDailyToAnnual}
-                        data-testid="button-sort-daily-annual"
-                      >
-                        <ArrowDownAZ className="h-4 w-4 mr-1" />
-                        Daily → Annual
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={handleSortAnnualToDaily}
-                        data-testid="button-sort-annual-daily"
-                      >
-                        <ArrowUpAZ className="h-4 w-4 mr-1" />
-                        Annual → Daily
-                      </Button>
-                    </div>
-                  )}
                 </div>
               )}
 
-              {/* Scorecards List */}
-              <div className="space-y-4">
+              {/* Scrollable Content Area */}
+              <div className="flex-1 overflow-y-auto overscroll-behavior-y-auto p-4 md:p-6 space-y-6">
+                {/* Quick Create Scorecard */}
+                {showCreateCard && (
+                  <Card className="border-dashed border-2 border-muted-foreground/20 bg-muted/10">
+                    <CardContent className="p-6">
+                      <div className="flex flex-col gap-4">
+                        <div className="flex items-center space-x-2 text-muted-foreground">
+                          <Plus className="h-4 w-4" />
+                          <span className="text-sm font-medium">Quick Scorecard</span>
+                        </div>
+                        
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                          <div className="md:col-span-2">
+                            <Input
+                              placeholder="Scorecard name..."
+                              value={quickScorecardName}
+                              onChange={(e) => setQuickScorecardName(e.target.value)}
+                              data-testid="input-quick-scorecard-name"
+                              onKeyPress={(e) => {
+                                if (e.key === 'Enter') {
+                                  handleCreateScorecard();
+                                }
+                              }}
+                            />
+                          </div>
+                          
+                          <Select value={quickScorecardPeriod} onValueChange={setQuickScorecardPeriod}>
+                            <SelectTrigger data-testid="select-quick-scorecard-period">
+                              <SelectValue placeholder="Period" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {periodOptions.map(option => (
+                                <SelectItem key={option.value} value={option.value}>
+                                  {option.label}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+
+                        <div className="flex justify-end">
+                          <Button 
+                            onClick={handleCreateScorecard}
+                            disabled={!quickScorecardName.trim() || !quickScorecardPeriod || createScorecardMutation.isPending}
+                            data-testid="button-create-scorecard"
+                            className="min-w-24"
+                          >
+                            {createScorecardMutation.isPending ? "Creating..." : "Create Scorecard"}
+                          </Button>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                )}
+
+                {/* Scorecards List */}
+                <div className="space-y-4">
                 {isLoading ? (
                   <div className="text-center py-12">
                     <BarChart3 className="h-12 w-12 text-muted-foreground/50 mx-auto mb-4 animate-pulse" />
@@ -1725,19 +1732,19 @@ export default function ScorecardsPage() {
                             {/* Desktop table view - hidden on mobile */}
                             <div className="hidden md:block overflow-x-auto">
                               <table className="w-full border-collapse table-fixed" style={{ minWidth: '800px' }}>
-                              <thead>
+                              <thead className="sticky top-0 z-10 bg-card">
                                 <tr className="border-b">
-                                  <th className="text-center p-3 font-medium" style={{ width: '40px' }}>
+                                  <th className="text-center p-3 font-medium sticky left-0 z-40 bg-card" style={{ width: '40px' }}>
                                     <GripVertical className="h-4 w-4 text-muted-foreground mx-auto" />
                                   </th>
-                                  <th className="text-center p-3 font-medium" style={{ width: '50px' }}>
+                                  <th className="text-center p-3 font-medium sticky left-[40px] z-30 bg-card" style={{ width: '50px' }}>
                                     <Checkbox
                                       checked={selectAllMode && assignments[scorecard.id]?.length > 0}
                                       onCheckedChange={(checked) => handleSelectAllAssignments(scorecard.id, checked as boolean)}
                                       data-testid={`checkbox-select-all-${scorecard.id}`}
                                     />
                                   </th>
-                                  <th className="text-left p-3 font-medium" style={{ width: '250px' }}>
+                                  <th className="text-left p-3 font-medium sticky left-[90px] z-20 bg-card shadow-[2px_0_5px_-2px_rgba(0,0,0,0.1)]" style={{ width: '250px' }}>
                                     Measurable
                                   </th>
                                   {/* Add Total column if any measurable has showTotal enabled */}
@@ -1785,14 +1792,14 @@ export default function ScorecardsPage() {
                                   <tbody>
                                     {assignments[scorecard.id].sort((a: any, b: any) => (a.sortOrder || 0) - (b.sortOrder || 0)).map((assignment: any) => (
                                       <SortableLineItemRow key={assignment.id} assignment={assignment}>
-                                        <td className="p-3 text-center">
+                                        <td className="p-3 text-center sticky left-[40px] z-20 bg-card group-hover:bg-muted/50">
                                           <Checkbox
                                             checked={selectedAssignments.includes(assignment.id)}
                                             onCheckedChange={(checked) => handleSelectAssignment(assignment.id, checked as boolean)}
                                             data-testid={`checkbox-assignment-${assignment.id}`}
                                           />
                                         </td>
-                                    <td className="p-3">
+                                    <td className="p-3 sticky left-[90px] z-10 bg-card group-hover:bg-muted/50 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.1)]">
                                       <div className="flex items-center gap-3">
                                         {getUnitIcon(assignment.lineItem.unitType || 'number')}
                                         {(() => {
@@ -2104,6 +2111,9 @@ export default function ScorecardsPage() {
                   </div>
                 )}
               </div>
+              {/* End of Scorecards List */}
+              </div>
+              {/* End of Scrollable Content Area */}
             </div>
           )}
         </main>
