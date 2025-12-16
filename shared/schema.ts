@@ -308,7 +308,6 @@ export const notifications = pgTable("notifications", {
   title: text("title").notNull(),
   message: text("message").notNull(),
   read: boolean("read").default(false),
-  archived: boolean("archived").default(false),
   relatedEntityId: varchar("related_entity_id"), // ID of the todo, issue, etc.
   relatedEntityType: text("related_entity_type"), // 'todo', 'issue', 'goal', etc.
   createdAt: timestamp("created_at").defaultNow(),

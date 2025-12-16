@@ -308,8 +308,6 @@ export interface IStorage {
   markNotificationAsRead(notificationId: string): Promise<Notification>;
   markAllNotificationsAsRead(userId: string): Promise<void>;
   getUnreadNotificationCount(userId: string): Promise<number>;
-  archiveNotification(notificationId: string): Promise<Notification>;
-  archiveAllReadNotifications(userId: string): Promise<void>;
 
   // Follower methods
   followEntity(userId: string, entityType: string, entityId: string): Promise<Follower>;
@@ -3566,7 +3564,7 @@ export class DatabaseStorage implements IStorage {
     return await db
       .select()
       .from(notifications)
-      .where(and(eq(notifications.userId, userId), eq(notifications.archived, false)))
+      .where(eq(notifications.userId, userId))
       .orderBy(desc(notifications.createdAt));
   }
 
@@ -3591,31 +3589,15 @@ export class DatabaseStorage implements IStorage {
     await db
       .update(notifications)
       .set({ read: true })
-      .where(and(eq(notifications.userId, userId), eq(notifications.read, false), eq(notifications.archived, false)));
+      .where(and(eq(notifications.userId, userId), eq(notifications.read, false)));
   }
 
   async getUnreadNotificationCount(userId: string): Promise<number> {
     const [result] = await db
       .select({ count: count() })
       .from(notifications)
-      .where(and(eq(notifications.userId, userId), eq(notifications.read, false), eq(notifications.archived, false)));
+      .where(and(eq(notifications.userId, userId), eq(notifications.read, false)));
     return result.count;
-  }
-
-  async archiveNotification(notificationId: string): Promise<Notification> {
-    const [result] = await db
-      .update(notifications)
-      .set({ archived: true })
-      .where(eq(notifications.id, notificationId))
-      .returning();
-    return result;
-  }
-
-  async archiveAllReadNotifications(userId: string): Promise<void> {
-    await db
-      .update(notifications)
-      .set({ archived: true })
-      .where(and(eq(notifications.userId, userId), eq(notifications.read, true), eq(notifications.archived, false)));
   }
 
   // Follower methods

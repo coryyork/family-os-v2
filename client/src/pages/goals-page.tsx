@@ -1415,7 +1415,7 @@ export default function GoalsPage() {
                                   </span>
                                 </div>
                                 
-                                {/* Inline Status Selector - Color Ball Only */}
+                                {/* Inline Status Selector */}
                                 <div className="col-span-2" onClick={(e) => e.stopPropagation()}>
                                   {(() => {
                                     const currentStatus = statusOptions.find(s => s.value === (goal.status || 'on_track'));
@@ -1425,16 +1425,25 @@ export default function GoalsPage() {
                                         onValueChange={(value) => updateGoalStatusMutation.mutate({ goalId: goal.id, status: value })}
                                       >
                                         <SelectTrigger 
-                                          className="h-7 w-auto border-0 bg-transparent p-1"
+                                          className={`h-7 w-full text-xs font-medium border-0 ${
+                                            goal.status === 'completed' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400' :
+                                            goal.status === 'off_track' ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400' :
+                                            goal.status === 'failed' ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400' :
+                                            goal.status === 'archived' ? 'bg-slate-100 text-slate-700 dark:bg-slate-900/30 dark:text-slate-400' :
+                                            'bg-cyan-100 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400'
+                                          }`}
                                           data-testid={`status-select-${goal.id}`}
                                         >
-                                          <div className={`w-3 h-3 rounded-full flex-shrink-0 ${currentStatus?.color || 'bg-cyan-500'}`} />
+                                          <div className="flex items-center gap-1 truncate">
+                                            <div className={`w-2 h-2 rounded-full flex-shrink-0 ${currentStatus?.color || 'bg-cyan-500'}`} />
+                                            <span className="truncate">{currentStatus?.label || 'On Track'}</span>
+                                          </div>
                                         </SelectTrigger>
                                         <SelectContent>
                                           {statusOptions.filter(s => s.value !== 'archived').map(status => (
                                             <SelectItem key={status.value} value={status.value}>
                                               <div className="flex items-center gap-2">
-                                                <div className={`w-3 h-3 rounded-full ${status.color}`} />
+                                                <div className={`w-2 h-2 rounded-full ${status.color}`} />
                                                 <span>{status.label}</span>
                                               </div>
                                             </SelectItem>

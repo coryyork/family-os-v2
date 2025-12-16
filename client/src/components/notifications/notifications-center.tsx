@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { Bell, BellRing, X, Check, Clock, ArrowRight, BarChart3, Archive } from "lucide-react";
+import { Bell, BellRing, X, Check, Clock, ArrowRight, BarChart3 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Popover,
@@ -116,40 +116,7 @@ export function NotificationsCenter() {
     },
   });
 
-  // Archive single notification
-  const archiveNotificationMutation = useMutation({
-    mutationFn: async (notificationId: string) => {
-      const response = await fetch(`/api/notifications/${notificationId}/archive`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-      });
-      if (!response.ok) throw new Error('Failed to archive notification');
-      return response.json();
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/notifications"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/notifications/unread-count"] });
-    },
-  });
-
-  // Archive all read notifications
-  const archiveAllReadMutation = useMutation({
-    mutationFn: async () => {
-      const response = await fetch("/api/notifications/archive-all-read", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-      });
-      if (!response.ok) throw new Error('Failed to archive all read notifications');
-      return response.json();
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/notifications"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/notifications/unread-count"] });
-    },
-  });
-
   const unreadNotifications = notifications.filter(n => !n.read);
-  const readNotifications = notifications.filter(n => n.read);
 
   return (
     <Popover open={isOpen} onOpenChange={setIsOpen}>
@@ -179,34 +146,19 @@ export function NotificationsCenter() {
       >
         <div className="flex items-center justify-between p-4 border-b border-cyan-500/20">
           <h3 className="font-semibold text-cyan-400 text-lg">Notifications</h3>
-          <div className="flex items-center gap-1">
-            {unreadNotifications.length > 0 && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => markAllAsReadMutation.mutate()}
-                disabled={markAllAsReadMutation.isPending}
-                className="text-cyan-400 hover:text-cyan-300 hover:bg-cyan-500/10 text-xs px-2"
-                data-testid="button-mark-all-read"
-              >
-                <Check className="h-3 w-3 mr-1" />
-                Mark all read
-              </Button>
-            )}
-            {readNotifications.length > 0 && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => archiveAllReadMutation.mutate()}
-                disabled={archiveAllReadMutation.isPending}
-                className="text-gray-400 hover:text-gray-300 hover:bg-gray-500/10 text-xs px-2"
-                data-testid="button-archive-all-read"
-              >
-                <Archive className="h-3 w-3 mr-1" />
-                Archive read
-              </Button>
-            )}
-          </div>
+          {unreadNotifications.length > 0 && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => markAllAsReadMutation.mutate()}
+              disabled={markAllAsReadMutation.isPending}
+              className="text-cyan-400 hover:text-cyan-300 hover:bg-cyan-500/10"
+              data-testid="button-mark-all-read"
+            >
+              <Check className="h-4 w-4 mr-1" />
+              Mark all read
+            </Button>
+          )}
         </div>
         
         <div className="max-h-96 overflow-y-auto">
@@ -228,9 +180,7 @@ export function NotificationsCenter() {
                   key={notification.id}
                   notification={notification}
                   onMarkAsRead={markAsReadMutation.mutate}
-                  onArchive={archiveNotificationMutation.mutate}
                   isMarking={markAsReadMutation.isPending}
-                  isArchiving={archiveNotificationMutation.isPending}
                 />
               ))}
             </div>
@@ -244,9 +194,7 @@ export function NotificationsCenter() {
 interface NotificationItemProps {
   notification: Notification;
   onMarkAsRead: (id: string) => void;
-  onArchive: (id: string) => void;
   isMarking: boolean;
-  isArchiving: boolean;
 }
 
 // Helper function to generate navigation URLs based on notification type and related entity
@@ -274,7 +222,7 @@ const getNotificationUrl = (notification: Notification): string | null => {
   }
 };
 
-function NotificationItem({ notification, onMarkAsRead, onArchive, isMarking, isArchiving }: NotificationItemProps) {
+function NotificationItem({ notification, onMarkAsRead, isMarking }: NotificationItemProps) {
   const timeAgo = getTimeAgo(notification.createdAt ? new Date(notification.createdAt) : new Date());
   const [, setLocation] = useLocation();
   const navigationUrl = getNotificationUrl(notification);
@@ -348,38 +296,21 @@ function NotificationItem({ notification, onMarkAsRead, onArchive, isMarking, is
           </div>
         </div>
         
-        <div className="flex items-center gap-1 flex-shrink-0">
-          {!notification.read && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={(e) => {
-                e.stopPropagation();
-                onMarkAsRead(notification.id);
-              }}
-              disabled={isMarking}
-              className="h-7 w-7 p-0 hover:bg-cyan-500/20 text-cyan-400 hover:text-cyan-300"
-              data-testid={`button-mark-read-${notification.id}`}
-              title="Mark as read"
-            >
-              <Check className="h-3.5 w-3.5" />
-            </Button>
-          )}
+        {!notification.read && (
           <Button
             variant="ghost"
             size="sm"
             onClick={(e) => {
               e.stopPropagation();
-              onArchive(notification.id);
+              onMarkAsRead(notification.id);
             }}
-            disabled={isArchiving}
-            className="h-7 w-7 p-0 hover:bg-gray-500/20 text-gray-400 hover:text-gray-300"
-            data-testid={`button-archive-${notification.id}`}
-            title="Archive"
+            disabled={isMarking}
+            className="h-8 w-8 p-0 hover:bg-cyan-500/20 text-cyan-400 hover:text-cyan-300"
+            data-testid={`button-mark-read-${notification.id}`}
           >
-            <Archive className="h-3.5 w-3.5" />
+            <Check className="h-4 w-4" />
           </Button>
-        </div>
+        )}
       </div>
     </div>
   );
