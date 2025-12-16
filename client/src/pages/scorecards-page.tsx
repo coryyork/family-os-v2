@@ -1730,9 +1730,9 @@ export default function ScorecardsPage() {
                             </div>
 
                             {/* Desktop table view - hidden on mobile */}
-                            <div className="hidden md:block overflow-x-auto">
+                            <div className="hidden md:block overflow-auto max-h-[70vh]">
                               <table className="w-full border-collapse table-fixed" style={{ minWidth: '800px' }}>
-                              <thead className="sticky top-0 z-10 bg-card">
+                              <thead className="sticky top-0 z-50 bg-card">
                                 <tr className="border-b">
                                   <th className="text-center p-3 font-medium sticky left-0 z-40 bg-card" style={{ width: '40px' }}>
                                     <GripVertical className="h-4 w-4 text-muted-foreground mx-auto" />
