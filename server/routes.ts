@@ -6830,6 +6830,84 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // AI-powered scorecard metrics summary using GPT-5.2
+  app.post("/api/scorecards/ai-summary", requireAuth, async (req, res, next) => {
+    try {
+      const { metrics } = req.body;
+      
+      if (!metrics || !Array.isArray(metrics) || metrics.length === 0) {
+        res.status(400).json({ error: "No metrics data provided" });
+        return;
+      }
+
+      // Sanitize helper - remove special characters and limit length to prevent prompt injection
+      const sanitize = (str: string | null | undefined, maxLen = 100): string => {
+        if (!str) return 'N/A';
+        return String(str)
+          .replace(/[<>{}[\]\\]/g, '') // Remove potential injection chars
+          .replace(/\n/g, ' ')         // Remove newlines
+          .trim()
+          .slice(0, maxLen);
+      };
+
+      // Limit to 50 metrics max to prevent excessive token usage
+      const limitedMetrics = metrics.slice(0, 50);
+
+      // Format the metrics data for the AI prompt with sanitization
+      const metricsDescription = limitedMetrics.map((m: any) => {
+        const title = sanitize(m.title, 80);
+        const currentValue = m.currentValue !== null && m.currentValue !== undefined ? sanitize(String(m.currentValue), 20) : 'N/A';
+        const goal = m.goal !== null && m.goal !== undefined ? sanitize(String(m.goal), 20) : 'not set';
+        const trend = m.trend ? `(trend: ${m.trend > 0 ? '+' : ''}${Math.round(m.trend)}%)` : '';
+        const goalStatus = m.goal !== null && m.currentValue !== null ? (m.currentValue >= m.goal ? 'on track' : 'below goal') : '';
+        return `- ${title}: Current ${currentValue}, Goal: ${goal} ${goalStatus} ${trend}`;
+      }).join('\n');
+
+      const prompt = `You are a business analyst providing a concise summary of scorecard metrics for a team meeting.
+
+Analyze these metrics and provide a brief, actionable summary (2-3 sentences max):
+
+${metricsDescription}
+
+Focus on:
+1. Key wins or metrics exceeding goals
+2. Areas needing attention (metrics below goal)
+3. Notable trends
+
+Keep the tone professional but conversational. Be specific about which metrics you're referencing. If data is limited, acknowledge that briefly.`;
+
+      const generateSummary = async (model: string): Promise<string> => {
+        const completion = await openai.chat.completions.create({
+          model,
+          messages: [
+            { role: "system", content: "You are a concise business analyst. Provide brief, actionable insights." },
+            { role: "user", content: prompt }
+          ],
+          max_tokens: 300,
+          temperature: 0.7
+        });
+        return completion.choices[0]?.message?.content || "Unable to generate summary at this time.";
+      };
+
+      try {
+        const summary = await generateSummary("gpt-5.2-chat-latest");
+        res.json({ summary });
+      } catch (primaryError: any) {
+        // If GPT-5.2 isn't available, fallback to GPT-4o
+        if (primaryError?.code === 'model_not_found' || primaryError?.message?.includes('model')) {
+          console.log('GPT-5.2 not available, falling back to GPT-4o');
+          const summary = await generateSummary("gpt-4o");
+          res.json({ summary });
+        } else {
+          throw primaryError;
+        }
+      }
+    } catch (error: any) {
+      console.error('AI summary error:', error);
+      res.status(500).json({ error: "Failed to generate AI summary. Please try again." });
+    }
+  });
+
   app.post("/api/scorecard-entries", requireAuth, async (req, res, next) => {
     try {
       const validatedData = insertScorecardEntrySchema.parse(req.body);

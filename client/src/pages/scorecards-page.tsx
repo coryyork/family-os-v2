@@ -15,7 +15,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
-import { ClipboardList, Plus, Eye, Trash2, Settings, BarChart3, X, Target, TrendingUp, DollarSign, Hash, Percent, Clock, CheckCircle, MoreHorizontal, User, GripVertical, ArrowDownAZ, ArrowUpAZ, Copy } from "lucide-react";
+import { ClipboardList, Plus, Eye, Trash2, Settings, BarChart3, X, Target, TrendingUp, DollarSign, Hash, Percent, Clock, CheckCircle, MoreHorizontal, User, GripVertical, ArrowDownAZ, ArrowUpAZ, Copy, Sparkles, RefreshCw, ChevronDown, ChevronUp } from "lucide-react";
 import { Scorecard, ScorecardLineItem, ScorecardEntry } from "@shared/schema";
 import { format, subDays, subWeeks, subMonths, startOfWeek, endOfWeek, startOfMonth, endOfMonth, startOfDay, endOfDay, startOfQuarter, endOfQuarter, startOfYear, endOfYear } from "date-fns";
 import { apiRequest } from "@/lib/queryClient";
@@ -306,6 +306,10 @@ export default function ScorecardsPage() {
   
   // Delete confirmation state
   const [scorecardToDelete, setScorecardToDelete] = useState<Scorecard | null>(null);
+  
+  // AI Summary state
+  const [aiSummary, setAiSummary] = useState<string>("");
+  const [showAiSummary, setShowAiSummary] = useState(true);
   
   // Drag and drop sensors for line items
   const lineItemSensors = useSensors(
@@ -1158,6 +1162,104 @@ export default function ScorecardsPage() {
     },
   });
 
+  // AI Summary mutation
+  const aiSummaryMutation = useMutation({
+    mutationFn: async (metrics: any[]) => {
+      return await apiRequest("POST", `/api/scorecards/ai-summary`, { metrics });
+    },
+    onSuccess: (data: any) => {
+      setAiSummary(data.summary);
+    },
+    onError: (error) => {
+      console.error("Failed to generate AI summary:", error);
+      setAiSummary(""); // Clear stale summary on error
+      toast({
+        title: "Error",
+        description: "Failed to generate AI summary. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Generate AI summary from current metrics
+  const generateAiSummary = () => {
+    // Guard: ensure data is loaded before generating
+    if (!sortedScorecard || sortedScorecard.length === 0) {
+      toast({
+        title: "No data",
+        description: "No scorecards available to summarize.",
+        variant: "destructive",
+      });
+      return;
+    }
+    
+    // Check if assignments are loaded
+    const hasAssignments = sortedScorecard.some(sc => assignments[sc.id]?.length > 0);
+    if (!hasAssignments) {
+      toast({
+        title: "No metrics",
+        description: "No metrics found to summarize. Add some measurables first.",
+        variant: "destructive",
+      });
+      return;
+    }
+    
+    const allMetrics: any[] = [];
+    
+    sortedScorecard.forEach((scorecard) => {
+      const scorecardAssignments = assignments[scorecard.id] || [];
+      
+      scorecardAssignments.forEach((assignment: any) => {
+        const lineItem = assignment.lineItem;
+        if (!lineItem) return;
+        
+        const periods = generateDatePeriods(scorecard.period, periodCount);
+        
+        // Calculate current value (most recent period with data)
+        let currentValue: number | null = null;
+        let previousValue: number | null = null;
+        
+        for (let i = 0; i < Math.min(2, periods.length); i++) {
+          const period = periods[i];
+          const existingEntry = entries.find((e: any) => 
+            e.lineItemId === lineItem.id && 
+            e.periodStart.slice(0, 10) === period.dateKey
+          );
+          const value = parseFloat(existingEntry?.value || dailyData[`${lineItem.id}-${period.dateKey}`] || '');
+          
+          if (!isNaN(value)) {
+            if (i === 0) currentValue = value;
+            else previousValue = value;
+          }
+        }
+        
+        // Calculate trend
+        let trend: number | null = null;
+        if (currentValue !== null && previousValue !== null && previousValue !== 0) {
+          trend = Math.round(((currentValue - previousValue) / previousValue) * 100);
+        }
+        
+        allMetrics.push({
+          title: lineItem.title,
+          currentValue,
+          goal: lineItem.goalValue ? parseFloat(lineItem.goalValue) : null,
+          trend,
+          period: scorecard.period,
+        });
+      });
+    });
+    
+    if (allMetrics.length > 0) {
+      aiSummaryMutation.mutate(allMetrics);
+    } else {
+      toast({
+        title: "No data",
+        description: "No metric data found to analyze.",
+        variant: "destructive",
+      });
+    }
+  };
+
   const handleCopyMetric = () => {
     if (!lineItemToCopy || copyTargetScorecards.length === 0) return;
     
@@ -1430,6 +1532,63 @@ export default function ScorecardsPage() {
                       </div>
                     )}
                   </div>
+                </div>
+              )}
+
+              {/* AI Summary Panel */}
+              {scorecards && scorecards.length > 0 && (
+                <div className="border-b px-4 md:px-6 py-3 bg-gradient-to-r from-purple-50/50 to-blue-50/50 dark:from-purple-950/20 dark:to-blue-950/20">
+                  <div className="flex items-center justify-between">
+                    <button
+                      onClick={() => setShowAiSummary(!showAiSummary)}
+                      className="flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
+                      data-testid="button-toggle-ai-summary"
+                    >
+                      <Sparkles className="h-4 w-4 text-purple-500" />
+                      <span>AI Summary</span>
+                      {showAiSummary ? (
+                        <ChevronUp className="h-4 w-4" />
+                      ) : (
+                        <ChevronDown className="h-4 w-4" />
+                      )}
+                    </button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={generateAiSummary}
+                      disabled={aiSummaryMutation.isPending}
+                      className="gap-2"
+                      data-testid="button-generate-ai-summary"
+                    >
+                      {aiSummaryMutation.isPending ? (
+                        <>
+                          <RefreshCw className="h-4 w-4 animate-spin" />
+                          <span className="hidden sm:inline">Analyzing...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Sparkles className="h-4 w-4" />
+                          <span className="hidden sm:inline">Generate Summary</span>
+                        </>
+                      )}
+                    </Button>
+                  </div>
+                  
+                  {showAiSummary && (
+                    <div className="mt-3">
+                      {aiSummary ? (
+                        <div className="bg-white/80 dark:bg-gray-900/80 rounded-lg p-4 border border-purple-200/50 dark:border-purple-800/50">
+                          <p className="text-sm text-foreground leading-relaxed" data-testid="text-ai-summary">
+                            {aiSummary}
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="text-center py-4 text-sm text-muted-foreground">
+                          <p>Click "Generate Summary" to get AI-powered insights about your metrics.</p>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
 
