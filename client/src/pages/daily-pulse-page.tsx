@@ -43,6 +43,7 @@ interface TimeSummary {
 interface PendingMetric {
   lineItem: ScorecardLineItem;
   lastEntry: ScorecardEntry | null;
+  todayEntry: ScorecardEntry | null;
   needsUpdate: boolean;
 }
 
@@ -767,16 +768,26 @@ export default function DailyPulsePage() {
             </Card>
           )}
 
-          {/* Pending Metrics Section */}
+          {/* Daily Metrics Section */}
           {!contextLoading && pulseContext && pulseContext.pendingMetrics.length > 0 && (
             <Card className="mb-4">
               <CardHeader className="pb-3">
                 <div className="flex items-center gap-2">
                   <BarChart3 className="h-5 w-5 text-blue-500" />
-                  <CardTitle className="text-lg" data-testid="title-pending-metrics">Update Your Daily Metrics</CardTitle>
+                  <CardTitle className="text-lg" data-testid="title-pending-metrics">Your Daily Metrics</CardTitle>
                 </div>
                 <CardDescription>
-                  You have {pulseContext.pendingMetrics.length} metric{pulseContext.pendingMetrics.length !== 1 ? 's' : ''} that need updating today
+                  {(() => {
+                    const needsUpdate = pulseContext.pendingMetrics.filter(m => m.needsUpdate).length;
+                    const alreadyUpdated = pulseContext.pendingMetrics.length - needsUpdate;
+                    if (needsUpdate > 0 && alreadyUpdated > 0) {
+                      return `${needsUpdate} metric${needsUpdate !== 1 ? 's' : ''} need${needsUpdate === 1 ? 's' : ''} updating, ${alreadyUpdated} already updated today`;
+                    } else if (needsUpdate > 0) {
+                      return `${needsUpdate} metric${needsUpdate !== 1 ? 's' : ''} need${needsUpdate === 1 ? 's' : ''} updating today`;
+                    } else {
+                      return `All ${alreadyUpdated} metric${alreadyUpdated !== 1 ? 's' : ''} updated today`;
+                    }
+                  })()}
                 </CardDescription>
               </CardHeader>
               <CardContent className="pt-0">
@@ -784,15 +795,26 @@ export default function DailyPulsePage() {
                   {pulseContext.pendingMetrics.map((metric) => (
                     <div 
                       key={metric.lineItem.id}
-                      className="flex items-center gap-3 p-3 rounded-lg border bg-card"
+                      className={`flex items-center gap-3 p-3 rounded-lg border ${
+                        metric.todayEntry 
+                          ? 'bg-green-50 dark:bg-green-950/20 border-green-200 dark:border-green-800' 
+                          : 'bg-card'
+                      }`}
                       data-testid={`metric-row-${metric.lineItem.id}`}
                     >
                       <div className="flex-1 min-w-0">
-                        <div className="font-medium truncate">{metric.lineItem.title}</div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-medium truncate">{metric.lineItem.title}</span>
+                          {metric.todayEntry && (
+                            <Badge variant="secondary" className="text-xs bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-300">
+                              Today: {metric.todayEntry.value}
+                            </Badge>
+                          )}
+                        </div>
                         {metric.lineItem.description && (
                           <div className="text-sm text-muted-foreground truncate">{metric.lineItem.description}</div>
                         )}
-                        {metric.lastEntry && (
+                        {!metric.todayEntry && metric.lastEntry && (
                           <div className="text-xs text-muted-foreground mt-1">
                             Last: {metric.lastEntry.value} on {format(new Date(metric.lastEntry.periodStart), "MMM d")}
                           </div>
@@ -801,7 +823,7 @@ export default function DailyPulsePage() {
                       <div className="flex items-center gap-2">
                         <Input
                           type="text"
-                          placeholder={metric.lineItem.goalValue || "Value"}
+                          placeholder={metric.todayEntry ? metric.todayEntry.value : (metric.lineItem.goalValue || "Value")}
                           className="w-24 text-center"
                           value={metricValues[metric.lineItem.id] || ''}
                           onChange={(e) => setMetricValues(prev => ({

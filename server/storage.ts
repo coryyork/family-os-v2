@@ -5619,24 +5619,29 @@ export class DatabaseStorage implements IStorage {
       .from(scorecardEntries)
       .where(whereConditions);
     
-    // Find matching entry by date comparison
+    // Find matching entry by date comparison using UTC for consistency
     const periodStart = new Date(entry.periodStart);
     const periodEnd = new Date(entry.periodEnd);
     
-    // Filter to only daily entries (where periodStart and periodEnd are on the same day)
+    // Helper function to get UTC date string for consistent comparison
+    const getUTCDateString = (d: Date): string => {
+      return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+    };
+    
+    // Filter to only daily entries (where periodStart and periodEnd are on the same UTC day)
     // This prevents matching rollup entries which span multiple days
     const dailyEntries = existingEntries.filter(e => {
       const entryStart = new Date(e.periodStart);
       const entryEnd = new Date(e.periodEnd);
-      return entryStart.toDateString() === entryEnd.toDateString();
+      return getUTCDateString(entryStart) === getUTCDateString(entryEnd);
     });
     
     const existingEntry = dailyEntries.find(e => {
       const entryStart = new Date(e.periodStart);
       const entryEnd = new Date(e.periodEnd);
-      // Check if dates match (within same day)
-      return entryStart.toDateString() === periodStart.toDateString() &&
-             entryEnd.toDateString() === periodEnd.toDateString();
+      // Check if dates match using UTC comparison
+      return getUTCDateString(entryStart) === getUTCDateString(periodStart) &&
+             getUTCDateString(entryEnd) === getUTCDateString(periodEnd);
     });
     
     let result: ScorecardEntry;
@@ -9554,6 +9559,7 @@ export class DatabaseStorage implements IStorage {
   async getUserPendingDailyMetrics(userId: string): Promise<Array<{
     lineItem: ScorecardLineItem;
     lastEntry: ScorecardEntry | null;
+    todayEntry: ScorecardEntry | null;
     needsUpdate: boolean;
   }>> {
     // Get all daily scorecard line items owned by this user
@@ -9603,12 +9609,14 @@ export class DatabaseStorage implements IStorage {
       return {
         lineItem,
         lastEntry: lastEntry || null,
+        todayEntry: todayEntry || null,
         needsUpdate: !todayEntry,
       };
     }));
 
-    // Return only items that need updating
-    return results.filter(r => r.needsUpdate);
+    // Return ALL daily metrics (both those needing update and already updated)
+    // so users can update their values again if needed
+    return results;
   }
 
   async getUserCompletedTodosForDate(userId: string, date: Date): Promise<Array<{
