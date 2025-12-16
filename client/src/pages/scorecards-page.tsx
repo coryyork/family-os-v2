@@ -15,7 +15,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
-import { ClipboardList, Plus, Eye, Trash2, Settings, BarChart3, X, Target, TrendingUp, DollarSign, Hash, Percent, Clock, CheckCircle, MoreHorizontal, User, GripVertical, ArrowDownAZ, ArrowUpAZ } from "lucide-react";
+import { ClipboardList, Plus, Eye, Trash2, Settings, BarChart3, X, Target, TrendingUp, DollarSign, Hash, Percent, Clock, CheckCircle, MoreHorizontal, User, GripVertical, ArrowDownAZ, ArrowUpAZ, Copy } from "lucide-react";
 import { Scorecard, ScorecardLineItem, ScorecardEntry } from "@shared/schema";
 import { format, subDays, subWeeks, subMonths, startOfWeek, endOfWeek, startOfMonth, endOfMonth, startOfDay, endOfDay, startOfQuarter, endOfQuarter, startOfYear, endOfYear } from "date-fns";
 import { apiRequest } from "@/lib/queryClient";
@@ -297,6 +297,12 @@ export default function ScorecardsPage() {
   // Change owner state
   const [showChangeOwner, setShowChangeOwner] = useState(false);
   const [selectedAssignmentForOwnerChange, setSelectedAssignmentForOwnerChange] = useState<any>(null);
+  
+  // Copy metric state
+  const [showCopyMetric, setShowCopyMetric] = useState(false);
+  const [lineItemToCopy, setLineItemToCopy] = useState<any>(null);
+  const [copyTargetScorecards, setCopyTargetScorecards] = useState<string[]>([]);
+  const [copyPeriodOverride, setCopyPeriodOverride] = useState<string>("");
   
   // Delete confirmation state
   const [scorecardToDelete, setScorecardToDelete] = useState<Scorecard | null>(null);
@@ -1113,6 +1119,48 @@ export default function ScorecardsPage() {
       });
     },
   });
+
+  // Copy metric mutation
+  const copyMetricMutation = useMutation({
+    mutationFn: async ({ lineItemId, targetScorecardIds, periodOverride }: { lineItemId: string; targetScorecardIds: string[]; periodOverride?: string }) => {
+      return await apiRequest("POST", `/api/scorecard-line-items/${lineItemId}/copy`, { 
+        targetScorecardIds,
+        periodOverride 
+      });
+    },
+    onSuccess: () => {
+      // Invalidate queries to refresh the data
+      queryClient.invalidateQueries({ queryKey: [`/api/users/${user?.id}/scorecard-line-items`] });
+      queryClient.invalidateQueries({ queryKey: [`/api/scorecard-assignments`] });
+      
+      toast({
+        title: "Success",
+        description: `Metric copied to ${copyTargetScorecards.length} scorecard${copyTargetScorecards.length !== 1 ? 's' : ''}`,
+      });
+      setShowCopyMetric(false);
+      setLineItemToCopy(null);
+      setCopyTargetScorecards([]);
+      setCopyPeriodOverride("");
+    },
+    onError: (error) => {
+      console.error("Failed to copy metric:", error);
+      toast({
+        title: "Error",
+        description: "Failed to copy metric",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleCopyMetric = () => {
+    if (!lineItemToCopy || copyTargetScorecards.length === 0) return;
+    
+    copyMetricMutation.mutate({
+      lineItemId: lineItemToCopy.id,
+      targetScorecardIds: copyTargetScorecards,
+      periodOverride: copyPeriodOverride || undefined,
+    });
+  };
 
   const handleCreateScorecard = () => {
     if (!quickScorecardName.trim() || !quickScorecardPeriod || !selectedTeamId) return;
@@ -1949,6 +1997,19 @@ export default function ScorecardsPage() {
                                               Change Owner
                                             </DropdownMenuItem>
                                             <DropdownMenuItem
+                                              onClick={() => {
+                                                setLineItemToCopy(assignment.lineItem);
+                                                setCopyTargetScorecards([]);
+                                                setCopyPeriodOverride("");
+                                                setShowCopyMetric(true);
+                                                setOpenDropdown(null);
+                                              }}
+                                              data-testid={`menu-copy-metric-${assignment.id}`}
+                                            >
+                                              <Copy className="h-4 w-4 mr-2" />
+                                              Copy Metric
+                                            </DropdownMenuItem>
+                                            <DropdownMenuItem
                                               onClick={() => handleRemoveAssignment(assignment.id, assignment.lineItem.title)}
                                               className="text-red-600 hover:text-red-700 focus:text-red-700"
                                               data-testid={`menu-remove-assignment-${assignment.id}`}
@@ -2571,6 +2632,116 @@ export default function ScorecardsPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* Copy Metric Dialog */}
+      <Dialog open={showCopyMetric} onOpenChange={setShowCopyMetric}>
+        <DialogContent className="sm:max-w-[500px]">
+          <DialogHeader>
+            <DialogTitle>Copy Metric</DialogTitle>
+            <DialogDescription>
+              Copy this metric to other scorecards. The new metric will be independent with no historical data.
+            </DialogDescription>
+          </DialogHeader>
+          
+          {lineItemToCopy && (
+            <div className="space-y-4">
+              {/* Source metric info */}
+              <div className="bg-muted p-4 rounded-lg space-y-2">
+                <div>
+                  <Label className="text-xs text-muted-foreground">Title</Label>
+                  <p className="font-medium">{lineItemToCopy.title}</p>
+                </div>
+                {lineItemToCopy.description && (
+                  <div>
+                    <Label className="text-xs text-muted-foreground">Description</Label>
+                    <p className="text-sm">{lineItemToCopy.description}</p>
+                  </div>
+                )}
+                <div className="flex gap-4">
+                  <div>
+                    <Label className="text-xs text-muted-foreground">Period</Label>
+                    <p className="text-sm capitalize">{lineItemToCopy.periodInterval}</p>
+                  </div>
+                  {lineItemToCopy.goalValue && (
+                    <div>
+                      <Label className="text-xs text-muted-foreground">Goal</Label>
+                      <p className="text-sm">{lineItemToCopy.goalValue}</p>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Period Override */}
+              <div>
+                <Label htmlFor="copy-period">New Period (optional)</Label>
+                <p className="text-xs text-muted-foreground mb-2">
+                  Leave empty to match destination scorecard's period, or select a specific period.
+                </p>
+                <Select value={copyPeriodOverride} onValueChange={setCopyPeriodOverride}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Match scorecard period" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="daily">Daily</SelectItem>
+                    <SelectItem value="weekly">Weekly</SelectItem>
+                    <SelectItem value="monthly">Monthly</SelectItem>
+                    <SelectItem value="quarterly">Quarterly</SelectItem>
+                    <SelectItem value="annual">Annual</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {/* Target Scorecards */}
+              <div>
+                <Label>Select Destination Scorecards</Label>
+                <p className="text-xs text-muted-foreground mb-2">
+                  Choose one or more scorecards to copy this metric to.
+                </p>
+                <div className="border rounded-lg max-h-[200px] overflow-y-auto">
+                  {scorecards.map((sc) => (
+                    <div 
+                      key={sc.id}
+                      className="flex items-center gap-3 p-3 hover:bg-muted/50 border-b last:border-b-0"
+                    >
+                      <Checkbox
+                        checked={copyTargetScorecards.includes(sc.id)}
+                        onCheckedChange={(checked) => {
+                          if (checked) {
+                            setCopyTargetScorecards([...copyTargetScorecards, sc.id]);
+                          } else {
+                            setCopyTargetScorecards(copyTargetScorecards.filter(id => id !== sc.id));
+                          }
+                        }}
+                        data-testid={`checkbox-copy-target-${sc.id}`}
+                      />
+                      <div className="flex-1 min-w-0">
+                        <p className="font-medium truncate">{sc.name}</p>
+                        <p className="text-xs text-muted-foreground capitalize">{sc.period}</p>
+                      </div>
+                      <Badge variant="secondary" className={getPeriodColor(sc.period)}>
+                        {sc.period}
+                      </Badge>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-3 pt-4">
+                <Button variant="outline" onClick={() => setShowCopyMetric(false)}>
+                  Cancel
+                </Button>
+                <Button 
+                  onClick={handleCopyMetric}
+                  disabled={copyTargetScorecards.length === 0 || copyMetricMutation.isPending}
+                  data-testid="button-copy-metric-confirm"
+                >
+                  {copyMetricMutation.isPending ? "Copying..." : `Copy to ${copyTargetScorecards.length} Scorecard${copyTargetScorecards.length !== 1 ? 's' : ''}`}
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

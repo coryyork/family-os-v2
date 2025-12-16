@@ -6373,6 +6373,65 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Copy metric to other scorecards
+  app.post("/api/scorecard-line-items/:lineItemId/copy", requireAuth, async (req, res, next) => {
+    try {
+      const { lineItemId } = req.params;
+      const { targetScorecardIds, periodOverride } = req.body;
+      
+      if (!Array.isArray(targetScorecardIds) || targetScorecardIds.length === 0) {
+        return res.status(400).json({ error: "At least one target scorecard is required" });
+      }
+      
+      // Get the source line item
+      const sourceLineItem = await storage.getScorecardLineItemById(lineItemId);
+      if (!sourceLineItem) {
+        return res.status(404).json({ error: "Source metric not found" });
+      }
+      
+      const createdLineItems = [];
+      
+      for (const scorecardId of targetScorecardIds) {
+        // Get the target scorecard to determine period if not overridden
+        const scorecard = await storage.getScorecard(scorecardId);
+        if (!scorecard) continue;
+        
+        // Create new line item with copied fields
+        const newLineItem = await storage.createScorecardLineItem({
+          title: sourceLineItem.title,
+          description: sourceLineItem.description,
+          source: sourceLineItem.source,
+          calculationMethodology: sourceLineItem.calculationMethodology,
+          periodInterval: periodOverride || scorecard.period,
+          ownerId: sourceLineItem.ownerId,
+          teamId: sourceLineItem.teamId,
+          unitType: sourceLineItem.unitType,
+          goalValue: sourceLineItem.goalValue,
+          orientationRule: sourceLineItem.orientationRule,
+          showTotal: sourceLineItem.showTotal,
+          showAverage: sourceLineItem.showAverage,
+          showGoal: sourceLineItem.showGoal,
+          isFormula: sourceLineItem.isFormula,
+          formula: sourceLineItem.formula,
+          allowManualOverride: sourceLineItem.allowManualOverride,
+        });
+        
+        // Assign to the target scorecard
+        await storage.assignLineItemsToScorecard(scorecardId, [newLineItem.id]);
+        
+        createdLineItems.push(newLineItem);
+      }
+      
+      res.status(201).json({
+        success: true,
+        message: `Metric copied to ${createdLineItems.length} scorecard(s)`,
+        lineItems: createdLineItems
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Pulse Metric Routes
   app.post("/api/pulse-metrics", requireAuth, async (req, res, next) => {
     try {
