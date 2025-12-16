@@ -116,16 +116,42 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
       });
     };
 
+    // Handle left-meeting to stop any in-progress recording
+    const handleLeftMeeting = async () => {
+      console.log("Left meeting - checking for in-progress recording");
+      const recordingId = currentRecordingIdRef.current;
+      if (recordingId) {
+        console.log("Stopping recording on leave:", recordingId);
+        try {
+          await apiRequest("PATCH", `/api/recordings/${recordingId}/stop`, {});
+          currentRecordingIdRef.current = null;
+        } catch (error) {
+          console.error("Failed to stop recording on leave:", error);
+        }
+      }
+    };
+
     callObject.on("recording-started", handleRecordingStarted);
     callObject.on("recording-stopped", handleRecordingStopped);
     callObject.on("recording-error", handleRecordingError);
+    callObject.on("left-meeting", handleLeftMeeting);
 
     // Cleanup
     return () => {
       console.log("Cleaning up Daily call object");
+      // Stop any in-progress recording before cleanup
+      const recordingId = currentRecordingIdRef.current;
+      if (recordingId) {
+        console.log("Stopping recording on cleanup:", recordingId);
+        apiRequest("PATCH", `/api/recordings/${recordingId}/stop`, {}).catch(err => {
+          console.error("Failed to stop recording on cleanup:", err);
+        });
+        currentRecordingIdRef.current = null;
+      }
       callObject.off("recording-started", handleRecordingStarted);
       callObject.off("recording-stopped", handleRecordingStopped);
       callObject.off("recording-error", handleRecordingError);
+      callObject.off("left-meeting", handleLeftMeeting);
       callObject.destroy();
       callObjectRef.current = null;
     };
