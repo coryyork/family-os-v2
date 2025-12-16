@@ -897,3 +897,83 @@ To manage your notification preferences, visit: ${settingsUrl}`;
     text: textContent,
   });
 }
+
+export async function sendDailyPulseReminderEmail(
+  userEmail: string,
+  userName: string,
+  companyName: string
+): Promise<boolean> {
+  const baseUrl = getBaseUrl();
+  const dailyPulseUrl = `${baseUrl}/daily-pulse`;
+  const settingsUrl = `${baseUrl}/settings`;
+  
+  const subject = `Good morning! Time for your Daily Pulse check-in`;
+  
+  const htmlContent = `
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    </head>
+    <body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background-color: #f9fafb;">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width: 600px; margin: 0 auto; background-color: #ffffff;">
+        <tr>
+          <td style="padding: 32px 24px;">
+            <h2 style="margin: 0 0 16px 0; font-size: 24px; color: #1f2937;">Good Morning!</h2>
+            
+            <p style="margin: 0 0 16px 0; font-size: 16px; line-height: 24px; color: #374151;">Hi ${userName},</p>
+            
+            <p style="margin: 0 0 24px 0; font-size: 16px; line-height: 24px; color: #374151;">
+              It's time for your daily pulse check-in at <strong>${companyName}</strong>. Take a moment to reflect on your day ahead and log your progress.
+            </p>
+            
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin: 0 0 24px 0;">
+              <tr>
+                <td style="padding: 16px; background-color: #f0fdf4; border-left: 4px solid #22c55e; border-radius: 4px;">
+                  <p style="margin: 0; font-size: 14px; color: #166534;"><strong>Quick Reminder:</strong></p>
+                  <p style="margin: 8px 0 0 0; font-size: 14px; color: #166534;">Update your metrics, review your priorities, and set yourself up for a productive day.</p>
+                </td>
+              </tr>
+            </table>
+            
+            <table role="presentation" cellspacing="0" cellpadding="0" style="margin: 0 0 24px 0;">
+              <tr>
+                <td style="background-color: #22c55e; border-radius: 6px;">
+                  <a href="${dailyPulseUrl}" style="display: inline-block; padding: 14px 28px; font-size: 16px; font-weight: 600; color: #ffffff; text-decoration: none;">Start Daily Pulse</a>
+                </td>
+              </tr>
+            </table>
+            
+            <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 24px 0;">
+            
+            <p style="margin: 0; font-size: 12px; line-height: 18px; color: #9ca3af;">
+              You received this email as a daily reminder from DayZero.<br>
+              <a href="${settingsUrl}" style="color: #6b7280;">Manage notification preferences</a>
+            </p>
+          </td>
+        </tr>
+      </table>
+    </body>
+    </html>
+  `;
+  
+  const textContent = `Good Morning, ${userName}!
+
+It's time for your daily pulse check-in at ${companyName}.
+
+Take a moment to reflect on your day ahead and log your progress. Update your metrics, review your priorities, and set yourself up for a productive day.
+
+Start your Daily Pulse: ${dailyPulseUrl}
+
+---
+You received this email as a daily reminder from DayZero.
+To manage your notification preferences, visit: ${settingsUrl}`;
+
+  return sendEmail({
+    to: userEmail,
+    subject,
+    html: htmlContent,
+    text: textContent,
+  });
+}

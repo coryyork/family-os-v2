@@ -5,6 +5,7 @@ import { milestoneReminderScheduler } from "./milestone-reminder-scheduler";
 import { recurringTodoScheduler } from "./recurring-todo-scheduler";
 import { metricReminderScheduler } from "./metric-reminder-scheduler";
 import { ringChallengeScheduler } from "./ring-challenge-scheduler";
+import { dailyPulseReminderScheduler } from "./daily-pulse-reminder-scheduler";
 import { initLimitlessProcessor } from "./limitless-processor";
 import { seedTodoTemplates, seedQuizTemplates } from "./seed-templates";
 
@@ -93,6 +94,17 @@ async function initializeSchedulersAsync() {
     // Don't fail the server startup for scheduler issues
   }
 
+  // Initialize and start daily pulse reminder scheduler
+  try {
+    await new Promise(resolve => setTimeout(resolve, 100)); // Small delay between initializations
+    dailyPulseReminderScheduler.initialize();
+    dailyPulseReminderScheduler.start();
+    log('📅 Daily pulse reminder scheduler initialized and started successfully');
+  } catch (error) {
+    console.error('❌ Failed to initialize daily pulse reminder scheduler:', error);
+    // Don't fail the server startup for scheduler issues
+  }
+
   // Initialize Limitless transcript processor
   try {
     await new Promise(resolve => setTimeout(resolve, 100)); // Small delay between initializations
@@ -134,6 +146,7 @@ process.on('uncaughtException', (error) => {
   recurringTodoScheduler.stop();
   metricReminderScheduler.stop();
   ringChallengeScheduler.stop();
+  dailyPulseReminderScheduler.stop();
   process.exit(1);
 });
 
@@ -143,6 +156,7 @@ process.on('unhandledRejection', (reason, promise) => {
   recurringTodoScheduler.stop();
   metricReminderScheduler.stop();
   ringChallengeScheduler.stop();
+  dailyPulseReminderScheduler.stop();
   process.exit(1);
 });
 
@@ -153,6 +167,7 @@ process.on('SIGINT', () => {
   recurringTodoScheduler.stop();
   metricReminderScheduler.stop();
   ringChallengeScheduler.stop();
+  dailyPulseReminderScheduler.stop();
   process.exit(0);
 });
 
@@ -162,6 +177,7 @@ process.on('SIGTERM', () => {
   recurringTodoScheduler.stop();
   metricReminderScheduler.stop();
   ringChallengeScheduler.stop();
+  dailyPulseReminderScheduler.stop();
   process.exit(0);
 });
 
