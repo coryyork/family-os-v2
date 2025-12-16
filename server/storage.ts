@@ -1,5 +1,5 @@
 import { 
-  companies, teams, teamMembers, userCompanies, goals, goalTeams, todos, issues, users, dashboardPreferences, notifications, followers,
+  companies, teams, teamMembers, userCompanies, goals, goalTeams, goalPublicVisitors, todos, issues, users, dashboardPreferences, notifications, followers,
   goalComments, goalTodos, goalIssues, goalMilestones, goalFiles, issueFiles, todoFiles, teamActivities, activityLikes, activityComments, userWorldClocks,
   todoActivities, todoComments, issueActivities, issueComments, timeEntries, scorecards, scorecardLineItems, scorecardLineItemAssignments, scorecardEntries, headlines,
   orgChartSeats, orgChartRoles, aiKnowledgeItems, aiKnowledgeItemTeams, aiKnowledgeFiles, aiSettings, aiConversations, googleCalendarConnections,
@@ -16,6 +16,7 @@ import {
   type UserCompany, type InsertUserCompany,
   type Goal, type InsertGoal,
   type GoalTeam, type InsertGoalTeam,
+  type GoalPublicVisitor, type InsertGoalPublicVisitor,
   type GoalComment, type InsertGoalComment,
   type GoalTodo, type InsertGoalTodo,
   type GoalIssue, type InsertGoalIssue,
@@ -715,6 +716,21 @@ export interface IStorage {
   assignBadge(data: InsertUserBadge): Promise<UserBadge>;
   revokeBadge(userId: string, badgeId: string): Promise<void>;
   getBadgeRecipients(badgeId: string): Promise<Array<{ user: Pick<User, 'id' | 'name' | 'profilePhotoPath'>; userBadge: UserBadge }>>;
+
+  // Public Goal methods
+  toggleGoalPublic(goalId: string, isPublic: boolean): Promise<{ isPublic: boolean; publicShareToken: string | null }>;
+  getGoalByPublicToken(token: string): Promise<Goal | undefined>;
+  getPublicGoalWithDetails(token: string): Promise<any>;
+  
+  // Goal Public Visitor methods
+  createOrUpdateGoalVisitor(goalId: string, name: string, email: string): Promise<GoalPublicVisitor>;
+  getGoalVisitor(visitorId: string): Promise<GoalPublicVisitor | undefined>;
+  getGoalVisitorByEmailHash(goalId: string, emailHash: string): Promise<GoalPublicVisitor | undefined>;
+  
+  // Visitor-created items
+  createVisitorTodo(todo: InsertTodo, visitorId: string): Promise<Todo>;
+  createVisitorIssue(issue: InsertIssue, visitorId: string): Promise<Issue>;
+  createVisitorGoalComment(comment: { goalId: string; content: string }, visitorId: string): Promise<any>;
 }
 
 // Helper function to calculate period bounds for scorecard entries
@@ -10320,6 +10336,224 @@ export class DatabaseStorage implements IStorage {
       .orderBy(desc(userBadges.awardedAt));
 
     return results;
+  }
+
+  // Public Goal methods
+  async toggleGoalPublic(goalId: string, isPublic: boolean): Promise<{ isPublic: boolean; publicShareToken: string | null }> {
+    if (isPublic) {
+      // Generate a unique token
+      const crypto = await import('crypto');
+      const token = crypto.randomBytes(32).toString('hex');
+      
+      await db.update(goals)
+        .set({ 
+          isPublic: true, 
+          publicShareToken: token,
+          publicSharedAt: new Date()
+        })
+        .where(eq(goals.id, goalId));
+      
+      return { isPublic: true, publicShareToken: token };
+    } else {
+      // Disable public access and clear token
+      await db.update(goals)
+        .set({ 
+          isPublic: false, 
+          publicShareToken: null,
+          publicSharedAt: null
+        })
+        .where(eq(goals.id, goalId));
+      
+      return { isPublic: false, publicShareToken: null };
+    }
+  }
+
+  async getGoalByPublicToken(token: string): Promise<Goal | undefined> {
+    const [goal] = await db.select()
+      .from(goals)
+      .where(and(eq(goals.publicShareToken, token), eq(goals.isPublic, true)));
+    return goal;
+  }
+
+  async getPublicGoalWithDetails(token: string): Promise<any> {
+    const goal = await this.getGoalByPublicToken(token);
+    if (!goal) return undefined;
+
+    // Get goal teams
+    const goalTeamsList = await this.getGoalTeams(goal.id);
+    
+    // Get milestones
+    const [milestonesResult] = await db.select()
+      .from(goalMilestones)
+      .where(eq(goalMilestones.goalId, goal.id));
+    
+    const milestones = await db.select()
+      .from(goalMilestones)
+      .where(eq(goalMilestones.goalId, goal.id))
+      .orderBy(asc(goalMilestones.createdAt));
+
+    // Get todos linked to this goal with visitor info
+    const linkedTodos = await db.select({
+      todo: todos,
+      visitor: goalPublicVisitors,
+    })
+      .from(goalTodos)
+      .innerJoin(todos, eq(goalTodos.todoId, todos.id))
+      .leftJoin(goalPublicVisitors, eq(todos.createdByVisitorId, goalPublicVisitors.id))
+      .where(eq(goalTodos.goalId, goal.id));
+
+    // Get issues linked to this goal with visitor info
+    const linkedIssues = await db.select({
+      issue: issues,
+      visitor: goalPublicVisitors,
+    })
+      .from(goalIssues)
+      .innerJoin(issues, eq(goalIssues.issueId, issues.id))
+      .leftJoin(goalPublicVisitors, eq(issues.createdByVisitorId, goalPublicVisitors.id))
+      .where(eq(goalIssues.goalId, goal.id));
+
+    // Get comments with user or visitor info
+    const comments = await db.select({
+      comment: goalComments,
+      user: users,
+      visitor: goalPublicVisitors,
+    })
+      .from(goalComments)
+      .leftJoin(users, eq(goalComments.userId, users.id))
+      .leftJoin(goalPublicVisitors, eq(goalComments.createdByVisitorId, goalPublicVisitors.id))
+      .where(eq(goalComments.goalId, goal.id))
+      .orderBy(desc(goalComments.createdAt));
+
+    // Get assignee info if exists
+    let assignee = undefined;
+    if (goal.assigneeId) {
+      const [user] = await db.select({
+        id: users.id,
+        name: users.name,
+        profilePhotoPath: users.profilePhotoPath,
+      })
+        .from(users)
+        .where(eq(users.id, goal.assigneeId));
+      assignee = user;
+    }
+
+    return {
+      ...goal,
+      teams: goalTeamsList,
+      milestones,
+      todos: linkedTodos.map(t => ({
+        ...t.todo,
+        createdByVisitor: t.visitor || undefined,
+      })),
+      issues: linkedIssues.map(i => ({
+        ...i.issue,
+        createdByVisitor: i.visitor || undefined,
+      })),
+      comments: comments.map(c => ({
+        ...c.comment,
+        user: c.user || undefined,
+        createdByVisitor: c.visitor || undefined,
+      })),
+      assignee,
+    };
+  }
+
+  // Goal Public Visitor methods
+  async createOrUpdateGoalVisitor(goalId: string, name: string, email: string): Promise<GoalPublicVisitor> {
+    const crypto = await import('crypto');
+    const emailHash = crypto.createHash('sha256').update(email.toLowerCase().trim()).digest('hex');
+    
+    // Check if visitor already exists for this goal
+    const existing = await this.getGoalVisitorByEmailHash(goalId, emailHash);
+    if (existing) {
+      // Update last seen
+      const [updated] = await db.update(goalPublicVisitors)
+        .set({ lastSeenAt: new Date(), name }) // Update name in case it changed
+        .where(eq(goalPublicVisitors.id, existing.id))
+        .returning();
+      return updated;
+    }
+    
+    // Create new visitor
+    const [visitor] = await db.insert(goalPublicVisitors)
+      .values({
+        goalId,
+        name,
+        email: email.toLowerCase().trim(),
+        emailHash,
+      })
+      .returning();
+    
+    return visitor;
+  }
+
+  async getGoalVisitor(visitorId: string): Promise<GoalPublicVisitor | undefined> {
+    const [visitor] = await db.select()
+      .from(goalPublicVisitors)
+      .where(eq(goalPublicVisitors.id, visitorId));
+    return visitor;
+  }
+
+  async getGoalVisitorByEmailHash(goalId: string, emailHash: string): Promise<GoalPublicVisitor | undefined> {
+    const [visitor] = await db.select()
+      .from(goalPublicVisitors)
+      .where(and(
+        eq(goalPublicVisitors.goalId, goalId),
+        eq(goalPublicVisitors.emailHash, emailHash)
+      ));
+    return visitor;
+  }
+
+  // Visitor-created items
+  async createVisitorTodo(todo: InsertTodo, visitorId: string): Promise<Todo> {
+    const [newTodo] = await db.insert(todos)
+      .values({
+        ...todo,
+        createdByVisitorId: visitorId,
+      })
+      .returning();
+    
+    // Link to goal if goalId is present
+    if (todo.goalId) {
+      await db.insert(goalTodos).values({
+        goalId: todo.goalId,
+        todoId: newTodo.id,
+      });
+    }
+    
+    return newTodo;
+  }
+
+  async createVisitorIssue(issue: InsertIssue, visitorId: string): Promise<Issue> {
+    const [newIssue] = await db.insert(issues)
+      .values({
+        ...issue,
+        createdByVisitorId: visitorId,
+      })
+      .returning();
+    
+    // Link to goal if goalId is present
+    if (issue.goalId) {
+      await db.insert(goalIssues).values({
+        goalId: issue.goalId,
+        issueId: newIssue.id,
+      });
+    }
+    
+    return newIssue;
+  }
+
+  async createVisitorGoalComment(comment: { goalId: string; content: string }, visitorId: string): Promise<any> {
+    const [newComment] = await db.insert(goalComments)
+      .values({
+        goalId: comment.goalId,
+        content: comment.content,
+        createdByVisitorId: visitorId,
+        userId: null, // No user for visitor comments
+      })
+      .returning();
+    
+    return newComment;
   }
 }
 

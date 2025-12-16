@@ -1,0 +1,694 @@
+import { useState, useEffect } from "react";
+import { useParams } from "wouter";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Badge } from "@/components/ui/badge";
+import { Separator } from "@/components/ui/separator";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useToast } from "@/hooks/use-toast";
+import { 
+  Target, 
+  Loader2, 
+  CheckCircle2, 
+  Clock, 
+  AlertCircle, 
+  MessageCircle, 
+  Plus,
+  ListTodo,
+  AlertTriangle,
+  Send,
+  User
+} from "lucide-react";
+import { Helmet } from "react-helmet-async";
+import { format } from "date-fns";
+
+interface PublicGoalData {
+  goal: {
+    id: string;
+    title: string;
+    description: string | null;
+    status: string;
+    dueDate: string | null;
+    progress: number | null;
+    ownerName: string;
+    publicSharedAt: string | null;
+  };
+  milestones: Array<{
+    id: string;
+    title: string;
+    status: string;
+    dueDate: string | null;
+  }>;
+  todos: Array<{
+    id: string;
+    title: string;
+    status: string;
+    priority: string;
+    dueDate: string | null;
+  }>;
+  issues: Array<{
+    id: string;
+    title: string;
+    status: string;
+    priority: string;
+  }>;
+  comments: Array<{
+    id: string;
+    content: string;
+    createdAt: string;
+    authorName: string;
+    visitorEmail: string | null;
+  }>;
+}
+
+interface VisitorInfo {
+  visitorId: string;
+  name: string;
+  email: string;
+}
+
+export default function PublicGoalPage() {
+  const { token } = useParams<{ token: string }>();
+  const { toast } = useToast();
+  
+  const [visitorInfo, setVisitorInfo] = useState<VisitorInfo | null>(null);
+  const [visitorName, setVisitorName] = useState("");
+  const [visitorEmail, setVisitorEmail] = useState("");
+  
+  const [todoTitle, setTodoTitle] = useState("");
+  const [todoDescription, setTodoDescription] = useState("");
+  const [todoPriority, setTodoPriority] = useState("medium");
+  
+  const [issueTitle, setIssueTitle] = useState("");
+  const [issueDescription, setIssueDescription] = useState("");
+  const [issuePriority, setIssuePriority] = useState("medium");
+  
+  const [commentContent, setCommentContent] = useState("");
+
+  useEffect(() => {
+    const savedVisitor = localStorage.getItem(`public_goal_${token}_visitor`);
+    if (savedVisitor) {
+      try {
+        setVisitorInfo(JSON.parse(savedVisitor));
+      } catch (e) {
+        localStorage.removeItem(`public_goal_${token}_visitor`);
+      }
+    }
+  }, [token]);
+
+  const { data: goalData, isLoading, error, refetch } = useQuery<PublicGoalData>({
+    queryKey: ["/api/public/goals", token],
+    queryFn: async () => {
+      const res = await fetch(`/api/public/goals/${token}`);
+      if (!res.ok) {
+        throw new Error("Goal not found or no longer available");
+      }
+      return res.json();
+    },
+    enabled: !!token,
+  });
+
+  const registerVisitorMutation = useMutation({
+    mutationFn: async () => {
+      const res = await fetch(`/api/public/goals/${token}/register`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: visitorName, email: visitorEmail }),
+      });
+      if (!res.ok) {
+        const error = await res.json();
+        throw new Error(error.error || "Failed to register");
+      }
+      return res.json();
+    },
+    onSuccess: (data) => {
+      setVisitorInfo(data);
+      localStorage.setItem(`public_goal_${token}_visitor`, JSON.stringify(data));
+      toast({
+        title: "Welcome!",
+        description: "You can now contribute to this goal.",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error?.message || "Failed to register",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const createTodoMutation = useMutation({
+    mutationFn: async () => {
+      const res = await fetch(`/api/public/goals/${token}/todos`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          visitorId: visitorInfo?.visitorId,
+          title: todoTitle,
+          description: todoDescription,
+          priority: todoPriority,
+        }),
+      });
+      if (!res.ok) {
+        const error = await res.json();
+        throw new Error(error.error || "Failed to create todo");
+      }
+      return res.json();
+    },
+    onSuccess: () => {
+      setTodoTitle("");
+      setTodoDescription("");
+      setTodoPriority("medium");
+      refetch();
+      toast({
+        title: "Todo created!",
+        description: "Your todo has been added to this goal.",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error?.message || "Failed to create todo",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const createIssueMutation = useMutation({
+    mutationFn: async () => {
+      const res = await fetch(`/api/public/goals/${token}/issues`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          visitorId: visitorInfo?.visitorId,
+          title: issueTitle,
+          description: issueDescription,
+          priority: issuePriority,
+        }),
+      });
+      if (!res.ok) {
+        const error = await res.json();
+        throw new Error(error.error || "Failed to create issue");
+      }
+      return res.json();
+    },
+    onSuccess: () => {
+      setIssueTitle("");
+      setIssueDescription("");
+      setIssuePriority("medium");
+      refetch();
+      toast({
+        title: "Issue created!",
+        description: "Your issue has been reported.",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error?.message || "Failed to create issue",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const createCommentMutation = useMutation({
+    mutationFn: async () => {
+      const res = await fetch(`/api/public/goals/${token}/comments`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          visitorId: visitorInfo?.visitorId,
+          content: commentContent,
+        }),
+      });
+      if (!res.ok) {
+        const error = await res.json();
+        throw new Error(error.error || "Failed to post comment");
+      }
+      return res.json();
+    },
+    onSuccess: () => {
+      setCommentContent("");
+      refetch();
+      toast({
+        title: "Comment posted!",
+        description: "Your comment has been added.",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error?.message || "Failed to post comment",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const getStatusBadge = (status: string) => {
+    switch (status) {
+      case "completed":
+        return <Badge className="bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300"><CheckCircle2 className="h-3 w-3 mr-1" /> Completed</Badge>;
+      case "in_progress":
+        return <Badge className="bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300"><Clock className="h-3 w-3 mr-1" /> In Progress</Badge>;
+      case "active":
+        return <Badge className="bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300"><Clock className="h-3 w-3 mr-1" /> Active</Badge>;
+      case "open":
+        return <Badge className="bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-300"><AlertCircle className="h-3 w-3 mr-1" /> Open</Badge>;
+      default:
+        return <Badge variant="secondary">{status}</Badge>;
+    }
+  };
+
+  const getPriorityBadge = (priority: string) => {
+    switch (priority) {
+      case "high":
+        return <Badge variant="destructive">High</Badge>;
+      case "medium":
+        return <Badge variant="secondary">Medium</Badge>;
+      case "low":
+        return <Badge className="bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300">Low</Badge>;
+      default:
+        return <Badge variant="secondary">{priority}</Badge>;
+    }
+  };
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-50 dark:from-gray-900 dark:to-gray-800 flex items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  if (error || !goalData) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-50 dark:from-gray-900 dark:to-gray-800 flex items-center justify-center p-4">
+        <Card className="max-w-md w-full">
+          <CardContent className="pt-6 text-center">
+            <AlertCircle className="h-12 w-12 text-red-500 mx-auto mb-4" />
+            <h2 className="text-xl font-semibold mb-2">Goal Not Found</h2>
+            <p className="text-muted-foreground">
+              This goal may no longer be publicly available.
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  const { goal, milestones, todos, issues, comments } = goalData;
+
+  return (
+    <>
+      <Helmet>
+        <title>{goal.title} | Public Goal</title>
+        <meta name="description" content={goal.description || `View and contribute to the goal: ${goal.title}`} />
+      </Helmet>
+
+      <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-50 dark:from-gray-900 dark:to-gray-800 py-8 px-4">
+        <div className="max-w-4xl mx-auto space-y-6">
+          <Card>
+            <CardHeader>
+              <div className="flex items-start gap-4">
+                <div className="p-3 bg-primary/10 rounded-full">
+                  <Target className="h-8 w-8 text-primary" />
+                </div>
+                <div className="flex-1">
+                  <CardTitle className="text-2xl mb-2" data-testid="text-goal-title">{goal.title}</CardTitle>
+                  {goal.description && (
+                    <CardDescription className="text-base" data-testid="text-goal-description">
+                      {goal.description}
+                    </CardDescription>
+                  )}
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <div className="flex flex-wrap items-center gap-4 text-sm text-muted-foreground">
+                {getStatusBadge(goal.status)}
+                <div className="flex items-center gap-1">
+                  <User className="h-4 w-4" />
+                  <span>Owner: {goal.ownerName}</span>
+                </div>
+                {goal.dueDate && (
+                  <div className="flex items-center gap-1">
+                    <Clock className="h-4 w-4" />
+                    <span>Due: {format(new Date(goal.dueDate), 'MMM d, yyyy')}</span>
+                  </div>
+                )}
+                {goal.progress !== null && (
+                  <div className="flex items-center gap-2">
+                    <div className="w-24 h-2 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden">
+                      <div 
+                        className="h-full bg-primary transition-all duration-300"
+                        style={{ width: `${goal.progress}%` }}
+                      />
+                    </div>
+                    <span>{goal.progress}%</span>
+                  </div>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+
+          {!visitorInfo ? (
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <User className="h-5 w-5" />
+                  Join the Conversation
+                </CardTitle>
+                <CardDescription>
+                  Enter your name and email to contribute todos, report issues, or leave comments.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="visitorName">Your Name</Label>
+                      <Input
+                        id="visitorName"
+                        value={visitorName}
+                        onChange={(e) => setVisitorName(e.target.value)}
+                        placeholder="Enter your name"
+                        data-testid="input-visitor-name"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="visitorEmail">Email Address</Label>
+                      <Input
+                        id="visitorEmail"
+                        type="email"
+                        value={visitorEmail}
+                        onChange={(e) => setVisitorEmail(e.target.value)}
+                        placeholder="Enter your email"
+                        data-testid="input-visitor-email"
+                      />
+                    </div>
+                  </div>
+                  <Button
+                    onClick={() => registerVisitorMutation.mutate()}
+                    disabled={!visitorName.trim() || !visitorEmail.trim() || registerVisitorMutation.isPending}
+                    className="w-full sm:w-auto"
+                    data-testid="button-register-visitor"
+                  >
+                    {registerVisitorMutation.isPending ? (
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    ) : (
+                      <Plus className="h-4 w-4 mr-2" />
+                    )}
+                    Start Contributing
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          ) : (
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Plus className="h-5 w-5" />
+                  Contribute
+                </CardTitle>
+                <CardDescription>
+                  Contributing as <strong>{visitorInfo.name}</strong> ({visitorInfo.email})
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <Tabs defaultValue="todo" className="w-full">
+                  <TabsList className="grid w-full grid-cols-3">
+                    <TabsTrigger value="todo" data-testid="tab-add-todo">
+                      <ListTodo className="h-4 w-4 mr-2" />
+                      Todo
+                    </TabsTrigger>
+                    <TabsTrigger value="issue" data-testid="tab-add-issue">
+                      <AlertTriangle className="h-4 w-4 mr-2" />
+                      Issue
+                    </TabsTrigger>
+                    <TabsTrigger value="comment" data-testid="tab-add-comment">
+                      <MessageCircle className="h-4 w-4 mr-2" />
+                      Comment
+                    </TabsTrigger>
+                  </TabsList>
+
+                  <TabsContent value="todo" className="space-y-4 mt-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="todoTitle">Todo Title</Label>
+                      <Input
+                        id="todoTitle"
+                        value={todoTitle}
+                        onChange={(e) => setTodoTitle(e.target.value)}
+                        placeholder="What needs to be done?"
+                        data-testid="input-todo-title"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="todoDescription">Description (optional)</Label>
+                      <Textarea
+                        id="todoDescription"
+                        value={todoDescription}
+                        onChange={(e) => setTodoDescription(e.target.value)}
+                        placeholder="Add more details..."
+                        rows={3}
+                        data-testid="input-todo-description"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label>Priority</Label>
+                      <Select value={todoPriority} onValueChange={setTodoPriority}>
+                        <SelectTrigger data-testid="select-todo-priority">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="low">Low</SelectItem>
+                          <SelectItem value="medium">Medium</SelectItem>
+                          <SelectItem value="high">High</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <Button
+                      onClick={() => createTodoMutation.mutate()}
+                      disabled={!todoTitle.trim() || createTodoMutation.isPending}
+                      data-testid="button-create-todo"
+                    >
+                      {createTodoMutation.isPending ? (
+                        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                      ) : (
+                        <Plus className="h-4 w-4 mr-2" />
+                      )}
+                      Create Todo
+                    </Button>
+                  </TabsContent>
+
+                  <TabsContent value="issue" className="space-y-4 mt-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="issueTitle">Issue Title</Label>
+                      <Input
+                        id="issueTitle"
+                        value={issueTitle}
+                        onChange={(e) => setIssueTitle(e.target.value)}
+                        placeholder="What's the issue?"
+                        data-testid="input-issue-title"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="issueDescription">Description (optional)</Label>
+                      <Textarea
+                        id="issueDescription"
+                        value={issueDescription}
+                        onChange={(e) => setIssueDescription(e.target.value)}
+                        placeholder="Describe the issue..."
+                        rows={3}
+                        data-testid="input-issue-description"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label>Priority</Label>
+                      <Select value={issuePriority} onValueChange={setIssuePriority}>
+                        <SelectTrigger data-testid="select-issue-priority">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="low">Low</SelectItem>
+                          <SelectItem value="medium">Medium</SelectItem>
+                          <SelectItem value="high">High</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <Button
+                      onClick={() => createIssueMutation.mutate()}
+                      disabled={!issueTitle.trim() || createIssueMutation.isPending}
+                      data-testid="button-create-issue"
+                    >
+                      {createIssueMutation.isPending ? (
+                        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                      ) : (
+                        <AlertTriangle className="h-4 w-4 mr-2" />
+                      )}
+                      Report Issue
+                    </Button>
+                  </TabsContent>
+
+                  <TabsContent value="comment" className="space-y-4 mt-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="commentContent">Your Comment</Label>
+                      <Textarea
+                        id="commentContent"
+                        value={commentContent}
+                        onChange={(e) => setCommentContent(e.target.value)}
+                        placeholder="Share your thoughts..."
+                        rows={4}
+                        data-testid="input-comment-content"
+                      />
+                    </div>
+                    <Button
+                      onClick={() => createCommentMutation.mutate()}
+                      disabled={!commentContent.trim() || createCommentMutation.isPending}
+                      data-testid="button-create-comment"
+                    >
+                      {createCommentMutation.isPending ? (
+                        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                      ) : (
+                        <Send className="h-4 w-4 mr-2" />
+                      )}
+                      Post Comment
+                    </Button>
+                  </TabsContent>
+                </Tabs>
+              </CardContent>
+            </Card>
+          )}
+
+          {milestones.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <CheckCircle2 className="h-5 w-5" />
+                  Milestones ({milestones.length})
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-3">
+                  {milestones.map((milestone) => (
+                    <div key={milestone.id} className="flex items-center justify-between p-3 bg-muted/50 rounded-lg">
+                      <div>
+                        <p className="font-medium">{milestone.title}</p>
+                        {milestone.dueDate && (
+                          <p className="text-sm text-muted-foreground">
+                            Due: {format(new Date(milestone.dueDate), 'MMM d, yyyy')}
+                          </p>
+                        )}
+                      </div>
+                      {getStatusBadge(milestone.status)}
+                    </div>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {todos.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <ListTodo className="h-5 w-5" />
+                  Todos ({todos.length})
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-3">
+                  {todos.map((todo) => (
+                    <div key={todo.id} className="flex items-center justify-between p-3 bg-muted/50 rounded-lg">
+                      <div className="flex-1">
+                        <p className="font-medium">{todo.title}</p>
+                        {todo.dueDate && (
+                          <p className="text-sm text-muted-foreground">
+                            Due: {format(new Date(todo.dueDate), 'MMM d, yyyy')}
+                          </p>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {getPriorityBadge(todo.priority)}
+                        {getStatusBadge(todo.status)}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {issues.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <AlertTriangle className="h-5 w-5" />
+                  Issues ({issues.length})
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-3">
+                  {issues.map((issue) => (
+                    <div key={issue.id} className="flex items-center justify-between p-3 bg-muted/50 rounded-lg">
+                      <p className="font-medium flex-1">{issue.title}</p>
+                      <div className="flex items-center gap-2">
+                        {getPriorityBadge(issue.priority)}
+                        {getStatusBadge(issue.status)}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {comments.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <MessageCircle className="h-5 w-5" />
+                  Comments ({comments.length})
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-4">
+                  {comments.map((comment) => (
+                    <div key={comment.id} className="p-4 bg-muted/50 rounded-lg">
+                      <div className="flex items-center gap-2 mb-2">
+                        <div className="w-8 h-8 bg-primary/10 rounded-full flex items-center justify-center">
+                          <User className="h-4 w-4 text-primary" />
+                        </div>
+                        <div>
+                          <p className="font-medium text-sm">
+                            {comment.authorName}
+                            {comment.visitorEmail && (
+                              <span className="text-muted-foreground font-normal"> (visitor)</span>
+                            )}
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            {format(new Date(comment.createdAt), 'MMM d, yyyy h:mm a')}
+                          </p>
+                        </div>
+                      </div>
+                      <p className="text-sm whitespace-pre-wrap">{comment.content}</p>
+                    </div>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          <div className="text-center text-sm text-muted-foreground py-4">
+            Powered by DayZero
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}

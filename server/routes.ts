@@ -14,7 +14,7 @@ import { z } from "zod";
 import { scrypt, randomBytes, timingSafeEqual, createHmac } from "crypto";
 import { promisify } from "util";
 import * as QRCode from "qrcode";
-import { sendInvitationEmail, sendRingChallengeEmail, sendTeamAddedEmail } from "./email";
+import { sendInvitationEmail, sendRingChallengeEmail, sendTeamAddedEmail, sendGoalVisitorActionEmail } from "./email";
 import { notifyFollowers } from "./follower-notifications";
 import { milestoneReminderScheduler } from "./milestone-reminder-scheduler";
 import { metricReminderScheduler } from "./metric-reminder-scheduler";
@@ -3627,6 +3627,43 @@ export function registerRoutes(app: Express): Server {
       }
 
       res.json(goalTeams);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Toggle goal public status
+  app.post("/api/goals/:id/toggle-public", requireAuth, async (req, res, next) => {
+    try {
+      const { id: goalId } = req.params;
+      const { isPublic } = req.body;
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
+
+      // Verify the goal exists and user has access
+      const goal = await storage.getGoal(goalId);
+      if (!goal) {
+        return res.status(404).json({ error: "Goal not found" });
+      }
+
+      // Check if goal belongs to user's company
+      const goalTeams = await storage.getGoalTeams(goalId);
+      if (goalTeams.length > 0) {
+        const hasAccess = goalTeams.some(team => team.companyId === userCompanyId);
+        if (!hasAccess) {
+          return res.status(403).json({ error: "Access denied" });
+        }
+      } else if (goal.teamId) {
+        const goalTeam = await storage.getTeam(goal.teamId);
+        if (!goalTeam || goalTeam.companyId !== userCompanyId) {
+          return res.status(403).json({ error: "Access denied" });
+        }
+      }
+
+      // Toggle public status
+      const result = await storage.toggleGoalPublic(goalId, isPublic);
+      
+      res.json(result);
     } catch (error) {
       next(error);
     }
@@ -13129,6 +13166,281 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
       res.json(responses);
     } catch (error) {
       console.error("Error fetching quiz responses:", error);
+      next(error);
+    }
+  });
+
+  // ==========================================
+  // Public Goal API Endpoints (no auth)
+  // ==========================================
+
+  // Helper function to notify goal owner of visitor actions
+  async function notifyGoalOwnerOfVisitorAction(
+    goal: { id: string; title: string; ownerId: string | null },
+    visitor: { name: string; email: string },
+    actionType: 'todo' | 'issue' | 'comment',
+    actionContent: string
+  ) {
+    if (!goal.ownerId) return;
+    
+    try {
+      const owner = await storage.getUser(goal.ownerId);
+      if (!owner?.email) return;
+      
+      await sendGoalVisitorActionEmail(
+        owner.email,
+        owner.name,
+        goal.title,
+        goal.id,
+        visitor.name,
+        visitor.email,
+        actionType,
+        actionContent
+      );
+    } catch (error) {
+      console.error('Failed to notify goal owner of visitor action:', error);
+    }
+  }
+
+  // Get public goal by token (no auth required)
+  app.get("/api/public/goals/:token", async (req, res, next) => {
+    try {
+      const { token } = req.params;
+      
+      const goal = await storage.getPublicGoal(token);
+      if (!goal) {
+        return res.status(404).json({ error: "Goal not found or no longer available" });
+      }
+
+      // Get milestones for this goal
+      const milestones = await storage.getMilestonesByGoalId(goal.id);
+      
+      // Get todos related to this goal (via goal_todos junction)
+      const relatedTodos = await storage.getTodosForGoal(goal.id);
+      
+      // Get issues related to this goal
+      const relatedIssues = await storage.getIssuesByGoalId(goal.id);
+      
+      // Get comments for this goal
+      const comments = await storage.getGoalComments(goal.id);
+      
+      // Get owner info
+      const owner = goal.ownerId ? await storage.getUser(goal.ownerId) : null;
+      
+      res.json({
+        goal: {
+          id: goal.id,
+          title: goal.title,
+          description: goal.description,
+          status: goal.status,
+          dueDate: goal.dueDate,
+          progress: goal.progress,
+          ownerName: owner?.name || 'Unknown',
+          publicSharedAt: goal.publicSharedAt,
+        },
+        milestones: milestones.map(m => ({
+          id: m.id,
+          title: m.title,
+          status: m.status,
+          dueDate: m.dueDate,
+        })),
+        todos: relatedTodos.map(t => ({
+          id: t.id,
+          title: t.title,
+          status: t.status,
+          priority: t.priority,
+          dueDate: t.dueDate,
+        })),
+        issues: relatedIssues.map(i => ({
+          id: i.id,
+          title: i.title,
+          status: i.status,
+          priority: i.priority,
+        })),
+        comments: comments.map(c => ({
+          id: c.id,
+          content: c.content,
+          createdAt: c.createdAt,
+          authorName: c.userName || 'Unknown',
+          visitorEmail: c.visitorEmail,
+        })),
+      });
+    } catch (error) {
+      console.error("Error fetching public goal:", error);
+      next(error);
+    }
+  });
+
+  // Register or get existing visitor
+  app.post("/api/public/goals/:token/register", async (req, res, next) => {
+    try {
+      const { token } = req.params;
+      const { name, email } = req.body;
+      
+      if (!name || !email) {
+        return res.status(400).json({ error: "Name and email are required" });
+      }
+      
+      // Validate email format
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (!emailRegex.test(email)) {
+        return res.status(400).json({ error: "Invalid email format" });
+      }
+
+      const goal = await storage.getPublicGoal(token);
+      if (!goal) {
+        return res.status(404).json({ error: "Goal not found or no longer available" });
+      }
+
+      // Get or create visitor
+      const visitor = await storage.getOrCreateGoalVisitor(goal.id, name.trim(), email.trim().toLowerCase());
+      
+      res.json({ 
+        visitorId: visitor.id,
+        name: visitor.name,
+        email: visitor.email,
+      });
+    } catch (error) {
+      console.error("Error registering visitor:", error);
+      next(error);
+    }
+  });
+
+  // Create a todo from a visitor
+  app.post("/api/public/goals/:token/todos", async (req, res, next) => {
+    try {
+      const { token } = req.params;
+      const { visitorId, title, description, priority } = req.body;
+      
+      if (!visitorId || !title) {
+        return res.status(400).json({ error: "visitorId and title are required" });
+      }
+
+      const goal = await storage.getPublicGoal(token);
+      if (!goal) {
+        return res.status(404).json({ error: "Goal not found or no longer available" });
+      }
+
+      // Verify visitor exists and is associated with this goal
+      const visitor = await storage.getGoalVisitor(visitorId);
+      if (!visitor || visitor.goalId !== goal.id) {
+        return res.status(403).json({ error: "Invalid visitor" });
+      }
+
+      // Create the todo and link it to the goal
+      const todo = await storage.createVisitorTodo({
+        title: title.trim(),
+        description: description?.trim() || '',
+        priority: priority || 'medium',
+        status: 'active',
+        createdBy: goal.ownerId!, // Owner becomes the todo owner for assignment
+        teamId: goal.teamId || null,
+        goalId: goal.id, // Link to goal for junction table
+      }, visitorId);
+
+      // Notify goal owner
+      if (goal.ownerId) {
+        await notifyGoalOwnerOfVisitorAction(goal, visitor, 'todo', todo.title);
+      }
+      
+      res.json({ 
+        success: true, 
+        todoId: todo.id,
+        message: "Todo created successfully" 
+      });
+    } catch (error) {
+      console.error("Error creating visitor todo:", error);
+      next(error);
+    }
+  });
+
+  // Create an issue from a visitor
+  app.post("/api/public/goals/:token/issues", async (req, res, next) => {
+    try {
+      const { token } = req.params;
+      const { visitorId, title, description, priority } = req.body;
+      
+      if (!visitorId || !title) {
+        return res.status(400).json({ error: "visitorId and title are required" });
+      }
+
+      const goal = await storage.getPublicGoal(token);
+      if (!goal) {
+        return res.status(404).json({ error: "Goal not found or no longer available" });
+      }
+
+      // Verify visitor exists and is associated with this goal
+      const visitor = await storage.getGoalVisitor(visitorId);
+      if (!visitor || visitor.goalId !== goal.id) {
+        return res.status(403).json({ error: "Invalid visitor" });
+      }
+
+      // Create the issue
+      const issue = await storage.createVisitorIssue({
+        title: title.trim(),
+        description: description?.trim() || '',
+        priority: priority || 'medium',
+        status: 'open',
+        reportedBy: goal.ownerId!,
+        teamId: goal.teamId || null,
+        goalId: goal.id, // Link to goal for junction table
+      }, visitorId);
+
+      // Notify goal owner
+      if (goal.ownerId) {
+        await notifyGoalOwnerOfVisitorAction(goal, visitor, 'issue', issue.title);
+      }
+      
+      res.json({ 
+        success: true, 
+        issueId: issue.id,
+        message: "Issue created successfully" 
+      });
+    } catch (error) {
+      console.error("Error creating visitor issue:", error);
+      next(error);
+    }
+  });
+
+  // Create a comment from a visitor
+  app.post("/api/public/goals/:token/comments", async (req, res, next) => {
+    try {
+      const { token } = req.params;
+      const { visitorId, content } = req.body;
+      
+      if (!visitorId || !content) {
+        return res.status(400).json({ error: "visitorId and content are required" });
+      }
+
+      const goal = await storage.getPublicGoal(token);
+      if (!goal) {
+        return res.status(404).json({ error: "Goal not found or no longer available" });
+      }
+
+      // Verify visitor exists and is associated with this goal
+      const visitor = await storage.getGoalVisitor(visitorId);
+      if (!visitor || visitor.goalId !== goal.id) {
+        return res.status(403).json({ error: "Invalid visitor" });
+      }
+
+      // Create the comment
+      const comment = await storage.createVisitorGoalComment({
+        goalId: goal.id,
+        content: content.trim(),
+      }, visitorId);
+
+      // Notify goal owner
+      if (goal.ownerId) {
+        await notifyGoalOwnerOfVisitorAction(goal, visitor, 'comment', content.substring(0, 50) + (content.length > 50 ? '...' : ''));
+      }
+      
+      res.json({ 
+        success: true, 
+        commentId: comment.id,
+        message: "Comment posted successfully" 
+      });
+    } catch (error) {
+      console.error("Error creating visitor comment:", error);
       next(error);
     }
   });

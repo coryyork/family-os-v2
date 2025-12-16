@@ -977,3 +977,96 @@ To manage your notification preferences, visit: ${settingsUrl}`;
     text: textContent,
   });
 }
+
+export async function sendGoalVisitorActionEmail(
+  ownerEmail: string,
+  ownerName: string,
+  goalTitle: string,
+  goalId: string,
+  visitorName: string,
+  visitorEmail: string,
+  actionType: 'todo' | 'issue' | 'comment',
+  actionContent: string
+): Promise<boolean> {
+  const baseUrl = getBaseUrl();
+  const goalUrl = `${baseUrl}/goals/${goalId}`;
+  const settingsUrl = `${baseUrl}/settings`;
+  
+  const actionLabels = {
+    todo: 'created a todo',
+    issue: 'reported an issue',
+    comment: 'left a comment',
+  };
+  
+  const subject = `${visitorName} ${actionLabels[actionType]} on your shared goal`;
+  
+  const htmlContent = `
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    </head>
+    <body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background-color: #f9fafb;">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width: 600px; margin: 0 auto; background-color: #ffffff;">
+        <tr>
+          <td style="padding: 32px 24px;">
+            <h2 style="margin: 0 0 16px 0; font-size: 24px; color: #1f2937;">New Activity on Your Shared Goal</h2>
+            
+            <p style="margin: 0 0 16px 0; font-size: 16px; line-height: 24px; color: #374151;">Hi ${ownerName},</p>
+            
+            <p style="margin: 0 0 16px 0; font-size: 16px; line-height: 24px; color: #374151;">
+              <strong>${visitorName}</strong> (${visitorEmail}) ${actionLabels[actionType]} on your publicly shared goal:
+            </p>
+            
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin: 0 0 24px 0;">
+              <tr>
+                <td style="padding: 16px; background-color: #f3f4f6; border-radius: 8px;">
+                  <p style="margin: 0 0 8px 0; font-size: 12px; font-weight: 600; color: #6b7280; text-transform: uppercase;">Goal</p>
+                  <p style="margin: 0 0 16px 0; font-size: 16px; font-weight: 600; color: #1f2937;">${goalTitle}</p>
+                  <p style="margin: 0 0 8px 0; font-size: 12px; font-weight: 600; color: #6b7280; text-transform: uppercase;">${actionType.charAt(0).toUpperCase() + actionType.slice(1)}</p>
+                  <p style="margin: 0; font-size: 14px; color: #374151;">${actionContent}</p>
+                </td>
+              </tr>
+            </table>
+            
+            <table role="presentation" cellspacing="0" cellpadding="0" style="margin: 0 0 24px 0;">
+              <tr>
+                <td style="background-color: #3b82f6; border-radius: 6px;">
+                  <a href="${goalUrl}" style="display: inline-block; padding: 14px 28px; font-size: 16px; font-weight: 600; color: #ffffff; text-decoration: none;">View Goal</a>
+                </td>
+              </tr>
+            </table>
+            
+            <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 24px 0;">
+            
+            <p style="margin: 0; font-size: 12px; line-height: 18px; color: #9ca3af;">
+              You received this email because someone contributed to your publicly shared goal.<br>
+              <a href="${settingsUrl}" style="color: #6b7280;">Manage notification preferences</a>
+            </p>
+          </td>
+        </tr>
+      </table>
+    </body>
+    </html>
+  `;
+  
+  const textContent = `Hi ${ownerName},
+
+${visitorName} (${visitorEmail}) ${actionLabels[actionType]} on your publicly shared goal "${goalTitle}":
+
+${actionType.charAt(0).toUpperCase() + actionType.slice(1)}: ${actionContent}
+
+View your goal: ${goalUrl}
+
+---
+You received this email because someone contributed to your publicly shared goal.
+To manage your notification preferences, visit: ${settingsUrl}`;
+
+  return sendEmail({
+    to: ownerEmail,
+    subject,
+    html: htmlContent,
+    text: textContent,
+  });
+}

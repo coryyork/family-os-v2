@@ -121,6 +121,9 @@ export const goals = pgTable("goals", {
   status: statusEnum("status").default("on_track"),
   priority: goalPriorityEnum("priority").default("personal"),
   archived: boolean("archived").default(false),
+  isPublic: boolean("is_public").default(false),
+  publicShareToken: text("public_share_token"),
+  publicSharedAt: timestamp("public_shared_at"),
   createdAt: timestamp("created_at").defaultNow(),
 });
 
@@ -136,6 +139,16 @@ export const goalTeams = pgTable("goal_teams", {
   teamIdIdx: sql`CREATE INDEX IF NOT EXISTS "goal_teams_team_id_idx" ON "goal_teams" ("team_id")`,
 }));
 
+// Goal Public Visitors table - tracks visitors who interact with public goals
+export const goalPublicVisitors = pgTable("goal_public_visitors", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  goalId: varchar("goal_id").references(() => goals.id, { onDelete: "cascade" }).notNull(),
+  name: text("name").notNull(),
+  email: text("email").notNull(),
+  emailHash: text("email_hash").notNull(), // For deduplication
+  createdAt: timestamp("created_at").defaultNow(),
+  lastSeenAt: timestamp("last_seen_at").defaultNow(),
+});
 
 // Todo status enum
 export const todoStatusEnum = pgEnum("todo_status", ["not_started", "in_progress", "completed", "on_hold", "blocked"]);
@@ -152,6 +165,7 @@ export const todos = pgTable("todos", {
   teamId: varchar("team_id").references(() => teams.id).notNull(),
   assigneeId: varchar("assignee_id").references(() => users.id),
   createdBy: varchar("created_by").references(() => users.id).notNull(),
+  createdByVisitorId: varchar("created_by_visitor_id").references(() => goalPublicVisitors.id, { onDelete: "set null" }), // For visitor-created todos
   goalId: varchar("goal_id").references(() => goals.id, { onDelete: "set null" }),
   issueId: varchar("issue_id").references(() => issues.id), // For todos created from issues
   limitlessLifelogId: text("limitless_lifelog_id"), // For todos created from Limitless recordings
@@ -184,6 +198,7 @@ export const issues = pgTable("issues", {
   teamId: varchar("team_id").references(() => teams.id).notNull(),
   assigneeId: varchar("assignee_id").references(() => users.id),
   reporterId: varchar("reporter_id").references(() => users.id),
+  createdByVisitorId: varchar("created_by_visitor_id").references(() => goalPublicVisitors.id, { onDelete: "set null" }), // For visitor-created issues
   goalId: varchar("goal_id").references(() => goals.id, { onDelete: "set null" }),
   issueType: issueTypeEnum("issue_type").default("short_term"),
   idsStage: idsStageEnum("ids_stage").default("identify"),
@@ -313,7 +328,8 @@ export const followers = pgTable("followers", {
 export const goalComments = pgTable("goal_comments", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   goalId: varchar("goal_id").references(() => goals.id).notNull(),
-  userId: varchar("user_id").references(() => users.id).notNull(),
+  userId: varchar("user_id").references(() => users.id), // Nullable for visitor comments
+  createdByVisitorId: varchar("created_by_visitor_id").references(() => goalPublicVisitors.id, { onDelete: "set null" }), // For visitor-created comments
   content: text("content").notNull(),
   mentionedUserIds: text("mentioned_user_ids").array().default([]), // Array of user IDs mentioned in comment
   createdAt: timestamp("created_at").defaultNow(),
@@ -1108,6 +1124,12 @@ export const insertIssueCommentSchema = createInsertSchema(issueComments).omit({
   updatedAt: true,
 });
 
+export const insertGoalPublicVisitorSchema = createInsertSchema(goalPublicVisitors).omit({
+  id: true,
+  createdAt: true,
+  lastSeenAt: true,
+});
+
 // Types
 export type Company = typeof companies.$inferSelect;
 export type InsertCompany = z.infer<typeof insertCompanySchema>;
@@ -1123,6 +1145,8 @@ export type Goal = typeof goals.$inferSelect;
 export type InsertGoal = z.infer<typeof insertGoalSchema>;
 export type GoalTeam = typeof goalTeams.$inferSelect;
 export type InsertGoalTeam = z.infer<typeof insertGoalTeamSchema>;
+export type GoalPublicVisitor = typeof goalPublicVisitors.$inferSelect;
+export type InsertGoalPublicVisitor = z.infer<typeof insertGoalPublicVisitorSchema>;
 export type Todo = typeof todos.$inferSelect;
 export type InsertTodo = z.infer<typeof insertTodoSchema>;
 export type Issue = typeof issues.$inferSelect;

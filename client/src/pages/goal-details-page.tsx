@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -29,11 +30,14 @@ import {
   CheckCircle2,
   Circle,
   Clock,
+  Copy,
   Download,
   Edit, 
   Eye,
   FileText,
   Folder,
+  Globe,
+  Link,
   MessageCircle, 
   MoreVertical,
   Paperclip,
@@ -756,6 +760,8 @@ export default function GoalDetailsPage() {
   const [aiAnalysis, setAiAnalysis] = useState<string>("");
   const [aiAnalysisGeneratedAt, setAiAnalysisGeneratedAt] = useState<Date | null>(null);
   
+  // Public sharing state
+  const [showShareDialog, setShowShareDialog] = useState(false);
 
   // Fetch goal details
   const { data: goal, isLoading, error } = useQuery<GoalWithDetails>({
@@ -923,6 +929,42 @@ export default function GoalDetailsPage() {
       });
     },
   });
+
+  // Toggle public status mutation
+  const togglePublicMutation = useMutation({
+    mutationFn: async (isPublic: boolean) => {
+      const res = await apiRequest("POST", `/api/goals/${goalId}/toggle-public`, { isPublic });
+      return await res.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
+      if (data.isPublic) {
+        toast({
+          title: "Goal is now public",
+          description: "Anyone with the link can view this goal and add contributions.",
+        });
+      } else {
+        toast({
+          title: "Goal is now private",
+          description: "Only team members can access this goal.",
+        });
+      }
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: "Failed to update sharing settings",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Generate public share URL
+  const getPublicShareUrl = () => {
+    if (!goal?.publicShareToken) return '';
+    const baseUrl = window.location.origin;
+    return `${baseUrl}/public/goal/${goal.publicShareToken}`;
+  };
 
   // Toggle todo status - updated to use status field
   const toggleTodoStatusMutation = useMutation({
@@ -1562,10 +1604,7 @@ export default function GoalDetailsPage() {
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={() => {
-                      navigator.clipboard.writeText(window.location.href);
-                      toast({ title: "Link copied", description: "Share this link with your team" });
-                    }}
+                    onClick={() => setShowShareDialog(true)}
                     data-testid="button-share-goal"
                   >
                     <Share2 className="h-4 w-4 sm:mr-2" />
@@ -1636,6 +1675,99 @@ export default function GoalDetailsPage() {
                         </Button>
                       </div>
                     )}
+                  </div>
+                </DialogContent>
+              </Dialog>
+
+              {/* Share Dialog */}
+              <Dialog open={showShareDialog} onOpenChange={setShowShareDialog}>
+                <DialogContent className="max-w-md">
+                  <DialogHeader>
+                    <DialogTitle className="flex items-center gap-2">
+                      <Share2 className="h-5 w-5" />
+                      Share Goal
+                    </DialogTitle>
+                  </DialogHeader>
+                  <div className="space-y-6 pt-4">
+                    {/* Internal Team Link */}
+                    <div className="space-y-3">
+                      <div className="flex items-center gap-2">
+                        <Link className="h-4 w-4 text-muted-foreground" />
+                        <span className="font-medium">Team Link</span>
+                      </div>
+                      <p className="text-sm text-muted-foreground">
+                        Share with team members who have access to this goal.
+                      </p>
+                      <div className="flex gap-2">
+                        <Input 
+                          value={window.location.href} 
+                          readOnly 
+                          className="text-sm"
+                          data-testid="input-team-share-link"
+                        />
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            navigator.clipboard.writeText(window.location.href);
+                            toast({ title: "Link copied", description: "Share this link with your team" });
+                          }}
+                          data-testid="button-copy-team-link"
+                        >
+                          <Copy className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    </div>
+
+                    <Separator />
+
+                    {/* Public Sharing */}
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <Globe className="h-4 w-4 text-muted-foreground" />
+                          <span className="font-medium">Public Sharing</span>
+                        </div>
+                        <Switch
+                          checked={goal.isPublic || false}
+                          onCheckedChange={(checked) => togglePublicMutation.mutate(checked)}
+                          disabled={togglePublicMutation.isPending}
+                          data-testid="switch-public-sharing"
+                        />
+                      </div>
+                      <p className="text-sm text-muted-foreground">
+                        Allow anyone with the link to view this goal and submit todos, issues, or comments.
+                      </p>
+                      
+                      {goal.isPublic && goal.publicShareToken && (
+                        <div className="space-y-2 pt-2">
+                          <div className="flex gap-2">
+                            <Input 
+                              value={getPublicShareUrl()} 
+                              readOnly 
+                              className="text-sm"
+                              data-testid="input-public-share-link"
+                            />
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => {
+                                navigator.clipboard.writeText(getPublicShareUrl());
+                                toast({ title: "Public link copied", description: "Anyone with this link can view and contribute to your goal" });
+                              }}
+                              data-testid="button-copy-public-link"
+                            >
+                              <Copy className="h-4 w-4" />
+                            </Button>
+                          </div>
+                          {goal.publicSharedAt && (
+                            <p className="text-xs text-muted-foreground">
+                              Shared on {format(new Date(goal.publicSharedAt), 'MMM d, yyyy')}
+                            </p>
+                          )}
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </DialogContent>
               </Dialog>
