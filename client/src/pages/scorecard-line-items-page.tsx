@@ -10,7 +10,9 @@ import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
-import { Settings, Plus, Edit, Trash2, ArrowLeft, Target, AlertTriangle, User, Calendar } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { Settings, Plus, Edit, Trash2, ArrowLeft, Target, AlertTriangle, User, Calendar, X, Delete } from "lucide-react";
 import { FollowButton } from "@/components/follow-button";
 import { useAuth } from "@/hooks/use-auth";
 import { useTeam } from "@/contexts/team-context";
@@ -21,6 +23,13 @@ import { useToast } from "@/hooks/use-toast";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
 import { cn } from "@/lib/utils";
+
+// Formula token types for building formulas
+type FormulaToken = 
+  | { type: 'metric'; id: string; title: string }
+  | { type: 'number'; value: number }
+  | { type: 'operator'; value: '+' | '-' | '*' | '/' }
+  | { type: 'parenthesis'; value: '(' | ')' };
 
 export default function ScorecardLineItemsPage() {
   const { user } = useAuth();
@@ -46,6 +55,9 @@ export default function ScorecardLineItemsPage() {
     showTotal: true,
     showAverage: true,
     showGoal: true,
+    isFormula: false,
+    formula: [] as FormulaToken[],
+    allowManualOverride: false,
   });
   
   // Get highlight parameter from URL
@@ -67,6 +79,9 @@ export default function ScorecardLineItemsPage() {
     showTotal: true,
     showAverage: true,
     showGoal: true,
+    isFormula: false,
+    formula: [] as FormulaToken[],
+    allowManualOverride: false,
   });
 
   const [pulseFormData, setPulseFormData] = useState({
@@ -353,6 +368,9 @@ export default function ScorecardLineItemsPage() {
       showTotal: item.showTotal !== false,
       showAverage: item.showAverage !== false,
       showGoal: item.showGoal !== false,
+      isFormula: item.isFormula || false,
+      formula: (item.formula as FormulaToken[]) || [],
+      allowManualOverride: item.allowManualOverride || false,
     });
     setShowEditDialog(true);
   };
@@ -376,6 +394,9 @@ export default function ScorecardLineItemsPage() {
         showTotal: editFormData.showTotal,
         showAverage: editFormData.showAverage,
         showGoal: editFormData.showGoal,
+        isFormula: editFormData.isFormula,
+        formula: editFormData.isFormula ? editFormData.formula : null,
+        allowManualOverride: editFormData.allowManualOverride,
       },
     });
   };
@@ -871,6 +892,216 @@ export default function ScorecardLineItemsPage() {
                       />
                     </div>
 
+                    {/* Formula Builder Section */}
+                    <div className="space-y-4 p-4 border rounded-lg bg-muted/30">
+                      <div className="flex items-center justify-between">
+                        <div className="space-y-0.5">
+                          <Label className="text-sm font-medium flex items-center gap-2">
+                            <span className={cn(
+                              "w-5 h-5 rounded-full flex items-center justify-center text-xs font-bold",
+                              formData.isFormula ? "bg-orange-500 text-white" : "bg-muted text-muted-foreground"
+                            )}>
+                              {formData.isFormula ? "✓" : ""}
+                            </span>
+                            Enable Formula Builder
+                          </Label>
+                          <p className="text-xs text-muted-foreground">
+                            Build a custom formula with other Measurables
+                          </p>
+                        </div>
+                        <Switch
+                          checked={formData.isFormula}
+                          onCheckedChange={(checked) => setFormData({ ...formData, isFormula: checked, formula: checked ? formData.formula : [] })}
+                          data-testid="switch-line-item-is-formula"
+                        />
+                      </div>
+
+                      {formData.isFormula && (
+                        <div className="space-y-4">
+                          {/* Formula Builder Buttons */}
+                          <div className="flex flex-wrap gap-2">
+                            <Popover>
+                              <PopoverTrigger asChild>
+                                <Button variant="outline" size="sm" data-testid="button-add-measurable">
+                                  Measurable
+                                </Button>
+                              </PopoverTrigger>
+                              <PopoverContent className="w-80 p-0" align="start">
+                                <Command>
+                                  <CommandInput placeholder="Search measurables..." />
+                                  <CommandList>
+                                    <CommandEmpty>No measurables found.</CommandEmpty>
+                                    <CommandGroup>
+                                      {lineItems
+                                        .filter(item => item.id !== editingItem?.id && item.periodInterval === formData.periodInterval)
+                                        .map(item => (
+                                          <CommandItem
+                                            key={item.id}
+                                            onSelect={() => {
+                                              setFormData({
+                                                ...formData,
+                                                formula: [...formData.formula, { type: 'metric', id: item.id, title: item.title }]
+                                              });
+                                            }}
+                                          >
+                                            {item.title}
+                                          </CommandItem>
+                                        ))}
+                                    </CommandGroup>
+                                  </CommandList>
+                                </Command>
+                              </PopoverContent>
+                            </Popover>
+                            <Popover>
+                              <PopoverTrigger asChild>
+                                <Button variant="outline" size="sm" data-testid="button-add-number">
+                                  Number
+                                </Button>
+                              </PopoverTrigger>
+                              <PopoverContent className="w-40" align="start">
+                                <Input
+                                  type="number"
+                                  placeholder="Enter number"
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') {
+                                      const value = parseFloat((e.target as HTMLInputElement).value);
+                                      if (!isNaN(value)) {
+                                        setFormData({
+                                          ...formData,
+                                          formula: [...formData.formula, { type: 'number', value }]
+                                        });
+                                        (e.target as HTMLInputElement).value = '';
+                                      }
+                                    }
+                                  }}
+                                  data-testid="input-formula-number"
+                                />
+                              </PopoverContent>
+                            </Popover>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setFormData({ ...formData, formula: [...formData.formula, { type: 'operator', value: '+' }] })}
+                              data-testid="button-add-plus"
+                            >
+                              +
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setFormData({ ...formData, formula: [...formData.formula, { type: 'operator', value: '-' }] })}
+                              data-testid="button-add-minus"
+                            >
+                              −
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setFormData({ ...formData, formula: [...formData.formula, { type: 'operator', value: '*' }] })}
+                              data-testid="button-add-multiply"
+                            >
+                              ×
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setFormData({ ...formData, formula: [...formData.formula, { type: 'operator', value: '/' }] })}
+                              data-testid="button-add-divide"
+                            >
+                              ÷
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setFormData({ ...formData, formula: [...formData.formula, { type: 'parenthesis', value: '(' }] })}
+                              data-testid="button-add-open-paren"
+                            >
+                              (
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setFormData({ ...formData, formula: [...formData.formula, { type: 'parenthesis', value: ')' }] })}
+                              data-testid="button-add-close-paren"
+                            >
+                              )
+                            </Button>
+                          </div>
+                          <div className="flex gap-2">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setFormData({ ...formData, formula: formData.formula.slice(0, -1) })}
+                              disabled={formData.formula.length === 0}
+                              data-testid="button-formula-backspace"
+                            >
+                              <Delete className="h-4 w-4" />
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setFormData({ ...formData, formula: [] })}
+                              disabled={formData.formula.length === 0}
+                              data-testid="button-formula-clear"
+                            >
+                              C
+                            </Button>
+                          </div>
+
+                          {/* Formula Display */}
+                          <div className="min-h-[80px] p-3 border rounded-md bg-background">
+                            {formData.formula.length === 0 ? (
+                              <p className="text-muted-foreground text-sm">
+                                Build a formula by adding a Measurable, number, or operator...
+                              </p>
+                            ) : (
+                              <div className="flex flex-wrap gap-1">
+                                {formData.formula.map((token, index) => (
+                                  <span
+                                    key={index}
+                                    className={cn(
+                                      "px-2 py-1 rounded text-sm",
+                                      token.type === 'metric' && "bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200",
+                                      token.type === 'number' && "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200",
+                                      token.type === 'operator' && "bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-200 font-mono",
+                                      token.type === 'parenthesis' && "bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-200 font-mono"
+                                    )}
+                                  >
+                                    {token.type === 'metric' ? token.title : 
+                                     token.type === 'number' ? token.value : 
+                                     token.type === 'operator' ? (token.value === '*' ? '×' : token.value === '/' ? '÷' : token.value === '-' ? '−' : token.value) :
+                                     token.value}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+
+                          {formData.formula.length === 0 && formData.isFormula && (
+                            <p className="text-sm text-destructive flex items-center gap-2">
+                              <AlertTriangle className="h-4 w-4" />
+                              Build a formula by adding a Measurable, number, or operator. Edit inline as needed...
+                            </p>
+                          )}
+
+                          {/* Allow Manual Override */}
+                          <div className="flex items-center justify-between pt-2 border-t">
+                            <div className="space-y-0.5">
+                              <Label className="text-sm font-medium">Allow manual override</Label>
+                              <p className="text-xs text-muted-foreground">
+                                Allow manually entered scores to override any calculated scores.
+                              </p>
+                            </div>
+                            <Switch
+                              checked={formData.allowManualOverride}
+                              onCheckedChange={(checked) => setFormData({ ...formData, allowManualOverride: checked })}
+                              data-testid="switch-line-item-allow-override"
+                            />
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
                     {/* Columns Configuration */}
                     <div className="space-y-4">
                       <Label>Columns</Label>
@@ -1107,6 +1338,216 @@ export default function ScorecardLineItemsPage() {
                         data-testid="textarea-edit-line-item-calculation-methodology"
                         rows={3}
                       />
+                    </div>
+
+                    {/* Formula Builder Section */}
+                    <div className="space-y-4 p-4 border rounded-lg bg-muted/30">
+                      <div className="flex items-center justify-between">
+                        <div className="space-y-0.5">
+                          <Label className="text-sm font-medium flex items-center gap-2">
+                            <span className={cn(
+                              "w-5 h-5 rounded-full flex items-center justify-center text-xs font-bold",
+                              editFormData.isFormula ? "bg-orange-500 text-white" : "bg-muted text-muted-foreground"
+                            )}>
+                              {editFormData.isFormula ? "✓" : ""}
+                            </span>
+                            Enable Formula Builder
+                          </Label>
+                          <p className="text-xs text-muted-foreground">
+                            Build a custom formula with other Measurables
+                          </p>
+                        </div>
+                        <Switch
+                          checked={editFormData.isFormula}
+                          onCheckedChange={(checked) => setEditFormData({ ...editFormData, isFormula: checked, formula: checked ? editFormData.formula : [] })}
+                          data-testid="switch-edit-line-item-is-formula"
+                        />
+                      </div>
+
+                      {editFormData.isFormula && (
+                        <div className="space-y-4">
+                          {/* Formula Builder Buttons */}
+                          <div className="flex flex-wrap gap-2">
+                            <Popover>
+                              <PopoverTrigger asChild>
+                                <Button variant="outline" size="sm" data-testid="button-edit-add-measurable">
+                                  Measurable
+                                </Button>
+                              </PopoverTrigger>
+                              <PopoverContent className="w-80 p-0" align="start">
+                                <Command>
+                                  <CommandInput placeholder="Search measurables..." />
+                                  <CommandList>
+                                    <CommandEmpty>No measurables found.</CommandEmpty>
+                                    <CommandGroup>
+                                      {lineItems
+                                        .filter(item => item.id !== editingItem?.id && item.periodInterval === editFormData.periodInterval)
+                                        .map(item => (
+                                          <CommandItem
+                                            key={item.id}
+                                            onSelect={() => {
+                                              setEditFormData({
+                                                ...editFormData,
+                                                formula: [...editFormData.formula, { type: 'metric', id: item.id, title: item.title }]
+                                              });
+                                            }}
+                                          >
+                                            {item.title}
+                                          </CommandItem>
+                                        ))}
+                                    </CommandGroup>
+                                  </CommandList>
+                                </Command>
+                              </PopoverContent>
+                            </Popover>
+                            <Popover>
+                              <PopoverTrigger asChild>
+                                <Button variant="outline" size="sm" data-testid="button-edit-add-number">
+                                  Number
+                                </Button>
+                              </PopoverTrigger>
+                              <PopoverContent className="w-40" align="start">
+                                <Input
+                                  type="number"
+                                  placeholder="Enter number"
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') {
+                                      const value = parseFloat((e.target as HTMLInputElement).value);
+                                      if (!isNaN(value)) {
+                                        setEditFormData({
+                                          ...editFormData,
+                                          formula: [...editFormData.formula, { type: 'number', value }]
+                                        });
+                                        (e.target as HTMLInputElement).value = '';
+                                      }
+                                    }
+                                  }}
+                                  data-testid="input-edit-formula-number"
+                                />
+                              </PopoverContent>
+                            </Popover>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setEditFormData({ ...editFormData, formula: [...editFormData.formula, { type: 'operator', value: '+' }] })}
+                              data-testid="button-edit-add-plus"
+                            >
+                              +
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setEditFormData({ ...editFormData, formula: [...editFormData.formula, { type: 'operator', value: '-' }] })}
+                              data-testid="button-edit-add-minus"
+                            >
+                              −
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setEditFormData({ ...editFormData, formula: [...editFormData.formula, { type: 'operator', value: '*' }] })}
+                              data-testid="button-edit-add-multiply"
+                            >
+                              ×
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setEditFormData({ ...editFormData, formula: [...editFormData.formula, { type: 'operator', value: '/' }] })}
+                              data-testid="button-edit-add-divide"
+                            >
+                              ÷
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setEditFormData({ ...editFormData, formula: [...editFormData.formula, { type: 'parenthesis', value: '(' }] })}
+                              data-testid="button-edit-add-open-paren"
+                            >
+                              (
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setEditFormData({ ...editFormData, formula: [...editFormData.formula, { type: 'parenthesis', value: ')' }] })}
+                              data-testid="button-edit-add-close-paren"
+                            >
+                              )
+                            </Button>
+                          </div>
+                          <div className="flex gap-2">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setEditFormData({ ...editFormData, formula: editFormData.formula.slice(0, -1) })}
+                              disabled={editFormData.formula.length === 0}
+                              data-testid="button-edit-formula-backspace"
+                            >
+                              <Delete className="h-4 w-4" />
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setEditFormData({ ...editFormData, formula: [] })}
+                              disabled={editFormData.formula.length === 0}
+                              data-testid="button-edit-formula-clear"
+                            >
+                              C
+                            </Button>
+                          </div>
+
+                          {/* Formula Display */}
+                          <div className="min-h-[80px] p-3 border rounded-md bg-background">
+                            {editFormData.formula.length === 0 ? (
+                              <p className="text-muted-foreground text-sm">
+                                Build a formula by adding a Measurable, number, or operator...
+                              </p>
+                            ) : (
+                              <div className="flex flex-wrap gap-1">
+                                {editFormData.formula.map((token, index) => (
+                                  <span
+                                    key={index}
+                                    className={cn(
+                                      "px-2 py-1 rounded text-sm",
+                                      token.type === 'metric' && "bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200",
+                                      token.type === 'number' && "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200",
+                                      token.type === 'operator' && "bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-200 font-mono",
+                                      token.type === 'parenthesis' && "bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-200 font-mono"
+                                    )}
+                                  >
+                                    {token.type === 'metric' ? token.title : 
+                                     token.type === 'number' ? token.value : 
+                                     token.type === 'operator' ? (token.value === '*' ? '×' : token.value === '/' ? '÷' : token.value === '-' ? '−' : token.value) :
+                                     token.value}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+
+                          {editFormData.formula.length === 0 && editFormData.isFormula && (
+                            <p className="text-sm text-destructive flex items-center gap-2">
+                              <AlertTriangle className="h-4 w-4" />
+                              Build a formula by adding a Measurable, number, or operator. Edit inline as needed...
+                            </p>
+                          )}
+
+                          {/* Allow Manual Override */}
+                          <div className="flex items-center justify-between pt-2 border-t">
+                            <div className="space-y-0.5">
+                              <Label className="text-sm font-medium">Allow manual override</Label>
+                              <p className="text-xs text-muted-foreground">
+                                Allow manually entered scores to override any calculated scores.
+                              </p>
+                            </div>
+                            <Switch
+                              checked={editFormData.allowManualOverride}
+                              onCheckedChange={(checked) => setEditFormData({ ...editFormData, allowManualOverride: checked })}
+                              data-testid="switch-edit-line-item-allow-override"
+                            />
+                          </div>
+                        </div>
+                      )}
                     </div>
 
                     {/* Columns Configuration */}
