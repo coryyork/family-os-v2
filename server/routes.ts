@@ -6457,10 +6457,16 @@ export function registerRoutes(app: Express): Server {
         }
       }
       
-      // Convert back to array and sort by periodStart descending
-      const entries = Array.from(entryMap.values()).sort((a, b) => 
-        new Date(b.periodStart).getTime() - new Date(a.periodStart).getTime()
-      );
+      // Convert back to array, normalize scorecardId to the requesting scorecard,
+      // and sort by periodStart descending
+      const entries = Array.from(entryMap.values())
+        .map(entry => ({
+          ...entry,
+          scorecardId: scorecardId // Normalize to requesting scorecard so UI displays correctly
+        }))
+        .sort((a, b) => 
+          new Date(b.periodStart).getTime() - new Date(a.periodStart).getTime()
+        );
       
       res.json(entries);
     } catch (error) {
