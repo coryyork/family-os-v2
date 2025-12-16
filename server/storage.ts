@@ -415,7 +415,7 @@ export interface IStorage {
   deleteScorecardLineItem(id: string): Promise<void>;
   
   // Pulse Metric methods
-  createPulseMetric(baseData: { title: string; description?: string; unitType?: string; goalValue?: string; orientationRule?: string }, ownerId: string): Promise<ScorecardLineItem[]>;
+  createPulseMetric(baseData: { title: string; definition: string; source?: string; calculationMethodology?: string; teamId?: string; unitType?: string; goalValue?: string; orientationRule?: string }, ownerId: string): Promise<ScorecardLineItem[]>;
   getPulseMetricGroup(pulseGroupId: string): Promise<ScorecardLineItem[]>;
   updatePulseRollups(pulseGroupId: string, date: Date): Promise<void>;
   
@@ -5207,7 +5207,9 @@ export class DatabaseStorage implements IStorage {
   async createPulseMetric(
     baseData: { 
       title: string; 
-      description?: string; 
+      definition: string;
+      source?: string;
+      calculationMethodology?: string;
       teamId?: string;
       unitType?: string; 
       goalValue?: string; 
@@ -5244,7 +5246,9 @@ export class DatabaseStorage implements IStorage {
     
     const lineItemsToCreate = periods.map(period => ({
       title: `${baseData.title} (${period.charAt(0).toUpperCase() + period.slice(1)})`,
-      description: baseData.description,
+      definition: baseData.definition,
+      source: baseData.source || null,
+      calculationMethodology: baseData.calculationMethodology || null,
       teamId: baseData.teamId || null,
       ownerId,
       periodInterval: period,

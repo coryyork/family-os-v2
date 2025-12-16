@@ -6383,12 +6383,14 @@ export function registerRoutes(app: Express): Server {
   // Pulse Metric Routes
   app.post("/api/pulse-metrics", requireAuth, async (req, res, next) => {
     try {
-      const { title, description, teamId, ownerId, unitType, goalValue, orientationRule } = req.body;
+      const { title, definition, source, calculationMethodology, teamId, ownerId, unitType, goalValue, orientationRule } = req.body;
       
       const pulseLineItems = await storage.createPulseMetric(
         {
           title,
-          description,
+          definition,
+          source,
+          calculationMethodology,
           teamId,
           unitType,
           goalValue,

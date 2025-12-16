@@ -61,7 +61,9 @@ export default function ScorecardLineItemsPage() {
   const [filterUserId, setFilterUserId] = useState<string>("all");
   const [editFormData, setEditFormData] = useState({
     title: "",
-    description: "",
+    definition: "",
+    source: "",
+    calculationMethodology: "",
     teamId: "",
     ownerId: "",
     unitType: "number",
@@ -80,7 +82,9 @@ export default function ScorecardLineItemsPage() {
   const [highlightedItemId, setHighlightedItemId] = useState<string | null>(highlightId);
   const [formData, setFormData] = useState({
     title: "",
-    description: "",
+    definition: "",
+    source: "",
+    calculationMethodology: "",
     teamId: "",
     ownerId: "",
     unitType: "number",
@@ -94,7 +98,9 @@ export default function ScorecardLineItemsPage() {
 
   const [pulseFormData, setPulseFormData] = useState({
     title: "",
-    description: "",
+    definition: "",
+    source: "",
+    calculationMethodology: "",
     teamId: "",
     ownerId: "",
     unitType: "number",
@@ -198,7 +204,9 @@ export default function ScorecardLineItemsPage() {
   const resetForm = () => {
     setFormData({
       title: "",
-      description: "",
+      definition: "",
+      source: "",
+      calculationMethodology: "",
       teamId: "",
       ownerId: user?.id ?? "",
       unitType: "number",
@@ -352,7 +360,9 @@ export default function ScorecardLineItemsPage() {
     setEditingItem(item);
     setEditFormData({
       title: item.title || "",
-      description: item.description || "",
+      definition: item.definition || "",
+      source: item.source || "",
+      calculationMethodology: item.calculationMethodology || "",
       teamId: item.teamId || "",
       ownerId: item.ownerId || "",
       unitType: item.unitType || "number",
@@ -373,7 +383,9 @@ export default function ScorecardLineItemsPage() {
       id: editingItem.id,
       data: {
         title: editFormData.title,
-        description: editFormData.description || null,
+        definition: editFormData.definition,
+        source: editFormData.source || null,
+        calculationMethodology: editFormData.calculationMethodology || null,
         teamId: editFormData.teamId || null,
         ownerId: editFormData.ownerId,
         unitType: editFormData.unitType,
@@ -400,7 +412,9 @@ export default function ScorecardLineItemsPage() {
       });
       setPulseFormData({
         title: "",
-        description: "",
+        definition: "",
+        source: "",
+        calculationMethodology: "",
         teamId: "",
         ownerId: user?.id ?? "",
         unitType: "number",
@@ -462,6 +476,15 @@ export default function ScorecardLineItemsPage() {
       return;
     }
     
+    if (!formData.definition.trim()) {
+      toast({
+        title: "Error",
+        description: "Please enter a definition",
+        variant: "destructive",
+      });
+      return;
+    }
+    
     if (!formData.ownerId) {
       toast({
         title: "Error",
@@ -479,6 +502,15 @@ export default function ScorecardLineItemsPage() {
       toast({
         title: "Error",
         description: "Please enter a title for the pulse metric",
+        variant: "destructive",
+      });
+      return;
+    }
+    
+    if (!pulseFormData.definition.trim()) {
+      toast({
+        title: "Error",
+        description: "Please enter a definition for the pulse metric",
         variant: "destructive",
       });
       return;
@@ -564,14 +596,38 @@ export default function ScorecardLineItemsPage() {
                       </div>
 
                       <div className="space-y-2">
-                        <Label htmlFor="pulse-description">Description (Optional)</Label>
+                        <Label htmlFor="pulse-definition">Definition <span className="text-red-500">*</span></Label>
                         <Textarea
-                          id="pulse-description"
-                          placeholder="Add a description..."
-                          value={pulseFormData.description}
-                          onChange={(e) => setPulseFormData({ ...pulseFormData, description: e.target.value })}
-                          data-testid="textarea-pulse-description"
+                          id="pulse-definition"
+                          placeholder="Define what this metric measures..."
+                          value={pulseFormData.definition}
+                          onChange={(e) => setPulseFormData({ ...pulseFormData, definition: e.target.value })}
+                          data-testid="textarea-pulse-definition"
                           rows={3}
+                          required
+                        />
+                      </div>
+
+                      <div className="space-y-2">
+                        <Label htmlFor="pulse-source">Source (Optional)</Label>
+                        <Input
+                          id="pulse-source"
+                          placeholder="Where does the data come from..."
+                          value={pulseFormData.source}
+                          onChange={(e) => setPulseFormData({ ...pulseFormData, source: e.target.value })}
+                          data-testid="input-pulse-source"
+                        />
+                      </div>
+
+                      <div className="space-y-2">
+                        <Label htmlFor="pulse-calculationMethodology">Calculation Methodology (Optional)</Label>
+                        <Textarea
+                          id="pulse-calculationMethodology"
+                          placeholder="How is this metric calculated..."
+                          value={pulseFormData.calculationMethodology}
+                          onChange={(e) => setPulseFormData({ ...pulseFormData, calculationMethodology: e.target.value })}
+                          data-testid="textarea-pulse-calculation-methodology"
+                          rows={2}
                         />
                       </div>
 
@@ -676,7 +732,7 @@ export default function ScorecardLineItemsPage() {
                       </Button>
                       <Button
                         onClick={handleCreatePulse}
-                        disabled={!pulseFormData.title.trim() || createPulseMetricMutation.isPending}
+                        disabled={!pulseFormData.title.trim() || !pulseFormData.definition.trim() || createPulseMetricMutation.isPending}
                         data-testid="button-save-pulse"
                       >
                         {createPulseMetricMutation.isPending ? "Creating..." : "Create Pulse Metric"}
@@ -711,16 +767,42 @@ export default function ScorecardLineItemsPage() {
                       />
                     </div>
 
-                    {/* Description */}
+                    {/* Definition */}
                     <div className="space-y-2">
-                      <Label htmlFor="description">Description (Optional)</Label>
+                      <Label htmlFor="definition">Definition <span className="text-red-500">*</span></Label>
                       <Textarea
-                        id="description"
-                        placeholder="Add a description..."
-                        value={formData.description}
-                        onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                        data-testid="textarea-line-item-description"
+                        id="definition"
+                        placeholder="Define what this metric measures..."
+                        value={formData.definition}
+                        onChange={(e) => setFormData({ ...formData, definition: e.target.value })}
+                        data-testid="textarea-line-item-definition"
                         rows={3}
+                        required
+                      />
+                    </div>
+
+                    {/* Source */}
+                    <div className="space-y-2">
+                      <Label htmlFor="source">Source (Optional)</Label>
+                      <Input
+                        id="source"
+                        placeholder="Where does the data come from..."
+                        value={formData.source}
+                        onChange={(e) => setFormData({ ...formData, source: e.target.value })}
+                        data-testid="input-line-item-source"
+                      />
+                    </div>
+
+                    {/* Calculation Methodology */}
+                    <div className="space-y-2">
+                      <Label htmlFor="calculationMethodology">Calculation Methodology (Optional)</Label>
+                      <Textarea
+                        id="calculationMethodology"
+                        placeholder="How is this metric calculated..."
+                        value={formData.calculationMethodology}
+                        onChange={(e) => setFormData({ ...formData, calculationMethodology: e.target.value })}
+                        data-testid="textarea-line-item-calculation-methodology"
+                        rows={2}
                       />
                     </div>
 
@@ -889,7 +971,7 @@ export default function ScorecardLineItemsPage() {
                     </Button>
                     <Button
                       onClick={handleCreate}
-                      disabled={!formData.title.trim()}
+                      disabled={!formData.title.trim() || !formData.definition.trim()}
                       data-testid="button-save-line-item"
                     >
                       Create Measurable
@@ -923,16 +1005,42 @@ export default function ScorecardLineItemsPage() {
                       />
                     </div>
 
-                    {/* Description */}
+                    {/* Definition */}
                     <div className="space-y-2">
-                      <Label htmlFor="edit-description">Description (Optional)</Label>
+                      <Label htmlFor="edit-definition">Definition <span className="text-red-500">*</span></Label>
                       <Textarea
-                        id="edit-description"
-                        placeholder="Add a description..."
-                        value={editFormData.description}
-                        onChange={(e) => setEditFormData({ ...editFormData, description: e.target.value })}
-                        data-testid="textarea-edit-line-item-description"
+                        id="edit-definition"
+                        placeholder="Define what this metric measures..."
+                        value={editFormData.definition}
+                        onChange={(e) => setEditFormData({ ...editFormData, definition: e.target.value })}
+                        data-testid="textarea-edit-line-item-definition"
                         rows={3}
+                        required
+                      />
+                    </div>
+
+                    {/* Source */}
+                    <div className="space-y-2">
+                      <Label htmlFor="edit-source">Source (Optional)</Label>
+                      <Input
+                        id="edit-source"
+                        placeholder="Where does the data come from..."
+                        value={editFormData.source}
+                        onChange={(e) => setEditFormData({ ...editFormData, source: e.target.value })}
+                        data-testid="input-edit-line-item-source"
+                      />
+                    </div>
+
+                    {/* Calculation Methodology */}
+                    <div className="space-y-2">
+                      <Label htmlFor="edit-calculationMethodology">Calculation Methodology (Optional)</Label>
+                      <Textarea
+                        id="edit-calculationMethodology"
+                        placeholder="How is this metric calculated..."
+                        value={editFormData.calculationMethodology}
+                        onChange={(e) => setEditFormData({ ...editFormData, calculationMethodology: e.target.value })}
+                        data-testid="textarea-edit-line-item-calculation-methodology"
+                        rows={2}
                       />
                     </div>
 
@@ -1102,7 +1210,7 @@ export default function ScorecardLineItemsPage() {
                     </Button>
                     <Button
                       onClick={handleSaveEdit}
-                      disabled={!editFormData.title.trim() || updateLineItemMutation.isPending}
+                      disabled={!editFormData.title.trim() || !editFormData.definition.trim() || updateLineItemMutation.isPending}
                       data-testid="button-save-edit-line-item"
                     >
                       {updateLineItemMutation.isPending ? "Saving..." : "Save Changes"}
@@ -1211,9 +1319,7 @@ export default function ScorecardLineItemsPage() {
                     <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                       <div>
                         <CardTitle className="text-lg font-semibold">{item.title}</CardTitle>
-                        {item.description && (
-                          <p className="text-sm text-muted-foreground mt-1">{item.description}</p>
-                        )}
+                        <p className="text-sm text-muted-foreground mt-1">{item.definition}</p>
                         <div className="flex items-center gap-2 mt-2">
                           <Badge className={getUnitTypeColor(item.unitType || 'number')} variant="secondary">
                             {item.unitType || 'number'}

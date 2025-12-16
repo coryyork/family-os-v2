@@ -475,7 +475,9 @@ export const timeEntries = pgTable("time_entries", {
 export const scorecardLineItems = pgTable("scorecard_line_items", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   title: text("title").notNull(),
-  description: text("description"),
+  definition: text("definition").notNull(), // What this metric measures (mandatory)
+  source: text("source"), // Where the data comes from
+  calculationMethodology: text("calculation_methodology"), // How the metric is calculated
   teamId: varchar("team_id").references(() => teams.id),
   ownerId: varchar("owner_id").references(() => users.id).notNull(),
   periodInterval: scorecardPeriodEnum("period_interval").notNull(),
