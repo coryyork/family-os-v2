@@ -481,6 +481,8 @@ export const scorecardLineItems = pgTable("scorecard_line_items", {
   unitType: unitTypeEnum("unit_type").default("number"),
   orientationRule: orientationRuleEnum("orientation_rule").default("greater_than_or_equal"),
   goalValue: text("goal_value"), // Target value as text to support various formats
+  source: text("source"), // Where the metric data comes from (e.g., CRM, spreadsheet, manual entry)
+  calculationMethodology: text("calculation_methodology"), // How the metric is calculated
   showTotal: boolean("show_total").default(true),
   showAverage: boolean("show_average").default(true),
   showGoal: boolean("show_goal").default(true),

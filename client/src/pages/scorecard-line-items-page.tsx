@@ -41,6 +41,8 @@ export default function ScorecardLineItemsPage() {
     periodInterval: "weekly",
     orientationRule: "greater_than_or_equal",
     goalValue: "",
+    source: "",
+    calculationMethodology: "",
     showTotal: true,
     showAverage: true,
     showGoal: true,
@@ -60,6 +62,8 @@ export default function ScorecardLineItemsPage() {
     periodInterval: "weekly",
     orientationRule: "greater_than_or_equal",
     goalValue: "",
+    source: "",
+    calculationMethodology: "",
     showTotal: true,
     showAverage: true,
     showGoal: true,
@@ -181,6 +185,8 @@ export default function ScorecardLineItemsPage() {
       periodInterval: "weekly",
       orientationRule: "greater_than_or_equal",
       goalValue: "",
+      source: "",
+      calculationMethodology: "",
       showTotal: true,
       showAverage: true,
       showGoal: true,
@@ -342,6 +348,8 @@ export default function ScorecardLineItemsPage() {
       periodInterval: item.periodInterval || "weekly",
       orientationRule: item.orientationRule || "greater_than_or_equal",
       goalValue: item.goalValue || "",
+      source: item.source || "",
+      calculationMethodology: item.calculationMethodology || "",
       showTotal: item.showTotal !== false,
       showAverage: item.showAverage !== false,
       showGoal: item.showGoal !== false,
@@ -363,6 +371,8 @@ export default function ScorecardLineItemsPage() {
         periodInterval: editFormData.periodInterval,
         orientationRule: editFormData.orientationRule,
         goalValue: editFormData.goalValue || null,
+        source: editFormData.source || null,
+        calculationMethodology: editFormData.calculationMethodology || null,
         showTotal: editFormData.showTotal,
         showAverage: editFormData.showAverage,
         showGoal: editFormData.showGoal,
@@ -836,6 +846,31 @@ export default function ScorecardLineItemsPage() {
                       />
                     </div>
 
+                    {/* Source */}
+                    <div className="space-y-2">
+                      <Label htmlFor="source">Source (Optional)</Label>
+                      <Input
+                        id="source"
+                        placeholder="Where does this data come from? (e.g., CRM, spreadsheet, manual entry)"
+                        value={formData.source}
+                        onChange={(e) => setFormData({ ...formData, source: e.target.value })}
+                        data-testid="input-line-item-source"
+                      />
+                    </div>
+
+                    {/* Calculation Methodology */}
+                    <div className="space-y-2">
+                      <Label htmlFor="calculationMethodology">Calculation Methodology (Optional)</Label>
+                      <Textarea
+                        id="calculationMethodology"
+                        placeholder="How is this metric calculated?"
+                        value={formData.calculationMethodology}
+                        onChange={(e) => setFormData({ ...formData, calculationMethodology: e.target.value })}
+                        data-testid="textarea-line-item-calculation-methodology"
+                        rows={3}
+                      />
+                    </div>
+
                     {/* Columns Configuration */}
                     <div className="space-y-4">
                       <Label>Columns</Label>
@@ -1046,6 +1081,31 @@ export default function ScorecardLineItemsPage() {
                         value={editFormData.goalValue}
                         onChange={(e) => setEditFormData({ ...editFormData, goalValue: e.target.value })}
                         data-testid="input-edit-line-item-goal-value"
+                      />
+                    </div>
+
+                    {/* Source */}
+                    <div className="space-y-2">
+                      <Label htmlFor="edit-source">Source (Optional)</Label>
+                      <Input
+                        id="edit-source"
+                        placeholder="Where does this data come from? (e.g., CRM, spreadsheet, manual entry)"
+                        value={editFormData.source}
+                        onChange={(e) => setEditFormData({ ...editFormData, source: e.target.value })}
+                        data-testid="input-edit-line-item-source"
+                      />
+                    </div>
+
+                    {/* Calculation Methodology */}
+                    <div className="space-y-2">
+                      <Label htmlFor="edit-calculationMethodology">Calculation Methodology (Optional)</Label>
+                      <Textarea
+                        id="edit-calculationMethodology"
+                        placeholder="How is this metric calculated?"
+                        value={editFormData.calculationMethodology}
+                        onChange={(e) => setEditFormData({ ...editFormData, calculationMethodology: e.target.value })}
+                        data-testid="textarea-edit-line-item-calculation-methodology"
+                        rows={3}
                       />
                     </div>
 
@@ -1312,6 +1372,24 @@ export default function ScorecardLineItemsPage() {
                             data-testid={`input-goal-${item.id}`}
                           />
                         </div>
+
+                        {/* Source and Calculation Methodology */}
+                        {(item.source || item.calculationMethodology) && (
+                          <div className="border-t pt-3 mt-3 space-y-2">
+                            {item.source && (
+                              <div className="flex items-start gap-3">
+                                <Label className="text-sm font-medium text-muted-foreground min-w-[60px]">Source:</Label>
+                                <span className="text-sm text-foreground">{item.source}</span>
+                              </div>
+                            )}
+                            {item.calculationMethodology && (
+                              <div className="flex items-start gap-3">
+                                <Label className="text-sm font-medium text-muted-foreground min-w-[60px]">Method:</Label>
+                                <span className="text-sm text-foreground whitespace-pre-wrap">{item.calculationMethodology}</span>
+                              </div>
+                            )}
+                          </div>
+                        )}
 
                         {/* Column Toggles */}
                         <div className="flex items-center gap-4 text-sm text-muted-foreground">
