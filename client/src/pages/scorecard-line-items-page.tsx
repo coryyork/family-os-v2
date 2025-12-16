@@ -74,9 +74,12 @@ export default function ScorecardLineItemsPage() {
     goalValue: "",
   });
 
-  // Fetch line items for the current user - must be declared before effects that use it
+  // Check if user is admin
+  const isAdmin = user?.role === 'company_admin';
+  
+  // Fetch line items - admins see ALL company line items (no filtering), regular users see only their own
   const { data: lineItems = [], isLoading } = useQuery<Array<ScorecardLineItem & { owner?: { id: string; name: string; email: string } }>>({
-    queryKey: [`/api/users/${user?.id}/scorecard-line-items`],
+    queryKey: isAdmin ? ['/api/company/all-scorecard-line-items'] : [`/api/users/${user?.id}/scorecard-line-items`],
     enabled: !!user?.id,
   });
 
@@ -170,13 +173,20 @@ export default function ScorecardLineItemsPage() {
     enabled: !!user,
   });
   
+  // Helper to invalidate line items cache for both admin and user views
+  const invalidateLineItemsCache = () => {
+    queryClient.invalidateQueries({ queryKey: [`/api/users/${user?.id}/scorecard-line-items`] });
+    queryClient.invalidateQueries({ queryKey: ['/api/company/accessible-scorecard-line-items'] });
+    queryClient.invalidateQueries({ queryKey: ['/api/company/all-scorecard-line-items'] });
+  };
+
   // Create line item mutation
   const createLineItemMutation = useMutation({
     mutationFn: async (data: any) => {
       return await apiRequest("POST", "/api/scorecard-line-items", data);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [`/api/users/${user?.id}/scorecard-line-items`] });
+      invalidateLineItemsCache();
       toast({
         title: "Success",
         description: "Measurable created successfully",
@@ -199,7 +209,7 @@ export default function ScorecardLineItemsPage() {
       return await apiRequest("DELETE", `/api/scorecard-line-items/${id}`);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [`/api/users/${user?.id}/scorecard-line-items`] });
+      invalidateLineItemsCache();
       toast({
         title: "Success",
         description: "Measurable deleted successfully (removed from all scorecards)",
@@ -220,7 +230,7 @@ export default function ScorecardLineItemsPage() {
       return await apiRequest("PATCH", `/api/scorecard-line-items/${id}`, { ownerId });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [`/api/users/${user?.id}/scorecard-line-items`] });
+      invalidateLineItemsCache();
       toast({
         title: "Success",
         description: "Owner changed successfully",
@@ -241,7 +251,7 @@ export default function ScorecardLineItemsPage() {
       return await apiRequest("PATCH", `/api/scorecard-line-items/${id}`, { teamId });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [`/api/users/${user?.id}/scorecard-line-items`] });
+      invalidateLineItemsCache();
       toast({
         title: "Success",
         description: "Team changed successfully",
@@ -262,7 +272,7 @@ export default function ScorecardLineItemsPage() {
       return await apiRequest("PATCH", `/api/scorecard-line-items/${id}`, { goalValue });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [`/api/users/${user?.id}/scorecard-line-items`] });
+      invalidateLineItemsCache();
       toast({
         title: "Success",
         description: "Goal updated successfully",
@@ -283,7 +293,7 @@ export default function ScorecardLineItemsPage() {
       return await apiRequest("PATCH", `/api/scorecard-line-items/${id}`, data);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [`/api/users/${user?.id}/scorecard-line-items`] });
+      invalidateLineItemsCache();
       toast({
         title: "Success",
         description: "Measurable updated successfully",
@@ -346,7 +356,7 @@ export default function ScorecardLineItemsPage() {
       return await apiRequest("POST", "/api/pulse-metrics", data);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [`/api/users/${user?.id}/scorecard-line-items`] });
+      invalidateLineItemsCache();
       toast({
         title: "Success",
         description: "Pulse metric created successfully with all time periods",
@@ -378,7 +388,7 @@ export default function ScorecardLineItemsPage() {
     },
     onSuccess: (data: any) => {
       // Invalidate all scorecard-related queries
-      queryClient.invalidateQueries({ queryKey: [`/api/users/${user?.id}/scorecard-line-items`] });
+      invalidateLineItemsCache();
       queryClient.invalidateQueries({ queryKey: ['/api/scorecards'] });
       queryClient.invalidateQueries({ queryKey: ['/api/scorecard-entries'] });
       

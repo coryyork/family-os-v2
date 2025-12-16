@@ -6263,6 +6263,27 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Get ALL scorecard line items for company admins (no team filtering)
+  // This allows admins to see all line items regardless of team membership or privacy
+  app.get("/api/company/all-scorecard-line-items", requireAuth, async (req, res, next) => {
+    try {
+      const companyId = req.user!.companyId;
+      const userRole = req.user!.role;
+      
+      // Only company admins can access this endpoint
+      if (userRole !== 'company_admin') {
+        return res.status(403).json({ error: "Access denied. Admin privileges required." });
+      }
+      
+      // Get all company line items without filtering
+      const allLineItems = await storage.getCompanyScorecardLineItemsWithLatestEntries(companyId);
+      
+      res.json(allLineItems);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   app.post("/api/scorecard-line-items", requireAuth, async (req, res, next) => {
     try {
       const validatedData = insertScorecardLineItemSchema.parse(req.body);
