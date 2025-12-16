@@ -1252,14 +1252,16 @@ export default function ScorecardsPage() {
                   </div>
                 </div>
                 <div className="flex gap-2">
-                  <Button
-                    onClick={() => setLocation("/scorecards/line-items")}
-                    variant="outline"
-                    data-testid="button-manage-line-items"
-                  >
-                    <Settings className="h-4 w-4 mr-2" />
-                    Manage Line Items
-                  </Button>
+                  {user?.role === 'company_admin' && (
+                    <Button
+                      onClick={() => setLocation("/scorecards/line-items")}
+                      variant="outline"
+                      data-testid="button-manage-line-items"
+                    >
+                      <Settings className="h-4 w-4 mr-2" />
+                      Manage Metrics
+                    </Button>
+                  )}
                   <Button
                     onClick={() => setShowCreateCard(!showCreateCard)}
                     data-testid="button-toggle-create-scorecard"

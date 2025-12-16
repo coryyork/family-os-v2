@@ -10,11 +10,10 @@ import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
-import { Settings, Plus, Edit, Trash2, ArrowLeft, Target, AlertTriangle, Filter, User } from "lucide-react";
+import { Settings, Plus, Edit, Trash2, ArrowLeft, Target, AlertTriangle, Filter, User, ShieldAlert } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
-import { useTeam } from "@/contexts/team-context";
-import { Link, useSearch } from "wouter";
-import { ScorecardLineItem } from "@shared/schema";
+import { Link, useSearch, useLocation } from "wouter";
+import { ScorecardLineItem, Team } from "@shared/schema";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import Sidebar from "@/components/layout/sidebar";
@@ -23,7 +22,33 @@ import { cn } from "@/lib/utils";
 
 export default function ScorecardLineItemsPage() {
   const { user } = useAuth();
-  const { selectedTeamId, teams, handleTeamChange } = useTeam();
+  const [, setLocation] = useLocation();
+  
+  // Fetch all company teams for dropdowns (not for team selection)
+  const { data: teams = [] } = useQuery<Team[]>({
+    queryKey: ['/api/teams'],
+    enabled: !!user?.id,
+  });
+  
+  // Admin-only access check - redirect non-admins
+  useEffect(() => {
+    if (user && user.role !== 'company_admin') {
+      setLocation('/scorecards');
+    }
+  }, [user, setLocation]);
+  
+  // Show access denied message for non-admins while redirecting
+  if (user && user.role !== 'company_admin') {
+    return (
+      <div className="flex h-screen items-center justify-center bg-background">
+        <div className="text-center space-y-4">
+          <ShieldAlert className="h-16 w-16 text-destructive mx-auto" />
+          <h1 className="text-2xl font-bold">Access Denied</h1>
+          <p className="text-muted-foreground">This page is only available to company administrators.</p>
+        </div>
+      </div>
+    );
+  }
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [showPulseDialog, setShowPulseDialog] = useState(false);
   const [showEditDialog, setShowEditDialog] = useState(false);
@@ -476,15 +501,15 @@ export default function ScorecardLineItemsPage() {
       <Sidebar 
         user={user} 
         teams={teams || []} 
-        selectedTeamId={selectedTeamId} 
-        onTeamChange={handleTeamChange}
+        selectedTeamId={null}
+        onTeamChange={() => {}}
       />
       
       <div className="flex-1 flex flex-col overflow-hidden">
         <Header 
           teams={teams || []}
-          selectedTeamId={selectedTeamId}
-          onTeamChange={handleTeamChange}
+          selectedTeamId={null}
+          onTeamChange={() => {}}
           user={user || undefined}
         />
         
@@ -505,8 +530,9 @@ export default function ScorecardLineItemsPage() {
               <div className="flex items-center space-x-3">
                 <Settings className="h-8 w-8 text-primary" />
                 <div>
-                  <h1 className="text-3xl font-bold tracking-tight">Scorecard Line Items</h1>
-                  <p className="text-muted-foreground">Manage reusable measurables for your scorecards</p>
+                  <h1 className="text-3xl font-bold tracking-tight">Company Metrics Manager</h1>
+                  <p className="text-muted-foreground">Manage all measurables across your organization</p>
+                  <Badge variant="secondary" className="mt-1">Admin Only</Badge>
                 </div>
               </div>
               <div className="flex gap-2">
