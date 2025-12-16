@@ -5603,63 +5603,47 @@ export class DatabaseStorage implements IStorage {
       }
     }
     
-    // Look for existing entry - must match lineItemId, scorecardId (or both null), and date
-    const whereConditions = entry.scorecardId
-      ? and(
-          eq(scorecardEntries.lineItemId, entry.lineItemId),
-          eq(scorecardEntries.scorecardId, entry.scorecardId)
-        )
-      : and(
-          eq(scorecardEntries.lineItemId, entry.lineItemId),
-          isNull(scorecardEntries.scorecardId)
-        );
-    
-    const existingEntries = await db
-      .select()
-      .from(scorecardEntries)
-      .where(whereConditions);
-    
-    // Find matching entry by date comparison using UTC for consistency
+    // Normalize the period dates to UTC midnight for consistent comparison
     const periodStart = new Date(entry.periodStart);
     const periodEnd = new Date(entry.periodEnd);
     
-    // Helper function to get UTC date string for consistent comparison
-    const getUTCDateString = (d: Date): string => {
-      return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
-    };
+    // Create normalized UTC date strings for database comparison
+    const normalizedStartDate = `${periodStart.getUTCFullYear()}-${String(periodStart.getUTCMonth() + 1).padStart(2, '0')}-${String(periodStart.getUTCDate()).padStart(2, '0')}`;
     
-    // Filter to only daily entries (where periodStart and periodEnd are on the same UTC day)
-    // This prevents matching rollup entries which span multiple days
-    const dailyEntries = existingEntries.filter(e => {
-      const entryStart = new Date(e.periodStart);
-      const entryEnd = new Date(e.periodEnd);
-      return getUTCDateString(entryStart) === getUTCDateString(entryEnd);
-    });
-    
-    const existingEntry = dailyEntries.find(e => {
-      const entryStart = new Date(e.periodStart);
-      const entryEnd = new Date(e.periodEnd);
-      // Check if dates match using UTC comparison
-      return getUTCDateString(entryStart) === getUTCDateString(periodStart) &&
-             getUTCDateString(entryEnd) === getUTCDateString(periodEnd);
-    });
+    // Query for existing entry matching lineItemId and periodStart date
+    // Use database-level date truncation for reliable matching
+    // Match ANY entry for this lineItem + date, regardless of scorecardId
+    const existingEntries = await db
+      .select()
+      .from(scorecardEntries)
+      .where(
+        and(
+          eq(scorecardEntries.lineItemId, entry.lineItemId),
+          sql`DATE(${scorecardEntries.periodStart}) = ${normalizedStartDate}`
+        )
+      )
+      .limit(1);
     
     let result: ScorecardEntry;
     
-    if (existingEntry) {
-      // Update existing entry
+    if (existingEntries.length > 0) {
+      // Update existing entry - preserve original scorecardId, just update value
       const [updated] = await db
         .update(scorecardEntries)
         .set({ value: entry.value, updatedAt: new Date() })
-        .where(eq(scorecardEntries.id, existingEntry.id))
+        .where(eq(scorecardEntries.id, existingEntries[0].id))
         .returning();
       result = updated;
     } else {
-      // Create new entry
+      // Create new entry - preserve the scorecardId from the request for provenance
       const [newEntry] = await db
         .insert(scorecardEntries)
         .values({
-          ...entry,
+          lineItemId: entry.lineItemId,
+          periodStart: entry.periodStart,
+          periodEnd: entry.periodEnd,
+          value: entry.value,
+          scorecardId: entry.scorecardId || null,
           createdBy: userId
         })
         .returning();
