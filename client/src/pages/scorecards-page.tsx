@@ -836,8 +836,8 @@ export default function ScorecardsPage() {
     };
   }, []);
   
-  const { data: userLineItems = [] } = useQuery<ScorecardLineItem[]>({
-    queryKey: [`/api/users/${user?.id}/scorecard-line-items`],
+  const { data: companyLineItems = [] } = useQuery<Array<ScorecardLineItem & { owner?: { id: string; name: string; email: string }; teamName?: string }>>({
+    queryKey: ['/api/company/accessible-scorecard-line-items'],
     enabled: !!user?.id,
   });
   
@@ -1203,7 +1203,7 @@ export default function ScorecardsPage() {
     }
   };
   
-  const filteredLineItems = userLineItems.filter(item => {
+  const filteredLineItems = companyLineItems.filter(item => {
     // First filter by search query
     const matchesSearch = item.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
       item.description?.toLowerCase().includes(searchQuery.toLowerCase());
@@ -2436,7 +2436,7 @@ export default function ScorecardsPage() {
                   ))
                 ) : (
                   <p className="text-center text-muted-foreground py-8">
-                    {userLineItems.length === 0 
+                    {companyLineItems.length === 0 
                       ? "No measurables found. Create some in the Line Items Manager."
                       : `No ${selectedScorecard?.period} measurables found. Only measurables with matching periods can be added to this scorecard.`
                     }
