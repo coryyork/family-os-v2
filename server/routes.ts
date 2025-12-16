@@ -6486,7 +6486,7 @@ export function registerRoutes(app: Express): Server {
           await notifyFollowers({
             entityType: 'metric',
             entityId: entry.lineItemId,
-            entityTitle: lineItem.name,
+            entityTitle: lineItem.title,
             action: 'updated',
             actorName: req.user!.name,
             actorId: req.user!.id,
@@ -6523,7 +6523,7 @@ export function registerRoutes(app: Express): Server {
           await notifyFollowers({
             entityType: 'metric',
             entityId: entry.lineItemId,
-            entityTitle: lineItem.name,
+            entityTitle: lineItem.title,
             action: 'updated',
             actorName: req.user!.name,
             actorId: req.user!.id,

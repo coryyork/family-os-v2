@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Settings, Plus, Edit, Trash2, ArrowLeft, Target, AlertTriangle, User, Calendar } from "lucide-react";
+import { FollowButton } from "@/components/follow-button";
 import { useAuth } from "@/hooks/use-auth";
 import { useTeam } from "@/contexts/team-context";
 import { Link, useSearch } from "wouter";
@@ -1209,6 +1210,14 @@ export default function ScorecardLineItemsPage() {
                         </div>
                       </div>
                       <div className="flex items-center space-x-2">
+                        <FollowButton
+                          entityType="metric"
+                          entityId={item.id}
+                          entityTitle={item.title}
+                          size="sm"
+                          showText={false}
+                          showFollowers={true}
+                        />
                         <Button
                           variant="outline"
                           size="sm"
