@@ -1515,29 +1515,29 @@ export default function GoalDetailsPage() {
         selectedTeamId=""
         onTeamChange={() => {}}
       />
-      <div className="flex-1 flex flex-col overflow-hidden">
+      <div className="flex-1 flex flex-col overflow-hidden min-w-0">
         <Header 
           teams={[]}
           selectedTeamId=""
           onTeamChange={() => {}}
         />
-        <main className="flex-1 overflow-auto p-6">
-          <div className="space-y-6" data-testid="goal-details-page">
+        <main className="flex-1 overflow-y-auto overflow-x-hidden p-4 md:p-6">
+          <div className="space-y-6 max-w-full" data-testid="goal-details-page">
             {/* Header */}
-            <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl p-6 shadow-sm">
+            <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl p-4 md:p-6 shadow-sm overflow-hidden">
               {/* Navigation */}
-              <div className="flex items-center justify-between mb-6">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-6">
                 <Button 
                   variant="ghost" 
                   size="sm" 
                   onClick={() => setLocation("/goals")}
-                  className="text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100"
+                  className="text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100 w-fit"
                   data-testid="button-back-to-goals"
                 >
                   <ArrowLeft className="h-4 w-4 mr-2" />
                   Back to Goals
                 </Button>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <Button
                     variant="outline"
                     size="sm"
@@ -1556,7 +1556,8 @@ export default function GoalDetailsPage() {
                     ) : (
                       <Sparkles className="h-4 w-4 mr-2" />
                     )}
-                    AI Analysis
+                    <span className="hidden sm:inline">AI Analysis</span>
+                    <span className="sm:hidden">AI</span>
                   </Button>
                   <Button
                     variant="outline"
@@ -1567,8 +1568,8 @@ export default function GoalDetailsPage() {
                     }}
                     data-testid="button-share-goal"
                   >
-                    <Share2 className="h-4 w-4 mr-2" />
-                    Share
+                    <Share2 className="h-4 w-4 sm:mr-2" />
+                    <span className="hidden sm:inline">Share</span>
                   </Button>
                   <FollowButton
                     entityType="goal"
@@ -1662,9 +1663,9 @@ export default function GoalDetailsPage() {
               </div>
 
               {/* Goal Metadata */}
-              <div className="flex flex-wrap items-center gap-6">
+              <div className="flex flex-wrap items-center gap-3 md:gap-6">
                 {/* Priority Dropdown */}
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2 md:gap-3">
                   <span className="text-sm font-medium text-gray-600 dark:text-gray-400">Priority:</span>
                   <Select 
                     value={goal.priority || 'personal'} 
@@ -1672,7 +1673,7 @@ export default function GoalDetailsPage() {
                     disabled={updatePriorityMutation.isPending}
                   >
                     <SelectTrigger 
-                      className="w-44 h-10 font-medium border-2 shadow-sm"
+                      className="w-28 md:w-44 h-9 md:h-10 font-medium border-2 shadow-sm text-sm"
                       data-testid="select-priority-trigger"
                     >
                       <SelectValue>
@@ -1710,7 +1711,7 @@ export default function GoalDetailsPage() {
                 </div>
                 
                 {/* Status Dropdown */}
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2 md:gap-3">
                   <span className="text-sm font-medium text-gray-600 dark:text-gray-400">Status:</span>
                   <Select 
                     value={goal.status || 'on_track'} 
@@ -1718,7 +1719,7 @@ export default function GoalDetailsPage() {
                     disabled={updateStatusMutation.isPending}
                   >
                     <SelectTrigger 
-                      className="w-44 h-10 font-medium border-2 shadow-sm"
+                      className="w-28 md:w-44 h-9 md:h-10 font-medium border-2 shadow-sm text-sm"
                       data-testid="select-status-trigger"
                     >
                       <SelectValue>
@@ -2116,11 +2117,12 @@ export default function GoalDetailsPage() {
                 />
 
                 {/* Milestones Progress */}
-                <Card>
-                  <CardHeader className="flex flex-row items-center justify-between">
+                <Card className="overflow-hidden">
+                  <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 p-4 md:p-6">
                     <CardTitle className="flex items-center gap-2">
                       <Target className="h-5 w-5 text-purple-400" />
-                      Milestones Progress
+                      <span className="hidden sm:inline">Milestones Progress</span>
+                      <span className="sm:hidden">Milestones</span>
                     </CardTitle>
                     <Button 
                       variant="ghost" 
@@ -2128,8 +2130,9 @@ export default function GoalDetailsPage() {
                       onClick={() => setShowAddMilestone(!showAddMilestone)}
                       data-testid="button-add-milestone"
                     >
-                      <Plus className="h-4 w-4" />
-                      Add Milestone
+                      <Plus className="h-4 w-4 sm:mr-1" />
+                      <span className="hidden sm:inline">Add Milestone</span>
+                      <span className="sm:hidden">Add</span>
                     </Button>
                   </CardHeader>
                   <CardContent className="space-y-6">
@@ -2144,9 +2147,9 @@ export default function GoalDetailsPage() {
                     {goal.milestones && goal.milestones.length > 0 ? (
                       <>
                         {/* Progress Summary */}
-                        <div className="flex items-center justify-between p-4 bg-gradient-to-r from-purple-50 to-cyan-50 dark:from-purple-950/20 dark:to-cyan-950/20 rounded-lg border">
-                          <div className="flex items-center gap-3">
-                            <div className="text-lg font-semibold text-purple-700 dark:text-purple-300">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 sm:p-4 bg-gradient-to-r from-purple-50 to-cyan-50 dark:from-purple-950/20 dark:to-cyan-950/20 rounded-lg border">
+                          <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-3">
+                            <div className="text-base sm:text-lg font-semibold text-purple-700 dark:text-purple-300">
                               {goal.milestones.filter(m => m.completed).length} of {goal.milestones.length} Complete
                             </div>
                             <div className="text-sm text-gray-600 dark:text-gray-400">
