@@ -1724,8 +1724,9 @@ export default function ScorecardsPage() {
                                       );
                                       const currentValue = entryKey in dailyData ? dailyData[entryKey] : (existingEntry?.value || '');
                                       
-                                      // Check if this is a calculated pulse metric (auto-calculated from daily entries)
-                                      const isCalculated = assignment.lineItem.isPulse && assignment.lineItem.periodInterval !== 'daily';
+                                      // Check if this is a calculated metric (pulse auto-calculated from daily entries, or formula-based)
+                                      const isFormulaMetric = assignment.lineItem.isFormula && !assignment.lineItem.allowManualOverride;
+                                      const isCalculated = isFormulaMetric || (assignment.lineItem.isPulse && assignment.lineItem.periodInterval !== 'daily');
                                       
                                       // Factory pattern: create a handler function with captured values to avoid closure issues
                                       const handleChange = (lineItemId: string, dateKey: string) => (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1766,12 +1767,12 @@ export default function ScorecardsPage() {
                                             placeholder={isCalculated ? "Auto" : "0"}
                                             disabled={assignment.lineItem.isEditable === false || isCalculated}
                                             readOnly={assignment.lineItem.isEditable === false || isCalculated}
-                                            title={isCalculated ? "Calculated from daily entries" : undefined}
+                                            title={isFormulaMetric ? "Calculated from formula" : (isCalculated ? "Calculated from daily entries" : undefined)}
                                             data-testid={`input-mobile-${assignment.lineItem.id}-${period.dateKey}`}
                                           />
                                           {isCalculated && currentValue && (
                                             <div className="absolute top-6 right-1 w-2 h-2 bg-blue-500 rounded-full" 
-                                                 title="Auto-calculated from daily entries" />
+                                                 title={isFormulaMetric ? "Calculated from formula" : "Auto-calculated from daily entries"} />
                                           )}
                                         </div>
                                       );
@@ -2087,8 +2088,9 @@ export default function ScorecardsPage() {
                                       );
                                       const currentValue = entryKey in dailyData ? dailyData[entryKey] : (existingEntry?.value || '');
                                       
-                                      // Check if this is a calculated pulse metric (auto-calculated from daily entries)
-                                      const isCalculated = assignment.lineItem.isPulse && assignment.lineItem.periodInterval !== 'daily';
+                                      // Check if this is a calculated metric (pulse auto-calculated from daily entries, or formula-based)
+                                      const isFormulaMetric = assignment.lineItem.isFormula && !assignment.lineItem.allowManualOverride;
+                                      const isCalculated = isFormulaMetric || (assignment.lineItem.isPulse && assignment.lineItem.periodInterval !== 'daily');
                                       
                                       // Factory pattern: create a handler function with captured values to avoid closure issues
                                       const handleChange = (lineItemId: string, dateKey: string) => (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -2127,12 +2129,12 @@ export default function ScorecardsPage() {
                                             placeholder={isCalculated ? "Auto" : "0"}
                                             disabled={assignment.lineItem.isEditable === false || isCalculated}
                                             readOnly={assignment.lineItem.isEditable === false || isCalculated}
-                                            title={isCalculated ? "Calculated from daily entries" : undefined}
+                                            title={isFormulaMetric ? "Calculated from formula" : (isCalculated ? "Calculated from daily entries" : undefined)}
                                             data-testid={`input-${assignment.lineItem.id}-${period.dateKey}`}
                                           />
                                           {isCalculated && currentValue && (
                                             <div className="absolute -top-1 -right-1 w-2 h-2 bg-blue-500 rounded-full" 
-                                                 title="Auto-calculated from daily entries" />
+                                                 title={isFormulaMetric ? "Calculated from formula" : "Auto-calculated from daily entries"} />
                                           )}
                                         </td>
                                       );

@@ -6500,7 +6500,109 @@ export function registerRoutes(app: Express): Server {
         endDate ? new Date(endDate as string) : undefined
       );
       
-      res.json(entries);
+      // Check for formula-based line items and calculate their values
+      const lineItemsWithFormulas = assignments.filter((a: any) => a.lineItem?.isFormula);
+      
+      if (lineItemsWithFormulas.length > 0) {
+        const result = [...entries];
+        
+        for (const assignment of lineItemsWithFormulas) {
+          const lineItem = assignment.lineItem;
+          if (!lineItem || !lineItem.isFormula || !lineItem.formula) continue;
+          
+          // Find entries for this formula line item
+          const formulaEntries = entries.filter((e: any) => e.lineItemId === lineItem.id);
+          
+          // For each existing entry, calculate the formula value if no manual override
+          for (let i = 0; i < result.length; i++) {
+            const entry = result[i];
+            if (entry.lineItemId !== lineItem.id) continue;
+            
+            // Skip if manual override is allowed and there's already a value
+            if (lineItem.allowManualOverride && entry.value) continue;
+            
+            // Calculate formula value
+            const calculatedValue = await evaluateFormula(
+              lineItem,
+              new Date(entry.periodStart),
+              new Date(entry.periodEnd),
+              storage
+            );
+            
+            if (calculatedValue !== null) {
+              result[i] = {
+                ...entry,
+                value: calculatedValue,
+                isCalculated: true
+              };
+            }
+          }
+          
+          // Also generate entries for periods that don't have entries yet
+          // This ensures formulas show calculated values even without manual entry
+          if (startDate && endDate) {
+            const existingPeriods = new Set(formulaEntries.map((e: any) => new Date(e.periodStart).toISOString()));
+            const scorecard = await storage.getScorecard(scorecardId);
+            if (scorecard) {
+              // Generate date periods for the date range
+              const start = new Date(startDate as string);
+              const end = new Date(endDate as string);
+              let current = new Date(start);
+              
+              while (current <= end) {
+                const periodKey = current.toISOString();
+                if (!existingPeriods.has(periodKey)) {
+                  // Calculate formula value for this missing period
+                  const periodEnd = new Date(current);
+                  
+                  const calculatedValue = await evaluateFormula(
+                    lineItem,
+                    current,
+                    periodEnd,
+                    storage
+                  );
+                  
+                  if (calculatedValue !== null) {
+                    result.push({
+                      id: `calculated-${lineItem.id}-${current.getTime()}`,
+                      lineItemId: lineItem.id,
+                      periodStart: current.toISOString(),
+                      periodEnd: periodEnd.toISOString(),
+                      value: calculatedValue,
+                      isCalculated: true
+                    });
+                  }
+                }
+                
+                // Move to next period based on scorecard period
+                switch (scorecard.period) {
+                  case 'daily':
+                    current.setDate(current.getDate() + 1);
+                    break;
+                  case 'weekly':
+                    current.setDate(current.getDate() + 7);
+                    break;
+                  case 'monthly':
+                    current.setMonth(current.getMonth() + 1);
+                    break;
+                  case 'quarterly':
+                    current.setMonth(current.getMonth() + 3);
+                    break;
+                  case 'annual':
+                    current.setFullYear(current.getFullYear() + 1);
+                    break;
+                  default:
+                    current.setDate(current.getDate() + 7);
+                }
+              }
+            }
+          }
+        }
+        
+        res.json(result);
+      } else {
+        res.json(entries);
+      }
     } catch (error) {
       next(error);
     }
