@@ -5987,6 +5987,26 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  app.patch("/api/notifications/:id/archive", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const notification = await storage.archiveNotification(id);
+      res.json(notification);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.patch("/api/notifications/archive-all-read", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      await storage.archiveAllReadNotifications(userId);
+      res.json({ success: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Follower routes - for following todos, issues, goals, and metrics
   app.post("/api/follow", requireAuth, async (req, res, next) => {
     try {

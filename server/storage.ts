@@ -308,6 +308,8 @@ export interface IStorage {
   markNotificationAsRead(notificationId: string): Promise<Notification>;
   markAllNotificationsAsRead(userId: string): Promise<void>;
   getUnreadNotificationCount(userId: string): Promise<number>;
+  archiveNotification(notificationId: string): Promise<Notification>;
+  archiveAllReadNotifications(userId: string): Promise<void>;
 
   // Follower methods
   followEntity(userId: string, entityType: string, entityId: string): Promise<Follower>;
