@@ -10,7 +10,7 @@ import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
-import { Settings, Plus, Edit, Trash2, ArrowLeft, Target, AlertTriangle, User } from "lucide-react";
+import { Settings, Plus, Edit, Trash2, ArrowLeft, Target, AlertTriangle, User, Calendar } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { useTeam } from "@/contexts/team-context";
 import { Link, useSearch } from "wouter";
@@ -80,16 +80,27 @@ export default function ScorecardLineItemsPage() {
   // Filter by user state (for admins only)
   const [filterByUserId, setFilterByUserId] = useState<string>("all");
   
+  // Filter by period interval
+  const [filterByPeriod, setFilterByPeriod] = useState<string>("all");
+  
   // Fetch line items - admins see ALL company line items (no filtering), regular users see only their own
   const { data: lineItems = [], isLoading } = useQuery<Array<ScorecardLineItem & { owner?: { id: string; name: string; email: string } }>>({
     queryKey: isAdmin ? ['/api/company/all-scorecard-line-items'] : [`/api/users/${user?.id}/scorecard-line-items`],
     enabled: !!user?.id,
   });
   
-  // Filter line items by selected user (for admins)
-  const filteredLineItems = isAdmin && filterByUserId !== "all"
-    ? lineItems.filter(item => item.ownerId === filterByUserId)
-    : lineItems;
+  // Filter line items by selected user and period
+  const filteredLineItems = lineItems.filter(item => {
+    // Filter by user (admins only)
+    if (isAdmin && filterByUserId !== "all" && item.ownerId !== filterByUserId) {
+      return false;
+    }
+    // Filter by period interval
+    if (filterByPeriod !== "all" && item.periodInterval !== filterByPeriod) {
+      return false;
+    }
+    return true;
+  });
 
   // Set default owner when user is loaded
   useEffect(() => {
@@ -506,6 +517,22 @@ export default function ScorecardLineItemsPage() {
                 </div>
               </div>
               <div className="flex gap-2 items-center">
+                {/* Period filter */}
+                <Select value={filterByPeriod} onValueChange={setFilterByPeriod}>
+                  <SelectTrigger className="w-[140px]" data-testid="select-filter-by-period">
+                    <Calendar className="h-4 w-4 mr-2" />
+                    <SelectValue placeholder="Filter by period..." />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Periods</SelectItem>
+                    <SelectItem value="daily">Daily</SelectItem>
+                    <SelectItem value="weekly">Weekly</SelectItem>
+                    <SelectItem value="monthly">Monthly</SelectItem>
+                    <SelectItem value="quarterly">Quarterly</SelectItem>
+                    <SelectItem value="annual">Annual</SelectItem>
+                  </SelectContent>
+                </Select>
+                
                 {/* User filter for admins */}
                 {isAdmin && (
                   <Select value={filterByUserId} onValueChange={setFilterByUserId}>
