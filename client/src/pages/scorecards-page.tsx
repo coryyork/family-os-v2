@@ -1128,14 +1128,20 @@ export default function ScorecardsPage() {
         periodOverride 
       });
     },
-    onSuccess: () => {
+    onSuccess: (_, variables) => {
       // Invalidate queries to refresh the data
       queryClient.invalidateQueries({ queryKey: [`/api/users/${user?.id}/scorecard-line-items`] });
       queryClient.invalidateQueries({ queryKey: [`/api/scorecard-assignments`] });
+      // Invalidate each target scorecard's assignments
+      variables.targetScorecardIds.forEach(scId => {
+        queryClient.invalidateQueries({ queryKey: [`/api/scorecards/${scId}/assignments`] });
+      });
+      // Invalidate team scorecards
+      queryClient.invalidateQueries({ queryKey: [`/api/teams/${selectedTeamId}/scorecards`] });
       
       toast({
         title: "Success",
-        description: `Metric copied to ${copyTargetScorecards.length} scorecard${copyTargetScorecards.length !== 1 ? 's' : ''}`,
+        description: `Metric copied to ${variables.targetScorecardIds.length} scorecard${variables.targetScorecardIds.length !== 1 ? 's' : ''}`,
       });
       setShowCopyMetric(false);
       setLineItemToCopy(null);

@@ -6374,14 +6374,21 @@ export function registerRoutes(app: Express): Server {
   });
 
   // Copy metric to other scorecards
+  const copyMetricBodySchema = z.object({
+    targetScorecardIds: z.array(z.string()).min(1, "At least one target scorecard is required"),
+    periodOverride: z.enum(["daily", "weekly", "monthly", "quarterly", "annual"]).optional(),
+  });
+  
   app.post("/api/scorecard-line-items/:lineItemId/copy", requireAuth, async (req, res, next) => {
     try {
       const { lineItemId } = req.params;
-      const { targetScorecardIds, periodOverride } = req.body;
       
-      if (!Array.isArray(targetScorecardIds) || targetScorecardIds.length === 0) {
-        return res.status(400).json({ error: "At least one target scorecard is required" });
+      // Validate request body with Zod
+      const parseResult = copyMetricBodySchema.safeParse(req.body);
+      if (!parseResult.success) {
+        return res.status(400).json({ error: parseResult.error.errors[0].message });
       }
+      const { targetScorecardIds, periodOverride } = parseResult.data;
       
       // Get the source line item
       const sourceLineItem = await storage.getScorecardLineItemById(lineItemId);
