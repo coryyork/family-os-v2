@@ -76,7 +76,7 @@ const getNavigation = (overdueTodosCount: number = 0, openIssuesCount: number = 
   { name: "Scorecards", icon: ClipboardList, href: "/scorecards", count: null },
   { name: "Headlines", icon: Newspaper, href: "/headlines", count: null },
   { name: "Calendar", icon: Calendar, href: "/calendar", count: null },
-  { name: "Weekly Planning", icon: Calendar, href: "/weekly-planning", count: null },
+  { name: "Game Plan", icon: Calendar, href: "/weekly-planning", count: null },
   { name: "Preloaded Year", icon: Calendar, href: "/preloaded-year", count: null },
   { name: "Meetings", icon: Video, href: "/meetings", count: null },
   { name: "Rooms", icon: Video, href: "/rooms", count: null },
