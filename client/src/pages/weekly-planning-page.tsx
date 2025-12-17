@@ -12,8 +12,8 @@ import {
   useSensor,
   useSensors
 } from "@dnd-kit/core";
-import { format, startOfWeek, addDays, addWeeks, subWeeks, isSameDay, parseISO, setHours, setMinutes } from "date-fns";
-import { ChevronLeft, ChevronRight, GripVertical, CheckCircle2, Circle, Clock } from "lucide-react";
+import { format, startOfWeek, addDays, addWeeks, subWeeks, isSameDay, setHours, setMinutes, isWithinInterval, parseISO } from "date-fns";
+import { ChevronLeft, ChevronRight, GripVertical, CheckCircle2, Circle, Clock, Target, Bug, Calendar as CalendarIcon, Flag } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -24,10 +24,19 @@ import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
 import { useAuth } from "@/hooks/use-auth";
 import { useTeam } from "@/contexts/team-context";
-import type { Todo } from "@shared/schema";
+import type { Todo, Goal, Issue } from "@shared/schema";
 
 const HOURS = Array.from({ length: 18 }, (_, i) => i + 6);
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+interface CalendarEvent {
+  id: string;
+  title: string;
+  start: string;
+  end: string;
+  type: 'google-calendar' | 'todo' | 'issue' | 'goal' | 'milestone';
+  allDay?: boolean;
+}
 
 interface DraggableTodoProps {
   todo: Todo;
@@ -80,13 +89,49 @@ function DraggableTodo({ todo, isDragging }: DraggableTodoProps) {
   );
 }
 
-function CalendarSlotTodo({ todo }: { todo: Todo }) {
+function CalendarSlotItem({ event }: { event: CalendarEvent }) {
+  const getItemStyle = () => {
+    switch (event.type) {
+      case 'google-calendar':
+        return 'bg-blue-500/20 border-blue-500/40 text-blue-700 dark:text-blue-300';
+      case 'todo':
+        return 'bg-primary/10 border-primary/20';
+      case 'issue':
+        return 'bg-red-500/20 border-red-500/40 text-red-700 dark:text-red-300';
+      case 'goal':
+        return 'bg-green-500/20 border-green-500/40 text-green-700 dark:text-green-300';
+      case 'milestone':
+        return 'bg-purple-500/20 border-purple-500/40 text-purple-700 dark:text-purple-300';
+      default:
+        return 'bg-muted border-border';
+    }
+  };
+
+  const getIcon = () => {
+    switch (event.type) {
+      case 'google-calendar':
+        return <CalendarIcon className="h-3 w-3 flex-shrink-0" />;
+      case 'todo':
+        return <CheckCircle2 className="h-3 w-3 flex-shrink-0" />;
+      case 'issue':
+        return <Bug className="h-3 w-3 flex-shrink-0" />;
+      case 'goal':
+        return <Target className="h-3 w-3 flex-shrink-0" />;
+      case 'milestone':
+        return <Flag className="h-3 w-3 flex-shrink-0" />;
+      default:
+        return null;
+    }
+  };
+
   return (
     <div
-      className="px-2 py-1 bg-primary/10 border border-primary/20 rounded text-xs truncate mb-1"
-      data-testid={`calendar-todo-${todo.id}`}
+      className={`px-1.5 py-0.5 border rounded text-xs truncate mb-0.5 flex items-center gap-1 ${getItemStyle()}`}
+      data-testid={`calendar-item-${event.id}`}
+      title={event.title}
     >
-      <span className="font-medium">{todo.title}</span>
+      {getIcon()}
+      <span className="truncate">{event.title}</span>
     </div>
   );
 }
@@ -94,10 +139,10 @@ function CalendarSlotTodo({ todo }: { todo: Todo }) {
 interface DroppableSlotProps {
   date: Date;
   hour: number;
-  scheduledTodos: Todo[];
+  events: CalendarEvent[];
 }
 
-function DroppableSlot({ date, hour, scheduledTodos }: DroppableSlotProps) {
+function DroppableSlot({ date, hour, events }: DroppableSlotProps) {
   const slotId = `slot-${format(date, 'yyyy-MM-dd')}-${hour}`;
   const { setNodeRef, isOver } = useDroppable({
     id: slotId,
@@ -107,14 +152,17 @@ function DroppableSlot({ date, hour, scheduledTodos }: DroppableSlotProps) {
   return (
     <div
       ref={setNodeRef}
-      className={`min-h-[48px] border-b border-r border-border/50 p-1 transition-colors ${
+      className={`min-h-[48px] border-b border-r border-border/50 p-0.5 transition-colors overflow-hidden ${
         isOver ? 'bg-primary/20 ring-2 ring-primary ring-inset' : 'hover:bg-muted/30'
       }`}
       data-testid={`droppable-slot-${slotId}`}
     >
-      {scheduledTodos.map(todo => (
-        <CalendarSlotTodo key={todo.id} todo={todo} />
+      {events.slice(0, 3).map(event => (
+        <CalendarSlotItem key={event.id} event={event} />
       ))}
+      {events.length > 3 && (
+        <div className="text-xs text-muted-foreground pl-1">+{events.length - 3} more</div>
+      )}
     </div>
   );
 }
@@ -134,6 +182,8 @@ export default function WeeklyPlanningPage() {
     })
   );
 
+  const weekEnd = useMemo(() => addDays(weekStart, 7), [weekStart]);
+
   const { data: todos = [], isLoading: isTodosLoading } = useQuery<Todo[]>({
     queryKey: ["/api/users", user?.id, "todos"],
     queryFn: async () => {
@@ -143,6 +193,35 @@ export default function WeeklyPlanningPage() {
       return response.json();
     },
     enabled: !!user?.id,
+  });
+
+  const { data: goals = [] } = useQuery<Goal[]>({
+    queryKey: ["/api/users", user?.id, "goals"],
+    queryFn: async () => {
+      if (!user?.id) return [];
+      const response = await fetch(`/api/users/${user.id}/goals`);
+      if (!response.ok) throw new Error("Failed to fetch goals");
+      return response.json();
+    },
+    enabled: !!user?.id,
+  });
+
+  const { data: issues = [] } = useQuery<Issue[]>({
+    queryKey: ["/api/users/assigned-issues"],
+    queryFn: async () => {
+      const response = await fetch("/api/users/assigned-issues");
+      if (!response.ok) throw new Error("Failed to fetch issues");
+      return response.json();
+    },
+  });
+
+  const { data: googleCalendarConnection } = useQuery({
+    queryKey: ["/api/google-calendar/connection"],
+  });
+
+  const { data: googleCalendarEvents = { events: [] } } = useQuery<{ events: any[] }>({
+    queryKey: ["/api/google-calendar/events"],
+    enabled: !!(googleCalendarConnection as any)?.connected,
   });
 
   const updateTodoMutation = useMutation({
@@ -170,24 +249,87 @@ export default function WeeklyPlanningPage() {
   }, [weekStart]);
 
   const unscheduledTodos = useMemo(() => {
-    return todos.filter(todo => !todo.dueDate);
+    return todos.filter(todo => !todo.dueDate && todo.status !== 'completed');
   }, [todos]);
 
-  const scheduledTodosMap = useMemo(() => {
-    const map = new Map<string, Todo[]>();
+  const allCalendarEvents = useMemo(() => {
+    const events: CalendarEvent[] = [];
+
     todos.forEach(todo => {
       if (todo.dueDate) {
-        const date = new Date(todo.dueDate);
-        const hour = date.getHours();
-        const key = `${format(date, 'yyyy-MM-dd')}-${hour}`;
+        events.push({
+          id: `todo-${todo.id}`,
+          title: todo.title,
+          start: todo.dueDate as string,
+          end: todo.dueDate as string,
+          type: 'todo',
+        });
+      }
+    });
+
+    goals.forEach(goal => {
+      if (goal.targetDate) {
+        events.push({
+          id: `goal-${goal.id}`,
+          title: goal.title,
+          start: goal.targetDate as string,
+          end: goal.targetDate as string,
+          type: 'goal',
+        });
+      }
+    });
+
+    issues.forEach(issue => {
+      if (issue.dueDate) {
+        events.push({
+          id: `issue-${issue.id}`,
+          title: issue.title,
+          start: issue.dueDate as string,
+          end: issue.dueDate as string,
+          type: 'issue',
+        });
+      }
+    });
+
+    (googleCalendarEvents.events || []).forEach((event: any) => {
+      if (event.start) {
+        const startStr = typeof event.start === 'string' ? event.start : event.start.dateTime || event.start.date;
+        const endStr = event.end ? (typeof event.end === 'string' ? event.end : event.end.dateTime || event.end.date) : startStr;
+        events.push({
+          id: `gcal-${event.id}`,
+          title: event.title || event.summary || 'Untitled',
+          start: startStr,
+          end: endStr,
+          type: 'google-calendar',
+          allDay: !startStr.includes('T'),
+        });
+      }
+    });
+
+    return events;
+  }, [todos, goals, issues, googleCalendarEvents.events]);
+
+  const eventsMap = useMemo(() => {
+    const map = new Map<string, CalendarEvent[]>();
+    
+    allCalendarEvents.forEach(event => {
+      try {
+        const startDate = new Date(event.start);
+        if (isNaN(startDate.getTime())) return;
+        
+        const hour = event.allDay ? 6 : startDate.getHours();
+        const key = `${format(startDate, 'yyyy-MM-dd')}-${hour}`;
+        
         if (!map.has(key)) {
           map.set(key, []);
         }
-        map.get(key)!.push(todo);
+        map.get(key)!.push(event);
+      } catch (e) {
       }
     });
+    
     return map;
-  }, [todos]);
+  }, [allCalendarEvents]);
 
   const handleDragStart = (event: DragStartEvent) => {
     const { active } = event;
@@ -287,9 +429,29 @@ export default function WeeklyPlanningPage() {
               <Card className="flex-1 flex flex-col overflow-hidden">
                 <CardHeader className="pb-3 flex-shrink-0">
                   <div className="flex items-center justify-between">
-                    <CardTitle data-testid="text-week-title">
-                      Your Perfect Week
-                    </CardTitle>
+                    <div>
+                      <CardTitle data-testid="text-week-title">
+                        Your Perfect Week
+                      </CardTitle>
+                      <div className="flex items-center gap-3 mt-2 text-xs">
+                        <div className="flex items-center gap-1">
+                          <div className="w-3 h-3 rounded bg-blue-500/30 border border-blue-500/50" />
+                          <span className="text-muted-foreground">Calendar</span>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <div className="w-3 h-3 rounded bg-primary/30 border border-primary/50" />
+                          <span className="text-muted-foreground">Todos</span>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <div className="w-3 h-3 rounded bg-red-500/30 border border-red-500/50" />
+                          <span className="text-muted-foreground">Issues</span>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <div className="w-3 h-3 rounded bg-green-500/30 border border-green-500/50" />
+                          <span className="text-muted-foreground">Goals</span>
+                        </div>
+                      </div>
+                    </div>
                     <div className="flex items-center gap-2">
                       <Button
                         variant="outline"
@@ -356,13 +518,13 @@ export default function WeeklyPlanningPage() {
                             </div>
                             {weekDays.map((day, dayIdx) => {
                               const slotKey = `${format(day, 'yyyy-MM-dd')}-${hour}`;
-                              const scheduledTodos = scheduledTodosMap.get(slotKey) || [];
+                              const slotEvents = eventsMap.get(slotKey) || [];
                               return (
                                 <DroppableSlot
                                   key={`${dayIdx}-${hour}`}
                                   date={day}
                                   hour={hour}
-                                  scheduledTodos={scheduledTodos}
+                                  events={slotEvents}
                                 />
                               );
                             })}
