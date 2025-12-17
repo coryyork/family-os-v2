@@ -9,7 +9,7 @@ import { storage } from "./storage";
 import { db } from "./db";
 import { eq, and, inArray, ne, desc, sql } from "drizzle-orm";
 import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, delegateIssueSchema, sendBackIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema, updateOrgChartSeatSchema, updateOrgChartRoleSchema, insertAIKnowledgeItemSchema, insertAIKnowledgeFileSchema, insertAISettingsSchema, insertAIConversationSchema, insertMeetingTypeSchema, insertMeetingSchema, insertMeetingSessionSchema, insertMeetingAttendeeSchema, insertVisionMapSchema, visionMaps, visionAnnuals, visionQuarterlies, visionAnnualGoalSlots, visionQuarterlyGoalSlots, insertProcessMapSchema, insertProcessStageSchema, insertRoomSchema, insertRecordingSchema, User, issues, teams, meetings, meetingAttendees, meetingSessions, todos, todoComments, todoActivities, goals, goalTeams, goalMilestones, dailyPulseReports, scorecardEntries, scorecardLineItems, timeEntries, processMaps, processStages, teamMembers, aiKnowledgeItems, dashboardPreferences, aiSettings, users, companies, rooms, recordings, todoIceIdeas, peopleAnalyzerEntries, peopleAnalyzerRatings, userCompanies, quizQuestions } from "@shared/schema";
-import { createDailyRoom, deleteDailyRoom, getDailyRoom, testDailyApiKey, DailyAPIError, startRecording, stopRecording, getRecording, updateDailyRoom } from "./daily";
+import { createDailyRoom, deleteDailyRoom, getDailyRoom, testDailyApiKey, DailyAPIError, startRecording, stopRecording, getRecording, getRecordingAccessLink, updateDailyRoom } from "./daily";
 import { z } from "zod";
 import { scrypt, randomBytes, timingSafeEqual, createHmac } from "crypto";
 import { promisify } from "util";
@@ -2597,6 +2597,100 @@ export function registerRoutes(app: Express): Server {
       }
 
       res.json(result);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Recordings - Refresh status from Daily.co for stuck recordings
+  // This manually polls Daily.co API to update recording status
+  app.post("/api/recordings/refresh-status", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      
+      // Get all processing recordings for this user
+      const processingRecordings = await db
+        .select()
+        .from(recordings)
+        .where(
+          and(
+            eq(recordings.ownerId, userId),
+            eq(recordings.status, 'processing')
+          )
+        );
+      
+      console.log(`🔄 Refreshing status for ${processingRecordings.length} processing recordings`);
+      
+      const updates: Array<{ id: string; status: string; videoUrl?: string }> = [];
+      
+      for (const recording of processingRecordings) {
+        if (!recording.dailyRecordingId) {
+          console.log(`⏭️ Recording ${recording.id} has no Daily recording ID, skipping`);
+          continue;
+        }
+        
+        try {
+          // Get recording info from Daily.co
+          const dailyRecording = await getRecording(recording.dailyRecordingId);
+          
+          if (!dailyRecording) {
+            console.log(`❌ Could not fetch Daily recording ${recording.dailyRecordingId}`);
+            continue;
+          }
+          
+          console.log(`📹 Daily recording status for ${recording.dailyRecordingId}:`, dailyRecording.status);
+          
+          // If recording is ready, get access link and update
+          if (dailyRecording.status === 'ready' || dailyRecording.download_link) {
+            let downloadLink = dailyRecording.download_link;
+            
+            // If no download_link in response, try to get access link
+            if (!downloadLink) {
+              downloadLink = await getRecordingAccessLink(recording.dailyRecordingId);
+            }
+            
+            if (downloadLink) {
+              // Update the recording in our database
+              await db
+                .update(recordings)
+                .set({
+                  status: 'ready',
+                  videoUrl: downloadLink,
+                  durationSeconds: dailyRecording.duration || null,
+                })
+                .where(eq(recordings.id, recording.id));
+              
+              updates.push({
+                id: recording.id,
+                status: 'ready',
+                videoUrl: downloadLink,
+              });
+              
+              console.log(`✅ Updated recording ${recording.id} to ready with video URL`);
+            }
+          } else if (dailyRecording.status === 'failed' || dailyRecording.status === 'error') {
+            // Mark as failed
+            await db
+              .update(recordings)
+              .set({ status: 'failed' })
+              .where(eq(recordings.id, recording.id));
+            
+            updates.push({
+              id: recording.id,
+              status: 'failed',
+            });
+            
+            console.log(`❌ Recording ${recording.id} marked as failed`);
+          }
+        } catch (err) {
+          console.error(`Error checking recording ${recording.id}:`, err);
+        }
+      }
+      
+      res.json({
+        message: `Checked ${processingRecordings.length} recordings, updated ${updates.length}`,
+        updates,
+      });
     } catch (error) {
       next(error);
     }

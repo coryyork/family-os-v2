@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -7,8 +7,10 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Video, Play, Clock, FileText } from "lucide-react";
+import { Video, Play, Clock, FileText, RefreshCw } from "lucide-react";
 import { format } from "date-fns";
+import { useToast } from "@/hooks/use-toast";
+import { queryClient } from "@/lib/queryClient";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
 import { useAuth } from "@/hooks/use-auth";
@@ -481,9 +483,37 @@ function RecordingPlaybackDialog({
 export default function RecordingsPage() {
   const { user } = useAuth();
   const { teams, selectedTeamId, handleTeamChange } = useTeam();
+  const { toast } = useToast();
   const [activeTab, setActiveTab] = useState<"personal" | "team">("personal");
   const [selectedRecording, setSelectedRecording] = useState<Recording | null>(null);
   const [isPlaybackOpen, setIsPlaybackOpen] = useState(false);
+
+  // Mutation to refresh recording status from Daily.co
+  const refreshStatusMutation = useMutation({
+    mutationFn: async () => {
+      const response = await fetch("/api/recordings/refresh-status", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+      });
+      if (!response.ok) throw new Error("Failed to refresh status");
+      return response.json();
+    },
+    onSuccess: (data) => {
+      // Invalidate recordings queries to refresh the UI
+      queryClient.invalidateQueries({ queryKey: ["/api/recordings"] });
+      toast({
+        title: "Status refreshed",
+        description: data.message || "Recording statuses have been updated.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to refresh recording status. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
 
   // API returns { recording: Recording, room: Room }[] - we need to transform it
   type RecordingApiResponse = {
@@ -521,6 +551,11 @@ export default function RecordingsPage() {
     },
   });
 
+  // Check if there are any processing recordings
+  const hasProcessingRecordings = [...personalRecordings, ...teamRecordings].some(
+    r => r.status === 'processing'
+  );
+
   const handlePlayRecording = (recording: Recording) => {
     setSelectedRecording(recording);
     setIsPlaybackOpen(true);
@@ -548,13 +583,27 @@ export default function RecordingsPage() {
         <main className="flex-1 overflow-auto">
           <div className="max-w-7xl mx-auto p-6">
             {/* Header */}
-            <div className="mb-8">
-              <h1 className="text-3xl font-bold text-foreground" data-testid="text-page-title">
-                My Recordings
-              </h1>
-              <p className="text-muted-foreground mt-1">
-                View and manage your video recordings
-              </p>
+            <div className="mb-8 flex items-start justify-between gap-4">
+              <div>
+                <h1 className="text-3xl font-bold text-foreground" data-testid="text-page-title">
+                  My Recordings
+                </h1>
+                <p className="text-muted-foreground mt-1">
+                  View and manage your video recordings
+                </p>
+              </div>
+              {hasProcessingRecordings && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => refreshStatusMutation.mutate()}
+                  disabled={refreshStatusMutation.isPending}
+                  data-testid="button-refresh-status"
+                >
+                  <RefreshCw className={`h-4 w-4 mr-2 ${refreshStatusMutation.isPending ? 'animate-spin' : ''}`} />
+                  {refreshStatusMutation.isPending ? 'Checking...' : 'Check Status'}
+                </Button>
+              )}
             </div>
 
             {/* Tabs */}
