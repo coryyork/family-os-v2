@@ -348,13 +348,27 @@ export default function WeeklyPlanningPage() {
         const startDate = new Date(event.start);
         if (isNaN(startDate.getTime())) return;
         
-        const hour = event.allDay ? 6 : startDate.getHours();
-        const key = `${format(startDate, 'yyyy-MM-dd')}-${hour}`;
+        // Check if the date has a time component (contains 'T' for ISO format)
+        const hasTime = typeof event.start === 'string' && event.start.includes('T');
+        const dateKey = format(startDate, 'yyyy-MM-dd');
         
-        if (!map.has(key)) {
-          map.set(key, []);
+        // For all-day events or dates without time, put in the "all-day" row
+        if (!hasTime || event.allDay) {
+          const key = `${dateKey}-allday`;
+          if (!map.has(key)) {
+            map.set(key, []);
+          }
+          map.get(key)!.push(event);
+        } else {
+          // For timed events, use the actual hour
+          const eventHour = startDate.getHours();
+          const hour = eventHour >= 6 && eventHour <= 23 ? eventHour : 6;
+          const key = `${dateKey}-${hour}`;
+          if (!map.has(key)) {
+            map.set(key, []);
+          }
+          map.get(key)!.push(event);
         }
-        map.get(key)!.push(event);
       } catch (e) {
       }
     });
@@ -542,6 +556,34 @@ export default function WeeklyPlanningPage() {
                         ))}
                       </div>
 
+                      {/* All Day Row */}
+                      <div className="grid grid-cols-8 border-b-2 border-border">
+                        <div className="p-2 text-xs text-muted-foreground text-right border-r sticky left-0 bg-muted/30 font-medium">
+                          All Day
+                        </div>
+                        {weekDays.map((day, dayIdx) => {
+                          const slotKey = `${format(day, 'yyyy-MM-dd')}-allday`;
+                          const slotEvents = eventsMap.get(slotKey) || [];
+                          return (
+                            <div
+                              key={`allday-${dayIdx}`}
+                              className={`min-h-[60px] border-r p-1 overflow-hidden ${
+                                isSameDay(day, new Date()) ? 'bg-primary/5' : 'bg-muted/20'
+                              }`}
+                              data-testid={`allday-slot-${dayIdx}`}
+                            >
+                              {slotEvents.slice(0, 4).map(event => (
+                                <CalendarSlotItem key={event.id} event={event} />
+                              ))}
+                              {slotEvents.length > 4 && (
+                                <div className="text-xs text-muted-foreground pl-1">+{slotEvents.length - 4} more</div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {/* Timed Slots */}
                       <div className="grid grid-cols-8">
                         {HOURS.map(hour => (
                           <div key={hour} className="contents">
