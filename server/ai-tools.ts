@@ -3584,22 +3584,24 @@ export const aiToolFunctions: ToolFunction[] = [
   // Navigation Tools for Voice AI
   {
     name: "navigate_to_page",
-    description: "NAVIGATE USER TO A PAGE IN THE APP - Use when user says things like 'go to my todos', 'show me the dashboard', 'open the scorecard', 'take me to issues', 'show my goals'. Returns a navigation action that the frontend will execute. Available pages: dashboard (or 'my day'), todos, goals, issues, meetings, scorecard, settings, process-maps, knowledge-base, activity-feed, people-analyzer, mission-vision-values.",
+    description: "NAVIGATE USER TO A PAGE IN THE APP - Use when user says things like 'go to my todos', 'show me the dashboard', 'open the scorecard', 'take me to issues', 'show my goals', 'go home', 'take me to my homepage'. Returns a navigation action that the frontend will execute. Available pages: dashboard/home/my-day-zero (the user's personal dashboard), todos, goals, issues, meetings, scorecard, settings, process-maps, knowledge-base, activity-feed, people-analyzer, mission-vision-values.",
     parameters: {
       type: "object",
       properties: {
         page: { 
           type: "string", 
-          description: "The page to navigate to. Options: dashboard, todos, goals, issues, meetings, scorecard, settings, process-maps, knowledge-base, activity-feed, people-analyzer, mission-vision-values",
-          enum: ["dashboard", "todos", "goals", "issues", "meetings", "scorecard", "settings", "process-maps", "knowledge-base", "activity-feed", "people-analyzer", "mission-vision-values"]
+          description: "The page to navigate to. Options: dashboard (user's My Day Zero page), home, my-day-zero, todos, goals, issues, meetings, scorecard, settings, process-maps, knowledge-base, activity-feed, people-analyzer, mission-vision-values",
+          enum: ["dashboard", "home", "my-day-zero", "todos", "goals", "issues", "meetings", "scorecard", "settings", "process-maps", "knowledge-base", "activity-feed", "people-analyzer", "mission-vision-values"]
         }
       },
       required: ["page"]
     },
     execute: async (params, context) => {
-      // Map page names to routes
+      // Map page names to routes - dashboard/home/my-day-zero all go to the user's personal dashboard
       const pageRoutes: Record<string, string> = {
-        "dashboard": "/",
+        "dashboard": "/my-day-zero",
+        "home": "/my-day-zero",
+        "my-day-zero": "/my-day-zero",
         "todos": "/todos",
         "goals": "/goals",
         "issues": "/issues",
