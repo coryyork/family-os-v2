@@ -13802,19 +13802,45 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
         return res.status(403).json({ error: "Invalid visitor" });
       }
 
+      // Get team for the goal - check goal.teamId first, then junction table
+      let teamId = goal.teamId;
+      if (!teamId) {
+        const goalTeams = await storage.getGoalTeams(goal.id);
+        if (goalTeams.length > 0) {
+          teamId = goalTeams[0].teamId;
+        }
+      }
+
+      if (!teamId) {
+        return res.status(400).json({ error: "Cannot create todo - goal has no associated team" });
+      }
+
+      // Get a valid user to set as createdBy - use goal assignee or find first team member
+      let createdByUserId = goal.assigneeId;
+      if (!createdByUserId) {
+        const teamMembers = await storage.getTeamMembers(teamId);
+        if (teamMembers.length > 0) {
+          createdByUserId = teamMembers[0].id;
+        }
+      }
+
+      if (!createdByUserId) {
+        return res.status(400).json({ error: "Cannot create todo - no valid user found" });
+      }
+
       // Create the todo and link it to the goal
       const todo = await storage.createVisitorTodo({
         title: title.trim(),
         description: description?.trim() || '',
-        priority: priority || 'medium',
-        status: 'active',
-        createdBy: goal.ownerId!, // Owner becomes the todo owner for assignment
-        teamId: goal.teamId || null,
-        goalId: goal.id, // Link to goal for junction table
+        priority: priority || '3',
+        status: 'not_started',
+        createdBy: createdByUserId,
+        teamId: teamId,
+        goalId: goal.id,
       }, visitorId);
 
       // Notify goal owner
-      if (goal.ownerId) {
+      if (goal.assigneeId) {
         await notifyGoalOwnerOfVisitorAction(goal, visitor, 'todo', todo.title);
       }
       
@@ -13850,19 +13876,41 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
         return res.status(403).json({ error: "Invalid visitor" });
       }
 
+      // Get team for the goal - check goal.teamId first, then junction table
+      let teamId = goal.teamId;
+      if (!teamId) {
+        const goalTeams = await storage.getGoalTeams(goal.id);
+        if (goalTeams.length > 0) {
+          teamId = goalTeams[0].teamId;
+        }
+      }
+
+      if (!teamId) {
+        return res.status(400).json({ error: "Cannot create issue - goal has no associated team" });
+      }
+
+      // Get a valid user to set as reporter - use goal assignee or find first team member
+      let reporterId = goal.assigneeId;
+      if (!reporterId) {
+        const teamMembers = await storage.getTeamMembers(teamId);
+        if (teamMembers.length > 0) {
+          reporterId = teamMembers[0].id;
+        }
+      }
+
       // Create the issue
       const issue = await storage.createVisitorIssue({
         title: title.trim(),
         description: description?.trim() || '',
-        priority: priority || 'medium',
+        priority: priority || '3',
         status: 'open',
-        reportedBy: goal.ownerId!,
-        teamId: goal.teamId || null,
-        goalId: goal.id, // Link to goal for junction table
+        reporterId: reporterId,
+        teamId: teamId,
+        goalId: goal.id,
       }, visitorId);
 
       // Notify goal owner
-      if (goal.ownerId) {
+      if (goal.assigneeId) {
         await notifyGoalOwnerOfVisitorAction(goal, visitor, 'issue', issue.title);
       }
       
