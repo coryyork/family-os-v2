@@ -1,7 +1,13 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Helmet } from "react-helmet-async";
+import Sidebar from "@/components/layout/sidebar";
+import Header from "@/components/layout/header";
+import { useAuth } from "@/hooks/use-auth";
+import { useTeam } from "@/contexts/team-context";
+import type { Team } from "@shared/schema";
 
 const MONTHS = [
   "January", "February", "March", "April", "May", "June",
@@ -24,9 +30,18 @@ function isWeekend(dayOfWeek: number): boolean {
 }
 
 export default function PreloadedYearPage() {
-  const currentYear = new Date().getFullYear();
+  const { user } = useAuth();
+  const { selectedTeamId, setSelectedTeamId } = useTeam();
   const [selectedYear, setSelectedYear] = useState(2025);
   const today = new Date();
+
+  const { data: teams } = useQuery<Team[]>({
+    queryKey: ["/api/teams"],
+  });
+
+  const handleTeamChange = (teamId: string) => {
+    setSelectedTeamId(teamId);
+  };
 
   const canGoBack = selectedYear > 2025;
   const canGoForward = selectedYear < 2028;
@@ -117,81 +132,96 @@ export default function PreloadedYearPage() {
         <meta name="description" content="View and plan your entire year at a glance with the annual calendar view." />
       </Helmet>
       
-      <div className="h-[calc(100vh-64px)] overflow-auto bg-background p-6">
-        <div className="max-w-[1400px] mx-auto">
-          <div className="flex items-center justify-between mb-8">
-            <h1 className="text-3xl font-light text-foreground">The Preloaded Year™</h1>
-            
-            <div className="flex items-center gap-4">
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => navigateYear("prev")}
-                disabled={!canGoBack}
-                data-testid="button-prev-year"
-              >
-                <ChevronLeft className="h-5 w-5" />
-              </Button>
-              
-              <span className="text-3xl font-light text-muted-foreground" data-testid="text-current-year">
-                {selectedYear}
-              </span>
-              
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => navigateYear("next")}
-                disabled={!canGoForward}
-                data-testid="button-next-year"
-              >
-                <ChevronRight className="h-5 w-5" />
-              </Button>
-            </div>
-          </div>
-
-          <div className="overflow-x-auto">
-            <div className="min-w-[1200px]">
-              <div className="flex border-b border-border pb-2 mb-2">
-                <div className="w-24 flex-shrink-0" />
-                <div className="flex gap-0">
-                  {renderWeekdayHeaders()}
+      <div className="flex h-screen bg-background">
+        <Sidebar 
+          user={user}
+          teams={teams ?? []}
+          selectedTeamId={selectedTeamId}
+          onTeamChange={handleTeamChange}
+        />
+        <div className="flex-1 flex flex-col overflow-hidden">
+          <Header 
+            teams={teams}
+            selectedTeamId={selectedTeamId}
+            onTeamChange={handleTeamChange}
+          />
+          <main className="flex-1 overflow-auto p-6">
+            <div className="max-w-[1400px] mx-auto">
+              <div className="flex items-center justify-between mb-8">
+                <h1 className="text-3xl font-light text-foreground">The Preloaded Year™</h1>
+                
+                <div className="flex items-center gap-4">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => navigateYear("prev")}
+                    disabled={!canGoBack}
+                    data-testid="button-prev-year"
+                  >
+                    <ChevronLeft className="h-5 w-5" />
+                  </Button>
+                  
+                  <span className="text-3xl font-light text-muted-foreground" data-testid="text-current-year">
+                    {selectedYear}
+                  </span>
+                  
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => navigateYear("next")}
+                    disabled={!canGoForward}
+                    data-testid="button-next-year"
+                  >
+                    <ChevronRight className="h-5 w-5" />
+                  </Button>
                 </div>
               </div>
 
-              {MONTHS.map((month, monthIndex) => (
-                <div
-                  key={month}
-                  className="flex items-center border-b border-border/50 py-1"
-                  data-testid={`row-month-${monthIndex + 1}`}
-                >
-                  <div className="w-24 flex-shrink-0 text-sm text-muted-foreground pr-4 text-right">
-                    {month}
+              <div className="overflow-x-auto">
+                <div className="min-w-[1200px]">
+                  <div className="flex border-b border-border pb-2 mb-2">
+                    <div className="w-24 flex-shrink-0" />
+                    <div className="flex gap-0">
+                      {renderWeekdayHeaders()}
+                    </div>
                   </div>
-                  <div className="flex gap-0">
-                    {renderMonthRow(monthIndex)}
+
+                  {MONTHS.map((month, monthIndex) => (
+                    <div
+                      key={month}
+                      className="flex items-center border-b border-border/50 py-1"
+                      data-testid={`row-month-${monthIndex + 1}`}
+                    >
+                      <div className="w-24 flex-shrink-0 text-sm text-muted-foreground pr-4 text-right">
+                        {month}
+                      </div>
+                      <div className="flex gap-0">
+                        {renderMonthRow(monthIndex)}
+                      </div>
+                    </div>
+                  ))}
+
+                  <div className="flex border-t border-border pt-2 mt-2">
+                    <div className="w-24 flex-shrink-0" />
+                    <div className="flex gap-0">
+                      {renderWeekdayHeaders()}
+                    </div>
                   </div>
                 </div>
-              ))}
+              </div>
 
-              <div className="flex border-t border-border pt-2 mt-2">
-                <div className="w-24 flex-shrink-0" />
-                <div className="flex gap-0">
-                  {renderWeekdayHeaders()}
+              <div className="mt-8 flex items-center gap-6 text-sm text-muted-foreground">
+                <div className="flex items-center gap-2">
+                  <div className="w-4 h-4 bg-muted rounded" />
+                  <span>Weekend</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <div className="w-4 h-4 bg-primary rounded" />
+                  <span>Today</span>
                 </div>
               </div>
             </div>
-          </div>
-
-          <div className="mt-8 flex items-center gap-6 text-sm text-muted-foreground">
-            <div className="flex items-center gap-2">
-              <div className="w-4 h-4 bg-muted rounded" />
-              <span>Weekend</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <div className="w-4 h-4 bg-primary rounded" />
-              <span>Today</span>
-            </div>
-          </div>
+          </main>
         </div>
       </div>
     </>
