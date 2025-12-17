@@ -117,7 +117,7 @@ export default function PreloadedYearPage() {
         <meta name="description" content="View and plan your entire year at a glance with the annual calendar view." />
       </Helmet>
       
-      <div className="min-h-screen bg-background p-6">
+      <div className="h-[calc(100vh-64px)] overflow-auto bg-background p-6">
         <div className="max-w-[1400px] mx-auto">
           <div className="flex items-center justify-between mb-8">
             <h1 className="text-3xl font-light text-foreground">The Preloaded Year™</h1>
