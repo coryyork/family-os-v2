@@ -4776,6 +4776,22 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Get all time entries for a goal's todos (timesheets)
+  app.get("/api/goals/:goalId/time-entries", requireAuth, async (req, res, next) => {
+    try {
+      const { goalId } = req.params;
+      const timeEntries = await storage.getTimeEntriesForGoal(goalId);
+      // Sanitize user data to remove sensitive fields
+      const sanitizedEntries = timeEntries.map(entry => ({
+        ...entry,
+        user: sanitizeUser(entry.user)
+      }));
+      res.json(sanitizedEntries);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Create a new time entry (manual entry)
   app.post("/api/time-entries", requireAuth, async (req, res, next) => {
     try {

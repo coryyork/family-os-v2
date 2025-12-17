@@ -57,7 +57,9 @@ import {
   Share2
 } from "lucide-react";
 import { format } from "date-fns";
-import type { Goal, GoalComment, GoalTodo, GoalIssue, GoalMilestone, GoalFile, Todo, Issue, User, Team } from "@shared/schema";
+import type { Goal, GoalComment, GoalTodo, GoalIssue, GoalMilestone, GoalFile, Todo, Issue, User, Team, TimeEntry } from "@shared/schema";
+import { ChevronDown, ChevronUp } from "lucide-react";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import GoalActivityFeed from "@/components/goal-activity-feed";
 import { ObjectUploader } from "@/components/ObjectUploader";
 import { IsolatedGoalDescription } from "@/components/IsolatedGoalDescription";
@@ -793,6 +795,18 @@ export default function GoalDetailsPage() {
     staleTime: 2 * 60 * 1000, // 2 minutes - shorter since time tracking is more dynamic
   });
 
+  // Fetch time entries (timesheets) for goal's todos
+  const { data: goalTimeEntries, isLoading: isLoadingTimeEntries } = useQuery<(TimeEntry & { user: User; todo: { id: string; title: string } })[]>({
+    queryKey: [`/api/goals/${goalId}/time-entries`],
+    enabled: !!goalId,
+    refetchOnWindowFocus: false,
+    refetchOnMount: false,
+    refetchOnReconnect: false,
+    staleTime: 2 * 60 * 1000,
+  });
+
+  // State for timesheets collapsible section
+  const [isTimesheetsOpen, setIsTimesheetsOpen] = useState(false);
 
   // Fetch team members from ALL teams related to this goal
   const { selectedTeamId } = useTeam();
@@ -1917,15 +1931,96 @@ export default function GoalDetailsPage() {
                   </div>
                 </div>
 
-                {/* Total Time Spent */}
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-medium text-gray-600 dark:text-gray-400">Time Spent:</span>
-                  <div className="flex items-center gap-1">
-                    <Clock className="h-4 w-4 text-gray-400" />
-                    <span className="text-sm font-semibold text-gray-900 dark:text-gray-100" data-testid="text-goal-total-time">
-                      {goalTotalTime ? formatTimeDuration(goalTotalTime.totalTime) : '0h 0m'}
-                    </span>
+                {/* Total Time Spent with Timesheets */}
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-medium text-gray-600 dark:text-gray-400">Time Spent:</span>
+                    <div className="flex items-center gap-1">
+                      <Clock className="h-4 w-4 text-gray-400" />
+                      <span className="text-sm font-semibold text-gray-900 dark:text-gray-100" data-testid="text-goal-total-time">
+                        {goalTotalTime ? formatTimeDuration(goalTotalTime.totalTime) : '0h 0m'}
+                      </span>
+                    </div>
+                    {goalTimeEntries && goalTimeEntries.length > 0 && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setIsTimesheetsOpen(!isTimesheetsOpen)}
+                        className="h-6 px-2 text-xs text-cyan-600 dark:text-cyan-400 hover:text-cyan-700 dark:hover:text-cyan-300"
+                        data-testid="button-toggle-timesheets"
+                      >
+                        {isTimesheetsOpen ? (
+                          <>
+                            <ChevronUp className="h-3 w-3 mr-1" />
+                            Hide Details
+                          </>
+                        ) : (
+                          <>
+                            <ChevronDown className="h-3 w-3 mr-1" />
+                            View {goalTimeEntries.length} {goalTimeEntries.length === 1 ? 'Entry' : 'Entries'}
+                          </>
+                        )}
+                      </Button>
+                    )}
                   </div>
+                  
+                  {/* Timesheets Collapsible Section */}
+                  <Collapsible open={isTimesheetsOpen} onOpenChange={setIsTimesheetsOpen}>
+                    <CollapsibleContent>
+                      <div className="mt-2 p-3 bg-gray-50 dark:bg-gray-800/50 rounded-lg border border-gray-200 dark:border-gray-700">
+                        <div className="text-xs font-medium text-gray-500 dark:text-gray-400 mb-2 flex items-center gap-1">
+                          <Clock className="h-3 w-3" />
+                          Time Entries
+                        </div>
+                        {isLoadingTimeEntries ? (
+                          <div className="text-sm text-gray-500 dark:text-gray-400">Loading...</div>
+                        ) : goalTimeEntries && goalTimeEntries.length > 0 ? (
+                          <div className="space-y-2 max-h-60 overflow-y-auto">
+                            {goalTimeEntries.map((entry) => (
+                              <div 
+                                key={entry.id}
+                                className="flex items-start gap-3 p-2 bg-white dark:bg-gray-800 rounded border border-gray-100 dark:border-gray-700"
+                                data-testid={`timesheet-entry-${entry.id}`}
+                              >
+                                <Avatar className="h-6 w-6">
+                                  <AvatarImage src={entry.user?.avatarUrl || undefined} />
+                                  <AvatarFallback className="text-xs">
+                                    {entry.user?.name?.slice(0, 2).toUpperCase() || '??'}
+                                  </AvatarFallback>
+                                </Avatar>
+                                <div className="flex-1 min-w-0">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span 
+                                      className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate cursor-pointer hover:text-cyan-600 dark:hover:text-cyan-400"
+                                      onClick={() => setLocation(`/todos/${entry.todoId}`)}
+                                    >
+                                      {entry.todo?.title || 'Unknown Todo'}
+                                    </span>
+                                    <Badge variant="secondary" className="text-xs shrink-0">
+                                      {formatTimeDuration(entry.duration || 0)}
+                                    </Badge>
+                                  </div>
+                                  <div className="flex items-center gap-2 mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                                    <span>{entry.user?.name || 'Unknown'}</span>
+                                    <span>•</span>
+                                    <span>{format(new Date(entry.startTime), 'MMM d, yyyy')}</span>
+                                    {entry.description && (
+                                      <>
+                                        <span>•</span>
+                                        <span className="truncate">{entry.description}</span>
+                                      </>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <div className="text-sm text-gray-500 dark:text-gray-400">No time entries recorded.</div>
+                        )}
+                      </div>
+                    </CollapsibleContent>
+                  </Collapsible>
                 </div>
 
                 {/* Start Date */}

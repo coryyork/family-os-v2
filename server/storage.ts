@@ -371,6 +371,7 @@ export interface IStorage {
   getActiveTimersForTodo(todoId: string): Promise<(TimeEntry & { user: User })[]>;
   getTotalTimeForTodo(todoId: string): Promise<number>; // Total duration in seconds
   getTotalTimeForGoal(goalId: string): Promise<number>; // Total duration in seconds for all goal-related todos
+  getTimeEntriesForGoal(goalId: string): Promise<(TimeEntry & { user: User; todo: { id: string; title: string } })[]>; // All time entries for goal's todos
   getTimeBoxingData(userId: string, startDate: string, endDate: string, timezoneOffsetMinutes?: number): Promise<{
     totalSeconds: number;
     companyGoalSeconds: number;
@@ -4401,6 +4402,42 @@ export class DatabaseStorage implements IStorage {
       .where(inArray(timeEntries.todoId, todoIds));
     
     return Math.floor(results[0]?.totalDuration || 0);
+  }
+
+  async getTimeEntriesForGoal(goalId: string): Promise<(TimeEntry & { user: User; todo: { id: string; title: string } })[]> {
+    // Get all todos related to this goal first
+    const goalTodos = await db
+      .select({ todoId: todos.id })
+      .from(todos)
+      .where(eq(todos.goalId, goalId));
+    
+    if (goalTodos.length === 0) {
+      return [];
+    }
+    
+    const todoIds = goalTodos.map(todo => todo.todoId);
+    
+    // Get all time entries for these todos with user and todo info
+    const results = await db
+      .select({
+        timeEntry: timeEntries,
+        user: users,
+        todo: {
+          id: todos.id,
+          title: todos.title,
+        }
+      })
+      .from(timeEntries)
+      .innerJoin(users, eq(timeEntries.userId, users.id))
+      .innerJoin(todos, eq(timeEntries.todoId, todos.id))
+      .where(inArray(timeEntries.todoId, todoIds))
+      .orderBy(desc(timeEntries.startTime));
+    
+    return results.map(r => ({ 
+      ...r.timeEntry, 
+      user: r.user,
+      todo: r.todo
+    }));
   }
 
   async getTimeBoxingData(userId: string, startDate: string, endDate: string, timezoneOffsetMinutes: number = 0): Promise<{
