@@ -41,12 +41,25 @@ export default function InsightsPage() {
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
   const [timePeriodFilter, setTimePeriodFilter] = useState<TimePeriodFilter>("current_quarter");
 
+  // Build query strings for API calls
+  const rocksQueryParams = new URLSearchParams();
+  if (teamFilter && teamFilter !== 'all') rocksQueryParams.set('teamId', teamFilter);
+  if (timePeriodFilter) rocksQueryParams.set('timePeriod', timePeriodFilter);
+  const rocksQueryString = rocksQueryParams.toString();
+  const rocksUrl = `/api/insights/rocks${rocksQueryString ? `?${rocksQueryString}` : ''}`;
+
+  const milestonesQueryParams = new URLSearchParams();
+  if (teamFilter && teamFilter !== 'all') milestonesQueryParams.set('teamId', teamFilter);
+  if (timePeriodFilter) milestonesQueryParams.set('timePeriod', timePeriodFilter);
+  const milestonesQueryString = milestonesQueryParams.toString();
+  const milestonesUrl = `/api/insights/milestones${milestonesQueryString ? `?${milestonesQueryString}` : ''}`;
+
   const { data: rockStats, isLoading: rocksLoading, refetch: refetchRocks } = useQuery<RockStats>({
-    queryKey: ['/api/insights/rocks', { teamId: teamFilter, timePeriod: timePeriodFilter }],
+    queryKey: [rocksUrl],
   });
 
   const { data: milestoneProgress, isLoading: milestonesLoading, refetch: refetchMilestones } = useQuery<MilestoneProgress>({
-    queryKey: ['/api/insights/milestones', { teamId: teamFilter, timePeriod: timePeriodFilter }],
+    queryKey: [milestonesUrl],
   });
 
   const handleRefresh = () => {
