@@ -13,7 +13,7 @@ import {
   useSensors
 } from "@dnd-kit/core";
 import { format, startOfWeek, addDays, addWeeks, subWeeks, isSameDay, setHours, setMinutes, isWithinInterval, parseISO } from "date-fns";
-import { ChevronLeft, ChevronRight, GripVertical, CheckCircle2, Circle, Clock, Target, Bug, Calendar as CalendarIcon, Flag } from "lucide-react";
+import { ChevronLeft, ChevronRight, GripVertical, CheckCircle2, Circle, Clock, Target, Bug, Calendar as CalendarIcon, Flag, ListTodo, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -239,6 +239,7 @@ export default function WeeklyPlanningPage() {
   const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date(), { weekStartsOn: 0 }));
   const [activeTodo, setActiveTodo] = useState<Todo | null>(null);
   const [activeCalendarEvent, setActiveCalendarEvent] = useState<CalendarEvent | null>(null);
+  const [showIngredients, setShowIngredients] = useState(false);
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -534,82 +535,105 @@ export default function WeeklyPlanningPage() {
           selectedTeamId={selectedTeamId}
           onTeamChange={handleTeamChange}
         />
-        <main className="flex-1 overflow-hidden p-4">
+        <main className="flex-1 overflow-hidden p-2 sm:p-4">
           <DndContext
             sensors={sensors}
             collisionDetection={closestCenter}
             onDragStart={handleDragStart}
             onDragEnd={handleDragEnd}
           >
-            <div className="flex h-full gap-4">
-              <Card className="w-80 flex-shrink-0 flex flex-col">
-                <CardHeader className="pb-3">
-                  <CardTitle className="flex items-center gap-2">
-                    <span data-testid="text-ingredients-title">Ingredients</span>
-                    <Badge variant="secondary" data-testid="badge-todo-count">
-                      {unscheduledTodos.length}
-                    </Badge>
-                  </CardTitle>
-                  <p className="text-sm text-muted-foreground">
-                    Drag todos to schedule them
-                  </p>
-                </CardHeader>
-                <CardContent className="flex-1 overflow-hidden p-0">
-                  <ScrollArea className="h-full px-4 pb-4">
-                    <div className="space-y-2">
-                      {isTodosLoading ? (
-                        <div className="text-center text-muted-foreground py-4">
-                          Loading todos...
-                        </div>
-                      ) : unscheduledTodos.length === 0 ? (
-                        <div className="text-center text-muted-foreground py-4">
-                          No unscheduled todos
-                        </div>
-                      ) : (
-                        unscheduledTodos.map(todo => (
-                          <DraggableTodo 
-                            key={todo.id} 
-                            todo={todo}
-                            isDragging={activeTodo?.id === todo.id}
-                            goalName={todo.goalId ? goalsMap.get(todo.goalId) : undefined}
-                          />
-                        ))
-                      )}
-                    </div>
-                  </ScrollArea>
-                </CardContent>
-              </Card>
+            <div className="flex h-full gap-2 sm:gap-4 relative">
+              {/* Mobile Ingredients Toggle Button */}
+              <Button
+                variant="outline"
+                size="sm"
+                className="lg:hidden fixed bottom-4 right-4 z-50 shadow-lg"
+                onClick={() => setShowIngredients(!showIngredients)}
+                data-testid="button-toggle-ingredients"
+              >
+                <ListTodo className="h-4 w-4 mr-2" />
+                Todos ({unscheduledTodos.length})
+              </Button>
 
-              <Card className="flex-1 flex flex-col overflow-hidden">
-                <CardHeader className="pb-3 flex-shrink-0">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <CardTitle data-testid="text-week-title">
+              {/* Ingredients Panel - Slide-over on mobile, fixed on desktop */}
+              <div className={`
+                fixed lg:relative inset-0 lg:inset-auto z-40 lg:z-auto
+                transform transition-transform duration-300 ease-in-out
+                ${showIngredients ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
+              `}>
+                {/* Mobile overlay backdrop */}
+                {showIngredients && (
+                  <div 
+                    className="absolute inset-0 bg-black/50 lg:hidden"
+                    onClick={() => setShowIngredients(false)}
+                  />
+                )}
+                <Card className="w-[85vw] sm:w-80 h-full lg:h-auto flex-shrink-0 flex flex-col relative z-10 max-h-screen lg:max-h-none">
+                  <CardHeader className="pb-3">
+                    <div className="flex items-center justify-between">
+                      <CardTitle className="flex items-center gap-2">
+                        <span data-testid="text-ingredients-title">Ingredients</span>
+                        <Badge variant="secondary" data-testid="badge-todo-count">
+                          {unscheduledTodos.length}
+                        </Badge>
+                      </CardTitle>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="lg:hidden h-8 w-8"
+                        onClick={() => setShowIngredients(false)}
+                        data-testid="button-close-ingredients"
+                      >
+                        <X className="h-4 w-4" />
+                      </Button>
+                    </div>
+                    <p className="text-sm text-muted-foreground">
+                      Drag todos to schedule them
+                    </p>
+                  </CardHeader>
+                  <CardContent className="flex-1 overflow-hidden p-0">
+                    <ScrollArea className="h-full px-4 pb-4">
+                      <div className="space-y-2">
+                        {isTodosLoading ? (
+                          <div className="text-center text-muted-foreground py-4">
+                            Loading todos...
+                          </div>
+                        ) : unscheduledTodos.length === 0 ? (
+                          <div className="text-center text-muted-foreground py-4">
+                            No unscheduled todos
+                          </div>
+                        ) : (
+                          unscheduledTodos.map(todo => (
+                            <DraggableTodo 
+                              key={todo.id} 
+                              todo={todo}
+                              isDragging={activeTodo?.id === todo.id}
+                              goalName={todo.goalId ? goalsMap.get(todo.goalId) : undefined}
+                            />
+                          ))
+                        )}
+                      </div>
+                    </ScrollArea>
+                  </CardContent>
+                </Card>
+              </div>
+
+              <Card className="flex-1 flex flex-col overflow-hidden min-w-0">
+                <CardHeader className="pb-2 sm:pb-3 flex-shrink-0 px-3 sm:px-6">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4">
+                    <div className="min-w-0">
+                      <CardTitle className="text-base sm:text-lg" data-testid="text-week-title">
                         Your Perfect Week
                       </CardTitle>
-                      <div className="flex items-center gap-3 mt-2 text-xs">
-                        <div className="flex items-center gap-1">
-                          <div className="w-3 h-3 rounded bg-blue-500/30 border border-blue-500/50" />
-                          <span className="text-muted-foreground">Calendar</span>
-                        </div>
-                        <div className="flex items-center gap-1">
-                          <div className="w-3 h-3 rounded bg-primary/30 border border-primary/50" />
-                          <span className="text-muted-foreground">Todos</span>
-                        </div>
-                        <div className="flex items-center gap-1">
-                          <div className="w-3 h-3 rounded bg-red-500/30 border border-red-500/50" />
-                          <span className="text-muted-foreground">Issues</span>
-                        </div>
-                        <div className="flex items-center gap-1">
-                          <div className="w-3 h-3 rounded bg-green-500/30 border border-green-500/50" />
-                          <span className="text-muted-foreground">Goals</span>
-                        </div>
-                      </div>
+                      <p className="text-xs sm:text-sm text-muted-foreground mt-1">
+                        {format(weekStart, "MMM d")} - {format(addDays(weekStart, 6), "MMM d, yyyy")}
+                      </p>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1 sm:gap-2 flex-shrink-0">
                       <Button
                         variant="outline"
                         size="sm"
+                        className="h-8 w-8 p-0 sm:h-9 sm:w-auto sm:px-3"
                         onClick={() => navigateWeek('prev')}
                         data-testid="button-prev-week"
                       >
@@ -618,6 +642,7 @@ export default function WeeklyPlanningPage() {
                       <Button
                         variant="outline"
                         size="sm"
+                        className="h-8 px-2 sm:h-9 sm:px-3"
                         onClick={goToCurrentWeek}
                         data-testid="button-today"
                       >
@@ -626,6 +651,7 @@ export default function WeeklyPlanningPage() {
                       <Button
                         variant="outline"
                         size="sm"
+                        className="h-8 w-8 p-0 sm:h-9 sm:w-auto sm:px-3"
                         onClick={() => navigateWeek('next')}
                         data-testid="button-next-week"
                       >
@@ -633,29 +659,46 @@ export default function WeeklyPlanningPage() {
                       </Button>
                     </div>
                   </div>
-                  <p className="text-sm text-muted-foreground">
-                    {format(weekStart, "MMMM d")} - {format(addDays(weekStart, 6), "MMMM d, yyyy")}
-                  </p>
+                  {/* Legend - hidden on mobile, shown on larger screens */}
+                  <div className="hidden sm:flex items-center gap-3 mt-2 text-xs">
+                    <div className="flex items-center gap-1">
+                      <div className="w-3 h-3 rounded bg-blue-500/30 border border-blue-500/50" />
+                      <span className="text-muted-foreground">Calendar</span>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <div className="w-3 h-3 rounded bg-primary/30 border border-primary/50" />
+                      <span className="text-muted-foreground">Todos</span>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <div className="w-3 h-3 rounded bg-red-500/30 border border-red-500/50" />
+                      <span className="text-muted-foreground">Issues</span>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <div className="w-3 h-3 rounded bg-green-500/30 border border-green-500/50" />
+                      <span className="text-muted-foreground">Goals</span>
+                    </div>
+                  </div>
                 </CardHeader>
                 <CardContent className="flex-1 overflow-hidden p-0">
                   <div className="h-full overflow-auto">
-                    <div className="min-w-[700px]">
+                    <div className="min-w-[500px] sm:min-w-[700px]">
                       <div className="grid grid-cols-8 sticky top-0 bg-background z-10 border-b">
-                        <div className="p-2 text-center text-xs font-medium text-muted-foreground border-r">
-                          Time
+                        <div className="p-1 sm:p-2 text-center text-[10px] sm:text-xs font-medium text-muted-foreground border-r w-10 sm:w-auto">
+                          
                         </div>
                         {weekDays.map((day, idx) => (
                           <div
                             key={idx}
-                            className={`p-2 text-center border-r ${
+                            className={`p-1 sm:p-2 text-center border-r ${
                               isSameDay(day, new Date()) ? 'bg-primary/10' : ''
                             }`}
                             data-testid={`day-header-${idx}`}
                           >
-                            <div className="text-xs font-medium text-muted-foreground">
-                              {DAYS[idx]}
+                            <div className="text-[10px] sm:text-xs font-medium text-muted-foreground">
+                              {DAYS[idx].substring(0, 1)}
+                              <span className="hidden sm:inline">{DAYS[idx].substring(1)}</span>
                             </div>
-                            <div className={`text-lg font-semibold ${
+                            <div className={`text-sm sm:text-lg font-semibold ${
                               isSameDay(day, new Date()) ? 'text-primary' : ''
                             }`}>
                               {format(day, "d")}
@@ -666,8 +709,9 @@ export default function WeeklyPlanningPage() {
 
                       {/* All Day Row */}
                       <div className="grid grid-cols-8 border-b-2 border-border">
-                        <div className="p-2 text-xs text-muted-foreground text-right border-r sticky left-0 bg-muted/30 font-medium">
-                          All Day
+                        <div className="p-1 sm:p-2 text-[10px] sm:text-xs text-muted-foreground text-right border-r sticky left-0 bg-muted/30 font-medium w-10 sm:w-auto">
+                          <span className="hidden sm:inline">All Day</span>
+                          <span className="sm:hidden">All</span>
                         </div>
                         {weekDays.map((day, dayIdx) => {
                           const slotKey = `${format(day, 'yyyy-MM-dd')}-allday`;
@@ -695,8 +739,10 @@ export default function WeeklyPlanningPage() {
                       <div className="grid grid-cols-8">
                         {HOURS.map(hour => (
                           <div key={hour} className="contents">
-                            <div className="p-2 text-xs text-muted-foreground text-right border-r border-b sticky left-0 bg-background">
-                              {hour === 12 ? '12pm' : hour > 12 ? `${hour - 12}pm` : `${hour}am`}
+                            <div className="p-1 sm:p-2 text-[10px] sm:text-xs text-muted-foreground text-right border-r border-b sticky left-0 bg-background w-10 sm:w-auto">
+                              {hour === 12 ? '12' : hour > 12 ? `${hour - 12}` : `${hour}`}
+                              <span className="hidden sm:inline">{hour >= 12 ? 'pm' : 'am'}</span>
+                              <span className="sm:hidden text-[8px]">{hour >= 12 ? 'p' : 'a'}</span>
                             </div>
                             {weekDays.map((day, dayIdx) => {
                               const slotKey = `${format(day, 'yyyy-MM-dd')}-${hour}`;
