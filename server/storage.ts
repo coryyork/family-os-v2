@@ -79,7 +79,8 @@ import {
   type Quiz, type InsertQuiz, type QuizQuestion, type InsertQuizQuestion, type QuizResponse, type InsertQuizResponse, type QuizWithQuestions, type QuizResponseWithUser,
   type QuizTemplate, type InsertQuizTemplate,
   type Badge, type InsertBadge, type UserBadge, type InsertUserBadge, type UserBadgeWithDetails,
-  type CompanyEvent, type InsertCompanyEvent, companyEvents
+  type CompanyEvent, type InsertCompanyEvent, companyEvents,
+  type PersonalEvent, type InsertPersonalEvent, personalEvents
 } from "@shared/schema";
 import { db, pool } from "./db";
 import { eq, and, or, desc, count, isNull, isNotNull, inArray, ne, sql, lt, asc, gte, lte } from "drizzle-orm";
@@ -742,6 +743,13 @@ export interface IStorage {
   createCompanyEvent(data: InsertCompanyEvent): Promise<CompanyEvent>;
   updateCompanyEvent(id: string, updates: Partial<CompanyEvent>): Promise<CompanyEvent>;
   deleteCompanyEvent(id: string): Promise<void>;
+  
+  // Personal Events methods (Preloaded Year - personal)
+  getPersonalEvents(userId: string, year?: number): Promise<PersonalEvent[]>;
+  getPersonalEvent(id: string): Promise<PersonalEvent | undefined>;
+  createPersonalEvent(data: InsertPersonalEvent): Promise<PersonalEvent>;
+  updatePersonalEvent(id: string, updates: Partial<PersonalEvent>): Promise<PersonalEvent>;
+  deletePersonalEvent(id: string): Promise<void>;
 }
 
 // Helper function to calculate period bounds for scorecard entries
@@ -10813,6 +10821,48 @@ export class DatabaseStorage implements IStorage {
 
   async deleteCompanyEvent(id: string): Promise<void> {
     await db.delete(companyEvents).where(eq(companyEvents.id, id));
+  }
+
+  // Personal Events methods
+  async getPersonalEvents(userId: string, year?: number): Promise<PersonalEvent[]> {
+    if (year) {
+      const startOfYear = `${year}-01-01`;
+      const endOfYear = `${year}-12-31`;
+      return await db.select().from(personalEvents)
+        .where(and(
+          eq(personalEvents.userId, userId),
+          gte(personalEvents.startDate, startOfYear),
+          lte(personalEvents.endDate, endOfYear)
+        ))
+        .orderBy(asc(personalEvents.startDate));
+    }
+    
+    return await db.select().from(personalEvents)
+      .where(eq(personalEvents.userId, userId))
+      .orderBy(asc(personalEvents.startDate));
+  }
+
+  async getPersonalEvent(id: string): Promise<PersonalEvent | undefined> {
+    const [event] = await db.select().from(personalEvents)
+      .where(eq(personalEvents.id, id));
+    return event;
+  }
+
+  async createPersonalEvent(data: InsertPersonalEvent): Promise<PersonalEvent> {
+    const [event] = await db.insert(personalEvents).values(data).returning();
+    return event;
+  }
+
+  async updatePersonalEvent(id: string, updates: Partial<PersonalEvent>): Promise<PersonalEvent> {
+    const [event] = await db.update(personalEvents)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(personalEvents.id, id))
+      .returning();
+    return event;
+  }
+
+  async deletePersonalEvent(id: string): Promise<void> {
+    await db.delete(personalEvents).where(eq(personalEvents.id, id));
   }
 }
 

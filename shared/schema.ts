@@ -2824,3 +2824,43 @@ export const insertCompanyEventSchema = createInsertSchema(companyEvents).omit({
 // Company Events Types
 export type CompanyEvent = typeof companyEvents.$inferSelect;
 export type InsertCompanyEvent = z.infer<typeof insertCompanyEventSchema>;
+
+// Personal Events (user-specific events like vacations)
+export const personalEventTypeEnum = pgEnum("personal_event_type", [
+  "vacation",
+  "personal",
+  "appointment",
+  "travel",
+  "custom"
+]);
+
+export const personalEvents = pgTable("personal_events", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+  eventType: personalEventTypeEnum("event_type").notNull(),
+  name: text("name").notNull(),
+  color: text("color").notNull().default("#8B5CF6"),
+  startDate: date("start_date").notNull(),
+  endDate: date("end_date").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Personal Events Relations
+export const personalEventsRelations = relations(personalEvents, ({ one }) => ({
+  user: one(users, {
+    fields: [personalEvents.userId],
+    references: [users.id],
+  }),
+}));
+
+// Personal Events Schemas
+export const insertPersonalEventSchema = createInsertSchema(personalEvents).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+// Personal Events Types
+export type PersonalEvent = typeof personalEvents.$inferSelect;
+export type InsertPersonalEvent = z.infer<typeof insertPersonalEventSchema>;
