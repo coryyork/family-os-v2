@@ -371,7 +371,7 @@ export default function PreloadedYearPage() {
                       Event Palette
                     </CardTitle>
                     <p className="text-sm text-muted-foreground">
-                      Drag an event type to the calendar, then stretch across dates
+                      Click an event type below, then click and drag across calendar dates to create it
                     </p>
                   </CardHeader>
                   <CardContent>
@@ -379,10 +379,16 @@ export default function PreloadedYearPage() {
                       {EVENT_TYPES.map((eventType) => (
                         <div
                           key={eventType.value}
-                          draggable
-                          onDragStart={() => handleDragStart(eventType)}
-                          onDragEnd={handleDragEnd}
-                          className="flex items-center gap-2 px-4 py-2 rounded-lg cursor-grab active:cursor-grabbing transition-all hover:scale-105 select-none"
+                          onClick={() => {
+                            if (draggingEvent?.type === eventType.value) {
+                              setDraggingEvent(null);
+                            } else {
+                              handleDragStart(eventType);
+                            }
+                          }}
+                          className={`flex items-center gap-2 px-4 py-2 rounded-lg cursor-pointer transition-all hover:scale-105 select-none ${
+                            draggingEvent?.type === eventType.value ? 'ring-2 ring-offset-2 ring-white scale-105' : ''
+                          }`}
                           style={{ backgroundColor: eventType.defaultColor, color: 'white' }}
                           data-testid={`palette-${eventType.value}`}
                         >
@@ -391,6 +397,11 @@ export default function PreloadedYearPage() {
                         </div>
                       ))}
                     </div>
+                    {draggingEvent && (
+                      <p className="mt-3 text-sm text-primary font-medium">
+                        ✓ "{draggingEvent.label}" selected - Click and drag across calendar dates to create event
+                      </p>
+                    )}
                   </CardContent>
                 </Card>
               )}
