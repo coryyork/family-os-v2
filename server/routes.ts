@@ -2862,6 +2862,34 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  app.get("/api/insights/todos", requireAuth, async (req, res, next) => {
+    try {
+      const companyId = req.user!.companyId;
+      const { teamId, timePeriod } = req.query;
+      const stats = await storage.getInsightsTodoStats(companyId, {
+        teamId: teamId as string | undefined,
+        timePeriod: timePeriod as string | undefined,
+      });
+      res.json(stats);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/insights/issues", requireAuth, async (req, res, next) => {
+    try {
+      const companyId = req.user!.companyId;
+      const { teamId, timePeriod } = req.query;
+      const stats = await storage.getInsightsIssueStats(companyId, {
+        teamId: teamId as string | undefined,
+        timePeriod: timePeriod as string | undefined,
+      });
+      res.json(stats);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Get goals for current user from all their teams (filtered by active company)
   app.get("/api/goals", requireAuth, async (req, res, next) => {
     try {
