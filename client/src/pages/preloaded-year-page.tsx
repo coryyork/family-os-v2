@@ -75,6 +75,7 @@ export default function PreloadedYearPage() {
   const [newEventType, setNewEventType] = useState("custom");
   const [newEventColor, setNewEventColor] = useState("#3B82F6");
   const [selectedEvent, setSelectedEvent] = useState<CompanyEvent | null>(null);
+  const [movingEvent, setMovingEvent] = useState<{ event: CompanyEvent; originalDate: string } | null>(null);
   const today = new Date();
   const { toast } = useToast();
 
@@ -169,10 +170,13 @@ export default function PreloadedYearPage() {
     setDraggingEvent(null);
   };
 
-  const handleDayMouseDown = (dateStr: string) => {
+  const handleDayMouseDown = (dateStr: string, eventsOnDay: CompanyEvent[]) => {
     if (!isAdmin) return;
     if (draggingEvent) {
       setDragStartDate(dateStr);
+      setDragEndDate(dateStr);
+    } else if (eventsOnDay.length > 0) {
+      setMovingEvent({ event: eventsOnDay[0], originalDate: dateStr });
       setDragEndDate(dateStr);
     }
   };
@@ -181,11 +185,41 @@ export default function PreloadedYearPage() {
     if (draggingEvent && dragStartDate) {
       setDragEndDate(dateStr);
     }
+    if (movingEvent) {
+      setDragEndDate(dateStr);
+    }
   };
 
-  const handleDayMouseUp = () => {
+  const handleDayMouseUp = (dateStr: string) => {
     if (draggingEvent && dragStartDate) {
       handleDragEnd();
+    }
+    if (movingEvent && dragEndDate) {
+      const { event, originalDate } = movingEvent;
+      if (dragEndDate !== originalDate) {
+        const originalStart = new Date(event.startDate);
+        const originalEnd = new Date(event.endDate);
+        const duration = Math.round((originalEnd.getTime() - originalStart.getTime()) / (1000 * 60 * 60 * 24));
+        
+        const clickedOriginal = new Date(originalDate);
+        const newTarget = new Date(dragEndDate);
+        const daysDiff = Math.round((newTarget.getTime() - clickedOriginal.getTime()) / (1000 * 60 * 60 * 24));
+        
+        const newStartDate = new Date(originalStart);
+        newStartDate.setDate(newStartDate.getDate() + daysDiff);
+        const newEndDate = new Date(newStartDate);
+        newEndDate.setDate(newEndDate.getDate() + duration);
+        
+        const formatDate = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        
+        updateEventMutation.mutate({
+          id: event.id,
+          startDate: formatDate(newStartDate),
+          endDate: formatDate(newEndDate),
+        });
+      }
+      setMovingEvent(null);
+      setDragEndDate(null);
     }
   };
 
@@ -213,6 +247,26 @@ export default function PreloadedYearPage() {
     return dateStr >= start && dateStr <= end;
   };
 
+  const getMovingEventPreviewRange = (dateStr: string): boolean => {
+    if (!movingEvent || !dragEndDate) return false;
+    const { event, originalDate } = movingEvent;
+    const originalStart = new Date(event.startDate);
+    const originalEnd = new Date(event.endDate);
+    const duration = Math.round((originalEnd.getTime() - originalStart.getTime()) / (1000 * 60 * 60 * 24));
+    
+    const clickedOriginal = new Date(originalDate);
+    const newTarget = new Date(dragEndDate);
+    const daysDiff = Math.round((newTarget.getTime() - clickedOriginal.getTime()) / (1000 * 60 * 60 * 24));
+    
+    const newStartDate = new Date(originalStart);
+    newStartDate.setDate(newStartDate.getDate() + daysDiff);
+    const newEndDate = new Date(newStartDate);
+    newEndDate.setDate(newEndDate.getDate() + duration);
+    
+    const formatDate = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    return dateStr >= formatDate(newStartDate) && dateStr <= formatDate(newEndDate);
+  };
+
   const renderMonthRow = (monthIndex: number) => {
     const daysInMonth = getDaysInMonth(selectedYear, monthIndex);
     const firstDay = getFirstDayOfMonth(selectedYear, monthIndex);
@@ -235,12 +289,22 @@ export default function PreloadedYearPage() {
       const dateStr = formatDateString(selectedYear, monthIndex, day);
       const eventsOnDay = getEventsForDate(dateStr);
       const inDragRange = isInDragRange(dateStr);
+      const inMovePreview = getMovingEventPreviewRange(dateStr);
       const hasEvents = eventsOnDay.length > 0;
+      const isMovingThisEvent = movingEvent && eventsOnDay.some(e => e.id === movingEvent.event.id);
 
       const cellStyle: React.CSSProperties = {};
-      if (hasEvents && !inDragRange) {
+      if (inMovePreview && movingEvent) {
+        cellStyle.backgroundColor = movingEvent.event.color;
+        cellStyle.color = 'white';
+        cellStyle.opacity = 0.7;
+      } else if (hasEvents && !inDragRange && !isMovingThisEvent) {
         cellStyle.backgroundColor = eventsOnDay[0].color;
         cellStyle.color = 'white';
+      } else if (isMovingThisEvent) {
+        cellStyle.backgroundColor = eventsOnDay[0].color;
+        cellStyle.color = 'white';
+        cellStyle.opacity = 0.4;
       } else if (inDragRange && draggingEvent) {
         cellStyle.backgroundColor = draggingEvent.color;
         cellStyle.color = 'white';
@@ -252,20 +316,20 @@ export default function PreloadedYearPage() {
           key={day}
           data-testid={`day-${selectedYear}-${monthIndex + 1}-${day}`}
           className={`w-6 h-6 flex items-center justify-center text-xs rounded cursor-pointer transition-all ${
-            isToday && !hasEvents && !inDragRange
+            isToday && !hasEvents && !inDragRange && !inMovePreview
               ? "ring-2 ring-primary font-bold" 
-              : isWeekendDay && !hasEvents && !inDragRange
+              : isWeekendDay && !hasEvents && !inDragRange && !inMovePreview
                 ? "bg-muted text-muted-foreground" 
-                : !hasEvents && !inDragRange
+                : !hasEvents && !inDragRange && !inMovePreview
                   ? "text-foreground hover:bg-muted/50"
                   : ""
-          }`}
+          } ${hasEvents && isAdmin ? 'cursor-grab active:cursor-grabbing' : ''}`}
           style={cellStyle}
-          onMouseDown={() => handleDayMouseDown(dateStr)}
+          onMouseDown={() => handleDayMouseDown(dateStr, eventsOnDay)}
           onMouseEnter={() => handleDayMouseEnter(dateStr)}
-          onMouseUp={handleDayMouseUp}
+          onMouseUp={() => handleDayMouseUp(dateStr)}
           onClick={() => {
-            if (eventsOnDay.length > 0 && isAdmin) {
+            if (eventsOnDay.length > 0 && isAdmin && !movingEvent) {
               setSelectedEvent(eventsOnDay[0]);
             }
           }}
@@ -402,16 +466,24 @@ export default function PreloadedYearPage() {
                         ✓ "{draggingEvent.label}" selected - Click and drag across calendar dates to create event
                       </p>
                     )}
+                    {movingEvent && (
+                      <p className="mt-3 text-sm text-orange-500 font-medium">
+                        Moving "{movingEvent.event.name}" - Drag to new location and release
+                      </p>
+                    )}
                   </CardContent>
                 </Card>
               )}
 
               <div 
                 className="overflow-x-auto"
-                onMouseUp={handleDayMouseUp}
                 onMouseLeave={() => {
                   if (draggingEvent) {
                     handleDragEnd();
+                  }
+                  if (movingEvent) {
+                    setMovingEvent(null);
+                    setDragEndDate(null);
                   }
                 }}
               >
