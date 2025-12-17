@@ -112,48 +112,85 @@ function DraggableTodo({ todo, isDragging, goalName }: DraggableTodoProps) {
   );
 }
 
-function CalendarSlotItem({ event }: { event: CalendarEvent }) {
-  const getItemStyle = () => {
-    switch (event.type) {
-      case 'google-calendar':
-        return 'bg-blue-500/20 border-blue-500/40 text-blue-700 dark:text-blue-300';
-      case 'todo':
-        return 'bg-primary/10 border-primary/20';
-      case 'issue':
-        return 'bg-red-500/20 border-red-500/40 text-red-700 dark:text-red-300';
-      case 'goal':
-        return 'bg-green-500/20 border-green-500/40 text-green-700 dark:text-green-300';
-      case 'milestone':
-        return 'bg-purple-500/20 border-purple-500/40 text-purple-700 dark:text-purple-300';
-      default:
-        return 'bg-muted border-border';
-    }
-  };
+function getEventStyle(type: CalendarEvent['type']) {
+  switch (type) {
+    case 'google-calendar':
+      return 'bg-blue-500/20 border-blue-500/40 text-blue-700 dark:text-blue-300';
+    case 'todo':
+      return 'bg-primary/10 border-primary/20';
+    case 'issue':
+      return 'bg-red-500/20 border-red-500/40 text-red-700 dark:text-red-300';
+    case 'goal':
+      return 'bg-green-500/20 border-green-500/40 text-green-700 dark:text-green-300';
+    case 'milestone':
+      return 'bg-purple-500/20 border-purple-500/40 text-purple-700 dark:text-purple-300';
+    default:
+      return 'bg-muted border-border';
+  }
+}
 
-  const getIcon = () => {
-    switch (event.type) {
-      case 'google-calendar':
-        return <CalendarIcon className="h-3 w-3 flex-shrink-0" />;
-      case 'todo':
-        return <CheckCircle2 className="h-3 w-3 flex-shrink-0" />;
-      case 'issue':
-        return <Bug className="h-3 w-3 flex-shrink-0" />;
-      case 'goal':
-        return <Target className="h-3 w-3 flex-shrink-0" />;
-      case 'milestone':
-        return <Flag className="h-3 w-3 flex-shrink-0" />;
-      default:
-        return null;
-    }
-  };
+function getEventIcon(type: CalendarEvent['type']) {
+  switch (type) {
+    case 'google-calendar':
+      return <CalendarIcon className="h-3 w-3 flex-shrink-0" />;
+    case 'todo':
+      return <CheckCircle2 className="h-3 w-3 flex-shrink-0" />;
+    case 'issue':
+      return <Bug className="h-3 w-3 flex-shrink-0" />;
+    case 'goal':
+      return <Target className="h-3 w-3 flex-shrink-0" />;
+    case 'milestone':
+      return <Flag className="h-3 w-3 flex-shrink-0" />;
+    default:
+      return null;
+  }
+}
+
+interface DraggableCalendarItemProps {
+  event: CalendarEvent;
+  isDragging?: boolean;
+}
+
+function DraggableCalendarItem({ event, isDragging }: DraggableCalendarItemProps) {
+  const isDraggable = event.type === 'google-calendar' || event.type === 'todo';
+  
+  const { attributes, listeners, setNodeRef, transform } = useDraggable({
+    id: event.id,
+    data: { calendarEvent: event },
+    disabled: !isDraggable,
+  });
+
+  const style = transform ? {
+    transform: `translate3d(${transform.x}px, ${transform.y}px, 0)`,
+    zIndex: 50,
+  } : undefined;
 
   return (
     <div
-      className={`px-1.5 py-0.5 border rounded text-xs truncate mb-0.5 flex items-center gap-1 ${getItemStyle()}`}
+      ref={isDraggable ? setNodeRef : undefined}
+      style={style}
+      {...(isDraggable ? listeners : {})}
+      {...(isDraggable ? attributes : {})}
+      className={`px-1.5 py-0.5 border rounded text-xs truncate mb-0.5 flex items-center gap-1 ${getEventStyle(event.type)} ${
+        isDraggable ? 'cursor-grab active:cursor-grabbing' : ''
+      } ${isDragging ? 'opacity-50' : ''}`}
       data-testid={`calendar-item-${event.id}`}
       title={event.title}
     >
-      {getIcon()}
+      {getEventIcon(event.type)}
+      <span className="truncate">{event.title}</span>
+    </div>
+  );
+}
+
+function CalendarSlotItem({ event }: { event: CalendarEvent }) {
+  return (
+    <div
+      className={`px-1.5 py-0.5 border rounded text-xs truncate mb-0.5 flex items-center gap-1 ${getEventStyle(event.type)}`}
+      data-testid={`calendar-item-${event.id}`}
+      title={event.title}
+    >
+      {getEventIcon(event.type)}
       <span className="truncate">{event.title}</span>
     </div>
   );
@@ -163,9 +200,10 @@ interface DroppableSlotProps {
   date: Date;
   hour: number;
   events: CalendarEvent[];
+  activeEventId?: string | null;
 }
 
-function DroppableSlot({ date, hour, events }: DroppableSlotProps) {
+function DroppableSlot({ date, hour, events, activeEventId }: DroppableSlotProps) {
   const slotId = `slot-${format(date, 'yyyy-MM-dd')}-${hour}`;
   const { setNodeRef, isOver } = useDroppable({
     id: slotId,
@@ -181,7 +219,11 @@ function DroppableSlot({ date, hour, events }: DroppableSlotProps) {
       data-testid={`droppable-slot-${slotId}`}
     >
       {events.slice(0, 3).map(event => (
-        <CalendarSlotItem key={event.id} event={event} />
+        <DraggableCalendarItem 
+          key={event.id} 
+          event={event} 
+          isDragging={activeEventId === event.id}
+        />
       ))}
       {events.length > 3 && (
         <div className="text-xs text-muted-foreground pl-1">+{events.length - 3} more</div>
@@ -196,6 +238,7 @@ export default function WeeklyPlanningPage() {
   const { toast } = useToast();
   const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date(), { weekStartsOn: 0 }));
   const [activeTodo, setActiveTodo] = useState<Todo | null>(null);
+  const [activeCalendarEvent, setActiveCalendarEvent] = useState<CalendarEvent | null>(null);
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -272,6 +315,26 @@ export default function WeeklyPlanningPage() {
       toast({
         title: "Error",
         description: "Failed to update todo due date.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const updateGoogleCalendarEventMutation = useMutation({
+    mutationFn: async ({ eventId, startDateTime, endDateTime }: { eventId: string; startDateTime: string; endDateTime: string }) => {
+      return apiRequest("PATCH", `/api/google-calendar/events/${eventId}`, { startDateTime, endDateTime });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/google-calendar/events"] });
+      toast({
+        title: "Event rescheduled",
+        description: "The calendar event has been moved to the new time.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to update calendar event.",
         variant: "destructive",
       });
     },
@@ -389,18 +452,24 @@ export default function WeeklyPlanningPage() {
   const handleDragStart = (event: DragStartEvent) => {
     const { active } = event;
     const todoData = active.data.current?.todo as Todo | undefined;
+    const calendarEventData = active.data.current?.calendarEvent as CalendarEvent | undefined;
+    
     if (todoData) {
       setActiveTodo(todoData);
+    } else if (calendarEventData) {
+      setActiveCalendarEvent(calendarEventData);
     }
   };
 
   const handleDragEnd = (event: DragEndEvent) => {
     const { active, over } = event;
     setActiveTodo(null);
+    setActiveCalendarEvent(null);
 
     if (!over) return;
 
     const todoData = active.data.current?.todo as Todo | undefined;
+    const calendarEventData = active.data.current?.calendarEvent as CalendarEvent | undefined;
     const slotData = over.data.current as { date: Date; hour: number } | undefined;
 
     if (todoData && slotData) {
@@ -409,6 +478,35 @@ export default function WeeklyPlanningPage() {
         todoId: todoData.id,
         dueDate: newDueDate.toISOString(),
       });
+    } else if (calendarEventData && slotData) {
+      // Handle Google Calendar event or scheduled todo from calendar
+      if (calendarEventData.type === 'google-calendar') {
+        // Extract the original event ID (remove 'gcal-' prefix)
+        const originalEventId = calendarEventData.id.replace('gcal-', '');
+        
+        // Calculate original duration
+        const originalStart = new Date(calendarEventData.start);
+        const originalEnd = new Date(calendarEventData.end);
+        const durationMs = originalEnd.getTime() - originalStart.getTime();
+        
+        // Create new start and end times preserving duration
+        const newStart = setMinutes(setHours(slotData.date, slotData.hour), 0);
+        const newEnd = new Date(newStart.getTime() + durationMs);
+        
+        updateGoogleCalendarEventMutation.mutate({
+          eventId: originalEventId,
+          startDateTime: newStart.toISOString(),
+          endDateTime: newEnd.toISOString(),
+        });
+      } else if (calendarEventData.type === 'todo') {
+        // Handle moving a scheduled todo
+        const todoId = calendarEventData.id.replace('todo-', '');
+        const newDueDate = setMinutes(setHours(slotData.date, slotData.hour), 0);
+        updateTodoMutation.mutate({
+          todoId: parseInt(todoId),
+          dueDate: newDueDate.toISOString(),
+        });
+      }
     }
   };
 
@@ -609,6 +707,7 @@ export default function WeeklyPlanningPage() {
                                   date={day}
                                   hour={hour}
                                   events={slotEvents}
+                                  activeEventId={activeCalendarEvent?.id}
                                 />
                               );
                             })}
@@ -628,6 +727,11 @@ export default function WeeklyPlanningPage() {
                     <Circle className="h-4 w-4 text-muted-foreground" />
                     <span className="text-sm font-medium truncate">{activeTodo.title}</span>
                   </div>
+                </div>
+              ) : activeCalendarEvent ? (
+                <div className={`px-2 py-1 border rounded shadow-lg opacity-90 flex items-center gap-1 ${getEventStyle(activeCalendarEvent.type)}`}>
+                  {getEventIcon(activeCalendarEvent.type)}
+                  <span className="text-sm truncate">{activeCalendarEvent.title}</span>
                 </div>
               ) : null}
             </DragOverlay>
