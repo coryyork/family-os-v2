@@ -516,6 +516,7 @@ export interface IStorage {
   createMeeting(data: InsertMeeting, createdBy: string): Promise<Meeting>;
   getMeetingById(id: string): Promise<(Meeting & { meetingType: MeetingType; createdBy: Pick<User, 'id' | 'name'>; sessions: MeetingSession[]; attendees: (MeetingAttendee & { user: Pick<User, 'id' | 'name'> })[] }) | undefined>;
   getTeamMeetings(teamId: string, options?: { status?: string[]; limit?: number; offset?: number; }): Promise<(Meeting & { meetingType: MeetingType; createdBy: Pick<User, 'id' | 'name'> })[]>;
+  getMeetingsByAllTeams(userId: string, companyId?: string, options?: { status?: string[]; limit?: number; offset?: number; }): Promise<(Meeting & { meetingType: MeetingType; createdBy: Pick<User, 'id' | 'name'>; team: Pick<Team, 'id' | 'name'> })[]>;
   updateMeeting(id: string, updates: Partial<InsertMeeting>): Promise<Meeting>;
   startMeeting(id: string): Promise<Meeting>;
   pauseMeeting(id: string): Promise<Meeting>;
@@ -6973,6 +6974,77 @@ export class DatabaseStorage implements IStorage {
       meetingType,
       createdBy
     } as Meeting & { meetingType: MeetingType; createdBy: Pick<User, 'id' | 'name'> }));
+  }
+
+  async getMeetingsByAllTeams(userId: string, companyId?: string, options: { status?: string[]; limit?: number; offset?: number; } = {}): Promise<(Meeting & { meetingType: MeetingType; createdBy: Pick<User, 'id' | 'name'>; team: Pick<Team, 'id' | 'name'> })[]> {
+    const { status, limit = 50, offset = 0 } = options;
+    
+    // Use provided companyId for multi-org isolation, or fallback to user's default company
+    let activeCompanyId = companyId;
+    
+    if (!activeCompanyId) {
+      const [requestingUser] = await db
+        .select({ companyId: users.companyId })
+        .from(users)
+        .where(eq(users.id, userId));
+
+      if (!requestingUser) {
+        return [];
+      }
+      activeCompanyId = requestingUser.companyId;
+    }
+
+    // Get all teams that the user has access to within the active company
+    const userTeams = await db
+      .select({ teamId: teamMembers.teamId })
+      .from(teamMembers)
+      .innerJoin(teams, eq(teamMembers.teamId, teams.id))
+      .where(and(
+        eq(teamMembers.userId, userId),
+        eq(teams.companyId, activeCompanyId)
+      ));
+
+    const accessibleTeamIds = userTeams.map(ut => ut.teamId);
+    
+    if (accessibleTeamIds.length === 0) {
+      return [];
+    }
+
+    // Build conditions array
+    const conditions = [inArray(meetings.teamId, accessibleTeamIds)];
+    
+    if (status && status.length > 0) {
+      conditions.push(inArray(meetings.status, status as any));
+    }
+
+    const results = await db
+      .select({
+        meeting: meetings,
+        meetingType: meetingTypes,
+        createdBy: {
+          id: users.id,
+          name: users.name
+        },
+        team: {
+          id: teams.id,
+          name: teams.name
+        }
+      })
+      .from(meetings)
+      .innerJoin(meetingTypes, eq(meetings.meetingTypeId, meetingTypes.id))
+      .innerJoin(users, eq(meetings.createdBy, users.id))
+      .innerJoin(teams, eq(meetings.teamId, teams.id))
+      .where(and(...conditions))
+      .orderBy(desc(meetings.createdAt))
+      .limit(limit)
+      .offset(offset);
+
+    return results.map(({ meeting, meetingType, createdBy, team }) => ({
+      ...meeting,
+      meetingType,
+      createdBy,
+      team
+    } as Meeting & { meetingType: MeetingType; createdBy: Pick<User, 'id' | 'name'>; team: Pick<Team, 'id' | 'name'> }));
   }
 
   async updateMeeting(id: string, updates: Partial<InsertMeeting>): Promise<Meeting> {

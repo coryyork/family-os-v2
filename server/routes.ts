@@ -10370,11 +10370,7 @@ When users ask about their metrics, KPIs, measurables, or performance data:
       const { teamId } = req.params;
       const { status, limit = 10, offset = 0 } = req.query;
       const userId = req.user!.id;
-      
-      // SECURITY: Check user access to team before fetching meetings
-      if (!await checkUserAccessToTeam(userId, teamId, req.user!.companyId)) {
-        return res.status(403).json({ message: "Access denied to this team" });
-      }
+      const companyId = req.user!.companyId;
       
       const options: any = {
         limit: parseInt(limit as string),
@@ -10383,6 +10379,17 @@ When users ask about their metrics, KPIs, measurables, or performance data:
       
       if (status) {
         options.status = (status as string).split(',');
+      }
+      
+      // Handle "ALL" teams - get meetings from all user's teams
+      if (teamId === "ALL") {
+        const meetings = await storage.getMeetingsByAllTeams(userId, companyId, options);
+        return res.json(meetings);
+      }
+      
+      // SECURITY: Check user access to team before fetching meetings
+      if (!await checkUserAccessToTeam(userId, teamId, companyId)) {
+        return res.status(403).json({ message: "Access denied to this team" });
       }
       
       const meetings = await storage.getTeamMeetings(teamId, options);

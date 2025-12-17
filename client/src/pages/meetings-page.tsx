@@ -66,16 +66,20 @@ export default function MeetingsPage() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
 
-  // Fetch team members for current team
+  // Use "ALL" when no specific team is selected to get meetings across all teams
+  const effectiveTeamId = selectedTeamId || "ALL";
+  const isAllTeams = effectiveTeamId === "ALL";
+
+  // Fetch team members for current team (only when specific team selected)
   const { data: teamMembers, isLoading: teamMembersLoading } = useQuery<User[]>({
     queryKey: ["/api/teams", selectedTeamId, "members"],
-    enabled: !!selectedTeamId
+    enabled: !!selectedTeamId && !isAllTeams
   });
 
-  // Fetch real meetings from API
+  // Fetch real meetings from API (wait for user and teams to load first)
   const { data: allMeetings = [], isLoading: meetingsLoading } = useQuery<any[]>({
-    queryKey: ["/api/teams", selectedTeamId, "meetings"],
-    enabled: !!selectedTeamId
+    queryKey: ["/api/teams", effectiveTeamId, "meetings"],
+    enabled: !!user && !teamsLoading
   });
 
   // Separate active and past meetings
@@ -111,7 +115,7 @@ export default function MeetingsPage() {
         title: "Meeting started!",
         description: `${newMeeting.title} has been started successfully.`,
       });
-      queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "meetings"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", effectiveTeamId, "meetings"] });
       setLocation(`/meetings/${newMeeting.id}`);
     },
     onError: (error: any) => {
@@ -150,7 +154,7 @@ export default function MeetingsPage() {
         title: "Meeting suspended",
         description: `${suspendedMeeting.title} has been suspended successfully.`,
       });
-      queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "meetings"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", effectiveTeamId, "meetings"] });
     },
     onError: (error: any) => {
       console.error("Meeting suspension failed:", error);
@@ -163,10 +167,10 @@ export default function MeetingsPage() {
   });
 
   const handleStartMeeting = async () => {
-    if (!selectedTeamId) {
+    if (!selectedTeamId || isAllTeams) {
       toast({
-        title: "No team selected",
-        description: "Please select a team to start a meeting.",
+        title: "Select a specific team",
+        description: "Please select a specific team to start a meeting.",
         variant: "destructive",
       });
       return;
@@ -240,25 +244,6 @@ export default function MeetingsPage() {
     );
   }
 
-  if (!selectedTeamId) {
-    return (
-      <div className="flex h-screen overflow-hidden bg-background">
-        <Sidebar 
-          user={user} 
-          teams={teams || []} 
-          selectedTeamId={selectedTeamId} 
-          onTeamChange={handleTeamChange}
-        />
-        <div className="flex-1 flex items-center justify-center">
-          <div className="text-center">
-            <Users className="h-12 w-12 text-muted-foreground/50 mx-auto mb-4" />
-            <h3 className="text-lg font-medium text-foreground mb-2">No Team Selected</h3>
-            <p className="text-muted-foreground">Please select a team from the sidebar to view meetings.</p>
-          </div>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="flex h-screen overflow-hidden bg-background">
@@ -286,23 +271,26 @@ export default function MeetingsPage() {
               </h1>
               <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between mt-3 gap-2">
                 <p className="text-muted-foreground text-sm sm:text-base">
-                  Start team meetings and view meeting history
+                  {isAllTeams ? "Viewing meetings across all your teams" : "Start team meetings and view meeting history"}
                 </p>
-                <div className="flex items-center space-x-2 text-muted-foreground">
-                  <Users className="h-4 w-4 sm:h-5 sm:w-5" />
-                  <span className="text-xs sm:text-sm font-medium">
-                    {teamMembers?.length || 0} team member{(teamMembers?.length || 0) !== 1 ? 's' : ''}
-                  </span>
-                </div>
+                {!isAllTeams && (
+                  <div className="flex items-center space-x-2 text-muted-foreground">
+                    <Users className="h-4 w-4 sm:h-5 sm:w-5" />
+                    <span className="text-xs sm:text-sm font-medium">
+                      {teamMembers?.length || 0} team member{(teamMembers?.length || 0) !== 1 ? 's' : ''}
+                    </span>
+                  </div>
+                )}
               </div>
             </div>
 
             {/* Start New Meeting Section */}
-            <Card className="border-2 border-blue-200 bg-blue-50/50 dark:border-blue-800 dark:bg-blue-950/20">
+            <Card className={`border-2 ${isAllTeams ? 'border-muted bg-muted/20' : 'border-blue-200 bg-blue-50/50 dark:border-blue-800 dark:bg-blue-950/20'}`}>
               <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-blue-700 dark:text-blue-300">
+                <CardTitle className={`flex items-center gap-2 ${isAllTeams ? 'text-muted-foreground' : 'text-blue-700 dark:text-blue-300'}`}>
                   <Play className="h-5 w-5" />
                   Start New Meeting
+                  {isAllTeams && <Badge variant="outline" className="ml-2 text-xs">Select a team first</Badge>}
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
@@ -345,7 +333,7 @@ export default function MeetingsPage() {
                     <div className="flex gap-2">
                       <Button 
                         onClick={handleStartMeeting}
-                        disabled={createMeetingMutation.isPending}
+                        disabled={createMeetingMutation.isPending || isAllTeams}
                         className="flex-1 touch-manipulation min-h-[44px]"
                         data-testid="button-quick-start-meeting"
                       >
@@ -411,6 +399,11 @@ export default function MeetingsPage() {
                               {meeting.title}
                             </h4>
                             <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-4 text-xs sm:text-sm text-muted-foreground">
+                              {isAllTeams && meeting.team?.name && (
+                                <Badge variant="outline" className="text-xs w-fit">
+                                  {meeting.team.name}
+                                </Badge>
+                              )}
                               <span className="truncate" data-testid={`meeting-date-${meeting.id}`}>
                                 Created {meeting.createdAt && isValid(new Date(meeting.createdAt)) 
                                   ? format(new Date(meeting.createdAt), "MMM d, h:mm a")
@@ -521,6 +514,11 @@ export default function MeetingsPage() {
                               {meeting.title}
                             </h4>
                             <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-4 text-xs sm:text-sm text-muted-foreground">
+                              {isAllTeams && meeting.team?.name && (
+                                <Badge variant="outline" className="text-xs w-fit">
+                                  {meeting.team.name}
+                                </Badge>
+                              )}
                               <span className="truncate" data-testid={`meeting-date-${meeting.id}`}>
                                 {meeting.date && isValid(new Date(meeting.date)) 
                                   ? format(new Date(meeting.date), "MMM d, h:mm a")
