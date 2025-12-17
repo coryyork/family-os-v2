@@ -1,5 +1,5 @@
 import { sql, relations } from "drizzle-orm";
-import { pgTable, text, varchar, timestamp, integer, boolean, pgEnum, json, jsonb, bigint, unique } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, timestamp, integer, boolean, pgEnum, json, jsonb, bigint, unique, date } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -2776,3 +2776,51 @@ export type UserBadgeWithDetails = UserBadge & {
   badge: Badge;
   awardedByUser?: Pick<User, 'id' | 'name' | 'profilePhotoPath'>;
 };
+
+// ==========================================
+// Company Events (Preloaded Year Calendar)
+// ==========================================
+
+export const companyEventTypeEnum = pgEnum("company_event_type", [
+  "board_meeting",
+  "annual_planning",
+  "quarterly_planning",
+  "town_hall",
+  "custom"
+]);
+
+export const companyEvents = pgTable("company_events", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  companyId: varchar("company_id").references(() => companies.id, { onDelete: "cascade" }).notNull(),
+  eventType: companyEventTypeEnum("event_type").notNull(),
+  name: text("name").notNull(),
+  color: text("color").notNull().default("#3B82F6"),
+  startDate: date("start_date").notNull(),
+  endDate: date("end_date").notNull(),
+  createdBy: varchar("created_by").references(() => users.id),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Company Events Relations
+export const companyEventsRelations = relations(companyEvents, ({ one }) => ({
+  company: one(companies, {
+    fields: [companyEvents.companyId],
+    references: [companies.id],
+  }),
+  createdByUser: one(users, {
+    fields: [companyEvents.createdBy],
+    references: [users.id],
+  }),
+}));
+
+// Company Events Schemas
+export const insertCompanyEventSchema = createInsertSchema(companyEvents).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+// Company Events Types
+export type CompanyEvent = typeof companyEvents.$inferSelect;
+export type InsertCompanyEvent = z.infer<typeof insertCompanyEventSchema>;

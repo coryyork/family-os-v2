@@ -14646,6 +14646,129 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
       next(error);
     }
   });
+
+  // ==========================================
+  // Company Events (Preloaded Year)
+  // ==========================================
+
+  // Get all company events for a year
+  app.get("/api/company-events", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const year = req.query.year ? parseInt(req.query.year as string) : undefined;
+      const events = await storage.getCompanyEvents(user.companyId, year);
+      res.json(events);
+    } catch (error) {
+      console.error("Error fetching company events:", error);
+      next(error);
+    }
+  });
+
+  // Create a new company event (admin only)
+  app.post("/api/company-events", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      
+      if (user.role !== "company_admin") {
+        return res.status(403).json({ error: "Only company admins can create events" });
+      }
+      
+      const { eventType, name, color, startDate, endDate } = req.body;
+      
+      if (!eventType || !name || !startDate || !endDate) {
+        return res.status(400).json({ error: "Event type, name, start date, and end date are required" });
+      }
+      
+      if (startDate > endDate) {
+        return res.status(400).json({ error: "Start date must be before or equal to end date" });
+      }
+      
+      const event = await storage.createCompanyEvent({
+        companyId: user.companyId,
+        eventType,
+        name,
+        color: color || "#3B82F6",
+        startDate,
+        endDate,
+        createdBy: user.id,
+      });
+      
+      res.status(201).json(event);
+    } catch (error) {
+      console.error("Error creating company event:", error);
+      next(error);
+    }
+  });
+
+  // Update a company event (admin only)
+  app.patch("/api/company-events/:id", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const { id } = req.params;
+      
+      if (user.role !== "company_admin") {
+        return res.status(403).json({ error: "Only company admins can update events" });
+      }
+      
+      const event = await storage.getCompanyEvent(id);
+      if (!event) {
+        return res.status(404).json({ error: "Event not found" });
+      }
+      
+      if (event.companyId !== user.companyId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      const { eventType, name, color, startDate, endDate } = req.body;
+      
+      // Validate date ordering if both dates are being updated or one is updated
+      const newStartDate = startDate !== undefined ? startDate : event.startDate;
+      const newEndDate = endDate !== undefined ? endDate : event.endDate;
+      if (newStartDate > newEndDate) {
+        return res.status(400).json({ error: "Start date must be before or equal to end date" });
+      }
+      
+      const updates: any = {};
+      if (eventType !== undefined) updates.eventType = eventType;
+      if (name !== undefined) updates.name = name;
+      if (color !== undefined) updates.color = color;
+      if (startDate !== undefined) updates.startDate = startDate;
+      if (endDate !== undefined) updates.endDate = endDate;
+      
+      const updated = await storage.updateCompanyEvent(id, updates);
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating company event:", error);
+      next(error);
+    }
+  });
+
+  // Delete a company event (admin only)
+  app.delete("/api/company-events/:id", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const { id } = req.params;
+      
+      if (user.role !== "company_admin") {
+        return res.status(403).json({ error: "Only company admins can delete events" });
+      }
+      
+      const event = await storage.getCompanyEvent(id);
+      if (!event) {
+        return res.status(404).json({ error: "Event not found" });
+      }
+      
+      if (event.companyId !== user.companyId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      await storage.deleteCompanyEvent(id);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting company event:", error);
+      next(error);
+    }
+  });
   
   return httpServer;
 }

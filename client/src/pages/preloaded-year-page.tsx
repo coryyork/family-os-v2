@@ -1,13 +1,20 @@
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useState, useRef, useCallback } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { ChevronLeft, ChevronRight, GripHorizontal, Plus, Trash2, X } from "lucide-react";
 import { Helmet } from "react-helmet-async";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
 import { useAuth } from "@/hooks/use-auth";
 import { useTeam } from "@/contexts/team-context";
-import type { Team } from "@shared/schema";
+import { useToast } from "@/hooks/use-toast";
+import { queryClient, apiRequest } from "@/lib/queryClient";
+import type { Team, CompanyEvent } from "@shared/schema";
 
 const MONTHS = [
   "January", "February", "March", "April", "May", "June",
@@ -15,6 +22,20 @@ const MONTHS = [
 ];
 
 const WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"];
+
+const EVENT_TYPES = [
+  { value: "board_meeting", label: "Board Meeting", defaultColor: "#8B5CF6" },
+  { value: "annual_planning", label: "Annual Planning", defaultColor: "#10B981" },
+  { value: "quarterly_planning", label: "Quarterly Planning", defaultColor: "#F59E0B" },
+  { value: "town_hall", label: "Town Hall", defaultColor: "#3B82F6" },
+  { value: "custom", label: "Custom", defaultColor: "#EC4899" },
+];
+
+const COLOR_OPTIONS = [
+  "#EF4444", "#F97316", "#F59E0B", "#84CC16", "#22C55E", "#10B981",
+  "#14B8A6", "#06B6D4", "#0EA5E9", "#3B82F6", "#6366F1", "#8B5CF6",
+  "#A855F7", "#D946EF", "#EC4899", "#F43F5E"
+];
 
 function getDaysInMonth(year: number, month: number): number {
   return new Date(year, month + 1, 0).getDate();
@@ -29,14 +50,89 @@ function isWeekend(dayOfWeek: number): boolean {
   return dayOfWeek === 5 || dayOfWeek === 6;
 }
 
+function formatDateString(year: number, month: number, day: number): string {
+  return `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+function parseDateString(dateStr: string): { year: number; month: number; day: number } {
+  const [year, month, day] = dateStr.split('-').map(Number);
+  return { year, month: month - 1, day };
+}
+
+function isDateInRange(dateStr: string, startDate: string, endDate: string): boolean {
+  return dateStr >= startDate && dateStr <= endDate;
+}
+
 export default function PreloadedYearPage() {
   const { user } = useAuth();
   const { selectedTeamId, setSelectedTeamId } = useTeam();
   const [selectedYear, setSelectedYear] = useState(2025);
+  const [draggingEvent, setDraggingEvent] = useState<{ type: string; label: string; color: string } | null>(null);
+  const [dragStartDate, setDragStartDate] = useState<string | null>(null);
+  const [dragEndDate, setDragEndDate] = useState<string | null>(null);
+  const [showCreateDialog, setShowCreateDialog] = useState(false);
+  const [newEventName, setNewEventName] = useState("");
+  const [newEventType, setNewEventType] = useState("custom");
+  const [newEventColor, setNewEventColor] = useState("#3B82F6");
+  const [selectedEvent, setSelectedEvent] = useState<CompanyEvent | null>(null);
   const today = new Date();
+  const { toast } = useToast();
 
   const { data: teams } = useQuery<Team[]>({
     queryKey: ["/api/teams"],
+  });
+
+  const { data: companyEvents = [], isLoading: eventsLoading } = useQuery<CompanyEvent[]>({
+    queryKey: ["/api/company-events", selectedYear],
+    queryFn: async () => {
+      const res = await fetch(`/api/company-events?year=${selectedYear}`, { credentials: 'include' });
+      if (!res.ok) throw new Error('Failed to fetch events');
+      return res.json();
+    },
+  });
+
+  const createEventMutation = useMutation({
+    mutationFn: async (data: { eventType: string; name: string; color: string; startDate: string; endDate: string }) => {
+      return apiRequest("POST", "/api/company-events", data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/company-events"] });
+      toast({ title: "Event created", description: "The event has been added to your calendar." });
+      setShowCreateDialog(false);
+      setNewEventName("");
+      setDragStartDate(null);
+      setDragEndDate(null);
+    },
+    onError: (error: any) => {
+      toast({ title: "Error", description: error.message || "Failed to create event", variant: "destructive" });
+    },
+  });
+
+  const updateEventMutation = useMutation({
+    mutationFn: async ({ id, ...data }: { id: string; startDate?: string; endDate?: string; name?: string; color?: string }) => {
+      return apiRequest("PATCH", `/api/company-events/${id}`, data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/company-events"] });
+      toast({ title: "Event updated" });
+    },
+    onError: (error: any) => {
+      toast({ title: "Error", description: error.message || "Failed to update event", variant: "destructive" });
+    },
+  });
+
+  const deleteEventMutation = useMutation({
+    mutationFn: async (id: string) => {
+      return apiRequest("DELETE", `/api/company-events/${id}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/company-events"] });
+      toast({ title: "Event deleted" });
+      setSelectedEvent(null);
+    },
+    onError: (error: any) => {
+      toast({ title: "Error", description: error.message || "Failed to delete event", variant: "destructive" });
+    },
   });
 
   const handleTeamChange = (teamId: string) => {
@@ -45,6 +141,7 @@ export default function PreloadedYearPage() {
 
   const canGoBack = selectedYear > 2025;
   const canGoForward = selectedYear < 2028;
+  const isAdmin = user?.role === "company_admin";
 
   const navigateYear = (direction: "prev" | "next") => {
     if (direction === "prev" && canGoBack) {
@@ -52,6 +149,68 @@ export default function PreloadedYearPage() {
     } else if (direction === "next" && canGoForward) {
       setSelectedYear(selectedYear + 1);
     }
+  };
+
+  const handleDragStart = (eventType: { value: string; label: string; defaultColor: string }) => {
+    setDraggingEvent({ type: eventType.value, label: eventType.label, color: eventType.defaultColor });
+  };
+
+  const handleDragEnd = () => {
+    if (draggingEvent && dragStartDate && dragEndDate) {
+      const start = dragStartDate < dragEndDate ? dragStartDate : dragEndDate;
+      const end = dragStartDate < dragEndDate ? dragEndDate : dragStartDate;
+      setNewEventType(draggingEvent.type);
+      setNewEventColor(draggingEvent.color);
+      setNewEventName(draggingEvent.label);
+      setDragStartDate(start);
+      setDragEndDate(end);
+      setShowCreateDialog(true);
+    }
+    setDraggingEvent(null);
+  };
+
+  const handleDayMouseDown = (dateStr: string) => {
+    if (!isAdmin) return;
+    if (draggingEvent) {
+      setDragStartDate(dateStr);
+      setDragEndDate(dateStr);
+    }
+  };
+
+  const handleDayMouseEnter = (dateStr: string) => {
+    if (draggingEvent && dragStartDate) {
+      setDragEndDate(dateStr);
+    }
+  };
+
+  const handleDayMouseUp = () => {
+    if (draggingEvent && dragStartDate) {
+      handleDragEnd();
+    }
+  };
+
+  const handleCreateEvent = () => {
+    if (!newEventName || !dragStartDate || !dragEndDate) return;
+    const start = dragStartDate < dragEndDate ? dragStartDate : dragEndDate;
+    const end = dragStartDate < dragEndDate ? dragEndDate : dragStartDate;
+    createEventMutation.mutate({
+      eventType: newEventType as any,
+      name: newEventName,
+      color: newEventColor,
+      startDate: start,
+      endDate: end,
+    });
+  };
+
+  const getEventsForDate = (dateStr: string): CompanyEvent[] => {
+    return companyEvents.filter(event => isDateInRange(dateStr, event.startDate, event.endDate));
+  };
+
+  const isInDragRange = (dateStr: string): boolean => {
+    if (!draggingEvent || !dragStartDate || !dragEndDate) return false;
+    const start = dragStartDate < dragEndDate ? dragStartDate : dragEndDate;
+    const end = dragStartDate < dragEndDate ? dragEndDate : dragStartDate;
+    return dateStr >= start && dateStr <= end;
   };
 
   const renderMonthRow = (monthIndex: number) => {
@@ -72,18 +231,45 @@ export default function PreloadedYearPage() {
         selectedYear === today.getFullYear() && 
         monthIndex === today.getMonth() && 
         day === today.getDate();
+      
+      const dateStr = formatDateString(selectedYear, monthIndex, day);
+      const eventsOnDay = getEventsForDate(dateStr);
+      const inDragRange = isInDragRange(dateStr);
+      const hasEvents = eventsOnDay.length > 0;
+
+      const cellStyle: React.CSSProperties = {};
+      if (hasEvents && !inDragRange) {
+        cellStyle.backgroundColor = eventsOnDay[0].color;
+        cellStyle.color = 'white';
+      } else if (inDragRange && draggingEvent) {
+        cellStyle.backgroundColor = draggingEvent.color;
+        cellStyle.color = 'white';
+        cellStyle.opacity = 0.7;
+      }
 
       cells.push(
         <div
           key={day}
           data-testid={`day-${selectedYear}-${monthIndex + 1}-${day}`}
-          className={`w-6 h-6 flex items-center justify-center text-xs rounded ${
-            isToday 
-              ? "bg-primary text-primary-foreground font-bold" 
-              : isWeekendDay 
+          className={`w-6 h-6 flex items-center justify-center text-xs rounded cursor-pointer transition-all ${
+            isToday && !hasEvents && !inDragRange
+              ? "ring-2 ring-primary font-bold" 
+              : isWeekendDay && !hasEvents && !inDragRange
                 ? "bg-muted text-muted-foreground" 
-                : "text-foreground"
+                : !hasEvents && !inDragRange
+                  ? "text-foreground hover:bg-muted/50"
+                  : ""
           }`}
+          style={cellStyle}
+          onMouseDown={() => handleDayMouseDown(dateStr)}
+          onMouseEnter={() => handleDayMouseEnter(dateStr)}
+          onMouseUp={handleDayMouseUp}
+          onClick={() => {
+            if (eventsOnDay.length > 0 && isAdmin) {
+              setSelectedEvent(eventsOnDay[0]);
+            }
+          }}
+          title={eventsOnDay.map(e => e.name).join(', ')}
         >
           {day}
         </div>
@@ -146,8 +332,8 @@ export default function PreloadedYearPage() {
             onTeamChange={handleTeamChange}
           />
           <main className="flex-1 overflow-auto p-6">
-            <div className="max-w-[1400px] mx-auto">
-              <div className="flex items-center justify-between mb-8">
+            <div className="max-w-[1600px] mx-auto">
+              <div className="flex items-center justify-between mb-6">
                 <h1 className="text-3xl font-light text-foreground">The Preloaded Year™</h1>
                 
                 <div className="flex items-center gap-4">
@@ -177,7 +363,47 @@ export default function PreloadedYearPage() {
                 </div>
               </div>
 
-              <div className="overflow-x-auto">
+              {isAdmin && (
+                <Card className="mb-6">
+                  <CardHeader className="pb-3">
+                    <CardTitle className="text-lg flex items-center gap-2">
+                      <GripHorizontal className="h-5 w-5" />
+                      Event Palette
+                    </CardTitle>
+                    <p className="text-sm text-muted-foreground">
+                      Drag an event type to the calendar, then stretch across dates
+                    </p>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="flex flex-wrap gap-3">
+                      {EVENT_TYPES.map((eventType) => (
+                        <div
+                          key={eventType.value}
+                          draggable
+                          onDragStart={() => handleDragStart(eventType)}
+                          onDragEnd={handleDragEnd}
+                          className="flex items-center gap-2 px-4 py-2 rounded-lg cursor-grab active:cursor-grabbing transition-all hover:scale-105 select-none"
+                          style={{ backgroundColor: eventType.defaultColor, color: 'white' }}
+                          data-testid={`palette-${eventType.value}`}
+                        >
+                          <GripHorizontal className="h-4 w-4 opacity-70" />
+                          <span className="font-medium text-sm">{eventType.label}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </CardContent>
+                </Card>
+              )}
+
+              <div 
+                className="overflow-x-auto"
+                onMouseUp={handleDayMouseUp}
+                onMouseLeave={() => {
+                  if (draggingEvent) {
+                    handleDragEnd();
+                  }
+                }}
+              >
                 <div className="min-w-[1200px]">
                   <div className="flex border-b border-border pb-2 mb-2">
                     <div className="w-24 flex-shrink-0" />
@@ -210,20 +436,186 @@ export default function PreloadedYearPage() {
                 </div>
               </div>
 
-              <div className="mt-8 flex items-center gap-6 text-sm text-muted-foreground">
+              <div className="mt-6 flex flex-wrap items-center gap-6 text-sm text-muted-foreground">
                 <div className="flex items-center gap-2">
                   <div className="w-4 h-4 bg-muted rounded" />
                   <span>Weekend</span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <div className="w-4 h-4 bg-primary rounded" />
+                  <div className="w-4 h-4 ring-2 ring-primary rounded" />
                   <span>Today</span>
                 </div>
+                {companyEvents.length > 0 && (
+                  <div className="border-l pl-6 flex flex-wrap gap-4">
+                    {Array.from(new Set(companyEvents.map(e => e.name))).slice(0, 5).map(name => {
+                      const event = companyEvents.find(e => e.name === name);
+                      return (
+                        <div key={name} className="flex items-center gap-2">
+                          <div className="w-4 h-4 rounded" style={{ backgroundColor: event?.color }} />
+                          <span>{name}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             </div>
           </main>
         </div>
       </div>
+
+      <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Create Event</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div>
+              <Label>Event Name</Label>
+              <Input
+                value={newEventName}
+                onChange={(e) => setNewEventName(e.target.value)}
+                placeholder="Enter event name"
+                data-testid="input-event-name"
+              />
+            </div>
+            <div>
+              <Label>Event Type</Label>
+              <Select value={newEventType} onValueChange={setNewEventType}>
+                <SelectTrigger data-testid="select-event-type">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {EVENT_TYPES.map((type) => (
+                    <SelectItem key={type.value} value={type.value}>
+                      {type.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label>Color</Label>
+              <div className="flex flex-wrap gap-2 mt-2">
+                {COLOR_OPTIONS.map((color) => (
+                  <button
+                    key={color}
+                    className={`w-8 h-8 rounded-full transition-all ${newEventColor === color ? 'ring-2 ring-offset-2 ring-primary' : ''}`}
+                    style={{ backgroundColor: color }}
+                    onClick={() => setNewEventColor(color)}
+                    data-testid={`color-${color}`}
+                  />
+                ))}
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <Label>Start Date</Label>
+                <Input type="date" value={dragStartDate || ''} onChange={(e) => setDragStartDate(e.target.value)} />
+              </div>
+              <div>
+                <Label>End Date</Label>
+                <Input type="date" value={dragEndDate || ''} onChange={(e) => setDragEndDate(e.target.value)} />
+              </div>
+            </div>
+            <div className="flex gap-2 justify-end">
+              <Button variant="outline" onClick={() => setShowCreateDialog(false)}>
+                Cancel
+              </Button>
+              <Button onClick={handleCreateEvent} disabled={createEventMutation.isPending}>
+                {createEventMutation.isPending ? "Creating..." : "Create Event"}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!selectedEvent} onOpenChange={() => setSelectedEvent(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit Event</DialogTitle>
+          </DialogHeader>
+          {selectedEvent && (
+            <div className="space-y-4">
+              <div>
+                <Label>Event Name</Label>
+                <Input
+                  value={selectedEvent.name}
+                  onChange={(e) => setSelectedEvent({ ...selectedEvent, name: e.target.value })}
+                  data-testid="input-edit-event-name"
+                />
+              </div>
+              <div>
+                <Label>Color</Label>
+                <div className="flex flex-wrap gap-2 mt-2">
+                  {COLOR_OPTIONS.map((color) => (
+                    <button
+                      key={color}
+                      className={`w-6 h-6 rounded-full transition-all ${selectedEvent.color === color ? 'ring-2 ring-offset-2 ring-primary' : ''}`}
+                      style={{ backgroundColor: color }}
+                      onClick={() => setSelectedEvent({ ...selectedEvent, color })}
+                    />
+                  ))}
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label>Start Date</Label>
+                  <Input 
+                    type="date" 
+                    value={selectedEvent.startDate} 
+                    onChange={(e) => setSelectedEvent({ ...selectedEvent, startDate: e.target.value })}
+                    data-testid="input-edit-start-date"
+                  />
+                </div>
+                <div>
+                  <Label>End Date</Label>
+                  <Input 
+                    type="date" 
+                    value={selectedEvent.endDate} 
+                    onChange={(e) => setSelectedEvent({ ...selectedEvent, endDate: e.target.value })}
+                    data-testid="input-edit-end-date"
+                  />
+                </div>
+              </div>
+              <div className="text-sm text-muted-foreground">
+                Type: {EVENT_TYPES.find(t => t.value === selectedEvent.eventType)?.label || selectedEvent.eventType}
+              </div>
+              <div className="flex gap-2 justify-end">
+                <Button
+                  variant="destructive"
+                  onClick={() => deleteEventMutation.mutate(selectedEvent.id)}
+                  disabled={deleteEventMutation.isPending}
+                >
+                  <Trash2 className="h-4 w-4 mr-2" />
+                  Delete
+                </Button>
+                <Button 
+                  onClick={() => {
+                    const start = selectedEvent.startDate;
+                    const end = selectedEvent.endDate;
+                    if (start > end) {
+                      toast({ title: "Invalid dates", description: "Start date must be before end date", variant: "destructive" });
+                      return;
+                    }
+                    updateEventMutation.mutate({
+                      id: selectedEvent.id,
+                      name: selectedEvent.name,
+                      color: selectedEvent.color,
+                      startDate: start,
+                      endDate: end,
+                    });
+                    setSelectedEvent(null);
+                  }}
+                  disabled={updateEventMutation.isPending}
+                >
+                  Save Changes
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </>
   );
 }

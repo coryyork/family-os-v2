@@ -78,7 +78,8 @@ import {
   type TodoVotingOption, type InsertTodoVotingOption, type TodoVote, type InsertTodoVote, type TodoVotingOptionWithDetails,
   type Quiz, type InsertQuiz, type QuizQuestion, type InsertQuizQuestion, type QuizResponse, type InsertQuizResponse, type QuizWithQuestions, type QuizResponseWithUser,
   type QuizTemplate, type InsertQuizTemplate,
-  type Badge, type InsertBadge, type UserBadge, type InsertUserBadge, type UserBadgeWithDetails
+  type Badge, type InsertBadge, type UserBadge, type InsertUserBadge, type UserBadgeWithDetails,
+  type CompanyEvent, type InsertCompanyEvent, companyEvents
 } from "@shared/schema";
 import { db, pool } from "./db";
 import { eq, and, or, desc, count, isNull, isNotNull, inArray, ne, sql, lt, asc, gte, lte } from "drizzle-orm";
@@ -734,6 +735,13 @@ export interface IStorage {
   createVisitorTodo(todo: InsertTodo, visitorId: string): Promise<Todo>;
   createVisitorIssue(issue: InsertIssue, visitorId: string): Promise<Issue>;
   createVisitorGoalComment(comment: { goalId: string; content: string }, visitorId: string): Promise<any>;
+  
+  // Company Events methods (Preloaded Year)
+  getCompanyEvents(companyId: string, year?: number): Promise<CompanyEvent[]>;
+  getCompanyEvent(id: string): Promise<CompanyEvent | undefined>;
+  createCompanyEvent(data: InsertCompanyEvent): Promise<CompanyEvent>;
+  updateCompanyEvent(id: string, updates: Partial<CompanyEvent>): Promise<CompanyEvent>;
+  deleteCompanyEvent(id: string): Promise<void>;
 }
 
 // Helper function to calculate period bounds for scorecard entries
@@ -10761,6 +10769,50 @@ export class DatabaseStorage implements IStorage {
       .returning();
     
     return newComment;
+  }
+
+  // Company Events methods (Preloaded Year)
+  async getCompanyEvents(companyId: string, year?: number): Promise<CompanyEvent[]> {
+    let query = db.select().from(companyEvents)
+      .where(eq(companyEvents.companyId, companyId))
+      .orderBy(asc(companyEvents.startDate));
+    
+    if (year) {
+      const startOfYear = `${year}-01-01`;
+      const endOfYear = `${year}-12-31`;
+      return await db.select().from(companyEvents)
+        .where(and(
+          eq(companyEvents.companyId, companyId),
+          gte(companyEvents.startDate, startOfYear),
+          lte(companyEvents.endDate, endOfYear)
+        ))
+        .orderBy(asc(companyEvents.startDate));
+    }
+    
+    return await query;
+  }
+
+  async getCompanyEvent(id: string): Promise<CompanyEvent | undefined> {
+    const [event] = await db.select().from(companyEvents)
+      .where(eq(companyEvents.id, id));
+    return event;
+  }
+
+  async createCompanyEvent(data: InsertCompanyEvent): Promise<CompanyEvent> {
+    const [event] = await db.insert(companyEvents).values(data).returning();
+    return event;
+  }
+
+  async updateCompanyEvent(id: string, updates: Partial<CompanyEvent>): Promise<CompanyEvent> {
+    const [event] = await db.update(companyEvents)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(companyEvents.id, id))
+      .returning();
+    return event;
+  }
+
+  async deleteCompanyEvent(id: string): Promise<void> {
+    await db.delete(companyEvents).where(eq(companyEvents.id, id));
   }
 }
 
