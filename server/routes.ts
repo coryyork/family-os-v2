@@ -13678,62 +13678,50 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
     try {
       const { token } = req.params;
       
-      const goal = await storage.getGoalByPublicToken(token);
-      if (!goal) {
+      const goalData = await storage.getPublicGoalWithDetails(token);
+      if (!goalData) {
         return res.status(404).json({ error: "Goal not found or no longer available" });
       }
 
-      // Get milestones for this goal
-      const milestones = await storage.getMilestonesByGoalId(goal.id);
-      
-      // Get todos related to this goal (via goal_todos junction)
-      const relatedTodos = await storage.getTodosForGoal(goal.id);
-      
-      // Get issues related to this goal
-      const relatedIssues = await storage.getIssuesByGoalId(goal.id);
-      
-      // Get comments for this goal
-      const comments = await storage.getGoalComments(goal.id);
-      
       // Get owner info
-      const owner = goal.ownerId ? await storage.getUser(goal.ownerId) : null;
+      const owner = goalData.ownerId ? await storage.getUser(goalData.ownerId) : null;
       
       res.json({
         goal: {
-          id: goal.id,
-          title: goal.title,
-          description: goal.description,
-          status: goal.status,
-          dueDate: goal.dueDate,
-          progress: goal.progress,
+          id: goalData.id,
+          title: goalData.title,
+          description: goalData.description,
+          status: goalData.status,
+          dueDate: goalData.dueDate,
+          progress: goalData.progress,
           ownerName: owner?.name || 'Unknown',
-          publicSharedAt: goal.publicSharedAt,
+          publicSharedAt: goalData.publicSharedAt,
         },
-        milestones: milestones.map(m => ({
+        milestones: (goalData.milestones || []).map((m: any) => ({
           id: m.id,
           title: m.title,
           status: m.status,
           dueDate: m.dueDate,
         })),
-        todos: relatedTodos.map(t => ({
+        todos: (goalData.todos || []).map((t: any) => ({
           id: t.id,
           title: t.title,
           status: t.status,
           priority: t.priority,
           dueDate: t.dueDate,
         })),
-        issues: relatedIssues.map(i => ({
+        issues: (goalData.issues || []).map((i: any) => ({
           id: i.id,
           title: i.title,
           status: i.status,
           priority: i.priority,
         })),
-        comments: comments.map(c => ({
+        comments: (goalData.comments || []).map((c: any) => ({
           id: c.id,
           content: c.content,
           createdAt: c.createdAt,
-          authorName: c.userName || 'Unknown',
-          visitorEmail: c.visitorEmail,
+          authorName: c.user?.name || c.createdByVisitor?.name || 'Unknown',
+          visitorEmail: c.createdByVisitor?.email || null,
         })),
       });
     } catch (error) {
@@ -13764,7 +13752,7 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
       }
 
       // Get or create visitor
-      const visitor = await storage.getOrCreateGoalVisitor(goal.id, name.trim(), email.trim().toLowerCase());
+      const visitor = await storage.createOrUpdateGoalVisitor(goal.id, name.trim(), email.trim().toLowerCase());
       
       res.json({ 
         visitorId: visitor.id,
