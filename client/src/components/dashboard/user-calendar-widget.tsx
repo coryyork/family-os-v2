@@ -17,7 +17,7 @@ import { Link, useLocation } from "wouter";
 interface CalendarEvent {
   id: string;
   title: string;
-  type: 'todo' | 'goal' | 'issue' | 'milestone' | 'google-calendar';
+  type: 'todo' | 'goal' | 'issue' | 'milestone' | 'google-calendar' | 'company-event' | 'personal-event';
   date: Date;
   dueDate?: string;
   startDate?: string;
@@ -32,6 +32,7 @@ interface CalendarEvent {
   location?: string;
   description?: string;
   htmlLink?: string;
+  eventColor?: string;
 }
 
 interface UserCalendarData {
@@ -163,6 +164,34 @@ export default function UserCalendarWidget() {
 
   // Extract events array from the response
   const googleCalendarEvents = googleCalendarEventsData?.events || [];
+
+  // Fetch company events for the current year
+  const currentYear = currentDate.getFullYear();
+  const { data: companyEventsData } = useQuery<any[]>({
+    queryKey: ["/api/company-events", currentYear],
+    queryFn: async () => {
+      const params = new URLSearchParams({ year: currentYear.toString() });
+      const response = await fetch(`/api/company-events?${params}`, { credentials: 'include' });
+      if (!response.ok) throw new Error('Failed to fetch company events');
+      return response.json();
+    },
+    enabled: !!user?.id,
+  });
+
+  // Fetch personal events for the current year
+  const { data: personalEventsData } = useQuery<any[]>({
+    queryKey: ["/api/personal-events", currentYear],
+    queryFn: async () => {
+      const params = new URLSearchParams({ year: currentYear.toString() });
+      const response = await fetch(`/api/personal-events?${params}`, { credentials: 'include' });
+      if (!response.ok) throw new Error('Failed to fetch personal events');
+      return response.json();
+    },
+    enabled: !!user?.id,
+  });
+
+  const companyEvents = companyEventsData || [];
+  const personalEvents = personalEventsData || [];
 
   // Update todo mutation for drag and drop
   const updateTodoMutation = useMutation({
@@ -388,6 +417,74 @@ export default function UserCalendarWidget() {
       }
     });
 
+    // Add company events (from Preloaded Year) - expand multi-day events
+    companyEvents?.forEach(companyEvent => {
+      if (companyEvent.startDate) {
+        const startDate = new Date(`${companyEvent.startDate}T00:00:00`);
+        const endDate = companyEvent.endDate 
+          ? new Date(`${companyEvent.endDate}T23:59:59`)
+          : new Date(`${companyEvent.startDate}T23:59:59`);
+        
+        // Create event for each day in the range
+        let currentDay = new Date(startDate);
+        while (currentDay <= endDate) {
+          const dayStart = new Date(currentDay);
+          dayStart.setHours(0, 0, 0, 0);
+          const dayEnd = new Date(currentDay);
+          dayEnd.setHours(23, 59, 59, 999);
+          
+          events.push({
+            id: `company-event-${companyEvent.id}-${format(currentDay, 'yyyy-MM-dd')}`,
+            title: companyEvent.name || companyEvent.eventType || 'Company Event',
+            type: 'company-event',
+            date: new Date(currentDay),
+            startTime: dayStart,
+            endTime: dayEnd,
+            allDay: true,
+            isReadOnly: true,
+            eventColor: companyEvent.color || 'violet',
+            description: companyEvent.eventType
+          });
+          
+          currentDay = addDays(currentDay, 1);
+        }
+      }
+    });
+
+    // Add personal events (from Preloaded Year) - expand multi-day events
+    personalEvents?.forEach(personalEvent => {
+      if (personalEvent.startDate) {
+        const startDate = new Date(`${personalEvent.startDate}T00:00:00`);
+        const endDate = personalEvent.endDate 
+          ? new Date(`${personalEvent.endDate}T23:59:59`)
+          : new Date(`${personalEvent.startDate}T23:59:59`);
+        
+        // Create event for each day in the range
+        let currentDay = new Date(startDate);
+        while (currentDay <= endDate) {
+          const dayStart = new Date(currentDay);
+          dayStart.setHours(0, 0, 0, 0);
+          const dayEnd = new Date(currentDay);
+          dayEnd.setHours(23, 59, 59, 999);
+          
+          events.push({
+            id: `personal-event-${personalEvent.id}-${format(currentDay, 'yyyy-MM-dd')}`,
+            title: personalEvent.name || personalEvent.eventType || 'Personal Event',
+            type: 'personal-event',
+            date: new Date(currentDay),
+            startTime: dayStart,
+            endTime: dayEnd,
+            allDay: true,
+            isReadOnly: true,
+            eventColor: personalEvent.color || 'emerald',
+            description: personalEvent.eventType
+          });
+          
+          currentDay = addDays(currentDay, 1);
+        }
+      }
+    });
+
     return events.sort((a, b) => a.date.getTime() - b.date.getTime());
   };
 
@@ -398,8 +495,8 @@ export default function UserCalendarWidget() {
     const monthStart = startOfMonth(currentDate);
     const monthEnd = endOfMonth(currentDate);
     return events.filter(event => {
-      // For Google Calendar events with start/end times, check if the event overlaps with this month
-      if (event.type === 'google-calendar' && event.startTime && event.endTime) {
+      // For events with start/end times, check if the event overlaps with this month
+      if ((event.type === 'google-calendar' || event.type === 'company-event' || event.type === 'personal-event') && event.startTime && event.endTime) {
         // Use half-open interval logic: event.startTime < monthEnd && event.endTime > monthStart
         return event.startTime < monthEnd && event.endTime > monthStart;
       }
@@ -440,8 +537,8 @@ export default function UserCalendarWidget() {
     
     // Start with regular events that fall on this day
     const filtered = events.filter(event => {
-      // For Google Calendar events with start/end times, check if the event overlaps with this day
-      if (event.type === 'google-calendar' && event.startTime && event.endTime) {
+      // For events with start/end times, check if the event overlaps with this day
+      if ((event.type === 'google-calendar' || event.type === 'company-event' || event.type === 'personal-event') && event.startTime && event.endTime) {
         // Use half-open interval logic: event.startTime < dayEnd && event.endTime > dayStart
         return event.startTime < dayEnd && event.endTime > dayStart;
       }
@@ -773,6 +870,8 @@ export default function UserCalendarWidget() {
       case 'issue': return 'bg-red-500';
       case 'milestone': return 'bg-purple-500';
       case 'google-calendar': return 'bg-blue-500';
+      case 'company-event': return 'bg-violet-500';
+      case 'personal-event': return 'bg-emerald-500';
       default: return 'bg-gray-500';
     }
   };
@@ -784,7 +883,7 @@ export default function UserCalendarWidget() {
     
     // Check if event overlaps with today
     let overlapsToday = false;
-    if (event.type === 'google-calendar' && event.startTime && event.endTime) {
+    if ((event.type === 'google-calendar' || event.type === 'company-event' || event.type === 'personal-event') && event.startTime && event.endTime) {
       // Use half-open interval logic: event.startTime < todayEnd && event.endTime > todayStart
       overlapsToday = event.startTime < todayEnd && event.endTime > todayStart;
     } else {
@@ -966,8 +1065,8 @@ export default function UserCalendarWidget() {
               <div className="grid grid-cols-7 gap-1 flex-1">
                 {calendarDays.map((day, index) => {
                   const dayEvents = events.filter(event => {
-                    // For Google Calendar events with start/end times, check if the event overlaps with this day
-                    if (event.type === 'google-calendar' && event.startTime && event.endTime) {
+                    // For events with start/end times, check if the event overlaps with this day
+                    if ((event.type === 'google-calendar' || event.type === 'company-event' || event.type === 'personal-event') && event.startTime && event.endTime) {
                       const dayStart = startOfDay(day);
                       const dayEnd = endOfDay(day);
                       // Use half-open interval logic: event.startTime < dayEnd && event.endTime > dayStart

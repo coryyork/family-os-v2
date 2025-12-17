@@ -61,7 +61,7 @@ import {
   getMinutes
 } from "date-fns";
 import { cn } from "@/lib/utils";
-import type { Todo, Goal, Issue, User } from "@shared/schema";
+import type { Todo, Goal, Issue, User, CompanyEvent, PersonalEvent } from "@shared/schema";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 
@@ -70,7 +70,7 @@ type CalendarView = "day" | "week" | "month" | "year";
 interface CalendarEvent {
   id: string;
   title: string;
-  type: "todo" | "goal" | "issue" | "milestone" | "google-calendar";
+  type: "todo" | "goal" | "issue" | "milestone" | "google-calendar" | "company-event" | "personal-event";
   subtype?: "start" | "due";
   date: Date;
   startTime?: Date;
@@ -83,6 +83,7 @@ interface CalendarEvent {
   location?: string;
   description?: string;
   htmlLink?: string;
+  eventColor?: string;
   calendarId?: string;
   conferenceData?: {
     entryPoints?: { uri: string; entryPointType: string }[];
@@ -95,12 +96,14 @@ const TIME_SLOTS = [
   "20:00", "21:00", "22:00", "23:00"
 ];
 
-const EVENT_COLORS = {
+const EVENT_COLORS: Record<string, string> = {
   todo: "bg-amber-500",
   goal: "bg-orange-500", 
   issue: "bg-red-500",
   milestone: "bg-purple-500",
-  "google-calendar": "bg-blue-500"
+  "google-calendar": "bg-blue-500",
+  "company-event": "bg-violet-500",
+  "personal-event": "bg-emerald-500"
 };
 
 export default function CalendarPage() {
@@ -119,6 +122,8 @@ export default function CalendarPage() {
   const [showIssues, setShowIssues] = useState(true);
   const [showMilestones, setShowMilestones] = useState(true);
   const [showGoogleCalendar, setShowGoogleCalendar] = useState(true);
+  const [showCompanyEvents, setShowCompanyEvents] = useState(true);
+  const [showPersonalEvents, setShowPersonalEvents] = useState(true);
   const [priorityFilter, setPriorityFilter] = useState<string>("all");
   const [assigneeFilter, setAssigneeFilter] = useState<string>("all");
   
@@ -1382,6 +1387,32 @@ export default function CalendarPage() {
               Google Calendar
             </label>
           </div>
+          
+          <div className="flex items-center space-x-2">
+            <Checkbox 
+              id="company-events" 
+              checked={showCompanyEvents} 
+              onCheckedChange={(checked) => setShowCompanyEvents(checked === true)}
+              data-testid="checkbox-show-company-events"
+            />
+            <label htmlFor="company-events" className="text-sm flex items-center gap-2">
+              <div className="w-3 h-3 bg-violet-500 rounded"></div>
+              Company Events
+            </label>
+          </div>
+          
+          <div className="flex items-center space-x-2">
+            <Checkbox 
+              id="personal-events" 
+              checked={showPersonalEvents} 
+              onCheckedChange={(checked) => setShowPersonalEvents(checked === true)}
+              data-testid="checkbox-show-personal-events"
+            />
+            <label htmlFor="personal-events" className="text-sm flex items-center gap-2">
+              <div className="w-3 h-3 bg-emerald-500 rounded"></div>
+              Personal Events
+            </label>
+          </div>
         </div>
       </div>
 
@@ -1664,8 +1695,31 @@ export default function CalendarPage() {
     dateRange: getDateRange()
   });
 
+  // Fetch company events from Preloaded Year (always fetch, filter in render)
+  const currentYear = currentDate.getFullYear();
+  const { data: companyEvents = [], isLoading: companyEventsLoading } = useQuery<CompanyEvent[]>({
+    queryKey: ["/api/company-events", currentYear],
+    queryFn: async () => {
+      const res = await fetch(`/api/company-events?year=${currentYear}`, { credentials: 'include' });
+      if (!res.ok) throw new Error('Failed to fetch company events');
+      return res.json();
+    },
+    enabled: !!user
+  });
+
+  // Fetch personal events from Preloaded Year (always fetch, filter in render)
+  const { data: personalEvents = [], isLoading: personalEventsLoading } = useQuery<PersonalEvent[]>({
+    queryKey: ["/api/personal-events", currentYear],
+    queryFn: async () => {
+      const res = await fetch(`/api/personal-events?year=${currentYear}`, { credentials: 'include' });
+      if (!res.ok) throw new Error('Failed to fetch personal events');
+      return res.json();
+    },
+    enabled: !!user
+  });
+
   // Calculate overall loading state (includes all data sources)
-  const dataLoading = todosLoading || goalsLoading || issuesLoading || milestonesLoading || teamMembersLoading || googleConnectionLoading || googleEventsLoading;
+  const dataLoading = todosLoading || goalsLoading || issuesLoading || milestonesLoading || teamMembersLoading || googleConnectionLoading || googleEventsLoading || companyEventsLoading || personalEventsLoading;
 
   // Convert data to calendar events with time positioning
   const getCalendarEvents = (): CalendarEvent[] => {
@@ -1921,6 +1975,52 @@ export default function CalendarPage() {
       });
     }
 
+    // Add company events from Preloaded Year (all-day events) - always process, filter later
+    if (companyEvents?.length > 0) {
+      companyEvents.forEach((companyEvent) => {
+        const startDate = new Date(companyEvent.startDate + 'T00:00:00');
+        const endDate = new Date(companyEvent.endDate + 'T23:59:59');
+        
+        let currentDate = new Date(startDate);
+        while (currentDate <= endDate) {
+          events.push({
+            id: `company-event-${companyEvent.id}-${format(currentDate, 'yyyy-MM-dd')}`,
+            title: `🏢 ${companyEvent.name || companyEvent.eventType}`,
+            type: "company-event",
+            date: new Date(currentDate),
+            allDay: true,
+            isReadOnly: true,
+            eventColor: companyEvent.color,
+            description: `Company event: ${companyEvent.eventType}`
+          });
+          currentDate = addDays(currentDate, 1);
+        }
+      });
+    }
+
+    // Add personal events from Preloaded Year (all-day events) - always process, filter later
+    if (personalEvents?.length > 0) {
+      personalEvents.forEach((personalEvent) => {
+        const startDate = new Date(personalEvent.startDate + 'T00:00:00');
+        const endDate = new Date(personalEvent.endDate + 'T23:59:59');
+        
+        let currentDate = new Date(startDate);
+        while (currentDate <= endDate) {
+          events.push({
+            id: `personal-event-${personalEvent.id}-${format(currentDate, 'yyyy-MM-dd')}`,
+            title: `📌 ${personalEvent.name || personalEvent.eventType}`,
+            type: "personal-event",
+            date: new Date(currentDate),
+            allDay: true,
+            isReadOnly: true,
+            eventColor: personalEvent.color,
+            description: `Personal event: ${personalEvent.eventType}`
+          });
+          currentDate = addDays(currentDate, 1);
+        }
+      });
+    }
+
     
     // Apply filters
     return events.filter(event => {
@@ -1930,6 +2030,8 @@ export default function CalendarPage() {
       if (event.type === "issue" && !showIssues) return false;
       if (event.type === "milestone" && !showMilestones) return false;
       if (event.type === "google-calendar" && !showGoogleCalendar) return false;
+      if (event.type === "company-event" && !showCompanyEvents) return false;
+      if (event.type === "personal-event" && !showPersonalEvents) return false;
 
       // Priority filter
       if (priorityFilter !== "all" && event.priority !== priorityFilter) return false;
@@ -3197,7 +3299,9 @@ export default function CalendarPage() {
       { type: "goal", label: "Goals", color: "bg-orange-500" },
       { type: "issue", label: "Issues", color: "bg-red-500" },
       { type: "milestone", label: "Milestones", color: "bg-purple-500" },
-      { type: "google-calendar", label: "Google Calendar", color: "bg-blue-500" }
+      { type: "google-calendar", label: "Google Calendar", color: "bg-blue-500" },
+      { type: "company-event", label: "Company Events", color: "bg-violet-500" },
+      { type: "personal-event", label: "Personal Events", color: "bg-emerald-500" }
     ];
 
     return (
