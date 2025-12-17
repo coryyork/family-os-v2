@@ -22,10 +22,16 @@ import {
   ListTodo,
   AlertTriangle,
   Send,
-  User
+  User,
+  Video,
+  Camera,
+  X,
+  FileVideo,
+  Image as ImageIcon
 } from "lucide-react";
 import { Helmet } from "react-helmet-async";
 import { format } from "date-fns";
+import ScreenCapture from "@/components/screen-capture/ScreenCapture";
 
 interface PublicGoalData {
   goal: {
@@ -87,6 +93,16 @@ export default function PublicGoalPage() {
   const [issueTitle, setIssueTitle] = useState("");
   const [issueDescription, setIssueDescription] = useState("");
   const [issuePriority, setIssuePriority] = useState("medium");
+  const [showScreenCapture, setShowScreenCapture] = useState(false);
+  const [issueAttachment, setIssueAttachment] = useState<{
+    objectPath: string;
+    fileName: string;
+    fileSize: number;
+    mimeType: string;
+    attachmentType: 'video' | 'screenshot';
+    previewUrl?: string;
+  } | null>(null);
+  const [isUploadingAttachment, setIsUploadingAttachment] = useState(false);
   
   const [commentContent, setCommentContent] = useState("");
 
@@ -180,15 +196,110 @@ export default function PublicGoalPage() {
     },
   });
 
+  // Handler for uploading screen captures to object storage
+  const handleScreenCapture = async (file: File, type: 'video' | 'image') => {
+    if (!visitorInfo) return;
+    
+    setIsUploadingAttachment(true);
+    try {
+      // Get upload URL and clean object path
+      const uploadUrlRes = await fetch(`/api/public/goals/${token}/upload-url`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ visitorId: visitorInfo.visitorId }),
+      });
+      
+      if (!uploadUrlRes.ok) {
+        throw new Error("Failed to get upload URL");
+      }
+      
+      // Server returns both signedURL (for upload) and objectPath (for storage)
+      const { uploadURL, objectPath } = await uploadUrlRes.json();
+      
+      // Upload the file using the signed URL
+      const uploadRes = await fetch(uploadURL, {
+        method: "PUT",
+        body: file,
+        headers: {
+          "Content-Type": file.type,
+        },
+      });
+      
+      if (!uploadRes.ok) {
+        throw new Error("Failed to upload file");
+      }
+      
+      // Save attachment metadata using clean objectPath (NOT the signed URL)
+      const attachmentRes = await fetch(`/api/public/goals/${token}/attachments`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          visitorId: visitorInfo.visitorId,
+          objectPath, // Clean path, not signed URL
+          fileName: file.name,
+          fileSize: file.size,
+          mimeType: file.type,
+          attachmentType: type === 'video' ? 'video' : 'screenshot',
+        }),
+      });
+      
+      if (!attachmentRes.ok) {
+        const errorData = await attachmentRes.json().catch(() => ({}));
+        throw new Error(errorData.error || "Failed to save attachment");
+      }
+      
+      const attachmentData = await attachmentRes.json();
+      
+      // Create a preview URL for the file (local blob URL for display)
+      const previewUrl = URL.createObjectURL(file);
+      
+      setIssueAttachment({
+        ...attachmentData,
+        previewUrl,
+      });
+      
+      setShowScreenCapture(false);
+      
+      toast({
+        title: type === 'video' ? "Recording attached!" : "Screenshot attached!",
+        description: `Your ${type === 'video' ? 'screen recording' : 'annotated screenshot'} has been attached to the issue.`,
+      });
+    } catch (error: any) {
+      console.error("Error uploading attachment:", error);
+      toast({
+        title: "Upload failed",
+        description: error?.message || "Failed to upload your attachment. Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsUploadingAttachment(false);
+    }
+  };
+
   const createIssueMutation = useMutation({
     mutationFn: async () => {
+      // Build description with attachment info in a structured format
+      let fullDescription = issueDescription || '';
+      if (issueAttachment) {
+        // Add a structured attachment section at the end
+        const attachmentInfo = [
+          '',
+          '---',
+          `📎 Attached ${issueAttachment.attachmentType === 'video' ? 'Screen Recording' : 'Screenshot'}:`,
+          `• File: ${issueAttachment.fileName}`,
+          `• Type: ${issueAttachment.mimeType}`,
+          `• Path: ${issueAttachment.objectPath}`,
+        ].join('\n');
+        fullDescription = fullDescription.trim() + attachmentInfo;
+      }
+      
       const res = await fetch(`/api/public/goals/${token}/issues`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           visitorId: visitorInfo?.visitorId,
           title: issueTitle,
-          description: issueDescription,
+          description: fullDescription,
           priority: issuePriority,
         }),
       });
@@ -202,6 +313,11 @@ export default function PublicGoalPage() {
       setIssueTitle("");
       setIssueDescription("");
       setIssuePriority("medium");
+      // Clean up preview URL
+      if (issueAttachment?.previewUrl) {
+        URL.revokeObjectURL(issueAttachment.previewUrl);
+      }
+      setIssueAttachment(null);
       refetch();
       toast({
         title: "Issue created!",
@@ -487,52 +603,140 @@ export default function PublicGoalPage() {
                   </TabsContent>
 
                   <TabsContent value="issue" className="space-y-4 mt-4">
-                    <div className="space-y-2">
-                      <Label htmlFor="issueTitle">Issue Title</Label>
-                      <Input
-                        id="issueTitle"
-                        value={issueTitle}
-                        onChange={(e) => setIssueTitle(e.target.value)}
-                        placeholder="What's the issue?"
-                        data-testid="input-issue-title"
+                    {showScreenCapture ? (
+                      <ScreenCapture
+                        onCapture={handleScreenCapture}
+                        onCancel={() => setShowScreenCapture(false)}
                       />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="issueDescription">Description (optional)</Label>
-                      <Textarea
-                        id="issueDescription"
-                        value={issueDescription}
-                        onChange={(e) => setIssueDescription(e.target.value)}
-                        placeholder="Describe the issue..."
-                        rows={3}
-                        data-testid="input-issue-description"
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label>Priority</Label>
-                      <Select value={issuePriority} onValueChange={setIssuePriority}>
-                        <SelectTrigger data-testid="select-issue-priority">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="low">Low</SelectItem>
-                          <SelectItem value="medium">Medium</SelectItem>
-                          <SelectItem value="high">High</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <Button
-                      onClick={() => createIssueMutation.mutate()}
-                      disabled={!issueTitle.trim() || createIssueMutation.isPending}
-                      data-testid="button-create-issue"
-                    >
-                      {createIssueMutation.isPending ? (
-                        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                      ) : (
-                        <AlertTriangle className="h-4 w-4 mr-2" />
-                      )}
-                      Report Issue
-                    </Button>
+                    ) : (
+                      <>
+                        <div className="space-y-2">
+                          <Label htmlFor="issueTitle">Issue Title</Label>
+                          <Input
+                            id="issueTitle"
+                            value={issueTitle}
+                            onChange={(e) => setIssueTitle(e.target.value)}
+                            placeholder="What's the issue?"
+                            data-testid="input-issue-title"
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <Label htmlFor="issueDescription">Description (optional)</Label>
+                          <Textarea
+                            id="issueDescription"
+                            value={issueDescription}
+                            onChange={(e) => setIssueDescription(e.target.value)}
+                            placeholder="Describe the issue..."
+                            rows={3}
+                            data-testid="input-issue-description"
+                          />
+                        </div>
+                        
+                        {/* Screen Capture Section */}
+                        <div className="space-y-2">
+                          <Label>Visual Evidence (optional)</Label>
+                          {!issueAttachment ? (
+                            <div className="flex flex-col sm:flex-row gap-2">
+                              <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => setShowScreenCapture(true)}
+                                disabled={isUploadingAttachment}
+                                className="flex-1 gap-2"
+                                data-testid="button-add-screen-capture"
+                              >
+                                {isUploadingAttachment ? (
+                                  <Loader2 className="h-4 w-4 animate-spin" />
+                                ) : (
+                                  <Camera className="h-4 w-4" />
+                                )}
+                                Screenshot or Recording
+                              </Button>
+                            </div>
+                          ) : (
+                            <div className="border rounded-lg p-3 space-y-2">
+                              <div className="flex items-center justify-between">
+                                <div className="flex items-center gap-2">
+                                  {issueAttachment.attachmentType === 'video' ? (
+                                    <FileVideo className="h-5 w-5 text-blue-500" />
+                                  ) : (
+                                    <ImageIcon className="h-5 w-5 text-green-500" />
+                                  )}
+                                  <span className="text-sm font-medium truncate max-w-[200px]">
+                                    {issueAttachment.fileName}
+                                  </span>
+                                  <Badge variant="secondary" className="text-xs">
+                                    {issueAttachment.attachmentType === 'video' ? 'Video' : 'Screenshot'}
+                                  </Badge>
+                                </div>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => {
+                                    if (issueAttachment.previewUrl) {
+                                      URL.revokeObjectURL(issueAttachment.previewUrl);
+                                    }
+                                    setIssueAttachment(null);
+                                  }}
+                                  data-testid="button-remove-attachment"
+                                >
+                                  <X className="h-4 w-4" />
+                                </Button>
+                              </div>
+                              {issueAttachment.previewUrl && (
+                                <div className="rounded-md overflow-hidden bg-muted">
+                                  {issueAttachment.attachmentType === 'video' ? (
+                                    <video
+                                      src={issueAttachment.previewUrl}
+                                      controls
+                                      className="w-full max-h-[200px]"
+                                      data-testid="attachment-video-preview"
+                                    />
+                                  ) : (
+                                    <img
+                                      src={issueAttachment.previewUrl}
+                                      alt="Screenshot preview"
+                                      className="w-full max-h-[200px] object-contain"
+                                      data-testid="attachment-image-preview"
+                                    />
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          )}
+                          <p className="text-xs text-muted-foreground">
+                            Record your screen or take a screenshot to show us exactly what you're seeing
+                          </p>
+                        </div>
+                        
+                        <div className="space-y-2">
+                          <Label>Priority</Label>
+                          <Select value={issuePriority} onValueChange={setIssuePriority}>
+                            <SelectTrigger data-testid="select-issue-priority">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="low">Low</SelectItem>
+                              <SelectItem value="medium">Medium</SelectItem>
+                              <SelectItem value="high">High</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <Button
+                          onClick={() => createIssueMutation.mutate()}
+                          disabled={!issueTitle.trim() || createIssueMutation.isPending}
+                          data-testid="button-create-issue"
+                        >
+                          {createIssueMutation.isPending ? (
+                            <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                          ) : (
+                            <AlertTriangle className="h-4 w-4 mr-2" />
+                          )}
+                          Report Issue
+                        </Button>
+                      </>
+                    )}
                   </TabsContent>
 
                   <TabsContent value="comment" className="space-y-4 mt-4">

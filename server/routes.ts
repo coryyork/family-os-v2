@@ -13925,6 +13925,115 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
     }
   });
 
+  // Get upload URL for public visitor attachments (screen recordings/screenshots)
+  app.post("/api/public/goals/:token/upload-url", async (req, res, next) => {
+    try {
+      const { token } = req.params;
+      const { visitorId, fileName } = req.body;
+      
+      if (!visitorId) {
+        return res.status(400).json({ error: "visitorId is required" });
+      }
+
+      const goal = await storage.getGoalByPublicToken(token);
+      if (!goal) {
+        return res.status(404).json({ error: "Goal not found or no longer available" });
+      }
+
+      // Verify visitor exists and is associated with this goal
+      const visitor = await storage.getGoalVisitor(visitorId);
+      if (!visitor || visitor.goalId !== goal.id) {
+        return res.status(403).json({ error: "Invalid visitor" });
+      }
+
+      const objectStorageService = new ObjectStorageService();
+      const uploadURL = await objectStorageService.getObjectEntityUploadURL();
+      
+      // Extract the clean object path from the signed URL
+      // The signed URL is like: https://storage.googleapis.com/bucket/path/to/file?signature=...
+      // We need to extract just the path portion for storage
+      const url = new URL(uploadURL);
+      const objectPath = objectStorageService.normalizeObjectEntityPath(uploadURL);
+      
+      res.json({ 
+        uploadURL, // Signed URL for PUT (client uses this for upload)
+        objectPath // Clean path for storage (client stores this reference)
+      });
+    } catch (error) {
+      console.error("Error getting public upload URL:", error);
+      next(error);
+    }
+  });
+
+  // Save public visitor attachment metadata after upload
+  app.post("/api/public/goals/:token/attachments", async (req, res, next) => {
+    try {
+      const { token } = req.params;
+      const { visitorId, objectPath, fileName, fileSize, mimeType, attachmentType } = req.body;
+      
+      // Accept objectPath (clean path) NOT fileUrl (signed URL) for security
+      if (!visitorId || !objectPath || !fileName || !fileSize || !mimeType) {
+        return res.status(400).json({ error: "Missing required file information" });
+      }
+      
+      // Validate that objectPath is a clean path, not a signed URL
+      if (objectPath.startsWith('https://') || objectPath.includes('?')) {
+        return res.status(400).json({ error: "Invalid object path format" });
+      }
+
+      const goal = await storage.getGoalByPublicToken(token);
+      if (!goal) {
+        return res.status(404).json({ error: "Goal not found or no longer available" });
+      }
+
+      // Verify visitor exists and is associated with this goal
+      const visitor = await storage.getGoalVisitor(visitorId);
+      if (!visitor || visitor.goalId !== goal.id) {
+        return res.status(403).json({ error: "Invalid visitor" });
+      }
+
+      const objectStorageService = new ObjectStorageService();
+      
+      // Verify the file actually exists in object storage (validates upload completed)
+      try {
+        await objectStorageService.getObjectEntityFile(objectPath);
+      } catch (err) {
+        return res.status(400).json({ error: "File upload not completed or file not found" });
+      }
+
+      // Return the validated attachment metadata
+      res.status(201).json({
+        objectPath,
+        fileName,
+        fileSize: parseInt(fileSize),
+        mimeType,
+        attachmentType: attachmentType || 'screenshot', // 'video' or 'screenshot'
+        goalId: goal.id,
+      });
+    } catch (error) {
+      console.error("Error saving public attachment:", error);
+      next(error);
+    }
+  });
+
+  // Serve public attachment files
+  app.get("/api/public/attachments/*", async (req, res, next) => {
+    try {
+      const objectPath = req.path.replace('/api/public/attachments', '');
+      
+      const { ObjectStorageService, ObjectNotFoundError } = await import('./objectStorage');
+      const objectStorageService = new ObjectStorageService();
+      const objectFile = await objectStorageService.getObjectEntityFile(objectPath);
+      objectStorageService.downloadObject(objectFile, res);
+    } catch (error) {
+      const { ObjectNotFoundError } = await import('./objectStorage');
+      if (error instanceof ObjectNotFoundError) {
+        return res.status(404).json({ error: "Attachment not found" });
+      }
+      next(error);
+    }
+  });
+
   // Create a comment from a visitor
   app.post("/api/public/goals/:token/comments", async (req, res, next) => {
     try {
