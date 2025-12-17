@@ -1165,7 +1165,8 @@ export default function ScorecardsPage() {
   // AI Summary mutation
   const aiSummaryMutation = useMutation({
     mutationFn: async (metrics: any[]) => {
-      return await apiRequest("POST", `/api/scorecards/ai-summary`, { metrics });
+      const res = await apiRequest("POST", `/api/scorecards/ai-summary`, { metrics });
+      return await res.json();
     },
     onSuccess: (data: any) => {
       setAiSummary(data.summary);
