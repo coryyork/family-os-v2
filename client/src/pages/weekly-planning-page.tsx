@@ -206,6 +206,7 @@ export default function WeeklyPlanningPage() {
   );
 
   const weekEnd = useMemo(() => addDays(weekStart, 7), [weekStart]);
+  const calendarFetchEnd = useMemo(() => addWeeks(weekStart, 4), [weekStart]);
 
   const { data: todos = [], isLoading: isTodosLoading } = useQuery<Todo[]>({
     queryKey: ["/api/users", user?.id, "todos"],
@@ -243,7 +244,16 @@ export default function WeeklyPlanningPage() {
   });
 
   const { data: googleCalendarEvents = { events: [] } } = useQuery<{ events: any[] }>({
-    queryKey: ["/api/google-calendar/events"],
+    queryKey: ["/api/google-calendar/events", weekStart.toISOString(), calendarFetchEnd.toISOString()],
+    queryFn: async () => {
+      const params = new URLSearchParams({
+        startDate: weekStart.toISOString(),
+        endDate: calendarFetchEnd.toISOString(),
+      });
+      const response = await fetch(`/api/google-calendar/events?${params}`);
+      if (!response.ok) throw new Error("Failed to fetch calendar events");
+      return response.json();
+    },
     enabled: !!(googleCalendarConnection as any)?.connected,
   });
 
