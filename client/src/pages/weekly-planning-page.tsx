@@ -301,7 +301,7 @@ export default function WeeklyPlanningPage() {
   });
 
   const updateTodoMutation = useMutation({
-    mutationFn: async ({ todoId, dueDate }: { todoId: number; dueDate: string }) => {
+    mutationFn: async ({ todoId, dueDate }: { todoId: number | string; dueDate: string }) => {
       return apiRequest("PATCH", `/api/todos/${todoId}`, { dueDate });
     },
     onSuccess: () => {
@@ -503,7 +503,7 @@ export default function WeeklyPlanningPage() {
         const todoId = calendarEventData.id.replace('todo-', '');
         const newDueDate = setMinutes(setHours(slotData.date, slotData.hour), 0);
         updateTodoMutation.mutate({
-          todoId: parseInt(todoId),
+          todoId,
           dueDate: newDueDate.toISOString(),
         });
       }
