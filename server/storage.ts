@@ -110,6 +110,7 @@ export interface IStorage {
   getUserStats(userId: string): Promise<{ totalTodos: number; completedTodos: number; openIssues: number; totalTimeTracked: number; teamsCount: number; }>;
   getUserActivity(userId: string): Promise<any[]>;
   getUserTodos(userId: string, companyId?: string): Promise<any[]>;
+  getUserAssignedTodos(userId: string, companyId?: string): Promise<any[]>;
   getActiveTimers(userId: string): Promise<any[]>;
   getAllTimeEntries(companyId: string, filters?: { userId?: string; startDate?: string; endDate?: string; }, sortBy?: string, sortOrder?: 'asc' | 'desc'): Promise<any[]>;
   getTimesheetAnalytics(companyId: string, filters?: { userId?: string; startDate?: string; endDate?: string; }): Promise<any>;
@@ -4754,6 +4755,50 @@ export class DatabaseStorage implements IStorage {
         eq(todos.archived, false),
         companyId ? or(isNull(todos.teamId), eq(teams.companyId, companyId)) : undefined
       ))
+      .orderBy(desc(todos.createdAt));
+    
+    return userTodos;
+  }
+
+  async getUserAssignedTodos(userId: string, companyId?: string): Promise<any[]> {
+    // Get todos where user is the assignee only (not including todos they created for others)
+    // This is specifically for My Day Zero "My Todos" widget
+    const conditions = [
+      eq(todos.assigneeId, userId),
+      eq(todos.archived, false)
+    ];
+    
+    // Add company filter if provided (include todos without teams or belonging to specified company)
+    if (companyId) {
+      conditions.push(or(isNull(todos.teamId), eq(teams.companyId, companyId))!);
+    }
+    
+    const userTodos = await db
+      .select({
+        id: todos.id,
+        title: todos.title,
+        description: todos.description,
+        status: todos.status,
+        priority: todos.priority,
+        dueDate: todos.dueDate,
+        createdAt: todos.createdAt,
+        archived: todos.archived,
+        teamId: todos.teamId,
+        teamName: teams.name,
+        goalId: todos.goalId,
+        goalTitle: sql<string | null>`${goals.title}`,
+        goalPriority: sql<string | null>`${goals.priority}`,
+        recurrenceType: todos.recurrenceType,
+        recurrenceInterval: todos.recurrenceInterval,
+        isRecurringInstance: todos.isRecurringInstance,
+        assigneeId: todos.assigneeId,
+        createdBy: todos.createdBy,
+        limitlessLifelogId: todos.limitlessLifelogId,
+      })
+      .from(todos)
+      .leftJoin(goals, eq(todos.goalId, goals.id))
+      .leftJoin(teams, eq(todos.teamId, teams.id))
+      .where(and(...conditions))
       .orderBy(desc(todos.createdAt));
     
     return userTodos;

@@ -127,7 +127,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
   }, [isExpanded]);
 
   const { data: userTodos, isLoading } = useQuery<Todo[]>({
-    queryKey: [`/api/users/${user?.id}/todos`],
+    queryKey: [`/api/users/${user?.id}/assigned-todos`],
     enabled: !!user?.id,
     staleTime: 60000, // Cache for 1 minute to reduce API calls
   });
@@ -152,7 +152,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
   const createTodoMutation = useMutation({
     mutationFn: (todoData: any) => apiRequest("POST", "/api/todos", todoData),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [`/api/users/${user?.id}/todos`] });
+      queryClient.invalidateQueries({ queryKey: [`/api/users/${user?.id}/assigned-todos`] });
       setNewTodoTitle("");
       const today = new Date();
       today.setHours(17, 0, 0, 0);
@@ -172,7 +172,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
     mutationFn: ({ todoId, updates }: { todoId: string; updates: any }) => 
       apiRequest("PATCH", `/api/todos/${todoId}`, updates),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [`/api/users/${user?.id}/todos`] });
+      queryClient.invalidateQueries({ queryKey: [`/api/users/${user?.id}/assigned-todos`] });
       // Clear loading state for all reschedule operations
       setRescheduleLoading({});
     },
@@ -188,7 +188,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
       );
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [`/api/users/${user?.id}/todos`] });
+      queryClient.invalidateQueries({ queryKey: [`/api/users/${user?.id}/assigned-todos`] });
       toast({
         title: "Success",
         description: `Archived ${completedTodosCount} completed todo${completedTodosCount !== 1 ? 's' : ''}.`,

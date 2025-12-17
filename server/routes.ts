@@ -3167,7 +3167,26 @@ export function registerRoutes(app: Express): Server {
     }
   });
   
-  // Get user's assigned todos
+  // Get user's assigned todos only (for My Day Zero - only shows todos where user is assignee)
+  app.get("/api/users/:userId/assigned-todos", requireAuth, async (req, res, next) => {
+    try {
+      const { userId } = req.params;
+      const currentUserId = req.user!.id;
+      const companyId = req.user!.activeCompanyId || undefined;
+      
+      // Only allow users to see their own assigned todos
+      if (userId !== currentUserId) {
+        return res.status(403).json({ error: "Cannot view other users' assigned todos" });
+      }
+      
+      const todos = await storage.getUserAssignedTodos(userId, companyId);
+      res.json(todos);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Get user's related todos (where they are assignee OR creator - for managers/dashboards)
   app.get("/api/users/:userId/todos", requireAuth, async (req, res, next) => {
     try {
       const { userId } = req.params;
