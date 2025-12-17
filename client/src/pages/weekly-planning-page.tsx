@@ -135,12 +135,14 @@ export default function WeeklyPlanningPage() {
   );
 
   const { data: todos = [], isLoading: isTodosLoading } = useQuery<Todo[]>({
-    queryKey: ["/api/todos", { scope: "mine", status: "open" }],
+    queryKey: ["/api/users", user?.id, "todos"],
     queryFn: async () => {
-      const response = await fetch("/api/todos?scope=mine&status=open");
+      if (!user?.id) return [];
+      const response = await fetch(`/api/users/${user.id}/todos`);
       if (!response.ok) throw new Error("Failed to fetch todos");
       return response.json();
     },
+    enabled: !!user?.id,
   });
 
   const updateTodoMutation = useMutation({
@@ -148,7 +150,7 @@ export default function WeeklyPlanningPage() {
       return apiRequest("PATCH", `/api/todos/${todoId}`, { dueDate });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/todos"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/users", user?.id, "todos"] });
       toast({
         title: "Todo scheduled",
         description: "The todo has been scheduled to the selected time.",
