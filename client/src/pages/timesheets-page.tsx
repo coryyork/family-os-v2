@@ -77,10 +77,13 @@ export default function TimesheetsPage() {
   if (filters.endDate) queryParams.set('endDate', filters.endDate);
   queryParams.set('sortBy', sorting.sortBy);
   queryParams.set('sortOrder', sorting.sortOrder);
+  
+  // Build the full URL with query parameters
+  const timesheetsUrl = queryParams.toString() ? `/api/timesheets?${queryParams.toString()}` : '/api/timesheets';
 
   // Fetch timesheets data
   const { data: timeEntries = [], isLoading } = useQuery<TimeEntry[]>({
-    queryKey: ['/api/timesheets', queryParams.toString()],
+    queryKey: [timesheetsUrl],
     refetchInterval: 30000, // Refresh every 30 seconds
   });
 
@@ -89,9 +92,12 @@ export default function TimesheetsPage() {
   if (filters.userId) analyticsParams.set('userId', filters.userId);
   if (filters.startDate) analyticsParams.set('startDate', filters.startDate);
   if (filters.endDate) analyticsParams.set('endDate', filters.endDate);
+  
+  // Build the full URL with query parameters
+  const analyticsUrl = analyticsParams.toString() ? `/api/timesheets/analytics?${analyticsParams.toString()}` : '/api/timesheets/analytics';
 
   const { data: analytics } = useQuery<TimesheetAnalytics>({
-    queryKey: ['/api/timesheets/analytics', analyticsParams.toString()],
+    queryKey: [analyticsUrl],
     refetchInterval: 60000, // Refresh every minute
   });
 
