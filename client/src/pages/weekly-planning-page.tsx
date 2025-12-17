@@ -41,9 +41,23 @@ interface CalendarEvent {
 interface DraggableTodoProps {
   todo: Todo;
   isDragging?: boolean;
+  goalName?: string;
 }
 
-function DraggableTodo({ todo, isDragging }: DraggableTodoProps) {
+function getPriorityBadge(priority: string | null | undefined) {
+  switch (priority) {
+    case 'high':
+      return <Badge variant="destructive" className="text-[10px] px-1 py-0 h-4">High</Badge>;
+    case 'medium':
+      return <Badge variant="secondary" className="text-[10px] px-1 py-0 h-4 bg-yellow-500/20 text-yellow-700 dark:text-yellow-300">Med</Badge>;
+    case 'low':
+      return <Badge variant="secondary" className="text-[10px] px-1 py-0 h-4">Low</Badge>;
+    default:
+      return null;
+  }
+}
+
+function DraggableTodo({ todo, isDragging, goalName }: DraggableTodoProps) {
   const { attributes, listeners, setNodeRef, transform } = useDraggable({
     id: `todo-${todo.id}`,
     data: { todo },
@@ -76,6 +90,15 @@ function DraggableTodo({ todo, isDragging }: DraggableTodoProps) {
             <span className={`text-sm font-medium truncate ${todo.status === 'completed' ? 'line-through text-muted-foreground' : ''}`}>
               {todo.title}
             </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+            {getPriorityBadge(todo.priority)}
+            {goalName && (
+              <div className="flex items-center gap-1 text-[10px] text-green-600 dark:text-green-400">
+                <Target className="h-3 w-3" />
+                <span className="truncate max-w-[100px]">{goalName}</span>
+              </div>
+            )}
           </div>
           {todo.dueDate && (
             <div className="flex items-center gap-1 mt-1 text-xs text-muted-foreground">
@@ -248,6 +271,14 @@ export default function WeeklyPlanningPage() {
     return Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
   }, [weekStart]);
 
+  const goalsMap = useMemo(() => {
+    const map = new Map<string, string>();
+    goals.forEach(goal => {
+      map.set(goal.id, goal.title);
+    });
+    return map;
+  }, [goals]);
+
   const unscheduledTodos = useMemo(() => {
     return todos.filter(todo => !todo.dueDate && todo.status !== 'completed');
   }, [todos]);
@@ -418,6 +449,7 @@ export default function WeeklyPlanningPage() {
                             key={todo.id} 
                             todo={todo}
                             isDragging={activeTodo?.id === todo.id}
+                            goalName={todo.goalId ? goalsMap.get(todo.goalId) : undefined}
                           />
                         ))
                       )}
