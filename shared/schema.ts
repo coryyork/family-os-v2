@@ -638,6 +638,43 @@ export const meetingAttendees = pgTable("meeting_attendees", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+// Meeting Agendas table - reusable agenda templates per team
+export const meetingAgendas = pgTable("meeting_agendas", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  teamId: varchar("team_id").references(() => teams.id).notNull(),
+  name: text("name").notNull(),
+  description: text("description"),
+  isDefault: boolean("is_default").default(false), // Default agenda for the team
+  createdBy: varchar("created_by").references(() => users.id).notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Meeting Agenda Sections table - sections within an agenda template
+export const meetingAgendaSections = pgTable("meeting_agenda_sections", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  agendaId: varchar("agenda_id").references(() => meetingAgendas.id, { onDelete: 'cascade' }).notNull(),
+  title: text("title").notNull(),
+  description: text("description"),
+  durationMinutes: integer("duration_minutes").notNull(),
+  sortOrder: integer("sort_order").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Meeting Attendee Feedback table - ratings submitted at end of meeting
+export const meetingAttendeeFeedback = pgTable("meeting_attendee_feedback", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  meetingId: varchar("meeting_id").references(() => meetings.id, { onDelete: 'cascade' }).notNull(),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  rating: integer("rating"), // 1-10 score
+  isAbsent: boolean("is_absent").default(false),
+  notes: text("notes"),
+  submittedAt: timestamp("submitted_at").defaultNow(),
+}, (table) => ({
+  // Each user can only submit one rating per meeting
+  uniqueUserMeetingRating: unique().on(table.meetingId, table.userId),
+}));
+
 // Recording status enum
 export const recordingStatusEnum = pgEnum("recording_status", ["in_progress", "processing", "ready", "failed"]);
 
@@ -1009,6 +1046,7 @@ export const meetingsRelations = relations(meetings, ({ one, many }) => ({
   }),
   sessions: many(meetingSessions),
   attendees: many(meetingAttendees),
+  feedback: many(meetingAttendeeFeedback),
 }));
 
 export const meetingSessionsRelations = relations(meetingSessions, ({ one }) => ({
@@ -1025,6 +1063,36 @@ export const meetingAttendeesRelations = relations(meetingAttendees, ({ one }) =
   }),
   user: one(users, {
     fields: [meetingAttendees.userId],
+    references: [users.id],
+  }),
+}));
+
+export const meetingAgendasRelations = relations(meetingAgendas, ({ one, many }) => ({
+  team: one(teams, {
+    fields: [meetingAgendas.teamId],
+    references: [teams.id],
+  }),
+  createdBy: one(users, {
+    fields: [meetingAgendas.createdBy],
+    references: [users.id],
+  }),
+  sections: many(meetingAgendaSections),
+}));
+
+export const meetingAgendaSectionsRelations = relations(meetingAgendaSections, ({ one }) => ({
+  agenda: one(meetingAgendas, {
+    fields: [meetingAgendaSections.agendaId],
+    references: [meetingAgendas.id],
+  }),
+}));
+
+export const meetingAttendeeFeedbackRelations = relations(meetingAttendeeFeedback, ({ one }) => ({
+  meeting: one(meetings, {
+    fields: [meetingAttendeeFeedback.meetingId],
+    references: [meetings.id],
+  }),
+  user: one(users, {
+    fields: [meetingAttendeeFeedback.userId],
     references: [users.id],
   }),
 }));
@@ -1462,6 +1530,23 @@ export const insertMeetingAttendeeSchema = createInsertSchema(meetingAttendees).
   createdAt: true,
 });
 
+export const insertMeetingAgendaSchema = createInsertSchema(meetingAgendas).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+  createdBy: true, // Set server-side
+});
+
+export const insertMeetingAgendaSectionSchema = createInsertSchema(meetingAgendaSections).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertMeetingAttendeeFeedbackSchema = createInsertSchema(meetingAttendeeFeedback).omit({
+  id: true,
+  submittedAt: true,
+});
+
 // Meeting system types
 export type MeetingType = typeof meetingTypes.$inferSelect;
 export type InsertMeetingType = z.infer<typeof insertMeetingTypeSchema>;
@@ -1471,6 +1556,12 @@ export type MeetingSession = typeof meetingSessions.$inferSelect;
 export type InsertMeetingSession = z.infer<typeof insertMeetingSessionSchema>;
 export type MeetingAttendee = typeof meetingAttendees.$inferSelect;
 export type InsertMeetingAttendee = z.infer<typeof insertMeetingAttendeeSchema>;
+export type MeetingAgenda = typeof meetingAgendas.$inferSelect;
+export type InsertMeetingAgenda = z.infer<typeof insertMeetingAgendaSchema>;
+export type MeetingAgendaSection = typeof meetingAgendaSections.$inferSelect;
+export type InsertMeetingAgendaSection = z.infer<typeof insertMeetingAgendaSectionSchema>;
+export type MeetingAttendeeFeedback = typeof meetingAttendeeFeedback.$inferSelect;
+export type InsertMeetingAttendeeFeedback = z.infer<typeof insertMeetingAttendeeFeedbackSchema>;
 
 // AI Assistant Enums
 export const knowledgeScopeEnum = pgEnum("knowledge_scope", ["company", "team", "private"]);
