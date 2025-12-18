@@ -1,6 +1,6 @@
 import { db } from "./db";
-import { todoTemplates, quizTemplates } from "@shared/schema";
-import { eq } from "drizzle-orm";
+import { todoTemplates, quizTemplates, meetingAgendas, meetingAgendaSections } from "@shared/schema";
+import { eq, and, isNull } from "drizzle-orm";
 
 const defaultTemplates = [
   {
@@ -302,5 +302,130 @@ export async function seedQuizTemplates(): Promise<void> {
     }
   } catch (error) {
     console.error("❌ Failed to seed quiz templates:", error);
+  }
+}
+
+// Default weekly meeting agenda sections
+const defaultWeeklyAgendaSections = [
+  { key: "segue", label: "Segue (Wins)", description: "Share personal and professional good news", durationMinutes: 5 },
+  { key: "scorecard", label: "Scorecard", description: "Review weekly metrics and KPIs", durationMinutes: 5 },
+  { key: "goals", label: "Goals", description: "Review progress on quarterly goals", durationMinutes: 5 },
+  { key: "headlines", label: "Headlines", description: "Share customer and employee headlines", durationMinutes: 5 },
+  { key: "todos", label: "To-Do List", description: "Review action items and due dates", durationMinutes: 5 },
+  { key: "issues", label: "IDS (Identify, Discuss, Solve)", description: "Address and resolve issues", durationMinutes: 45 },
+  { key: "conclude", label: "Conclude", description: "Recap action items and rate the meeting", durationMinutes: 5 }
+];
+
+export async function seedDefaultMeetingAgenda(teamId: number): Promise<void> {
+  console.log(`🔧 Checking default meeting agenda for team ${teamId}...`);
+  
+  try {
+    // Check if this team already has any agendas
+    const existingAgendas = await db.select().from(meetingAgendas)
+      .where(eq(meetingAgendas.teamId, teamId));
+    
+    if (existingAgendas.length > 0) {
+      console.log(`✓ Team ${teamId} already has ${existingAgendas.length} agenda(s), skipping seed`);
+      return;
+    }
+    
+    console.log(`📦 Seeding default weekly meeting agenda for team ${teamId}...`);
+    
+    // Create the default agenda
+    const [newAgenda] = await db.insert(meetingAgendas).values({
+      teamId,
+      name: "Weekly Level 10 Meeting",
+      isDefault: true,
+    }).returning();
+    
+    // Create sections for the agenda
+    for (let i = 0; i < defaultWeeklyAgendaSections.length; i++) {
+      const section = defaultWeeklyAgendaSections[i];
+      await db.insert(meetingAgendaSections).values({
+        agendaId: newAgenda.id,
+        sectionKey: section.key,
+        label: section.label,
+        title: section.label, // Required field - use label as title
+        description: section.description,
+        durationMinutes: section.durationMinutes,
+        sortOrder: i,
+      });
+    }
+    
+    console.log(`  ✓ Created default agenda with ${defaultWeeklyAgendaSections.length} sections`);
+  } catch (error) {
+    console.error(`❌ Failed to seed meeting agenda for team ${teamId}:`, error);
+  }
+}
+
+// Seed default agenda for all teams that don't have one
+export async function seedDefaultMeetingAgendasForAllTeams(): Promise<void> {
+  console.log("🔧 Checking default meeting agendas for all teams...");
+  
+  try {
+    // Get all teams
+    const { teams } = await import("@shared/schema");
+    const allTeams = await db.select().from(teams);
+    
+    // Get all teams that already have agendas
+    const teamsWithAgendas = await db.select({ teamId: meetingAgendas.teamId })
+      .from(meetingAgendas);
+    const teamsWithAgendaIds = new Set(teamsWithAgendas.map(t => t.teamId));
+    
+    // Filter to teams without agendas
+    const teamsNeedingAgenda = allTeams.filter(t => !teamsWithAgendaIds.has(t.id));
+    
+    if (teamsNeedingAgenda.length === 0) {
+      // Check if any existing agendas are missing sections
+      await fixAgendasMissingSections();
+      console.log("✓ All teams already have meeting agendas");
+      return;
+    }
+    
+    console.log(`📦 Seeding agendas for ${teamsNeedingAgenda.length} teams...`);
+    
+    for (const team of teamsNeedingAgenda) {
+      await seedDefaultMeetingAgenda(team.id);
+    }
+    
+    console.log("✓ Default meeting agendas seeded for all teams");
+  } catch (error) {
+    console.error("❌ Failed to seed meeting agendas:", error);
+  }
+}
+
+// Fix existing agendas that have no sections
+async function fixAgendasMissingSections(): Promise<void> {
+  try {
+    // Get all agendas
+    const allAgendas = await db.select().from(meetingAgendas);
+    
+    for (const agenda of allAgendas) {
+      // Check if this agenda has any sections
+      const sections = await db.select().from(meetingAgendaSections)
+        .where(eq(meetingAgendaSections.agendaId, agenda.id));
+      
+      if (sections.length === 0) {
+        console.log(`  📦 Adding sections to agenda "${agenda.name}" (${agenda.id})...`);
+        
+        // Create sections for the agenda
+        for (let i = 0; i < defaultWeeklyAgendaSections.length; i++) {
+          const section = defaultWeeklyAgendaSections[i];
+          await db.insert(meetingAgendaSections).values({
+            agendaId: agenda.id,
+            sectionKey: section.key,
+            label: section.label,
+            title: section.label,
+            description: section.description,
+            durationMinutes: section.durationMinutes,
+            sortOrder: i,
+          });
+        }
+        
+        console.log(`  ✓ Added ${defaultWeeklyAgendaSections.length} sections to agenda`);
+      }
+    }
+  } catch (error) {
+    console.error("❌ Failed to fix agendas missing sections:", error);
   }
 }

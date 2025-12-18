@@ -645,7 +645,7 @@ export const meetingAgendas = pgTable("meeting_agendas", {
   name: text("name").notNull(),
   description: text("description"),
   isDefault: boolean("is_default").default(false), // Default agenda for the team
-  createdBy: varchar("created_by").references(() => users.id).notNull(),
+  createdBy: varchar("created_by").references(() => users.id), // Optional - null for system-seeded agendas
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
@@ -654,7 +654,9 @@ export const meetingAgendas = pgTable("meeting_agendas", {
 export const meetingAgendaSections = pgTable("meeting_agenda_sections", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   agendaId: varchar("agenda_id").references(() => meetingAgendas.id, { onDelete: 'cascade' }).notNull(),
-  title: text("title").notNull(),
+  sectionKey: varchar("section_key"), // Machine-readable key (e.g., 'scorecard', 'goals', 'ids')
+  label: text("label"), // Display label for the section
+  title: text("title").notNull(), // Keep for backwards compatibility
   description: text("description"),
   durationMinutes: integer("duration_minutes").notNull(),
   sortOrder: integer("sort_order").notNull(),

@@ -7,7 +7,7 @@ import { metricReminderScheduler } from "./metric-reminder-scheduler";
 import { ringChallengeScheduler } from "./ring-challenge-scheduler";
 import { dailyPulseReminderScheduler } from "./daily-pulse-reminder-scheduler";
 import { initLimitlessProcessor } from "./limitless-processor";
-import { seedTodoTemplates, seedQuizTemplates } from "./seed-templates";
+import { seedTodoTemplates, seedQuizTemplates, seedDefaultMeetingAgendasForAllTeams } from "./seed-templates";
 
 // Validate required environment variables before starting
 function validateEnvironment() {
@@ -229,6 +229,7 @@ async function startServer() {
     // Seed default data (templates, etc.)
     await seedTodoTemplates();
     await seedQuizTemplates();
+    await seedDefaultMeetingAgendasForAllTeams();
 
     // Serve SEO files (robots.txt, sitemap.xml) from public directory
     app.get('/robots.txt', (_req, res) => {
