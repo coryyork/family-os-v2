@@ -17,6 +17,7 @@ import { MeetingTimer } from "@/components/meeting-timer";
 import { TimerChip } from "@/components/timer-chip";
 import { AgendaSidebar } from "@/components/agenda-sidebar";
 import { TeamDataSections } from "@/components/team-data-sections";
+import { MeetingRatingModal } from "@/components/meetings/meeting-rating-modal";
 import { useToast } from "@/hooks/use-toast";
 import { 
   Play, 
@@ -114,6 +115,9 @@ export default function MeetingRoomPage() {
   
   // Mobile agenda sidebar state
   const [isMobileAgendaOpen, setIsMobileAgendaOpen] = useState(false);
+  
+  // Rating modal state
+  const [showRatingModal, setShowRatingModal] = useState(false);
 
   // Fetch meeting data
   const { data: meeting, isLoading: meetingLoading, error: meetingError } = useQuery<Meeting>({
@@ -702,7 +706,7 @@ export default function MeetingRoomPage() {
                               onStart={() => startMeetingMutation.mutate()}
                               onPause={() => pauseMeetingMutation.mutate()}
                               onResume={() => resumeMeetingMutation.mutate()}
-                              onComplete={() => completeMeetingMutation.mutate()}
+                              onComplete={() => setShowRatingModal(true)}
                               isControlLoading={startMeetingMutation.isPending || pauseMeetingMutation.isPending || resumeMeetingMutation.isPending || completeMeetingMutation.isPending}
                               className="h-full"
                             />
@@ -722,7 +726,7 @@ export default function MeetingRoomPage() {
                             onStart={() => startMeetingMutation.mutate()}
                             onPause={() => pauseMeetingMutation.mutate()}
                             onResume={() => resumeMeetingMutation.mutate()}
-                            onComplete={() => completeMeetingMutation.mutate()}
+                            onComplete={() => setShowRatingModal(true)}
                             isControlLoading={startMeetingMutation.isPending || pauseMeetingMutation.isPending || resumeMeetingMutation.isPending || completeMeetingMutation.isPending}
                             className="md:hidden"
                           />
@@ -915,6 +919,21 @@ export default function MeetingRoomPage() {
             </div>
           </main>
       </div>
+      
+      {/* Meeting Rating Modal - Required before completing meeting */}
+      {user && meetingId && (
+        <MeetingRatingModal
+          meetingId={meetingId}
+          currentUserId={user.id}
+          isOpen={showRatingModal}
+          onClose={() => setShowRatingModal(false)}
+          onComplete={() => {
+            setShowRatingModal(false);
+            completeMeetingMutation.mutate();
+          }}
+          isCompleting={completeMeetingMutation.isPending}
+        />
+      )}
     </div>
   );
 }
