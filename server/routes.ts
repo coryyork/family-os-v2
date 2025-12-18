@@ -11056,6 +11056,280 @@ When users ask about their metrics, KPIs, measurables, or performance data:
     }
   });
 
+  // ====================================================================
+  // MEETING AGENDA MANAGEMENT
+  // ====================================================================
+
+  // Get all agendas for a team
+  app.get("/api/teams/:teamId/meeting-agendas", requireAuth, async (req, res, next) => {
+    try {
+      const { teamId } = req.params;
+      const userId = req.user!.id;
+      
+      if (!await checkUserAccessToTeam(userId, teamId, req.user!.companyId)) {
+        return res.status(403).json({ message: "Access denied to this team" });
+      }
+      
+      const agendas = await storage.getMeetingAgendas(teamId);
+      res.json(agendas);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Get specific agenda by ID
+  app.get("/api/meeting-agendas/:agendaId", requireAuth, async (req, res, next) => {
+    try {
+      const { agendaId } = req.params;
+      const agenda = await storage.getMeetingAgendaById(agendaId);
+      
+      if (!agenda) {
+        return res.status(404).json({ message: "Agenda not found" });
+      }
+      
+      res.json(agenda);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Get default agenda for a team
+  app.get("/api/teams/:teamId/meeting-agendas/default", requireAuth, async (req, res, next) => {
+    try {
+      const { teamId } = req.params;
+      const userId = req.user!.id;
+      
+      if (!await checkUserAccessToTeam(userId, teamId, req.user!.companyId)) {
+        return res.status(403).json({ message: "Access denied to this team" });
+      }
+      
+      const agenda = await storage.getDefaultMeetingAgenda(teamId);
+      res.json(agenda || null);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Create a new agenda
+  app.post("/api/teams/:teamId/meeting-agendas", requireAuth, async (req, res, next) => {
+    try {
+      const { teamId } = req.params;
+      const userId = req.user!.id;
+      
+      if (!await checkUserAccessToTeam(userId, teamId, req.user!.companyId)) {
+        return res.status(403).json({ message: "Access denied to this team" });
+      }
+      
+      const { name, description, isDefault } = req.body;
+      
+      const agenda = await storage.createMeetingAgenda(
+        { teamId, name, description, isDefault: isDefault || false },
+        userId
+      );
+      
+      res.status(201).json(agenda);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Update an agenda
+  app.patch("/api/meeting-agendas/:agendaId", requireAuth, async (req, res, next) => {
+    try {
+      const { agendaId } = req.params;
+      const updates = req.body;
+      
+      const agenda = await storage.updateMeetingAgenda(agendaId, updates);
+      res.json(agenda);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Delete an agenda
+  app.delete("/api/meeting-agendas/:agendaId", requireAuth, async (req, res, next) => {
+    try {
+      const { agendaId } = req.params;
+      await storage.deleteMeetingAgenda(agendaId);
+      res.status(204).send();
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Set default agenda for a team
+  app.post("/api/teams/:teamId/meeting-agendas/:agendaId/set-default", requireAuth, async (req, res, next) => {
+    try {
+      const { teamId, agendaId } = req.params;
+      const userId = req.user!.id;
+      
+      if (!await checkUserAccessToTeam(userId, teamId, req.user!.companyId)) {
+        return res.status(403).json({ message: "Access denied to this team" });
+      }
+      
+      await storage.setDefaultMeetingAgenda(teamId, agendaId);
+      res.json({ success: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // ====================================================================
+  // MEETING AGENDA SECTION MANAGEMENT
+  // ====================================================================
+
+  // Add a section to an agenda
+  app.post("/api/meeting-agendas/:agendaId/sections", requireAuth, async (req, res, next) => {
+    try {
+      const { agendaId } = req.params;
+      const { name, description, durationMinutes, sortOrder } = req.body;
+      
+      const section = await storage.createMeetingAgendaSection({
+        agendaId,
+        name,
+        description,
+        durationMinutes: durationMinutes || 5,
+        sortOrder: sortOrder || 0
+      });
+      
+      res.status(201).json(section);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Update a section
+  app.patch("/api/meeting-agenda-sections/:sectionId", requireAuth, async (req, res, next) => {
+    try {
+      const { sectionId } = req.params;
+      const updates = req.body;
+      
+      const section = await storage.updateMeetingAgendaSection(sectionId, updates);
+      res.json(section);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Delete a section
+  app.delete("/api/meeting-agenda-sections/:sectionId", requireAuth, async (req, res, next) => {
+    try {
+      const { sectionId } = req.params;
+      await storage.deleteMeetingAgendaSection(sectionId);
+      res.status(204).send();
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Reorder sections
+  app.post("/api/meeting-agendas/:agendaId/sections/reorder", requireAuth, async (req, res, next) => {
+    try {
+      const { agendaId } = req.params;
+      const { sectionIds } = req.body;
+      
+      if (!Array.isArray(sectionIds)) {
+        return res.status(400).json({ message: "sectionIds must be an array" });
+      }
+      
+      await storage.reorderMeetingAgendaSections(agendaId, sectionIds);
+      res.json({ success: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // ====================================================================
+  // MEETING ATTENDEE FEEDBACK/RATINGS
+  // ====================================================================
+
+  // Get all feedback for a meeting
+  app.get("/api/meetings/:meetingId/feedback", requireAuth, async (req, res, next) => {
+    try {
+      const { meetingId } = req.params;
+      const feedback = await storage.getMeetingFeedback(meetingId);
+      res.json(feedback);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Submit feedback for a meeting
+  app.post("/api/meetings/:meetingId/feedback", requireAuth, async (req, res, next) => {
+    try {
+      const { meetingId } = req.params;
+      const userId = req.user!.id;
+      const { rating, notes, isAbsent } = req.body;
+      
+      if (!isAbsent && (rating === undefined || rating === null)) {
+        return res.status(400).json({ message: "Rating is required unless marked absent" });
+      }
+      
+      if (!isAbsent && (rating < 1 || rating > 10)) {
+        return res.status(400).json({ message: "Rating must be between 1 and 10" });
+      }
+      
+      const feedback = await storage.submitMeetingFeedback({
+        meetingId,
+        userId,
+        rating: isAbsent ? null : rating,
+        notes: notes || null,
+        isAbsent: isAbsent || false
+      });
+      
+      res.status(201).json(feedback);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Mark attendee as absent
+  app.post("/api/meetings/:meetingId/attendees/:userId/absent", requireAuth, async (req, res, next) => {
+    try {
+      const { meetingId, userId } = req.params;
+      const feedback = await storage.markAttendeeAbsent(meetingId, userId);
+      res.json(feedback);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Get average rating for a meeting
+  app.get("/api/meetings/:meetingId/average-rating", requireAuth, async (req, res, next) => {
+    try {
+      const { meetingId } = req.params;
+      const averageRating = await storage.getMeetingAverageRating(meetingId);
+      res.json({ averageRating });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Check if all attendees have submitted feedback (for blocking meeting completion)
+  app.get("/api/meetings/:meetingId/feedback-status", requireAuth, async (req, res, next) => {
+    try {
+      const { meetingId } = req.params;
+      
+      // Get all attendees and all feedback
+      const [attendees, feedback] = await Promise.all([
+        storage.getMeetingAttendees(meetingId),
+        storage.getMeetingFeedback(meetingId)
+      ]);
+      
+      const feedbackUserIds = new Set(feedback.map(f => f.userId));
+      const missingFeedback = attendees.filter(a => !feedbackUserIds.has(a.userId));
+      
+      res.json({
+        totalAttendees: attendees.length,
+        feedbackReceived: feedback.length,
+        allFeedbackSubmitted: missingFeedback.length === 0,
+        missingFeedback: missingFeedback.map(a => ({ userId: a.userId, name: a.user.name }))
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // 6. TEAM DATA INTEGRATION ENDPOINT
   app.get("/api/teams/:teamId/meeting-data", requireAuth, async (req, res, next) => {
     try {
