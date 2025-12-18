@@ -3,7 +3,7 @@ import {
   goalComments, goalTodos, goalIssues, goalMilestones, goalFiles, issueFiles, todoFiles, teamActivities, activityLikes, activityComments, userWorldClocks,
   todoActivities, todoComments, issueActivities, issueComments, timeEntries, scorecards, scorecardLineItems, scorecardLineItemAssignments, scorecardEntries, headlines,
   orgChartSeats, orgChartRoles, aiKnowledgeItems, aiKnowledgeItemTeams, aiKnowledgeFiles, aiSettings, aiConversations, googleCalendarConnections,
-  inboundEmailEvents, meetingTypes, meetings, meetingSessions, meetingAttendees,
+  inboundEmailEvents, meetingTypes, meetings, meetingSessions, meetingAttendees, meetingAgendas, meetingAgendaSections, meetingAttendeeFeedback,
   visionMaps, visionAnnuals, visionAnnualGoalSlots, visionQuarterlies, visionQuarterlyGoalSlots, dailyPulseReports,
   processMaps, processStages, processMapTeams, walletPassRegistrations,
   activityRingChallenges, activityRingChallengeDays, activityRingTrophies,
@@ -58,6 +58,9 @@ import {
   type Meeting, type InsertMeeting,
   type MeetingSession, type InsertMeetingSession,
   type MeetingAttendee, type InsertMeetingAttendee,
+  type MeetingAgenda, type InsertMeetingAgenda,
+  type MeetingAgendaSection, type InsertMeetingAgendaSection,
+  type MeetingAttendeeFeedback, type InsertMeetingAttendeeFeedback,
   type VisionMap, type InsertVisionMap,
   type VisionAnnual, type InsertVisionAnnual,
   type VisionAnnualGoalSlot, type InsertVisionAnnualGoalSlot,
@@ -552,6 +555,27 @@ export interface IStorage {
   // Meeting Analytics and History methods
   getMeetingHistory(teamId: string, limit?: number): Promise<(Meeting & { meetingType: MeetingType; createdBy: Pick<User, 'id' | 'name'> })[]>;
   getMeetingStats(teamId: string, dateRange?: { start: Date; end: Date; }): Promise<{ totalMeetings: number; averageDuration: number; completionRate: number; attendanceRate: number; }>;
+
+  // Meeting Agenda methods
+  getMeetingAgendas(teamId: string): Promise<(MeetingAgenda & { sections: MeetingAgendaSection[] })[]>;
+  getMeetingAgendaById(id: string): Promise<(MeetingAgenda & { sections: MeetingAgendaSection[] }) | undefined>;
+  getDefaultMeetingAgenda(teamId: string): Promise<(MeetingAgenda & { sections: MeetingAgendaSection[] }) | undefined>;
+  createMeetingAgenda(data: InsertMeetingAgenda, createdBy: string): Promise<MeetingAgenda>;
+  updateMeetingAgenda(id: string, updates: Partial<InsertMeetingAgenda>): Promise<MeetingAgenda>;
+  deleteMeetingAgenda(id: string): Promise<void>;
+  setDefaultMeetingAgenda(teamId: string, agendaId: string): Promise<void>;
+
+  // Meeting Agenda Section methods
+  createMeetingAgendaSection(data: InsertMeetingAgendaSection): Promise<MeetingAgendaSection>;
+  updateMeetingAgendaSection(id: string, updates: Partial<InsertMeetingAgendaSection>): Promise<MeetingAgendaSection>;
+  deleteMeetingAgendaSection(id: string): Promise<void>;
+  reorderMeetingAgendaSections(agendaId: string, sectionIds: string[]): Promise<void>;
+
+  // Meeting Attendee Feedback methods
+  getMeetingFeedback(meetingId: string): Promise<(MeetingAttendeeFeedback & { user: Pick<User, 'id' | 'name'> })[]>;
+  submitMeetingFeedback(data: InsertMeetingAttendeeFeedback): Promise<MeetingAttendeeFeedback>;
+  markAttendeeAbsent(meetingId: string, userId: string): Promise<MeetingAttendeeFeedback>;
+  getMeetingAverageRating(meetingId: string): Promise<number | null>;
 
   // Team Meeting Data Integration methods
   getTeamMeetingData(teamId: string): Promise<{ goals: Goal[]; todos: Todo[]; scorecards: any[]; headlines: Headline[]; teamStats: any; }>;
@@ -7677,6 +7701,191 @@ export class DatabaseStorage implements IStorage {
       completionRate: Math.round(completionRate * 100) / 100,
       attendanceRate: Math.round(attendanceRate * 100) / 100
     };
+  }
+
+  // Meeting Agenda methods
+  async getMeetingAgendas(teamId: string): Promise<(MeetingAgenda & { sections: MeetingAgendaSection[] })[]> {
+    const agendas = await db
+      .select()
+      .from(meetingAgendas)
+      .where(eq(meetingAgendas.teamId, teamId))
+      .orderBy(desc(meetingAgendas.isDefault), asc(meetingAgendas.name));
+
+    const agendasWithSections = await Promise.all(
+      agendas.map(async (agenda) => {
+        const sections = await db
+          .select()
+          .from(meetingAgendaSections)
+          .where(eq(meetingAgendaSections.agendaId, agenda.id))
+          .orderBy(asc(meetingAgendaSections.sortOrder));
+        return { ...agenda, sections };
+      })
+    );
+
+    return agendasWithSections;
+  }
+
+  async getMeetingAgendaById(id: string): Promise<(MeetingAgenda & { sections: MeetingAgendaSection[] }) | undefined> {
+    const [agenda] = await db
+      .select()
+      .from(meetingAgendas)
+      .where(eq(meetingAgendas.id, id));
+
+    if (!agenda) return undefined;
+
+    const sections = await db
+      .select()
+      .from(meetingAgendaSections)
+      .where(eq(meetingAgendaSections.agendaId, id))
+      .orderBy(asc(meetingAgendaSections.sortOrder));
+
+    return { ...agenda, sections };
+  }
+
+  async getDefaultMeetingAgenda(teamId: string): Promise<(MeetingAgenda & { sections: MeetingAgendaSection[] }) | undefined> {
+    const [agenda] = await db
+      .select()
+      .from(meetingAgendas)
+      .where(and(eq(meetingAgendas.teamId, teamId), eq(meetingAgendas.isDefault, true)));
+
+    if (!agenda) return undefined;
+
+    const sections = await db
+      .select()
+      .from(meetingAgendaSections)
+      .where(eq(meetingAgendaSections.agendaId, agenda.id))
+      .orderBy(asc(meetingAgendaSections.sortOrder));
+
+    return { ...agenda, sections };
+  }
+
+  async createMeetingAgenda(data: InsertMeetingAgenda, createdBy: string): Promise<MeetingAgenda> {
+    const [agenda] = await db
+      .insert(meetingAgendas)
+      .values({ ...data, createdBy })
+      .returning();
+    return agenda;
+  }
+
+  async updateMeetingAgenda(id: string, updates: Partial<InsertMeetingAgenda>): Promise<MeetingAgenda> {
+    const [agenda] = await db
+      .update(meetingAgendas)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(meetingAgendas.id, id))
+      .returning();
+    return agenda;
+  }
+
+  async deleteMeetingAgenda(id: string): Promise<void> {
+    await db.delete(meetingAgendas).where(eq(meetingAgendas.id, id));
+  }
+
+  async setDefaultMeetingAgenda(teamId: string, agendaId: string): Promise<void> {
+    // First, unset any existing default for this team
+    await db
+      .update(meetingAgendas)
+      .set({ isDefault: false })
+      .where(eq(meetingAgendas.teamId, teamId));
+
+    // Then set the new default
+    await db
+      .update(meetingAgendas)
+      .set({ isDefault: true })
+      .where(eq(meetingAgendas.id, agendaId));
+  }
+
+  // Meeting Agenda Section methods
+  async createMeetingAgendaSection(data: InsertMeetingAgendaSection): Promise<MeetingAgendaSection> {
+    const [section] = await db
+      .insert(meetingAgendaSections)
+      .values(data)
+      .returning();
+    return section;
+  }
+
+  async updateMeetingAgendaSection(id: string, updates: Partial<InsertMeetingAgendaSection>): Promise<MeetingAgendaSection> {
+    const [section] = await db
+      .update(meetingAgendaSections)
+      .set(updates)
+      .where(eq(meetingAgendaSections.id, id))
+      .returning();
+    return section;
+  }
+
+  async deleteMeetingAgendaSection(id: string): Promise<void> {
+    await db.delete(meetingAgendaSections).where(eq(meetingAgendaSections.id, id));
+  }
+
+  async reorderMeetingAgendaSections(agendaId: string, sectionIds: string[]): Promise<void> {
+    await Promise.all(
+      sectionIds.map((id, index) =>
+        db
+          .update(meetingAgendaSections)
+          .set({ sortOrder: index })
+          .where(and(eq(meetingAgendaSections.id, id), eq(meetingAgendaSections.agendaId, agendaId)))
+      )
+    );
+  }
+
+  // Meeting Attendee Feedback methods
+  async getMeetingFeedback(meetingId: string): Promise<(MeetingAttendeeFeedback & { user: Pick<User, 'id' | 'name'> })[]> {
+    const results = await db
+      .select({
+        feedback: meetingAttendeeFeedback,
+        user: {
+          id: users.id,
+          name: users.name
+        }
+      })
+      .from(meetingAttendeeFeedback)
+      .innerJoin(users, eq(meetingAttendeeFeedback.userId, users.id))
+      .where(eq(meetingAttendeeFeedback.meetingId, meetingId));
+
+    return results.map(({ feedback, user }) => ({ ...feedback, user }));
+  }
+
+  async submitMeetingFeedback(data: InsertMeetingAttendeeFeedback): Promise<MeetingAttendeeFeedback> {
+    // Upsert - update if exists, insert if not
+    const existing = await db
+      .select()
+      .from(meetingAttendeeFeedback)
+      .where(and(
+        eq(meetingAttendeeFeedback.meetingId, data.meetingId),
+        eq(meetingAttendeeFeedback.userId, data.userId)
+      ));
+
+    if (existing.length > 0) {
+      const [feedback] = await db
+        .update(meetingAttendeeFeedback)
+        .set({ rating: data.rating, notes: data.notes, isAbsent: data.isAbsent, submittedAt: new Date() })
+        .where(eq(meetingAttendeeFeedback.id, existing[0].id))
+        .returning();
+      return feedback;
+    }
+
+    const [feedback] = await db
+      .insert(meetingAttendeeFeedback)
+      .values(data)
+      .returning();
+    return feedback;
+  }
+
+  async markAttendeeAbsent(meetingId: string, userId: string): Promise<MeetingAttendeeFeedback> {
+    return this.submitMeetingFeedback({ meetingId, userId, isAbsent: true, rating: null });
+  }
+
+  async getMeetingAverageRating(meetingId: string): Promise<number | null> {
+    const feedback = await db
+      .select({ rating: meetingAttendeeFeedback.rating })
+      .from(meetingAttendeeFeedback)
+      .where(and(
+        eq(meetingAttendeeFeedback.meetingId, meetingId),
+        eq(meetingAttendeeFeedback.isAbsent, false)
+      ));
+
+    const ratings = feedback.filter(f => f.rating !== null).map(f => f.rating as number);
+    if (ratings.length === 0) return null;
+    return ratings.reduce((sum, r) => sum + r, 0) / ratings.length;
   }
 
   // Default Meeting Type Creation
