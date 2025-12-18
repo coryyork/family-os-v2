@@ -67,6 +67,22 @@ interface AgendaSection {
   notes?: string;
 }
 
+interface MeetingAgendaTemplate {
+  id: string;
+  teamId: string;
+  name: string;
+  description: string | null;
+  isDefault: boolean;
+  sections: {
+    id: string;
+    agendaId: string;
+    name: string;
+    description: string | null;
+    durationMinutes: number;
+    sortOrder: number;
+  }[];
+}
+
 export function AgendaSidebar({ meeting, sectionTimings = [], className = "", currentViewSection, onSectionChange, isMobileOpen = false, onMobileClose, onStart, onPause, onResume, onComplete, isControlLoading = false }: AgendaSidebarProps) {
   const { toast } = useToast();
   const [sectionTimers, setSectionTimers] = useState<SectionTimers>({});
@@ -80,8 +96,14 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
     enabled: !!meeting.id
   });
 
-  // COMPLETE Weekly Pulse template (7 sections) if no sessions exist
-  const defaultAgenda: AgendaSection[] = [
+  // Fetch team's default agenda template (for when no sessions exist yet)
+  const { data: teamDefaultAgenda } = useQuery<MeetingAgendaTemplate | null>({
+    queryKey: ["/api/teams", meeting.teamId, "meeting-agendas", "default"],
+    enabled: !!meeting.teamId && sessions.length === 0
+  });
+
+  // COMPLETE Weekly Pulse template (7 sections) if no sessions exist and no custom template
+  const hardcodedDefaultAgenda: AgendaSection[] = [
     { id: "segue", name: "Segue", plannedDuration: 5, order: 1, status: "pending" },
     { id: "scorecard", name: "Scorecard Review", plannedDuration: 5, order: 2, status: "pending" },
     { id: "goals", name: "Goals Review", plannedDuration: 5, order: 3, status: "pending" },
@@ -90,6 +112,18 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
     { id: "ids", name: "IDS (Issues/Discussions)", plannedDuration: 60, order: 6, status: "pending" },
     { id: "conclude", name: "Conclude", plannedDuration: 5, order: 7, status: "pending" }
   ];
+
+  // Use team's custom agenda template if available, otherwise use hardcoded default
+  const defaultAgenda: AgendaSection[] = teamDefaultAgenda?.sections?.length 
+    ? teamDefaultAgenda.sections.map((section, index) => ({
+        id: section.id,
+        name: section.name,
+        plannedDuration: section.durationMinutes,
+        order: section.sortOrder,
+        status: "pending" as const,
+        notes: section.description || ""
+      }))
+    : hardcodedDefaultAgenda;
 
   // Convert sessions to agenda sections or use default
   const baseAgendaSections: AgendaSection[] = sessions.length > 0 
