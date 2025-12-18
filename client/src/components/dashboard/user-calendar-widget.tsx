@@ -326,7 +326,7 @@ export default function UserCalendarWidget() {
       });
     }
     
-    // Add todos (prioritize due dates)
+    // Add todos - only those with due dates appear on calendar
     calendarData.todos?.forEach(todo => {
       if (todo.dueDate) {
         events.push({
@@ -335,16 +335,6 @@ export default function UserCalendarWidget() {
           type: 'todo',
           date: parseEventDate(todo.dueDate),
           dueDate: todo.dueDate,
-          priority: todo.priority,
-          status: todo.status
-        });
-      } else if (todo.startDate) {
-        events.push({
-          id: `todo-start-${todo.id}`,
-          title: todo.title,
-          type: 'todo', 
-          date: parseEventDate(todo.startDate),
-          startDate: todo.startDate,
           priority: todo.priority,
           status: todo.status
         });
@@ -563,29 +553,6 @@ export default function UserCalendarWidget() {
       
       return false;
     });
-    
-    // For today's view, add undated active todos as synthetic events
-    if (isToday && calendarData?.todos) {
-      const undatedTodos = calendarData.todos.filter(todo => 
-        !todo.dueDate && !todo.startDate && todo.status !== 'completed'
-      );
-      
-      undatedTodos.forEach(todo => {
-        // Create synthetic calendar events for undated todos (positioned at noon)
-        const noonToday = new Date(today);
-        noonToday.setHours(12, 0, 0, 0);
-        
-        filtered.push({
-          id: `todo-undated-${todo.id}`,
-          title: `${todo.title} (no due date)`,
-          type: 'todo',
-          date: noonToday,
-          priority: todo.priority,
-          status: todo.status,
-          isUndated: true // Flag to identify synthetic events
-        });
-      });
-    }
     
     return filtered.sort((a, b) => a.date.getTime() - b.date.getTime());
   };
