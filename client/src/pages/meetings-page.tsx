@@ -10,7 +10,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Separator } from "@/components/ui/separator";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
-import { Video, Play, Calendar, Users, Clock, MoreHorizontal, Square } from "lucide-react";
+import { Video, Play, Calendar, Users, Clock, MoreHorizontal, Square, Settings2 } from "lucide-react";
+import { AgendaManager } from "@/components/meetings/agenda-manager";
 import { format, isValid } from "date-fns";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -349,6 +350,21 @@ export default function MeetingsPage() {
                         <Calendar className="h-4 w-4 sm:mr-2" />
                         <span className="hidden sm:inline text-sm">Schedule</span>
                       </Button>
+                      {!isAllTeams && selectedTeamId && (
+                        <AgendaManager 
+                          teamId={selectedTeamId}
+                          trigger={
+                            <Button 
+                              variant="outline"
+                              className="touch-manipulation min-h-[44px]"
+                              data-testid="button-manage-agendas"
+                            >
+                              <Settings2 className="h-4 w-4 sm:mr-2" />
+                              <span className="hidden sm:inline text-sm">Agendas</span>
+                            </Button>
+                          }
+                        />
+                      )}
                     </div>
                   </div>
                 </div>
