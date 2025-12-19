@@ -3064,3 +3064,39 @@ export type DraftOrgChartSeat = typeof draftOrgChartSeats.$inferSelect;
 export type InsertDraftOrgChartSeat = z.infer<typeof insertDraftOrgChartSeatSchema>;
 export type DraftOrgChartRole = typeof draftOrgChartRoles.$inferSelect;
 export type InsertDraftOrgChartRole = z.infer<typeof insertDraftOrgChartRoleSchema>;
+
+// Draft User Shares - for sharing drafts with internal organization users
+export const draftUserShares = pgTable("draft_user_shares", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  draftId: varchar("draft_id").references(() => accountabilityChartDrafts.id, { onDelete: "cascade" }).notNull(),
+  userId: varchar("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+  sharedById: varchar("shared_by_id").references(() => users.id).notNull(),
+  permission: text("permission").notNull().default("view"), // 'view' or 'edit'
+  sharedAt: timestamp("shared_at").defaultNow(),
+});
+
+// Draft User Shares Relations
+export const draftUserSharesRelations = relations(draftUserShares, ({ one }) => ({
+  draft: one(accountabilityChartDrafts, {
+    fields: [draftUserShares.draftId],
+    references: [accountabilityChartDrafts.id],
+  }),
+  user: one(users, {
+    fields: [draftUserShares.userId],
+    references: [users.id],
+  }),
+  sharedBy: one(users, {
+    fields: [draftUserShares.sharedById],
+    references: [users.id],
+  }),
+}));
+
+// Draft User Shares Schema
+export const insertDraftUserShareSchema = createInsertSchema(draftUserShares).omit({
+  id: true,
+  sharedAt: true,
+});
+
+// Draft User Shares Types
+export type DraftUserShare = typeof draftUserShares.$inferSelect;
+export type InsertDraftUserShare = z.infer<typeof insertDraftUserShareSchema>;
