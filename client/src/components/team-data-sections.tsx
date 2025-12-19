@@ -76,9 +76,19 @@ interface TeamMeetingData {
 export function TeamDataSections({ meeting, section }: TeamDataSectionsProps) {
   // Fetch team data for meeting context
   const { data: teamData, isLoading: teamDataLoading, error } = useQuery<TeamMeetingData>({
-    queryKey: [`/api/teams/${meeting.teamId}/meeting-data`],
+    queryKey: ["/api/teams", meeting.teamId, "meeting-data"],
     enabled: !!meeting.teamId
   });
+  
+  // Debug logging for issues section
+  if (section === "issues") {
+    console.log("🔍 IssuesSection Debug:", {
+      teamDataLoading,
+      hasTeamData: !!teamData,
+      issuesCount: teamData?.issues?.length || 0,
+      issues: teamData?.issues
+    });
+  }
 
 
   if (teamDataLoading) {
