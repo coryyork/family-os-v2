@@ -510,7 +510,27 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
   const handleStartSection = (section: AgendaSection) => {
     // Let the meeting room page handle section timing to avoid conflicts
     if (onSectionChange) {
-      const contentMap: Record<string, string> = {
+      // Map section names to view sections (handles both default and database session names)
+      const sectionNameToView: Record<string, string> = {
+        "Segue": "overview",
+        "Segue (Wins)": "overview",
+        "Scorecard": "scorecard",
+        "Scorecard Review": "scorecard",
+        "Goals": "goals",
+        "Goals Review": "goals",
+        "Headlines": "headlines",
+        "To-Do List": "todos",
+        "ToDos": "todos",
+        "Todos": "todos",
+        "IDS": "issues",
+        "IDS (Issues)": "issues",
+        "IDS (Issues/Discussions)": "issues",
+        "IDS (Identify, Discuss, Solve)": "issues",
+        "Conclude": "overview"
+      };
+      
+      // Also support legacy ID-based lookup for hardcoded default agenda
+      const idToView: Record<string, string> = {
         "segue": "overview",
         "scorecard": "scorecard",
         "goals": "goals",
@@ -519,7 +539,9 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
         "ids": "issues",
         "conclude": "overview"
       };
-      const viewSection = contentMap[section.id] || "overview";
+      
+      // Try name first, then ID, then default to overview
+      const viewSection = sectionNameToView[section.name] || idToView[section.id] || "overview";
       onSectionChange(viewSection);
     }
   };

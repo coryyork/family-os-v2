@@ -174,6 +174,7 @@ export default function MeetingRoomPage() {
       const normalizeToKey = (sessionName: string): string => {
         const nameMap: Record<string, string> = {
           "Segue": "segue",
+          "Segue (Wins)": "segue",
           "Scorecard": "scorecard",
           "Scorecard Review": "scorecard",
           "Goals": "goals",
@@ -181,8 +182,11 @@ export default function MeetingRoomPage() {
           "Headlines": "headlines",
           "To-Do List": "todos",
           "ToDos": "todos",
+          "Todos": "todos",
+          "IDS": "ids",
           "IDS (Issues/Discussions)": "ids",
           "IDS (Issues)": "ids",
+          "IDS (Identify, Discuss, Solve)": "ids",
           "Conclude": "conclude"
         };
         
