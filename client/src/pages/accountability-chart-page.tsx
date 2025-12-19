@@ -389,13 +389,13 @@ export default function AccountabilityChartPage() {
         {/* Connection line from parent (except for root seats) */}
         {level > 0 && (
           <div className="flex flex-col items-center">
-            <div className="w-px h-6 bg-border"></div>
-            <div className="w-2 h-2 bg-foreground rounded-full mb-2"></div>
+            <div className="w-px h-3 bg-border"></div>
+            <div className="w-1.5 h-1.5 bg-foreground rounded-full mb-1"></div>
           </div>
         )}
         
         {/* Seat Card - Compact Design */}
-        <Card className={`relative w-48 shadow-sm border-border ${isEditMode ? 'hover:shadow-md cursor-pointer transition-all duration-200' : ''} mb-4`}>
+        <Card className={`relative w-48 shadow-sm border-border ${isEditMode ? 'hover:shadow-md cursor-pointer transition-all duration-200' : ''} mb-1`}>
           {/* Edit/Menu Icons - More compact */}
           {isEditMode && (
             <div className="absolute top-1 right-1 flex space-x-0.5 z-10">
@@ -556,7 +556,7 @@ export default function AccountabilityChartPage() {
         {seat.childSeats && seat.childSeats.length > 0 && !isSeatCollapsed(seat.id) && (
           <div className="flex flex-col items-center animate-in slide-in-from-top-2 duration-300">
             {/* Downward connection line */}
-            <div className="w-px h-4 bg-border"></div>
+            <div className="w-px h-2 bg-border"></div>
             
             {/* Child seats container - Tighter gap */}
             <div className="flex gap-3 justify-center overflow-x-auto min-w-0">
@@ -677,7 +677,7 @@ export default function AccountabilityChartPage() {
             </div>
           ) : (
             <div 
-              className="flex flex-col items-center space-y-8 py-8 transition-transform duration-200 origin-top"
+              className="flex flex-col items-center space-y-3 py-4 transition-transform duration-200 origin-top"
               style={{ transform: `scale(${zoomLevel})` }}
             >
               {hierarchicalSeats.map((seat, index) => renderSeatCard(seat, 0, index === hierarchicalSeats.length - 1))}
