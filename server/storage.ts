@@ -7680,20 +7680,22 @@ export class DatabaseStorage implements IStorage {
       .where(eq(meetingSessions.meetingId, meetingId))
       .orderBy(meetingSessions.sectionOrder);
 
-    // Map session names to section keys
-    const sectionKeyMap: Record<string, string> = {
-      'Segue': 'segue',
-      'Scorecard': 'scorecard',  // Changed from 'Scorecard Review'
-      'Goals': 'goals',  // Changed from 'Goals Review'
-      'Headlines': 'headlines',
-      'ToDos': 'todos',  // Changed from 'To-Do List'
-      'IDS (Issues)': 'ids',  // Changed from 'IDS (Issues/Discussions)'
-      'Conclude': 'conclude',
-      'Overview': 'overview'
+    // Map session names to section keys - supports variations like "Segue (Wins)" -> "segue"
+    const getSectionKey = (sectionName: string): string => {
+      const normalized = sectionName.toLowerCase();
+      if (normalized.startsWith('segue')) return 'segue';
+      if (normalized.startsWith('scorecard')) return 'scorecard';
+      if (normalized.startsWith('goals') || normalized === 'goals') return 'goals';
+      if (normalized.startsWith('headlines')) return 'headlines';
+      if (normalized.startsWith('todo') || normalized.startsWith('to-do')) return 'todos';
+      if (normalized.startsWith('ids') || normalized.includes('identify')) return 'ids';
+      if (normalized.startsWith('conclude')) return 'conclude';
+      if (normalized.startsWith('overview')) return 'overview';
+      return normalized;
     };
 
     return sessions.map(session => ({
-      sectionKey: sectionKeyMap[session.sectionName] || session.sectionName.toLowerCase(),
+      sectionKey: getSectionKey(session.sectionName),
       totalMs: session.totalMs || 0,
       plannedDurationMin: session.plannedDuration,
       status: session.status ?? 'pending',
@@ -7739,8 +7741,9 @@ export class DatabaseStorage implements IStorage {
       throw new Error('Cannot enter section: meeting is not in progress');
     }
 
-    // Find existing session or create new one
-    const [existingSession] = await db
+    // Find existing session - use ILIKE pattern to match variations like "Segue (Wins)" for "Segue"
+    // First try exact match, then try pattern match
+    let existingSession = await db
       .select()
       .from(meetingSessions)
       .where(
@@ -7748,7 +7751,22 @@ export class DatabaseStorage implements IStorage {
           eq(meetingSessions.meetingId, meetingId),
           eq(meetingSessions.sectionName, sessionName)
         )
-      );
+      )
+      .then(rows => rows[0]);
+
+    // If no exact match, try pattern match (e.g., "Segue" matches "Segue (Wins)")
+    if (!existingSession) {
+      existingSession = await db
+        .select()
+        .from(meetingSessions)
+        .where(
+          and(
+            eq(meetingSessions.meetingId, meetingId),
+            sql`${meetingSessions.sectionName} ILIKE ${sessionName + '%'}`
+          )
+        )
+        .then(rows => rows[0]);
+    }
 
     if (existingSession) {
       // If already in progress, do nothing
@@ -7768,20 +7786,10 @@ export class DatabaseStorage implements IStorage {
 
       return updatedSession;
     } else {
-      // Create new session (upsert)
-      const [newSession] = await db
-        .insert(meetingSessions)
-        .values({
-          meetingId,
-          sectionName: sessionName,  // Use the mapped session name
-          sectionOrder: 0, // Default order, can be updated later
-          status: 'in_progress',
-          lastStartedAt: now,
-          totalMs: 0
-        })
-        .returning();
-
-      return newSession;
+      // CRITICAL: Do NOT create new sessions - only update existing ones from the agenda
+      // If session doesn't exist, log a warning and throw an error
+      console.warn(`⚠️ No session found for section "${sessionName}" in meeting ${meetingId}. Check agenda template.`);
+      throw new Error(`Session not found for section: ${sectionKey}. Please ensure the meeting has an agenda configured.`);
     }
   }
 
@@ -7809,8 +7817,9 @@ export class DatabaseStorage implements IStorage {
 
     const sessionName = sectionNameMap[normalizedKey] || normalizedKey;
 
-    // Find existing session
-    const [existingSession] = await db
+    // Find existing session - use ILIKE pattern to match variations like "Segue (Wins)" for "Segue"
+    // First try exact match, then try pattern match
+    let existingSession = await db
       .select()
       .from(meetingSessions)
       .where(
@@ -7818,7 +7827,22 @@ export class DatabaseStorage implements IStorage {
           eq(meetingSessions.meetingId, meetingId),
           eq(meetingSessions.sectionName, sessionName)
         )
-      );
+      )
+      .then(rows => rows[0]);
+
+    // If no exact match, try pattern match (e.g., "Segue" matches "Segue (Wins)")
+    if (!existingSession) {
+      existingSession = await db
+        .select()
+        .from(meetingSessions)
+        .where(
+          and(
+            eq(meetingSessions.meetingId, meetingId),
+            sql`${meetingSessions.sectionName} ILIKE ${sessionName + '%'}`
+          )
+        )
+        .then(rows => rows[0]);
+    }
 
     if (!existingSession) {
       throw new Error(`Session not found for section: ${sectionKey}`);
