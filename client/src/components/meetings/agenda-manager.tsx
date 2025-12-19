@@ -47,7 +47,92 @@ import {
   useSortable,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { GripVertical, Plus, Trash2, Clock, Settings2, Star, Edit2, Save, X } from "lucide-react";
+import { 
+  GripVertical, Plus, Trash2, Clock, Settings2, Star, Edit2, Save, X,
+  MessageCircle, Target, BarChart3, Newspaper, AlertCircle, CheckSquare, Flag, Pencil
+} from "lucide-react";
+
+// Block type for standard meeting sections
+type BlockType = "segue" | "scorecard" | "goals" | "headlines" | "issues" | "todos" | "conclude" | "custom";
+
+// Standard blocks catalog - predefined meeting blocks that link to app sections
+const STANDARD_BLOCKS: {
+  type: BlockType;
+  name: string;
+  description: string;
+  defaultDuration: number;
+  icon: React.ReactNode;
+  color: string;
+}[] = [
+  {
+    type: "segue",
+    name: "Segue",
+    description: "Personal and professional check-in to start the meeting",
+    defaultDuration: 5,
+    icon: <MessageCircle className="h-4 w-4" />,
+    color: "bg-blue-500/10 text-blue-600 dark:text-blue-400",
+  },
+  {
+    type: "scorecard",
+    name: "Scorecard",
+    description: "Review weekly metrics and measurables",
+    defaultDuration: 5,
+    icon: <BarChart3 className="h-4 w-4" />,
+    color: "bg-green-500/10 text-green-600 dark:text-green-400",
+  },
+  {
+    type: "goals",
+    name: "Goals",
+    description: "Review quarterly goals and progress",
+    defaultDuration: 5,
+    icon: <Target className="h-4 w-4" />,
+    color: "bg-purple-500/10 text-purple-600 dark:text-purple-400",
+  },
+  {
+    type: "headlines",
+    name: "Headlines",
+    description: "Share important news and updates",
+    defaultDuration: 5,
+    icon: <Newspaper className="h-4 w-4" />,
+    color: "bg-amber-500/10 text-amber-600 dark:text-amber-400",
+  },
+  {
+    type: "issues",
+    name: "IDS (Issues)",
+    description: "Identify, Discuss, and Solve issues",
+    defaultDuration: 45,
+    icon: <AlertCircle className="h-4 w-4" />,
+    color: "bg-red-500/10 text-red-600 dark:text-red-400",
+  },
+  {
+    type: "todos",
+    name: "To-Dos",
+    description: "Review action items and assignments",
+    defaultDuration: 5,
+    icon: <CheckSquare className="h-4 w-4" />,
+    color: "bg-cyan-500/10 text-cyan-600 dark:text-cyan-400",
+  },
+  {
+    type: "conclude",
+    name: "Conclude",
+    description: "Wrap up the meeting and rate the session",
+    defaultDuration: 5,
+    icon: <Flag className="h-4 w-4" />,
+    color: "bg-slate-500/10 text-slate-600 dark:text-slate-400",
+  },
+];
+
+// Get icon for a block type
+function getBlockIcon(blockType: BlockType | null | undefined) {
+  const block = STANDARD_BLOCKS.find(b => b.type === blockType);
+  return block?.icon || <Pencil className="h-4 w-4" />;
+}
+
+// Get color class for a block type
+function getBlockColor(blockType: BlockType | null | undefined) {
+  const block = STANDARD_BLOCKS.find(b => b.type === blockType);
+  return block?.color || "bg-gray-500/10 text-gray-600 dark:text-gray-400";
+}
 
 interface MeetingAgendaSection {
   id: string;
@@ -56,6 +141,7 @@ interface MeetingAgendaSection {
   description: string | null;
   durationMinutes: number;
   sortOrder: number;
+  blockType?: BlockType | null;
 }
 
 interface MeetingAgenda {
@@ -183,11 +269,19 @@ function SortableSectionItem({
         <>
           <div className="flex-1">
             <div className="flex items-center gap-2">
+              <div className={`p-1.5 rounded ${getBlockColor(section.blockType)}`}>
+                {getBlockIcon(section.blockType)}
+              </div>
               <span className="font-medium">{section.name}</span>
               <Badge variant="outline" className="text-xs">
                 <Clock className="h-3 w-3 mr-1" />
                 {section.durationMinutes} min
               </Badge>
+              {section.blockType && section.blockType !== "custom" && (
+                <Badge variant="secondary" className="text-xs capitalize">
+                  {section.blockType === "issues" ? "IDS" : section.blockType}
+                </Badge>
+              )}
             </div>
             {section.description && (
               <p className="text-sm text-muted-foreground mt-1">
@@ -248,6 +342,8 @@ export function AgendaManager({ teamId, trigger }: AgendaManagerProps) {
   const [newAgendaDescription, setNewAgendaDescription] = useState("");
   const [selectedAgendaId, setSelectedAgendaId] = useState<string | null>(null);
   const [isAddingSectionTo, setIsAddingSectionTo] = useState<string | null>(null);
+  const [showBlockPicker, setShowBlockPicker] = useState(false);
+  const [selectedBlockType, setSelectedBlockType] = useState<BlockType | null>(null);
   const [newSectionName, setNewSectionName] = useState("");
   const [newSectionDuration, setNewSectionDuration] = useState(5);
   const [newSectionDescription, setNewSectionDescription] = useState("");
@@ -334,6 +430,7 @@ export function AgendaManager({ teamId, trigger }: AgendaManagerProps) {
       description?: string;
       durationMinutes: number;
       sortOrder: number;
+      blockType?: BlockType;
     }) => {
       const response = await apiRequest(
         "POST",
@@ -345,15 +442,40 @@ export function AgendaManager({ teamId, trigger }: AgendaManagerProps) {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/teams", teamId, "meeting-agendas"] });
-      setIsAddingSectionTo(null);
-      setNewSectionName("");
-      setNewSectionDuration(5);
-      setNewSectionDescription("");
+      resetSectionForm();
     },
     onError: () => {
       toast({ title: "Error", description: "Failed to create section.", variant: "destructive" });
     },
   });
+  
+  // Reset section form state
+  const resetSectionForm = () => {
+    setIsAddingSectionTo(null);
+    setShowBlockPicker(false);
+    setSelectedBlockType(null);
+    setNewSectionName("");
+    setNewSectionDuration(5);
+    setNewSectionDescription("");
+  };
+  
+  // Handle adding a standard block
+  const handleAddStandardBlock = (agendaId: string, block: typeof STANDARD_BLOCKS[0], sections: MeetingAgendaSection[]) => {
+    createSectionMutation.mutate({
+      agendaId,
+      name: block.name,
+      description: block.description,
+      durationMinutes: block.defaultDuration,
+      sortOrder: sections.length,
+      blockType: block.type,
+    });
+  };
+  
+  // Handle selecting custom block
+  const handleSelectCustomBlock = () => {
+    setSelectedBlockType("custom");
+    setShowBlockPicker(false);
+  };
 
   // Update section mutation
   const updateSectionMutation = useMutation({
@@ -426,6 +548,7 @@ export function AgendaManager({ teamId, trigger }: AgendaManagerProps) {
       description: newSectionDescription || undefined,
       durationMinutes: newSectionDuration,
       sortOrder: sections.length,
+      blockType: selectedBlockType || "custom",
     });
   };
 
@@ -639,68 +762,128 @@ export function AgendaManager({ teamId, trigger }: AgendaManagerProps) {
                       </SortableContext>
                     </DndContext>
 
-                    {/* Add Section Form */}
+                    {/* Add Section - Block Picker */}
                     {isAddingSectionTo === agenda.id ? (
-                      <div className="p-3 bg-muted/50 border border-dashed rounded-lg space-y-2">
-                        <div className="flex items-center gap-2">
-                          <Input
-                            value={newSectionName}
-                            onChange={(e) => setNewSectionName(e.target.value)}
-                            placeholder="Section name (e.g., WINS)"
-                            className="flex-1"
-                            data-testid="input-new-section-name"
-                          />
-                          <div className="flex items-center gap-1">
+                      <div className="p-3 bg-muted/50 border border-dashed rounded-lg space-y-3">
+                        {/* Show block picker or custom form */}
+                        {selectedBlockType === "custom" ? (
+                          // Custom block form
+                          <div className="space-y-2">
+                            <div className="flex items-center gap-2 mb-2">
+                              <div className="p-1.5 rounded bg-gray-500/10 text-gray-600 dark:text-gray-400">
+                                <Pencil className="h-4 w-4" />
+                              </div>
+                              <span className="font-medium text-sm">Custom Block</span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <Input
+                                value={newSectionName}
+                                onChange={(e) => setNewSectionName(e.target.value)}
+                                placeholder="Block name (e.g., WINS)"
+                                className="flex-1"
+                                data-testid="input-new-section-name"
+                              />
+                              <div className="flex items-center gap-1">
+                                <Input
+                                  type="number"
+                                  value={newSectionDuration}
+                                  onChange={(e) => setNewSectionDuration(parseInt(e.target.value) || 5)}
+                                  className="w-20"
+                                  min={1}
+                                  data-testid="input-new-section-duration"
+                                />
+                                <span className="text-sm text-muted-foreground">min</span>
+                              </div>
+                            </div>
                             <Input
-                              type="number"
-                              value={newSectionDuration}
-                              onChange={(e) => setNewSectionDuration(parseInt(e.target.value) || 5)}
-                              className="w-20"
-                              min={1}
-                              data-testid="input-new-section-duration"
+                              value={newSectionDescription}
+                              onChange={(e) => setNewSectionDescription(e.target.value)}
+                              placeholder="Optional description"
+                              data-testid="input-new-section-description"
                             />
-                            <span className="text-sm text-muted-foreground">min</span>
+                            <div className="flex justify-end gap-2">
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={resetSectionForm}
+                              >
+                                Cancel
+                              </Button>
+                              <Button
+                                size="sm"
+                                onClick={() => handleAddSection(agenda.id, agenda.sections)}
+                                disabled={!newSectionName.trim() || createSectionMutation.isPending}
+                                data-testid="button-save-new-section"
+                              >
+                                Add Block
+                              </Button>
+                            </div>
                           </div>
-                        </div>
-                        <Input
-                          value={newSectionDescription}
-                          onChange={(e) => setNewSectionDescription(e.target.value)}
-                          placeholder="Optional description"
-                          data-testid="input-new-section-description"
-                        />
-                        <div className="flex justify-end gap-2">
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => {
-                              setIsAddingSectionTo(null);
-                              setNewSectionName("");
-                              setNewSectionDuration(5);
-                              setNewSectionDescription("");
-                            }}
-                          >
-                            Cancel
-                          </Button>
-                          <Button
-                            size="sm"
-                            onClick={() => handleAddSection(agenda.id, agenda.sections)}
-                            disabled={!newSectionName.trim() || createSectionMutation.isPending}
-                            data-testid="button-save-new-section"
-                          >
-                            Add Section
-                          </Button>
-                        </div>
+                        ) : (
+                          // Block picker grid
+                          <div className="space-y-3">
+                            <div className="flex items-center justify-between">
+                              <span className="text-sm font-medium">Choose a block type</span>
+                              <Button size="sm" variant="ghost" onClick={resetSectionForm}>
+                                <X className="h-4 w-4" />
+                              </Button>
+                            </div>
+                            
+                            {/* Standard Blocks */}
+                            <div className="grid grid-cols-2 gap-2">
+                              {STANDARD_BLOCKS.map((block) => (
+                                <button
+                                  key={block.type}
+                                  onClick={() => handleAddStandardBlock(agenda.id, block, agenda.sections)}
+                                  disabled={createSectionMutation.isPending}
+                                  className={`flex items-start gap-2 p-2.5 rounded-lg border bg-card hover:bg-accent transition-colors text-left ${createSectionMutation.isPending ? 'opacity-50 cursor-not-allowed' : ''}`}
+                                  data-testid={`button-add-block-${block.type}`}
+                                >
+                                  <div className={`p-1.5 rounded ${block.color} shrink-0 mt-0.5`}>
+                                    {block.icon}
+                                  </div>
+                                  <div className="min-w-0">
+                                    <div className="font-medium text-sm">{block.name}</div>
+                                    <div className="text-xs text-muted-foreground line-clamp-1">
+                                      {block.defaultDuration} min
+                                    </div>
+                                  </div>
+                                </button>
+                              ))}
+                              
+                              {/* Custom Block Option */}
+                              <button
+                                onClick={handleSelectCustomBlock}
+                                className="flex items-start gap-2 p-2.5 rounded-lg border border-dashed bg-card hover:bg-accent transition-colors text-left"
+                                data-testid="button-add-block-custom"
+                              >
+                                <div className="p-1.5 rounded bg-gray-500/10 text-gray-600 dark:text-gray-400 shrink-0 mt-0.5">
+                                  <Pencil className="h-4 w-4" />
+                                </div>
+                                <div className="min-w-0">
+                                  <div className="font-medium text-sm">Custom</div>
+                                  <div className="text-xs text-muted-foreground">
+                                    Create your own
+                                  </div>
+                                </div>
+                              </button>
+                            </div>
+                          </div>
+                        )}
                       </div>
                     ) : (
                       <Button
                         variant="ghost"
                         size="sm"
                         className="w-full border border-dashed"
-                        onClick={() => setIsAddingSectionTo(agenda.id)}
+                        onClick={() => {
+                          setIsAddingSectionTo(agenda.id);
+                          setSelectedBlockType(null);
+                        }}
                         data-testid={`button-add-section-${agenda.id}`}
                       >
                         <Plus className="h-4 w-4 mr-2" />
-                        Add Section
+                        Add Block
                       </Button>
                     )}
                   </CardContent>

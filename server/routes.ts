@@ -11133,7 +11133,15 @@ When users ask about their metrics, KPIs, measurables, or performance data:
       }
       
       const agendas = await storage.getMeetingAgendas(teamId);
-      res.json(agendas);
+      // Map section.title to section.name for frontend compatibility
+      const agendasWithMappedSections = agendas.map(agenda => ({
+        ...agenda,
+        sections: agenda.sections.map(section => ({
+          ...section,
+          name: section.title, // Map title to name for frontend
+        })),
+      }));
+      res.json(agendasWithMappedSections);
     } catch (error) {
       next(error);
     }
@@ -11244,17 +11252,19 @@ When users ask about their metrics, KPIs, measurables, or performance data:
   app.post("/api/meeting-agendas/:agendaId/sections", requireAuth, async (req, res, next) => {
     try {
       const { agendaId } = req.params;
-      const { name, description, durationMinutes, sortOrder } = req.body;
+      const { name, description, durationMinutes, sortOrder, blockType } = req.body;
       
       const section = await storage.createMeetingAgendaSection({
         agendaId,
-        name,
+        title: name, // Map frontend 'name' to database 'title'
         description,
         durationMinutes: durationMinutes || 5,
-        sortOrder: sortOrder || 0
+        sortOrder: sortOrder || 0,
+        blockType: blockType || "custom"
       });
       
-      res.status(201).json(section);
+      // Map title back to name for frontend compatibility
+      res.status(201).json({ ...section, name: section.title });
     } catch (error) {
       next(error);
     }
@@ -11264,10 +11274,17 @@ When users ask about their metrics, KPIs, measurables, or performance data:
   app.patch("/api/meeting-agenda-sections/:sectionId", requireAuth, async (req, res, next) => {
     try {
       const { sectionId } = req.params;
-      const updates = req.body;
+      const { name, ...otherUpdates } = req.body;
+      
+      // Map frontend 'name' to database 'title'
+      const updates = {
+        ...otherUpdates,
+        ...(name !== undefined ? { title: name } : {}),
+      };
       
       const section = await storage.updateMeetingAgendaSection(sectionId, updates);
-      res.json(section);
+      // Map title back to name for frontend compatibility
+      res.json({ ...section, name: section.title });
     } catch (error) {
       next(error);
     }
