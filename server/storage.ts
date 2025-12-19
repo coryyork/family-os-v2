@@ -530,6 +530,7 @@ export interface IStorage {
   // Meeting Session methods
   createMeetingSessions(meetingId: string, agendaSections: { sectionName: string; sectionOrder: number; plannedDuration?: number; }[]): Promise<MeetingSession[]>;
   getMeetingSessions(meetingId: string): Promise<MeetingSession[]>;
+  ensureMeetingAgendaSessions(meetingId: string): Promise<MeetingSession[]>;
   ensureWeeklyPulseSessions(meetingId: string): Promise<MeetingSession[]>;
   startMeetingSession(sessionId: string): Promise<MeetingSession>;
   pauseMeetingSession(sessionId: string): Promise<MeetingSession>;
@@ -7215,9 +7216,9 @@ export class DatabaseStorage implements IStorage {
       .where(eq(meetingSessions.meetingId, meetingId))
       .orderBy(meetingSessions.sectionOrder);
     
-    // CRITICAL: Auto-create Weekly Pulse sessions if none exist
+    // CRITICAL: Auto-create sessions from meeting type's agenda template if none exist
     if (sessions.length === 0) {
-      await this.ensureWeeklyPulseSessions(meetingId);
+      await this.ensureMeetingAgendaSessions(meetingId);
       // Refetch after auto-creation
       return await db
         .select()
@@ -7951,41 +7952,71 @@ export class DatabaseStorage implements IStorage {
     return weeklyPulseMeetingType;
   }
 
-  // CRITICAL: Auto-create Weekly Pulse sessions for meetings
-  async ensureWeeklyPulseSessions(meetingId: string): Promise<MeetingSession[]> {
+  // CRITICAL: Auto-create sessions from meeting type's agenda template
+  async ensureMeetingAgendaSessions(meetingId: string): Promise<MeetingSession[]> {
     try {
-      // Get meeting to check if it's a Weekly Pulse meeting
+      // Get meeting details
       const meeting = await this.getMeetingById(meetingId);
       if (!meeting) {
         throw new Error('Meeting not found');
       }
       
-      // Get the meeting type to check if it's Weekly Pulse
+      // Get the meeting type to retrieve its agenda template
       const meetingType = await this.getMeetingTypeById(meeting.meetingTypeId);
-      if (!meetingType || meetingType.name !== 'Team Weekly Pulse') {
-        return []; // Only auto-create for Weekly Pulse meetings
+      if (!meetingType) {
+        console.log(`⚠️ No meeting type found for meeting ${meetingId}, skipping session creation`);
+        return [];
       }
       
-      // Create Weekly Pulse sessions using the template
-      const weeklyPulseAgenda = [
-        { sectionName: 'Segue', sectionOrder: 1, plannedDuration: 5 },
-        { sectionName: 'Scorecard', sectionOrder: 2, plannedDuration: 5 },
-        { sectionName: 'Goals', sectionOrder: 3, plannedDuration: 5 },
-        { sectionName: 'Headlines', sectionOrder: 4, plannedDuration: 5 },
-        { sectionName: 'ToDos', sectionOrder: 5, plannedDuration: 5 },
-        { sectionName: 'IDS (Issues)', sectionOrder: 6, plannedDuration: 60 },
-        { sectionName: 'Conclude', sectionOrder: 7, plannedDuration: 5 }
-      ];
+      let agendaSections: { sectionName: string; sectionOrder: number; plannedDuration: number }[] = [];
       
-      console.log(`🔄 Auto-creating Weekly Pulse sessions for meeting ${meetingId}`);
-      const sessions = await this.createMeetingSessions(meetingId, weeklyPulseAgenda);
-      console.log(`✅ Created ${sessions.length} Weekly Pulse sessions`);
+      // Check if meeting type has an agenda template
+      if (meetingType.agendaTemplate && Array.isArray(meetingType.agendaTemplate)) {
+        // Use the meeting type's agenda template
+        // Handle various field name conventions from frontend
+        agendaSections = (meetingType.agendaTemplate as any[]).map((section, index) => ({
+          sectionName: section.name || section.sectionName || section.title || 'Section',
+          sectionOrder: section.sortOrder || section.order || section.sectionOrder || index + 1,
+          plannedDuration: section.durationMinutes || section.duration || section.plannedDuration || 5
+        }));
+        console.log(`🔄 Auto-creating ${agendaSections.length} sessions from meeting type "${meetingType.name}" template for meeting ${meetingId}:`, agendaSections);
+      } else {
+        // Fallback: Use default Weekly Pulse agenda for "Team Weekly Pulse" meetings
+        if (meetingType.name === 'Team Weekly Pulse') {
+          agendaSections = [
+            { sectionName: 'Segue', sectionOrder: 1, plannedDuration: 5 },
+            { sectionName: 'Scorecard', sectionOrder: 2, plannedDuration: 5 },
+            { sectionName: 'Goals', sectionOrder: 3, plannedDuration: 5 },
+            { sectionName: 'Headlines', sectionOrder: 4, plannedDuration: 5 },
+            { sectionName: 'ToDos', sectionOrder: 5, plannedDuration: 5 },
+            { sectionName: 'IDS (Issues)', sectionOrder: 6, plannedDuration: 60 },
+            { sectionName: 'Conclude', sectionOrder: 7, plannedDuration: 5 }
+          ];
+          console.log(`🔄 Auto-creating default Weekly Pulse sessions for meeting ${meetingId}`);
+        } else {
+          console.log(`⚠️ Meeting type "${meetingType.name}" has no agenda template, skipping session creation`);
+          return [];
+        }
+      }
+      
+      if (agendaSections.length === 0) {
+        console.log(`⚠️ No agenda sections to create for meeting ${meetingId}`);
+        return [];
+      }
+      
+      const sessions = await this.createMeetingSessions(meetingId, agendaSections);
+      console.log(`✅ Created ${sessions.length} sessions for meeting ${meetingId}`);
       
       return sessions;
     } catch (error) {
-      console.error('❌ Error creating Weekly Pulse sessions:', error);
+      console.error('❌ Error creating meeting agenda sessions:', error);
       throw error;
     }
+  }
+
+  // Legacy alias for backwards compatibility
+  async ensureWeeklyPulseSessions(meetingId: string): Promise<MeetingSession[]> {
+    return this.ensureMeetingAgendaSessions(meetingId);
   }
 
   // Initialize default meeting types (can be called during app startup)
