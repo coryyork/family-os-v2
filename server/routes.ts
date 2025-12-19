@@ -8133,6 +8133,309 @@ Keep the tone professional but conversational. Be specific about which metrics y
   });
 
   // ========================================
+  // Accountability Chart Drafts API Routes
+  // ========================================
+
+  // Get all drafts for a company
+  app.get("/api/accountability-drafts", requireAuth, async (req, res, next) => {
+    try {
+      const companyId = req.user!.companyId;
+      const drafts = await storage.getAccountabilityChartDrafts(companyId);
+      res.json(drafts);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Get a single draft by ID
+  app.get("/api/accountability-drafts/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const companyId = req.user!.companyId;
+      
+      const draft = await storage.getAccountabilityChartDraft(id);
+      if (!draft) {
+        return res.status(404).json({ message: "Draft not found" });
+      }
+      
+      if (draft.companyId !== companyId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
+      res.json(draft);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Create a new draft
+  app.post("/api/accountability-drafts", requireAuth, async (req, res, next) => {
+    try {
+      const companyId = req.user!.companyId;
+      const userId = req.user!.id;
+      const { name, description, copyFromLive } = req.body;
+      
+      if (!name) {
+        return res.status(400).json({ message: "Name is required" });
+      }
+      
+      let draft;
+      if (copyFromLive) {
+        // Copy from live chart
+        draft = await storage.copyLiveChartToDraft(companyId, name, userId);
+      } else {
+        // Create empty draft
+        draft = await storage.createAccountabilityChartDraft({
+          companyId,
+          name,
+          description,
+          createdById: userId,
+          status: 'draft'
+        });
+      }
+      
+      res.status(201).json(draft);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Update a draft
+  app.patch("/api/accountability-drafts/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const companyId = req.user!.companyId;
+      
+      const draft = await storage.getAccountabilityChartDraft(id);
+      if (!draft) {
+        return res.status(404).json({ message: "Draft not found" });
+      }
+      
+      if (draft.companyId !== companyId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
+      const updated = await storage.updateAccountabilityChartDraft(id, req.body);
+      res.json(updated);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Delete a draft
+  app.delete("/api/accountability-drafts/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const companyId = req.user!.companyId;
+      
+      const draft = await storage.getAccountabilityChartDraft(id);
+      if (!draft) {
+        return res.status(404).json({ message: "Draft not found" });
+      }
+      
+      if (draft.companyId !== companyId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
+      await storage.deleteAccountabilityChartDraft(id);
+      res.status(204).send();
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Publish a draft (replace live chart with draft)
+  app.post("/api/accountability-drafts/:id/publish", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const companyId = req.user!.companyId;
+      
+      const draft = await storage.getAccountabilityChartDraft(id);
+      if (!draft) {
+        return res.status(404).json({ message: "Draft not found" });
+      }
+      
+      if (draft.companyId !== companyId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
+      await storage.publishDraft(id, companyId);
+      res.json({ message: "Draft published successfully" });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Generate/toggle share link for a draft
+  app.post("/api/accountability-drafts/:id/share", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const companyId = req.user!.companyId;
+      const { permission } = req.body; // 'view' or 'edit' or null to remove sharing
+      
+      const draft = await storage.getAccountabilityChartDraft(id);
+      if (!draft) {
+        return res.status(404).json({ message: "Draft not found" });
+      }
+      
+      if (draft.companyId !== companyId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
+      let shareToken = draft.shareToken;
+      if (permission && !shareToken) {
+        // Generate new share token
+        shareToken = randomBytes(32).toString('hex');
+      } else if (!permission) {
+        // Remove sharing
+        shareToken = null;
+      }
+      
+      const updated = await storage.updateAccountabilityChartDraft(id, {
+        shareToken,
+        sharePermission: permission || null
+      });
+      
+      res.json({
+        shareToken: updated.shareToken,
+        sharePermission: updated.sharePermission,
+        shareUrl: updated.shareToken ? `/share/accountability/${updated.shareToken}` : null
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Draft seat operations
+  app.post("/api/accountability-drafts/:draftId/seats", requireAuth, async (req, res, next) => {
+    try {
+      const { draftId } = req.params;
+      const companyId = req.user!.companyId;
+      
+      const draft = await storage.getAccountabilityChartDraft(draftId);
+      if (!draft || draft.companyId !== companyId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
+      const seat = await storage.createDraftSeat({
+        draftId,
+        ...req.body
+      });
+      res.status(201).json(seat);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.patch("/api/accountability-drafts/:draftId/seats/:seatId", requireAuth, async (req, res, next) => {
+    try {
+      const { draftId, seatId } = req.params;
+      const companyId = req.user!.companyId;
+      
+      const draft = await storage.getAccountabilityChartDraft(draftId);
+      if (!draft || draft.companyId !== companyId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
+      const seat = await storage.updateDraftSeat(seatId, req.body);
+      res.json(seat);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.delete("/api/accountability-drafts/:draftId/seats/:seatId", requireAuth, async (req, res, next) => {
+    try {
+      const { draftId, seatId } = req.params;
+      const companyId = req.user!.companyId;
+      
+      const draft = await storage.getAccountabilityChartDraft(draftId);
+      if (!draft || draft.companyId !== companyId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
+      await storage.deleteDraftSeat(seatId);
+      res.status(204).send();
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Draft role operations
+  app.post("/api/accountability-drafts/:draftId/seats/:seatId/roles", requireAuth, async (req, res, next) => {
+    try {
+      const { draftId, seatId } = req.params;
+      const companyId = req.user!.companyId;
+      
+      const draft = await storage.getAccountabilityChartDraft(draftId);
+      if (!draft || draft.companyId !== companyId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
+      const role = await storage.createDraftRole({
+        seatId,
+        ...req.body
+      });
+      res.status(201).json(role);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.patch("/api/accountability-drafts/:draftId/roles/:roleId", requireAuth, async (req, res, next) => {
+    try {
+      const { draftId, roleId } = req.params;
+      const companyId = req.user!.companyId;
+      
+      const draft = await storage.getAccountabilityChartDraft(draftId);
+      if (!draft || draft.companyId !== companyId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
+      const role = await storage.updateDraftRole(roleId, req.body);
+      res.json(role);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.delete("/api/accountability-drafts/:draftId/roles/:roleId", requireAuth, async (req, res, next) => {
+    try {
+      const { draftId, roleId } = req.params;
+      const companyId = req.user!.companyId;
+      
+      const draft = await storage.getAccountabilityChartDraft(draftId);
+      if (!draft || draft.companyId !== companyId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
+      await storage.deleteDraftRole(roleId);
+      res.status(204).send();
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Public shared draft view (no auth required)
+  app.get("/api/shared/accountability/:token", async (req, res, next) => {
+    try {
+      const { token } = req.params;
+      
+      const draft = await storage.getAccountabilityChartDraftByToken(token);
+      if (!draft) {
+        return res.status(404).json({ message: "Shared draft not found" });
+      }
+      
+      res.json({
+        draft,
+        permission: draft.sharePermission
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // ========================================
   // Vision Map API Routes
   // ========================================
   

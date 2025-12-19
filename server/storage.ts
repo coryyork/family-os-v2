@@ -83,7 +83,10 @@ import {
   type QuizTemplate, type InsertQuizTemplate,
   type Badge, type InsertBadge, type UserBadge, type InsertUserBadge, type UserBadgeWithDetails,
   type CompanyEvent, type InsertCompanyEvent, companyEvents,
-  type PersonalEvent, type InsertPersonalEvent, personalEvents
+  type PersonalEvent, type InsertPersonalEvent, personalEvents,
+  type AccountabilityChartDraft, type InsertAccountabilityChartDraft, accountabilityChartDrafts,
+  type DraftOrgChartSeat, type InsertDraftOrgChartSeat, draftOrgChartSeats,
+  type DraftOrgChartRole, type InsertDraftOrgChartRole, draftOrgChartRoles
 } from "@shared/schema";
 import { db, pool } from "./db";
 import { eq, and, or, desc, count, isNull, isNotNull, inArray, ne, sql, lt, asc, gte, lte } from "drizzle-orm";
@@ -455,6 +458,23 @@ export interface IStorage {
   updateOrgChartRole(id: string, updates: Partial<OrgChartRole>): Promise<OrgChartRole>;
   deleteOrgChartRole(id: string): Promise<void>;
   getOrgChartRolesBySeat(seatId: string): Promise<OrgChartRole[]>;
+
+  // Accountability Chart Drafts methods
+  getAccountabilityChartDrafts(companyId: string): Promise<any[]>;
+  getAccountabilityChartDraft(id: string): Promise<any | undefined>;
+  getAccountabilityChartDraftByToken(token: string): Promise<any | undefined>;
+  createAccountabilityChartDraft(draft: any): Promise<any>;
+  updateAccountabilityChartDraft(id: string, updates: any): Promise<any>;
+  deleteAccountabilityChartDraft(id: string): Promise<void>;
+  getDraftSeats(draftId: string): Promise<any[]>;
+  createDraftSeat(seat: any): Promise<any>;
+  updateDraftSeat(id: string, updates: any): Promise<any>;
+  deleteDraftSeat(id: string): Promise<void>;
+  createDraftRole(role: any): Promise<any>;
+  updateDraftRole(id: string, updates: any): Promise<any>;
+  deleteDraftRole(id: string): Promise<void>;
+  publishDraft(draftId: string, companyId: string): Promise<void>;
+  copyLiveChartToDraft(companyId: string, draftName: string, createdById: string): Promise<any>;
 
   // AI Knowledge methods
   createKnowledgeItem(item: InsertAIKnowledgeItem, teamIds?: string[]): Promise<AIKnowledgeItemWithTeams>;
@@ -6178,6 +6198,292 @@ export class DatabaseStorage implements IStorage {
       .from(orgChartRoles)
       .where(eq(orgChartRoles.seatId, seatId))
       .orderBy(orgChartRoles.sortOrder, orgChartRoles.createdAt);
+  }
+
+  // Accountability Chart Drafts methods
+  async getAccountabilityChartDrafts(companyId: string): Promise<any[]> {
+    const drafts = await db
+      .select({
+        draft: accountabilityChartDrafts,
+        createdBy: {
+          id: users.id,
+          name: users.name
+        }
+      })
+      .from(accountabilityChartDrafts)
+      .leftJoin(users, eq(accountabilityChartDrafts.createdById, users.id))
+      .where(eq(accountabilityChartDrafts.companyId, companyId))
+      .orderBy(desc(accountabilityChartDrafts.updatedAt));
+    
+    return drafts.map(d => ({
+      ...d.draft,
+      createdBy: d.createdBy
+    }));
+  }
+
+  async getAccountabilityChartDraft(id: string): Promise<any | undefined> {
+    const [result] = await db
+      .select({
+        draft: accountabilityChartDrafts,
+        createdBy: {
+          id: users.id,
+          name: users.name
+        }
+      })
+      .from(accountabilityChartDrafts)
+      .leftJoin(users, eq(accountabilityChartDrafts.createdById, users.id))
+      .where(eq(accountabilityChartDrafts.id, id));
+    
+    if (!result) return undefined;
+
+    const seats = await this.getDraftSeats(id);
+    
+    return {
+      ...result.draft,
+      createdBy: result.createdBy,
+      seats
+    };
+  }
+
+  async getAccountabilityChartDraftByToken(token: string): Promise<any | undefined> {
+    const [result] = await db
+      .select({
+        draft: accountabilityChartDrafts,
+        createdBy: {
+          id: users.id,
+          name: users.name
+        }
+      })
+      .from(accountabilityChartDrafts)
+      .leftJoin(users, eq(accountabilityChartDrafts.createdById, users.id))
+      .where(eq(accountabilityChartDrafts.shareToken, token));
+    
+    if (!result) return undefined;
+
+    const seats = await this.getDraftSeats(result.draft.id);
+    
+    return {
+      ...result.draft,
+      createdBy: result.createdBy,
+      seats
+    };
+  }
+
+  async createAccountabilityChartDraft(draft: InsertAccountabilityChartDraft): Promise<AccountabilityChartDraft> {
+    const [newDraft] = await db
+      .insert(accountabilityChartDrafts)
+      .values(draft)
+      .returning();
+    return newDraft;
+  }
+
+  async updateAccountabilityChartDraft(id: string, updates: Partial<AccountabilityChartDraft>): Promise<AccountabilityChartDraft> {
+    const [updated] = await db
+      .update(accountabilityChartDrafts)
+      .set({
+        ...updates,
+        updatedAt: new Date()
+      })
+      .where(eq(accountabilityChartDrafts.id, id))
+      .returning();
+    return updated;
+  }
+
+  async deleteAccountabilityChartDraft(id: string): Promise<void> {
+    await db.delete(accountabilityChartDrafts).where(eq(accountabilityChartDrafts.id, id));
+  }
+
+  async getDraftSeats(draftId: string): Promise<any[]> {
+    const seats = await db
+      .select({
+        seat: draftOrgChartSeats,
+        assignedUser: {
+          id: users.id,
+          name: users.name
+        }
+      })
+      .from(draftOrgChartSeats)
+      .leftJoin(users, eq(draftOrgChartSeats.assignedUserId, users.id))
+      .where(eq(draftOrgChartSeats.draftId, draftId))
+      .orderBy(draftOrgChartSeats.sortOrder);
+
+    // Get roles for each seat
+    const seatsWithRoles = await Promise.all(seats.map(async ({ seat, assignedUser }) => {
+      const roles = await db
+        .select()
+        .from(draftOrgChartRoles)
+        .where(eq(draftOrgChartRoles.seatId, seat.id))
+        .orderBy(draftOrgChartRoles.sortOrder);
+      
+      return {
+        ...seat,
+        assignedUser,
+        roles
+      };
+    }));
+
+    return seatsWithRoles;
+  }
+
+  async createDraftSeat(seat: InsertDraftOrgChartSeat): Promise<DraftOrgChartSeat> {
+    const [newSeat] = await db
+      .insert(draftOrgChartSeats)
+      .values(seat)
+      .returning();
+    return newSeat;
+  }
+
+  async updateDraftSeat(id: string, updates: Partial<DraftOrgChartSeat>): Promise<DraftOrgChartSeat> {
+    const [updated] = await db
+      .update(draftOrgChartSeats)
+      .set({
+        ...updates,
+        updatedAt: new Date()
+      })
+      .where(eq(draftOrgChartSeats.id, id))
+      .returning();
+    return updated;
+  }
+
+  async deleteDraftSeat(id: string): Promise<void> {
+    await db.delete(draftOrgChartSeats).where(eq(draftOrgChartSeats.id, id));
+  }
+
+  async createDraftRole(role: InsertDraftOrgChartRole): Promise<DraftOrgChartRole> {
+    const [newRole] = await db
+      .insert(draftOrgChartRoles)
+      .values(role)
+      .returning();
+    return newRole;
+  }
+
+  async updateDraftRole(id: string, updates: Partial<DraftOrgChartRole>): Promise<DraftOrgChartRole> {
+    const [updated] = await db
+      .update(draftOrgChartRoles)
+      .set({
+        ...updates,
+        updatedAt: new Date()
+      })
+      .where(eq(draftOrgChartRoles.id, id))
+      .returning();
+    return updated;
+  }
+
+  async deleteDraftRole(id: string): Promise<void> {
+    await db.delete(draftOrgChartRoles).where(eq(draftOrgChartRoles.id, id));
+  }
+
+  async publishDraft(draftId: string, companyId: string): Promise<void> {
+    // Get the draft with all its seats and roles
+    const draft = await this.getAccountabilityChartDraft(draftId);
+    if (!draft) throw new Error('Draft not found');
+
+    // Delete existing live seats for this company
+    await db.delete(orgChartSeats).where(eq(orgChartSeats.companyId, companyId));
+
+    // Create a mapping of old seat IDs to new seat IDs
+    const seatIdMapping: Record<string, string> = {};
+
+    // First pass: create all seats without parent references
+    for (const draftSeat of draft.seats) {
+      const [newSeat] = await db
+        .insert(orgChartSeats)
+        .values({
+          title: draftSeat.title,
+          assignedUserId: draftSeat.assignedUserId,
+          parentSeatId: null, // Will be set in second pass
+          companyId,
+          sortOrder: draftSeat.sortOrder
+        })
+        .returning();
+      
+      seatIdMapping[draftSeat.id] = newSeat.id;
+
+      // Create roles for this seat
+      for (const role of draftSeat.roles || []) {
+        await db.insert(orgChartRoles).values({
+          seatId: newSeat.id,
+          title: role.title,
+          description: role.description,
+          sortOrder: role.sortOrder
+        });
+      }
+    }
+
+    // Second pass: update parent references
+    for (const draftSeat of draft.seats) {
+      if (draftSeat.parentSeatId) {
+        const newParentId = seatIdMapping[draftSeat.parentSeatId];
+        const newSeatId = seatIdMapping[draftSeat.id];
+        if (newParentId && newSeatId) {
+          await db
+            .update(orgChartSeats)
+            .set({ parentSeatId: newParentId })
+            .where(eq(orgChartSeats.id, newSeatId));
+        }
+      }
+    }
+
+    // Mark draft as published
+    await this.updateAccountabilityChartDraft(draftId, { isPublished: true, status: 'active' });
+  }
+
+  async copyLiveChartToDraft(companyId: string, draftName: string, createdById: string): Promise<AccountabilityChartDraft> {
+    // Create a new draft
+    const draft = await this.createAccountabilityChartDraft({
+      companyId,
+      name: draftName,
+      createdById,
+      status: 'draft'
+    });
+
+    // Get live seats
+    const liveSeats = await this.getOrgChartSeatsByCompany(companyId);
+
+    // Create a mapping of old seat IDs to new draft seat IDs
+    const seatIdMapping: Record<string, string> = {};
+
+    // First pass: create all draft seats without parent references
+    for (const liveSeat of liveSeats) {
+      const [newSeat] = await db
+        .insert(draftOrgChartSeats)
+        .values({
+          draftId: draft.id,
+          title: liveSeat.title,
+          assignedUserId: liveSeat.assignedUserId,
+          parentSeatId: null,
+          sortOrder: liveSeat.sortOrder || 0
+        })
+        .returning();
+      
+      seatIdMapping[liveSeat.id] = newSeat.id;
+
+      // Create roles for this seat
+      for (const role of liveSeat.roles || []) {
+        await db.insert(draftOrgChartRoles).values({
+          seatId: newSeat.id,
+          title: role.title,
+          description: role.description,
+          sortOrder: role.sortOrder || 0
+        });
+      }
+    }
+
+    // Second pass: update parent references
+    for (const liveSeat of liveSeats) {
+      if (liveSeat.parentSeatId) {
+        const newParentId = seatIdMapping[liveSeat.parentSeatId];
+        const newSeatId = seatIdMapping[liveSeat.id];
+        if (newParentId && newSeatId) {
+          await db
+            .update(draftOrgChartSeats)
+            .set({ parentSeatId: newParentId })
+            .where(eq(draftOrgChartSeats.id, newSeatId));
+        }
+      }
+    }
+
+    return draft;
   }
 
   // Get all seats assigned to a user
