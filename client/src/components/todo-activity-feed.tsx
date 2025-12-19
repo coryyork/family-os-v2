@@ -215,10 +215,8 @@ export default function TodoActivityFeed({ todoId }: TodoActivityFeedProps) {
   // Format activity description
   const formatActivityDescription = (item: any) => {
     if (item.type === 'comment') {
-      // Truncate long comments for the activity line and clean up mentions
-      const cleanContent = renderCommentContent(item.content);
-      const truncated = cleanContent.length > 50 ? cleanContent.substring(0, 50) + '...' : cleanContent;
-      return `commented: "${truncated}"`;
+      // Just say "commented" since full content is shown below
+      return 'commented';
     }
 
     let changes = {};
