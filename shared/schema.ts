@@ -2627,6 +2627,145 @@ export type PeopleAnalyzerEntryWithRatings = PeopleAnalyzerEntry & {
 };
 
 // ==========================================
+// People Analyzer Reports & Quarterly Discussions
+// ==========================================
+
+// Discussion status enum
+export const quarterlyDiscussionStatusEnum = pgEnum("quarterly_discussion_status", ["pending", "in_progress", "completed"]);
+
+// Saved People Analyzer Reports - snapshots of evaluations
+export const peopleAnalyzerReports = pgTable("people_analyzer_reports", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  companyId: varchar("company_id").references(() => companies.id, { onDelete: "cascade" }).notNull(),
+  createdBy: varchar("created_by").references(() => users.id, { onDelete: "cascade" }).notNull(),
+  title: text("title").notNull(),
+  description: text("description"),
+  reportData: jsonb("report_data").$type<{
+    entries: Array<{
+      id: string;
+      name: string;
+      position?: string;
+      action?: string;
+      ratings: Array<{ valueKey: string; rating: string }>;
+    }>;
+  }>().notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Quarterly Discussions - 1-on-1 feedback sessions initiated from a report
+export const quarterlyDiscussions = pgTable("quarterly_discussions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  reportId: varchar("report_id").references(() => peopleAnalyzerReports.id, { onDelete: "cascade" }).notNull(),
+  initiatorId: varchar("initiator_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+  participantId: varchar("participant_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+  status: quarterlyDiscussionStatusEnum("status").default("pending").notNull(),
+  quarter: text("quarter").notNull(), // e.g., "Q1 2025"
+  dueDate: timestamp("due_date"),
+  createdAt: timestamp("created_at").defaultNow(),
+  completedAt: timestamp("completed_at"),
+});
+
+// Quarterly Discussion Feedback - stores the two-way feedback from both parties
+export const quarterlyDiscussionFeedback = pgTable("quarterly_discussion_feedback", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  discussionId: varchar("discussion_id").references(() => quarterlyDiscussions.id, { onDelete: "cascade" }).notNull(),
+  submittedBy: varchar("submitted_by").references(() => users.id, { onDelete: "cascade" }).notNull(),
+  subjectUserId: varchar("subject_user_id").references(() => users.id, { onDelete: "cascade" }).notNull(), // Who is being evaluated
+  selfAssessment: boolean("self_assessment").default(false).notNull(), // True if evaluating self
+  feedbackData: jsonb("feedback_data").$type<{
+    ratings: Array<{ valueKey: string; rating: string }>;
+    strengths?: string;
+    improvements?: string;
+    comments?: string;
+  }>().notNull(),
+  submittedAt: timestamp("submitted_at").defaultNow(),
+});
+
+// Relations for People Analyzer Reports
+export const peopleAnalyzerReportsRelations = relations(peopleAnalyzerReports, ({ one, many }) => ({
+  company: one(companies, {
+    fields: [peopleAnalyzerReports.companyId],
+    references: [companies.id],
+  }),
+  createdByUser: one(users, {
+    fields: [peopleAnalyzerReports.createdBy],
+    references: [users.id],
+  }),
+  discussions: many(quarterlyDiscussions),
+}));
+
+// Relations for Quarterly Discussions
+export const quarterlyDiscussionsRelations = relations(quarterlyDiscussions, ({ one, many }) => ({
+  report: one(peopleAnalyzerReports, {
+    fields: [quarterlyDiscussions.reportId],
+    references: [peopleAnalyzerReports.id],
+  }),
+  initiator: one(users, {
+    fields: [quarterlyDiscussions.initiatorId],
+    references: [users.id],
+    relationName: "discussionInitiator",
+  }),
+  participant: one(users, {
+    fields: [quarterlyDiscussions.participantId],
+    references: [users.id],
+    relationName: "discussionParticipant",
+  }),
+  feedback: many(quarterlyDiscussionFeedback),
+}));
+
+// Relations for Quarterly Discussion Feedback
+export const quarterlyDiscussionFeedbackRelations = relations(quarterlyDiscussionFeedback, ({ one }) => ({
+  discussion: one(quarterlyDiscussions, {
+    fields: [quarterlyDiscussionFeedback.discussionId],
+    references: [quarterlyDiscussions.id],
+  }),
+  submitter: one(users, {
+    fields: [quarterlyDiscussionFeedback.submittedBy],
+    references: [users.id],
+    relationName: "feedbackSubmitter",
+  }),
+  subject: one(users, {
+    fields: [quarterlyDiscussionFeedback.subjectUserId],
+    references: [users.id],
+    relationName: "feedbackSubject",
+  }),
+}));
+
+// Schemas and Types for Reports
+export const insertPeopleAnalyzerReportSchema = createInsertSchema(peopleAnalyzerReports).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const insertQuarterlyDiscussionSchema = createInsertSchema(quarterlyDiscussions).omit({
+  id: true,
+  createdAt: true,
+  completedAt: true,
+});
+
+export const insertQuarterlyDiscussionFeedbackSchema = createInsertSchema(quarterlyDiscussionFeedback).omit({
+  id: true,
+  submittedAt: true,
+});
+
+export type PeopleAnalyzerReport = typeof peopleAnalyzerReports.$inferSelect;
+export type InsertPeopleAnalyzerReport = z.infer<typeof insertPeopleAnalyzerReportSchema>;
+export type QuarterlyDiscussion = typeof quarterlyDiscussions.$inferSelect;
+export type InsertQuarterlyDiscussion = z.infer<typeof insertQuarterlyDiscussionSchema>;
+export type QuarterlyDiscussionFeedback = typeof quarterlyDiscussionFeedback.$inferSelect;
+export type InsertQuarterlyDiscussionFeedback = z.infer<typeof insertQuarterlyDiscussionFeedbackSchema>;
+
+// Extended types with relations
+export type QuarterlyDiscussionWithDetails = QuarterlyDiscussion & {
+  initiator: User;
+  participant: User;
+  report: PeopleAnalyzerReport;
+  feedback: QuarterlyDiscussionFeedback[];
+};
+
+// ==========================================
 // Quiz System
 // ==========================================
 
