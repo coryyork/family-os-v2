@@ -422,6 +422,26 @@ export default function MeetingRoomPage() {
     "conclude": "conclude"
   };
 
+  // Map session name to timing key - handles various naming conventions
+  const getTimingKeyFromSessionName = useCallback((sessionName: string): string => {
+    const nameToKeyMap: Record<string, string> = {
+      "Segue": "segue",
+      "Segue (Wins)": "segue",
+      "Scorecard": "scorecard",
+      "Scorecard Review": "scorecard",
+      "Goals": "goals",
+      "Goals Review": "goals",
+      "Headlines": "headlines",
+      "ToDos": "todos",
+      "To-Do List": "todos",
+      "IDS (Issues)": "ids",
+      "IDS (Issues/Discussions)": "ids",
+      "IDS (Identify, Discuss, Solve)": "ids",
+      "Conclude": "conclude"
+    };
+    return nameToKeyMap[sessionName] || "scorecard"; // Default to scorecard if unknown
+  }, []);
+
   // Section change handler that manages both view and timing
   const handleSectionChange = useCallback((newViewSection: string, isManual: boolean = false) => {
     console.log("🎯 handleSectionChange called with:", newViewSection, "isManual:", isManual);
@@ -480,9 +500,13 @@ export default function MeetingRoomPage() {
     }
 
     // Get the current and previous section keys
+    // Use first session's timing key as fallback instead of hardcoded "segue"
+    const firstSession = sessions.sort((a, b) => a.sectionOrder - b.sectionOrder)[0];
+    const fallbackKey = firstSession ? getTimingKeyFromSessionName(firstSession.sectionName) : "scorecard";
+    
     const currentSectionKey = activeAgendaItem 
       ? (viewSectionToTimingKey[activeAgendaItem] || activeAgendaItem)
-      : "segue";  // Use "segue" for overview instead of "overview"
+      : fallbackKey;  // Use first session's key for overview instead of hardcoded "segue"
     
     const previousSectionKey = previousAgendaItemRef.current
       ? (viewSectionToTimingKey[previousAgendaItemRef.current] || previousAgendaItemRef.current)
@@ -537,13 +561,24 @@ export default function MeetingRoomPage() {
         // Mark that we've auto-entered to prevent duplicate calls
         setHasAutoEnteredSection(true);
         
-        // Directly set the view state and make API call - don't use handleSectionChange to avoid circular dependency
-        setCurrentViewSection("overview");
-        setCurrentActiveSection("overview");
+        // Get the first section from the meeting's sessions
+        const firstSession = sessions.sort((a, b) => a.sectionOrder - b.sectionOrder)[0];
         
-        // Make the API call directly to enter the section
-        const sectionKey = viewSectionToTimingKey["overview"] || "overview";
-        enterSectionMutation.mutate(sectionKey);
+        if (firstSession) {
+          // Use the first session's name to determine the timing key
+          const sectionKey = getTimingKeyFromSessionName(firstSession.sectionName);
+          console.log(`🚀 Auto-entering first session: ${firstSession.sectionName} -> ${sectionKey}`);
+          
+          // Directly set the view state and make API call
+          setCurrentViewSection("overview");
+          setCurrentActiveSection("overview");
+          enterSectionMutation.mutate(sectionKey);
+        } else {
+          // Fallback to overview if no sessions exist
+          console.log("⚠️ No sessions found, entering overview");
+          setCurrentViewSection("overview");
+          setCurrentActiveSection("overview");
+        }
       }
     }
     
@@ -551,7 +586,7 @@ export default function MeetingRoomPage() {
     if (meeting?.status !== "in_progress") {
       setHasAutoEnteredSection(false);
     }
-  }, [meeting?.status, isInitialLoad, hasAutoEnteredSection, currentViewSection, currentActiveSection]); // Remove dependencies that cause loops
+  }, [meeting?.status, isInitialLoad, hasAutoEnteredSection, currentViewSection, currentActiveSection, sessions]); // Added sessions dependency
 
   // Handle initial load state reset
   useEffect(() => {
