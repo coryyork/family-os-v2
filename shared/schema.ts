@@ -28,6 +28,7 @@ export const orientationRuleEnum = pgEnum("orientation_rule", ["greater_than_or_
 export const meetingStatusEnum = pgEnum("meeting_status", ["scheduled", "in_progress", "paused", "completed", "cancelled"]);
 export const meetingSessionStatusEnum = pgEnum("meeting_session_status", ["pending", "in_progress", "completed", "skipped"]);
 export const meetingAttendeeStatusEnum = pgEnum("meeting_attendee_status", ["invited", "accepted", "declined", "attended"]);
+export const meetingBlockTypeEnum = pgEnum("meeting_block_type", ["segue", "scorecard", "goals", "headlines", "issues", "todos", "conclude", "custom"]);
 
 // IDS (Identify, Discuss, Solve) framework enum
 export const idsStageEnum = pgEnum("ids_stage", ["identify", "discuss", "solve"]);
@@ -654,9 +655,10 @@ export const meetingAgendas = pgTable("meeting_agendas", {
 export const meetingAgendaSections = pgTable("meeting_agenda_sections", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   agendaId: varchar("agenda_id").references(() => meetingAgendas.id, { onDelete: 'cascade' }).notNull(),
+  blockType: meetingBlockTypeEnum("block_type").default("custom"), // Type of block (standard or custom)
   sectionKey: varchar("section_key"), // Machine-readable key (e.g., 'scorecard', 'goals', 'ids')
   label: text("label"), // Display label for the section
-  title: text("title").notNull(), // Keep for backwards compatibility
+  title: text("title").notNull(), // Keep for backwards compatibility - also used as custom block name
   description: text("description"),
   durationMinutes: integer("duration_minutes").notNull(),
   sortOrder: integer("sort_order").notNull(),
