@@ -1069,23 +1069,36 @@ export function registerRoutes(app: Express): Server {
       const companyId = req.user!.companyId;
       console.log(`📊 Fetching people analyzer reports for company: ${companyId}`);
       
-      const reports = await db.select({
+      const rawReports = await db.select({
         id: peopleAnalyzerReports.id,
         title: peopleAnalyzerReports.title,
         description: peopleAnalyzerReports.description,
         reportData: peopleAnalyzerReports.reportData,
         createdAt: peopleAnalyzerReports.createdAt,
         updatedAt: peopleAnalyzerReports.updatedAt,
-        createdBy: {
-          id: users.id,
-          name: users.name,
-          avatarUrl: users.avatarUrl,
-        }
+        createdById: users.id,
+        createdByName: users.name,
+        createdByAvatarUrl: users.avatarUrl,
       })
         .from(peopleAnalyzerReports)
         .leftJoin(users, eq(peopleAnalyzerReports.createdBy, users.id))
         .where(eq(peopleAnalyzerReports.companyId, companyId))
         .orderBy(desc(peopleAnalyzerReports.createdAt));
+      
+      // Transform to expected format with nested createdBy object
+      const reports = rawReports.map(r => ({
+        id: r.id,
+        title: r.title,
+        description: r.description,
+        reportData: r.reportData,
+        createdAt: r.createdAt,
+        updatedAt: r.updatedAt,
+        createdBy: r.createdById ? {
+          id: r.createdById,
+          name: r.createdByName,
+          avatarUrl: r.createdByAvatarUrl,
+        } : null,
+      }));
       
       console.log(`📊 Found ${reports.length} reports`);
       res.json(reports);
@@ -1234,7 +1247,7 @@ export function registerRoutes(app: Express): Server {
       const userId = req.user!.id;
       
       // Get discussions where user is initiator or participant
-      const discussions = await db.select({
+      const rawDiscussions = await db.select({
         id: quarterlyDiscussions.id,
         reportId: quarterlyDiscussions.reportId,
         status: quarterlyDiscussions.status,
@@ -1242,11 +1255,9 @@ export function registerRoutes(app: Express): Server {
         dueDate: quarterlyDiscussions.dueDate,
         createdAt: quarterlyDiscussions.createdAt,
         completedAt: quarterlyDiscussions.completedAt,
-        initiator: {
-          id: users.id,
-          name: users.name,
-          avatarUrl: users.avatarUrl,
-        }
+        initiatorId: users.id,
+        initiatorName: users.name,
+        initiatorAvatarUrl: users.avatarUrl,
       })
         .from(quarterlyDiscussions)
         .leftJoin(users, eq(quarterlyDiscussions.initiatorId, users.id))
@@ -1256,18 +1267,40 @@ export function registerRoutes(app: Express): Server {
         ))
         .orderBy(desc(quarterlyDiscussions.createdAt));
       
+      // Transform to expected format with nested initiator object
+      const discussions = rawDiscussions.map(d => ({
+        id: d.id,
+        reportId: d.reportId,
+        status: d.status,
+        quarter: d.quarter,
+        dueDate: d.dueDate,
+        createdAt: d.createdAt,
+        completedAt: d.completedAt,
+        initiator: d.initiatorId ? {
+          id: d.initiatorId,
+          name: d.initiatorName,
+          avatarUrl: d.initiatorAvatarUrl,
+        } : null,
+      }));
+      
       // Enrich with participant info and report details
       const enrichedDiscussions = await Promise.all(discussions.map(async (d) => {
         // Get participant
-        const [participant] = await db.select({
-          id: users.id,
-          name: users.name,
-          avatarUrl: users.avatarUrl,
+        const [rawParticipant] = await db.select({
+          participantId: users.id,
+          participantName: users.name,
+          participantAvatarUrl: users.avatarUrl,
         })
           .from(quarterlyDiscussions)
           .leftJoin(users, eq(quarterlyDiscussions.participantId, users.id))
           .where(eq(quarterlyDiscussions.id, d.id))
           .limit(1);
+        
+        const participant = rawParticipant?.participantId ? {
+          id: rawParticipant.participantId,
+          name: rawParticipant.participantName,
+          avatarUrl: rawParticipant.participantAvatarUrl,
+        } : null;
         
         // Get report title
         const [report] = await db.select({
