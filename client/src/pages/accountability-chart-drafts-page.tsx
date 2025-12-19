@@ -9,6 +9,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
@@ -16,7 +20,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { useToast } from "@/hooks/use-toast";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
-import { Plus, Edit, Trash2, Upload, Share2, Eye, Copy, MoreHorizontal, FileEdit, Link2, ExternalLink, Check, X, Clock, GitBranch } from "lucide-react";
+import { Plus, Edit, Trash2, Upload, Share2, Eye, Copy, MoreHorizontal, FileEdit, Link2, ExternalLink, Check, X, Clock, GitBranch, Users, UserPlus } from "lucide-react";
 import { format } from "date-fns";
 import { useLocation } from "wouter";
 
@@ -35,6 +39,27 @@ interface Draft {
   updatedAt: string;
 }
 
+interface SharedDraft extends Draft {
+  sharePermission: string;
+}
+
+interface DraftUserShare {
+  id: string;
+  draftId: string;
+  userId: string;
+  sharedById: string;
+  permission: string;
+  sharedAt: string;
+  user: { id: string; name: string; email: string };
+  sharedBy: { id: string; name: string };
+}
+
+interface OrgUser {
+  id: string;
+  name: string;
+  email: string;
+}
+
 export default function AccountabilityChartDraftsPage() {
   const { user } = useAuth();
   const { toast } = useToast();
@@ -42,14 +67,32 @@ export default function AccountabilityChartDraftsPage() {
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [isShareDialogOpen, setIsShareDialogOpen] = useState(false);
+  const [isUserShareDialogOpen, setIsUserShareDialogOpen] = useState(false);
   const [selectedDraft, setSelectedDraft] = useState<Draft | null>(null);
   const [newDraftName, setNewDraftName] = useState("");
   const [newDraftDescription, setNewDraftDescription] = useState("");
   const [copyFromLive, setCopyFromLive] = useState(false);
   const [sharePermission, setSharePermission] = useState<string>("view");
+  const [selectedUsers, setSelectedUsers] = useState<string[]>([]);
+  const [userSharePermission, setUserSharePermission] = useState<string>("view");
+  const [activeTab, setActiveTab] = useState("my-drafts");
 
   const { data: drafts, isLoading } = useQuery<Draft[]>({
     queryKey: ["/api/accountability-drafts"],
+  });
+
+  const { data: sharedWithMe, isLoading: isLoadingShared } = useQuery<SharedDraft[]>({
+    queryKey: ["/api/accountability-drafts/shared-with-me"],
+  });
+
+  const { data: orgUsers } = useQuery<OrgUser[]>({
+    queryKey: ["/api/users"],
+    enabled: isUserShareDialogOpen,
+  });
+
+  const { data: draftShares } = useQuery<DraftUserShare[]>({
+    queryKey: ["/api/accountability-drafts", selectedDraft?.id, "user-shares"],
+    enabled: !!selectedDraft && isUserShareDialogOpen,
   });
 
   const createDraftMutation = useMutation({
@@ -135,6 +178,35 @@ export default function AccountabilityChartDraftsPage() {
     },
   });
 
+  const shareWithUsersMutation = useMutation({
+    mutationFn: async ({ draftId, userIds, permission }: { draftId: string; userIds: string[]; permission: string }) => {
+      const res = await apiRequest("POST", `/api/accountability-drafts/${draftId}/user-shares`, { userIds, permission });
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/accountability-drafts", selectedDraft?.id, "user-shares"] });
+      toast({ title: "Draft shared with selected users" });
+      setSelectedUsers([]);
+    },
+    onError: () => {
+      toast({ title: "Failed to share with users", variant: "destructive" });
+    },
+  });
+
+  const unshareWithUserMutation = useMutation({
+    mutationFn: async ({ draftId, userId }: { draftId: string; userId: string }) => {
+      await apiRequest("DELETE", `/api/accountability-drafts/${draftId}/user-shares/${userId}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/accountability-drafts", selectedDraft?.id, "user-shares"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/accountability-drafts/shared-with-me"] });
+      toast({ title: "Access removed" });
+    },
+    onError: () => {
+      toast({ title: "Failed to remove access", variant: "destructive" });
+    },
+  });
+
   const handleCreateDraft = () => {
     if (!newDraftName.trim()) return;
     createDraftMutation.mutate({
@@ -183,6 +255,40 @@ export default function AccountabilityChartDraftsPage() {
     setNewDraftName(draft.name);
     setNewDraftDescription(draft.description || "");
     setIsEditDialogOpen(true);
+  };
+
+  const openUserShareDialog = (draft: Draft) => {
+    setSelectedDraft(draft);
+    setSelectedUsers([]);
+    setUserSharePermission("view");
+    setIsUserShareDialogOpen(true);
+  };
+
+  const handleShareWithUsers = () => {
+    if (!selectedDraft || selectedUsers.length === 0) return;
+    shareWithUsersMutation.mutate({
+      draftId: selectedDraft.id,
+      userIds: selectedUsers,
+      permission: userSharePermission,
+    });
+  };
+
+  const toggleUserSelection = (userId: string) => {
+    setSelectedUsers(prev => 
+      prev.includes(userId) 
+        ? prev.filter(id => id !== userId)
+        : [...prev, userId]
+    );
+  };
+
+  const getAvailableUsers = () => {
+    if (!orgUsers) return [];
+    const sharedUserIds = draftShares?.map(s => s.userId) || [];
+    return orgUsers.filter(u => 
+      u.id !== user?.id && // Exclude current user
+      u.id !== selectedDraft?.createdById && // Exclude draft creator
+      !sharedUserIds.includes(u.id) // Exclude already shared users
+    );
   };
 
   const openShareDialog = (draft: Draft) => {
@@ -278,27 +384,45 @@ export default function AccountabilityChartDraftsPage() {
               </Dialog>
             </div>
 
-            {isLoading ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {[1, 2, 3].map((i) => (
-                  <Card key={i} className="animate-pulse">
-                    <CardHeader>
-                      <div className="h-5 bg-gray-200 dark:bg-gray-700 rounded w-3/4"></div>
-                      <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded w-1/2 mt-2"></div>
-                    </CardHeader>
-                    <CardContent>
-                      <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded w-full"></div>
-                    </CardContent>
-                  </Card>
-                ))}
-              </div>
-            ) : drafts?.length === 0 ? (
-              <Card className="p-12 text-center">
-                <div className="flex flex-col items-center gap-4">
-                  <GitBranch className="w-12 h-12 text-muted-foreground" />
-                  <div>
-                    <h3 className="text-lg font-semibold">No drafts yet</h3>
-                    <p className="text-muted-foreground">
+            <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+              <TabsList className="mb-4">
+                <TabsTrigger value="my-drafts" data-testid="tab-my-drafts">
+                  My Drafts
+                  {drafts && drafts.length > 0 && (
+                    <Badge variant="secondary" className="ml-2">{drafts.length}</Badge>
+                  )}
+                </TabsTrigger>
+                <TabsTrigger value="shared-with-me" data-testid="tab-shared-with-me">
+                  <Users className="w-4 h-4 mr-1" />
+                  Shared with Me
+                  {sharedWithMe && sharedWithMe.length > 0 && (
+                    <Badge variant="secondary" className="ml-2">{sharedWithMe.length}</Badge>
+                  )}
+                </TabsTrigger>
+              </TabsList>
+
+              <TabsContent value="my-drafts">
+                {isLoading ? (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {[1, 2, 3].map((i) => (
+                      <Card key={i} className="animate-pulse">
+                        <CardHeader>
+                          <div className="h-5 bg-gray-200 dark:bg-gray-700 rounded w-3/4"></div>
+                          <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded w-1/2 mt-2"></div>
+                        </CardHeader>
+                        <CardContent>
+                          <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded w-full"></div>
+                        </CardContent>
+                      </Card>
+                    ))}
+                  </div>
+                ) : drafts?.length === 0 ? (
+                  <Card className="p-12 text-center">
+                    <div className="flex flex-col items-center gap-4">
+                      <GitBranch className="w-12 h-12 text-muted-foreground" />
+                      <div>
+                        <h3 className="text-lg font-semibold">No drafts yet</h3>
+                        <p className="text-muted-foreground">
                       Create your first draft to start experimenting with your accountability chart
                     </p>
                   </div>
@@ -339,7 +463,11 @@ export default function AccountabilityChartDraftsPage() {
                             </DropdownMenuItem>
                             <DropdownMenuItem onClick={() => openShareDialog(draft)} data-testid={`menu-share-${draft.id}`}>
                               <Share2 className="w-4 h-4 mr-2" />
-                              Share
+                              Share Link
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => openUserShareDialog(draft)} data-testid={`menu-share-users-${draft.id}`}>
+                              <UserPlus className="w-4 h-4 mr-2" />
+                              Share with Users
                             </DropdownMenuItem>
                             {draft.shareToken && (
                               <DropdownMenuItem onClick={() => copyShareLink(draft)} data-testid={`menu-copy-link-${draft.id}`}>
@@ -450,6 +578,84 @@ export default function AccountabilityChartDraftsPage() {
                 ))}
               </div>
             )}
+              </TabsContent>
+
+              <TabsContent value="shared-with-me">
+                {isLoadingShared ? (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {[1, 2].map((i) => (
+                      <Card key={i} className="animate-pulse">
+                        <CardHeader>
+                          <div className="h-5 bg-gray-200 dark:bg-gray-700 rounded w-3/4"></div>
+                          <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded w-1/2 mt-2"></div>
+                        </CardHeader>
+                        <CardContent>
+                          <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded w-full"></div>
+                        </CardContent>
+                      </Card>
+                    ))}
+                  </div>
+                ) : sharedWithMe?.length === 0 ? (
+                  <Card className="p-12 text-center">
+                    <div className="flex flex-col items-center gap-4">
+                      <Users className="w-12 h-12 text-muted-foreground" />
+                      <div>
+                        <h3 className="text-lg font-semibold">No shared drafts</h3>
+                        <p className="text-muted-foreground">
+                          Drafts that others share with you will appear here
+                        </p>
+                      </div>
+                    </div>
+                  </Card>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {sharedWithMe?.map((draft) => (
+                      <Card key={draft.id} className="hover:shadow-lg transition-shadow" data-testid={`card-shared-draft-${draft.id}`}>
+                        <CardHeader className="pb-2">
+                          <div className="flex items-start justify-between">
+                            <div className="flex-1">
+                              <CardTitle className="text-lg flex items-center gap-2" data-testid={`text-shared-draft-name-${draft.id}`}>
+                                {draft.name}
+                              </CardTitle>
+                              {draft.description && (
+                                <CardDescription className="mt-1">{draft.description}</CardDescription>
+                              )}
+                            </div>
+                            <Badge variant="outline" className="text-purple-600">
+                              <Users className="w-3 h-3 mr-1" />
+                              {draft.sharePermission === 'edit' ? 'Can Edit' : 'View Only'}
+                            </Badge>
+                          </div>
+                        </CardHeader>
+                        <CardContent>
+                          <div className="text-sm text-muted-foreground space-y-1">
+                            <div className="flex items-center gap-1">
+                              <Clock className="w-3 h-3" />
+                              Updated {format(new Date(draft.updatedAt), "MMM d, yyyy")}
+                            </div>
+                            {draft.createdBy && (
+                              <div>Shared by {draft.createdBy.name}</div>
+                            )}
+                          </div>
+                          <div className="mt-4 flex gap-2">
+                            <Button 
+                              variant="outline" 
+                              size="sm" 
+                              className="flex-1"
+                              onClick={() => navigate(`/accountability-chart/draft/${draft.id}`)}
+                              data-testid={`button-view-shared-${draft.id}`}
+                            >
+                              <Eye className="w-4 h-4 mr-1" />
+                              {draft.sharePermission === 'edit' ? 'View & Edit' : 'View'}
+                            </Button>
+                          </div>
+                        </CardContent>
+                      </Card>
+                    ))}
+                  </div>
+                )}
+              </TabsContent>
+            </Tabs>
           </div>
         </main>
       </div>
@@ -549,6 +755,110 @@ export default function AccountabilityChartDraftsPage() {
               data-testid="button-generate-share-link"
             >
               {selectedDraft?.shareToken ? "Update Sharing" : "Generate Link"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={isUserShareDialogOpen} onOpenChange={setIsUserShareDialogOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Share with Team Members</DialogTitle>
+            <DialogDescription>
+              Select users from your organization to share this draft with
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div>
+              <Label>Permission Level</Label>
+              <Select value={userSharePermission} onValueChange={setUserSharePermission}>
+                <SelectTrigger data-testid="select-user-share-permission">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="view">View Only</SelectItem>
+                  <SelectItem value="edit">Can Edit</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            {draftShares && draftShares.length > 0 && (
+              <div>
+                <Label className="text-sm text-muted-foreground mb-2 block">Currently shared with</Label>
+                <div className="space-y-2 max-h-32 overflow-y-auto">
+                  {draftShares.map((share) => (
+                    <div key={share.id} className="flex items-center justify-between p-2 bg-gray-50 dark:bg-gray-800 rounded" data-testid={`shared-user-${share.userId}`}>
+                      <div className="flex items-center gap-2">
+                        <Avatar className="w-6 h-6">
+                          <AvatarFallback className="text-xs">{share.user.name?.charAt(0) || 'U'}</AvatarFallback>
+                        </Avatar>
+                        <div>
+                          <div className="text-sm font-medium">{share.user.name}</div>
+                          <div className="text-xs text-muted-foreground">{share.permission === 'edit' ? 'Can Edit' : 'View Only'}</div>
+                        </div>
+                      </div>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => unshareWithUserMutation.mutate({ draftId: selectedDraft!.id, userId: share.userId })}
+                        disabled={unshareWithUserMutation.isPending}
+                        data-testid={`button-remove-share-${share.userId}`}
+                      >
+                        <X className="w-4 h-4" />
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div>
+              <Label className="text-sm text-muted-foreground mb-2 block">Add team members</Label>
+              <ScrollArea className="h-48 border rounded-lg p-2">
+                {getAvailableUsers().length === 0 ? (
+                  <div className="text-sm text-muted-foreground text-center py-4">
+                    No more users available to share with
+                  </div>
+                ) : (
+                  <div className="space-y-1">
+                    {getAvailableUsers().map((orgUser) => (
+                      <div 
+                        key={orgUser.id} 
+                        className={`flex items-center gap-3 p-2 rounded cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-800 ${
+                          selectedUsers.includes(orgUser.id) ? 'bg-blue-50 dark:bg-blue-900/20' : ''
+                        }`}
+                        onClick={() => toggleUserSelection(orgUser.id)}
+                        data-testid={`user-option-${orgUser.id}`}
+                      >
+                        <Checkbox 
+                          checked={selectedUsers.includes(orgUser.id)}
+                          onCheckedChange={() => toggleUserSelection(orgUser.id)}
+                        />
+                        <Avatar className="w-8 h-8">
+                          <AvatarFallback>{orgUser.name?.charAt(0) || 'U'}</AvatarFallback>
+                        </Avatar>
+                        <div>
+                          <div className="text-sm font-medium">{orgUser.name}</div>
+                          <div className="text-xs text-muted-foreground">{orgUser.email}</div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </ScrollArea>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsUserShareDialogOpen(false)}>
+              Cancel
+            </Button>
+            <Button 
+              onClick={handleShareWithUsers}
+              disabled={selectedUsers.length === 0 || shareWithUsersMutation.isPending}
+              data-testid="button-share-with-users"
+            >
+              <UserPlus className="w-4 h-4 mr-2" />
+              {shareWithUsersMutation.isPending ? "Sharing..." : `Share with ${selectedUsers.length} user${selectedUsers.length !== 1 ? 's' : ''}`}
             </Button>
           </DialogFooter>
         </DialogContent>

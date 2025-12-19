@@ -8356,6 +8356,14 @@ Keep the tone professional but conversational. Be specific about which metrics y
         return res.status(403).json({ message: "Access denied" });
       }
       
+      // Validate all target users belong to the same company
+      const companyUsers = await storage.getCompanyUsers(companyId);
+      const companyUserIds = companyUsers.map(u => u.id);
+      const invalidUsers = userIds.filter((userId: string) => !companyUserIds.includes(userId));
+      if (invalidUsers.length > 0) {
+        return res.status(400).json({ message: "Cannot share with users outside your organization" });
+      }
+      
       // Share with each user
       const shares = await Promise.all(
         userIds.map((userId: string) => 
@@ -8363,7 +8371,7 @@ Keep the tone professional but conversational. Be specific about which metrics y
         )
       );
       
-      res.json(shares);
+      res.status(201).json(shares);
     } catch (error) {
       next(error);
     }
@@ -8385,7 +8393,7 @@ Keep the tone professional but conversational. Be specific about which metrics y
       }
       
       await storage.unshareDraftWithUser(id, userId);
-      res.status(204).send();
+      res.json({ success: true });
     } catch (error) {
       next(error);
     }
