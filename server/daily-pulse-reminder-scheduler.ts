@@ -122,24 +122,39 @@ export class DailyPulseReminderScheduler {
       .innerJoin(companies, eq(userCompanies.companyId, companies.id))
       .where(eq(users.emailNotificationsEnabled, true));
 
+    console.log(`📅 [DEBUG] Found ${allUsers.length} users with email notifications enabled`);
+    
+    const now = new Date();
+    console.log(`📅 [DEBUG] Current UTC time: ${now.toISOString()}`);
+    
     const eligibleUsers: UserForReminder[] = [];
+    let skippedNotWorkday = 0;
+    let skippedNotReminderTime = 0;
+    let skippedAlreadySent = 0;
 
     for (const user of allUsers) {
       const effectiveTimezone = user.userTimezone || user.companyTimezone || DEFAULT_TIMEZONE;
+      const hourInTimezone = parseInt(formatInTimeZone(now, effectiveTimezone, 'H'), 10);
+      const dayOfWeek = parseInt(formatInTimeZone(now, effectiveTimezone, 'i'), 10);
       
       if (!this.isWorkday(effectiveTimezone)) {
+        skippedNotWorkday++;
         continue;
       }
       
       if (!this.isReminderTime(effectiveTimezone)) {
+        skippedNotReminderTime++;
         continue;
       }
 
       const uniqueKey = `${user.userId}-${user.companyId}`;
       if (this.sentToday.has(uniqueKey)) {
+        skippedAlreadySent++;
         continue;
       }
 
+      console.log(`📅 [DEBUG] User ${user.userName} eligible: tz=${effectiveTimezone}, hour=${hourInTimezone}, day=${dayOfWeek}`);
+      
       eligibleUsers.push({
         userId: user.userId,
         userName: user.userName,
@@ -151,6 +166,8 @@ export class DailyPulseReminderScheduler {
       });
     }
 
+    console.log(`📅 [DEBUG] Filter results: eligible=${eligibleUsers.length}, skippedNotWorkday=${skippedNotWorkday}, skippedNotReminderTime=${skippedNotReminderTime}, skippedAlreadySent=${skippedAlreadySent}`);
+    
     return eligibleUsers;
   }
 

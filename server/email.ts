@@ -970,12 +970,18 @@ Start your Daily Pulse: ${dailyPulseUrl}
 You received this email as a daily reminder from DayZero.
 To manage your notification preferences, visit: ${settingsUrl}`;
 
-  return sendEmail({
+  console.log(`📧 [DEBUG] Attempting to send daily pulse email to ${userEmail}`);
+  
+  const result = await sendEmail({
     to: userEmail,
     subject,
     html: htmlContent,
     text: textContent,
   });
+  
+  console.log(`📧 [DEBUG] Daily pulse email to ${userEmail}: ${result ? 'SUCCESS' : 'FAILED'}`);
+  
+  return result;
 }
 
 export async function sendGoalVisitorActionEmail(

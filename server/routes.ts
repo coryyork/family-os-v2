@@ -19,6 +19,7 @@ import { notifyFollowers } from "./follower-notifications";
 import { milestoneReminderScheduler } from "./milestone-reminder-scheduler";
 import { metricReminderScheduler } from "./metric-reminder-scheduler";
 import { ringChallengeScheduler } from "./ring-challenge-scheduler";
+import { dailyPulseReminderScheduler } from "./daily-pulse-reminder-scheduler";
 import { evaluateChallengeDay } from "./ring-challenge-evaluator";
 import { ObjectStorageService, ObjectNotFoundError } from "./objectStorage";
 import { ObjectPermission } from "./objectAcl";
@@ -7269,6 +7270,18 @@ Keep the tone professional but conversational. Be specific about which metrics y
       res.json({ message: "Metric reminder test completed successfully" });
     } catch (error) {
       console.error('❌ Manual metric reminder test failed:', error);
+      next(error);
+    }
+  });
+
+  // Admin endpoint to test daily pulse reminder system
+  app.post("/api/admin/test-daily-pulse-reminders", requireAuth, async (req, res, next) => {
+    try {
+      console.log('🧪 Manual daily pulse reminder test triggered by:', req.user?.name);
+      await dailyPulseReminderScheduler.triggerManually();
+      res.json({ message: "Daily pulse reminder test completed successfully" });
+    } catch (error) {
+      console.error('❌ Manual daily pulse reminder test failed:', error);
       next(error);
     }
   });
