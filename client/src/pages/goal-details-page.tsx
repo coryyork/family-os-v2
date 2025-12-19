@@ -1989,9 +1989,9 @@ export default function GoalDetailsPage() {
                                   </AvatarFallback>
                                 </Avatar>
                                 <div className="flex-1 min-w-0">
-                                  <div className="flex items-center justify-between gap-2">
+                                  <div className="flex flex-wrap items-start justify-between gap-2">
                                     <span 
-                                      className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate cursor-pointer hover:text-cyan-600 dark:hover:text-cyan-400"
+                                      className="text-sm font-medium text-gray-900 dark:text-gray-100 cursor-pointer hover:text-cyan-600 dark:hover:text-cyan-400 break-words"
                                       onClick={() => setLocation(`/todos/${entry.todoId}`)}
                                     >
                                       {entry.todo?.title || 'Unknown Todo'}
@@ -2000,17 +2000,16 @@ export default function GoalDetailsPage() {
                                       {formatTimeDuration(entry.duration || 0)}
                                     </Badge>
                                   </div>
-                                  <div className="flex items-center gap-2 mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-0.5 text-xs text-gray-500 dark:text-gray-400">
                                     <span>{entry.user?.name || 'Unknown'}</span>
                                     <span>•</span>
                                     <span>{format(new Date(entry.startTime), 'MMM d, yyyy')}</span>
-                                    {entry.description && (
-                                      <>
-                                        <span>•</span>
-                                        <span className="truncate">{entry.description}</span>
-                                      </>
-                                    )}
                                   </div>
+                                  {entry.description && (
+                                    <div className="mt-1 text-xs text-gray-500 dark:text-gray-400 break-words">
+                                      {entry.description}
+                                    </div>
+                                  )}
                                 </div>
                               </div>
                             ))}
