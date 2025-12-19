@@ -389,45 +389,43 @@ export default function AccountabilityChartPage() {
         {/* Connection line from parent (except for root seats) */}
         {level > 0 && (
           <div className="flex flex-col items-center">
-            <div className="w-px h-12 bg-border"></div>
-            <div className="w-4 h-4 border border-border rounded-full bg-background flex items-center justify-center mb-4">
-              <div className="w-2 h-2 bg-primary rounded-full"></div>
-            </div>
+            <div className="w-px h-6 bg-border"></div>
+            <div className="w-2 h-2 bg-foreground rounded-full mb-2"></div>
           </div>
         )}
         
-        {/* Seat Card */}
-        <Card className={`relative w-80 shadow-sm border-border ${isEditMode ? 'hover:shadow-md cursor-pointer transition-all duration-200' : ''} mb-8`}>
-          {/* Edit/Menu Icons */}
+        {/* Seat Card - Compact Design */}
+        <Card className={`relative w-48 shadow-sm border-border ${isEditMode ? 'hover:shadow-md cursor-pointer transition-all duration-200' : ''} mb-4`}>
+          {/* Edit/Menu Icons - More compact */}
           {isEditMode && (
-            <div className="absolute top-3 right-3 flex space-x-1 z-10">
+            <div className="absolute top-1 right-1 flex space-x-0.5 z-10">
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-8 w-8 p-0 hover:bg-muted"
+                className="h-6 w-6 p-0 hover:bg-muted"
                 onClick={() => handleEditSeat(seat)}
                 data-testid={`button-edit-seat-${seat.id}`}
               >
-                <Edit className="h-4 w-4" />
+                <Edit className="h-3 w-3" />
               </Button>
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-8 w-8 p-0 hover:bg-muted"
+                className="h-6 w-6 p-0 hover:bg-muted"
                 onClick={() => handleMoveSeat(seat)}
                 data-testid={`button-move-seat-${seat.id}`}
               >
-                <Move className="h-4 w-4" />
+                <Move className="h-3 w-3" />
               </Button>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="h-8 w-8 p-0 hover:bg-muted"
+                    className="h-6 w-6 p-0 hover:bg-muted"
                     data-testid={`button-menu-seat-${seat.id}`}
                   >
-                    <MoreHorizontal className="h-4 w-4" />
+                    <MoreHorizontal className="h-3 w-3" />
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
@@ -439,14 +437,14 @@ export default function AccountabilityChartPage() {
                     }}
                     data-testid={`menu-add-child-seat-${seat.id}`}
                   >
-                    <Plus className="h-4 w-4 mr-2" />
+                    <Plus className="h-3 w-3 mr-2" />
                     Add Child Seat
                   </DropdownMenuItem>
                   <DropdownMenuItem
                     onClick={() => handleCreateIssueFromSeat(seat)}
                     data-testid={`menu-create-issue-${seat.id}`}
                   >
-                    <AlertTriangle className="h-4 w-4 mr-2" />
+                    <AlertTriangle className="h-3 w-3 mr-2" />
                     Create Issue
                   </DropdownMenuItem>
                   <DropdownMenuItem
@@ -454,7 +452,7 @@ export default function AccountabilityChartPage() {
                     onClick={() => deleteSeatMutation.mutate(seat.id)}
                     data-testid={`menu-delete-seat-${seat.id}`}
                   >
-                    <Trash2 className="h-4 w-4 mr-2" />
+                    <Trash2 className="h-3 w-3 mr-2" />
                     Delete Seat
                   </DropdownMenuItem>
                 </DropdownMenuContent>
@@ -462,47 +460,47 @@ export default function AccountabilityChartPage() {
             </div>
           )}
           
-          <CardContent className="pt-8 pb-6">
-            {/* Profile Photo */}
-            <div className="flex justify-center mb-4">
-              <Avatar className="h-16 w-16">
+          <CardContent className="pt-3 pb-2 px-3">
+            {/* Profile Photo - Smaller */}
+            <div className="flex justify-center mb-2">
+              <Avatar className="h-10 w-10">
                 <AvatarImage src={assignedUser?.profilePhotoPath || undefined} />
-                <AvatarFallback className="text-lg font-medium">
-                  {assignedUser ? getUserInitials(assignedUser.name) : <Users className="h-8 w-8" />}
+                <AvatarFallback className="text-xs font-medium">
+                  {assignedUser ? getUserInitials(assignedUser.name) : <Users className="h-5 w-5" />}
                 </AvatarFallback>
               </Avatar>
             </div>
             
-            {/* Name and Title */}
-            <div className="text-center mb-6">
-              <h3 className="font-semibold text-lg text-foreground">
+            {/* Name and Title - Compact */}
+            <div className="text-center mb-2">
+              <h3 className="font-semibold text-sm text-foreground leading-tight">
                 {assignedUser ? assignedUser.name : "Unassigned"}
               </h3>
-              <p className="text-sm text-muted-foreground font-medium">{seat.title}</p>
+              <p className="text-xs text-muted-foreground">{seat.title}</p>
             </div>
             
-            {/* Roles and Responsibilities */}
+            {/* Roles and Responsibilities - Compact list */}
             <div>
-              <h4 className="text-sm font-semibold text-foreground mb-3">Roles and Responsibilities</h4>
+              <h4 className="text-xs font-semibold text-foreground mb-1">Roles and Responsibilities</h4>
               {seat.roles && seat.roles.length > 0 ? (
-                <ul className="space-y-2">
+                <ul className="space-y-1">
                   {seat.roles.map((role) => (
                     <li key={role.id} className="flex items-start group">
-                      <div className="w-1.5 h-1.5 bg-foreground rounded-full mt-2 mr-3 flex-shrink-0"></div>
-                      <div className="flex-1">
-                        <span className="text-sm text-foreground">{role.title}</span>
+                      <div className="w-1 h-1 bg-foreground rounded-full mt-1.5 mr-1.5 flex-shrink-0"></div>
+                      <div className="flex-1 min-w-0">
+                        <span className="text-xs text-foreground leading-tight">{role.title}</span>
                         {role.description && (
-                          <p className="text-xs text-muted-foreground mt-0.5">{role.description}</p>
+                          <p className="text-[10px] text-muted-foreground leading-tight mt-0.5">{role.description}</p>
                         )}
                         {isEditMode && (
                           <Button
                             variant="ghost"
                             size="sm"
-                            className="h-6 w-6 p-0 ml-2 opacity-0 group-hover:opacity-100 transition-opacity"
+                            className="h-4 w-4 p-0 ml-1 opacity-0 group-hover:opacity-100 transition-opacity inline-flex"
                             onClick={() => deleteRoleMutation.mutate(role.id)}
                             data-testid={`button-delete-role-${role.id}`}
                           >
-                            <X className="h-3 w-3" />
+                            <X className="h-2.5 w-2.5" />
                           </Button>
                         )}
                       </div>
@@ -510,24 +508,24 @@ export default function AccountabilityChartPage() {
                   ))}
                 </ul>
               ) : (
-                <p className="text-sm text-muted-foreground italic">No roles defined</p>
+                <p className="text-xs text-muted-foreground italic">No roles defined</p>
               )}
             </div>
             
             {/* Collapse/Expand Button for seats with children */}
             {seat.childSeats && seat.childSeats.length > 0 && (
-              <div className="flex justify-center mt-4">
+              <div className="flex justify-center mt-2">
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="h-8 w-8 p-0 rounded-full hover:bg-muted"
+                  className="h-5 w-5 p-0 rounded-full hover:bg-muted"
                   onClick={() => toggleSeatCollapse(seat.id)}
                   data-testid={`button-toggle-collapse-${seat.id}`}
                 >
                   {isSeatCollapsed(seat.id) ? (
-                    <ChevronDown className="h-4 w-4" />
+                    <ChevronDown className="h-3 w-3" />
                   ) : (
-                    <ChevronUp className="h-4 w-4" />
+                    <ChevronUp className="h-3 w-3" />
                   )}
                 </Button>
               </div>
@@ -535,13 +533,13 @@ export default function AccountabilityChartPage() {
           </CardContent>
         </Card>
         
-        {/* Add Child Seat Button */}
+        {/* Add Child Seat Button - Smaller */}
         {isEditMode && (
-          <div className="flex justify-center mt-4 mb-2">
+          <div className="flex justify-center mb-1">
             <Button
               variant="outline"
               size="sm"
-              className="h-8 w-8 p-0 rounded-full border-dashed hover:bg-muted"
+              className="h-5 w-5 p-0 rounded-full border-dashed hover:bg-muted"
               onClick={() => {
                 setParentSeatForNew(seat.id);
                 setIsAddingSeat(true);
@@ -549,7 +547,7 @@ export default function AccountabilityChartPage() {
               }}
               data-testid={`button-add-child-${seat.id}`}
             >
-              <Plus className="h-4 w-4" />
+              <Plus className="h-3 w-3" />
             </Button>
           </div>
         )}
@@ -558,10 +556,10 @@ export default function AccountabilityChartPage() {
         {seat.childSeats && seat.childSeats.length > 0 && !isSeatCollapsed(seat.id) && (
           <div className="flex flex-col items-center animate-in slide-in-from-top-2 duration-300">
             {/* Downward connection line */}
-            <div className="w-px h-8 bg-border"></div>
+            <div className="w-px h-4 bg-border"></div>
             
-            {/* Child seats container */}
-            <div className="flex gap-8 justify-center overflow-x-auto min-w-0">
+            {/* Child seats container - Tighter gap */}
+            <div className="flex gap-3 justify-center overflow-x-auto min-w-0">
               {seat.childSeats.map((childSeat, index) => (
                 <div key={childSeat.id} className="flex flex-col items-center">
                   {renderSeatCard(childSeat, level + 1, index === seat.childSeats!.length - 1)}
