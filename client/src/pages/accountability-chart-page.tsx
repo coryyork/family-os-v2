@@ -39,6 +39,8 @@ export default function AccountabilityChartPage() {
   const [editSeatForm, setEditSeatForm] = useState({ title: "", assignedUserId: "" });
   const [newRoleForm, setNewRoleForm] = useState({ title: "", description: "" });
   const [isAddingRole, setIsAddingRole] = useState(false);
+  const [editingRoleId, setEditingRoleId] = useState<string | null>(null);
+  const [editRoleForm, setEditRoleForm] = useState({ title: "", description: "" });
   const [zoomLevel, setZoomLevel] = useState(1);
   const [movingSeat, setMovingSeat] = useState<SeatWithDetails | null>(null);
   const [newParentId, setNewParentId] = useState<string>("");
@@ -88,6 +90,8 @@ export default function AccountabilityChartPage() {
       queryClient.invalidateQueries({ queryKey: ["/api/org-chart", user?.companyId] });
       setEditingSeat(null);
       setEditSeatForm({ title: "", assignedUserId: "" });
+      setEditingRoleId(null);
+      setEditRoleForm({ title: "", description: "" });
       toast({ title: "Seat updated successfully" });
     },
     onError: () => {
@@ -143,6 +147,32 @@ export default function AccountabilityChartPage() {
     },
     onError: () => {
       toast({ title: "Failed to delete role", variant: "destructive" });
+    },
+  });
+
+  // Update role mutation
+  const updateRoleMutation = useMutation({
+    mutationFn: async ({ roleId, data }: { roleId: string; data: { title?: string; description?: string } }) => {
+      const res = await apiRequest("PATCH", `/api/org-chart/roles/${roleId}`, data);
+      return await res.json();
+    },
+    onSuccess: (updatedRole: OrgChartRole) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/org-chart", user?.companyId] });
+      // Also update the local editingSeat state so UI reflects changes immediately
+      if (editingSeat) {
+        setEditingSeat({
+          ...editingSeat,
+          roles: editingSeat.roles?.map((role) =>
+            role.id === updatedRole.id ? updatedRole : role
+          ),
+        });
+      }
+      setEditingRoleId(null);
+      setEditRoleForm({ title: "", description: "" });
+      toast({ title: "Role updated successfully" });
+    },
+    onError: () => {
+      toast({ title: "Failed to update role", variant: "destructive" });
     },
   });
 
@@ -659,7 +689,11 @@ export default function AccountabilityChartPage() {
       </div>
       
       {/* Edit Seat Dialog */}
-      <Dialog open={!!editingSeat} onOpenChange={() => setEditingSeat(null)}>
+      <Dialog open={!!editingSeat} onOpenChange={() => {
+        setEditingSeat(null);
+        setEditingRoleId(null);
+        setEditRoleForm({ title: "", description: "" });
+      }}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Edit Seat</DialogTitle>
@@ -750,21 +784,88 @@ export default function AccountabilityChartPage() {
                 
                 <div className="space-y-2 max-h-40 overflow-y-auto">
                   {editingSeat.roles?.map((role) => (
-                    <div key={role.id} className="flex items-start justify-between p-2 border rounded">
-                      <div className="flex-1">
-                        <p className="font-medium text-sm">{role.title}</p>
-                        {role.description && (
-                          <p className="text-xs text-muted-foreground">{role.description}</p>
-                        )}
-                      </div>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => deleteRoleMutation.mutate(role.id)}
-                        data-testid={`button-delete-role-${role.id}`}
-                      >
-                        <Trash2 className="h-3 w-3" />
-                      </Button>
+                    <div key={role.id} className="p-2 border rounded">
+                      {editingRoleId === role.id ? (
+                        <div className="space-y-2">
+                          <Input
+                            placeholder="Role title"
+                            value={editRoleForm.title}
+                            onChange={(e) => setEditRoleForm(prev => ({ ...prev, title: e.target.value }))}
+                            data-testid={`input-edit-role-title-${role.id}`}
+                          />
+                          <Textarea
+                            placeholder="Role description (optional)"
+                            value={editRoleForm.description}
+                            onChange={(e) => setEditRoleForm(prev => ({ ...prev, description: e.target.value }))}
+                            data-testid={`textarea-edit-role-description-${role.id}`}
+                          />
+                          <div className="flex space-x-2">
+                            <Button
+                              size="sm"
+                              onClick={() => {
+                                if (editRoleForm.title) {
+                                  updateRoleMutation.mutate({
+                                    roleId: role.id,
+                                    data: {
+                                      title: editRoleForm.title,
+                                      description: editRoleForm.description || undefined,
+                                    },
+                                  });
+                                }
+                              }}
+                              disabled={!editRoleForm.title || updateRoleMutation.isPending}
+                              data-testid={`button-save-edit-role-${role.id}`}
+                            >
+                              <Save className="h-3 w-3 mr-1" />
+                              Save
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => {
+                                setEditingRoleId(null);
+                                setEditRoleForm({ title: "", description: "" });
+                              }}
+                              data-testid={`button-cancel-edit-role-${role.id}`}
+                            >
+                              Cancel
+                            </Button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="flex items-start justify-between">
+                          <div className="flex-1">
+                            <p className="font-medium text-sm">{role.title}</p>
+                            {role.description && (
+                              <p className="text-xs text-muted-foreground">{role.description}</p>
+                            )}
+                          </div>
+                          <div className="flex items-center space-x-1">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => {
+                                setEditingRoleId(role.id);
+                                setEditRoleForm({
+                                  title: role.title,
+                                  description: role.description || "",
+                                });
+                              }}
+                              data-testid={`button-edit-role-${role.id}`}
+                            >
+                              <Edit className="h-3 w-3" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => deleteRoleMutation.mutate(role.id)}
+                              data-testid={`button-delete-role-${role.id}`}
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </Button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -773,7 +874,11 @@ export default function AccountabilityChartPage() {
           </div>
           
           <DialogFooter>
-            <Button variant="outline" onClick={() => setEditingSeat(null)}>
+            <Button variant="outline" onClick={() => {
+              setEditingSeat(null);
+              setEditingRoleId(null);
+              setEditRoleForm({ title: "", description: "" });
+            }}>
               Cancel
             </Button>
             <Button onClick={handleSaveSeat} data-testid="button-save-seat">
