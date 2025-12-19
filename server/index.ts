@@ -7,6 +7,7 @@ import { metricReminderScheduler } from "./metric-reminder-scheduler";
 import { ringChallengeScheduler } from "./ring-challenge-scheduler";
 import { dailyPulseReminderScheduler } from "./daily-pulse-reminder-scheduler";
 import { initLimitlessProcessor } from "./limitless-processor";
+import { initRecordingProcessor, startRecordingProcessor } from "./recording-processor";
 import { seedTodoTemplates, seedQuizTemplates, seedDefaultMeetingAgendasForAllTeams } from "./seed-templates";
 
 // Validate required environment variables before starting
@@ -112,6 +113,17 @@ async function initializeSchedulersAsync() {
     log('🎙️ Limitless transcript processor initialized and started successfully');
   } catch (error) {
     console.error('❌ Failed to initialize Limitless processor:', error);
+    // Don't fail the server startup for processor issues
+  }
+
+  // Initialize recording processor to handle stuck recordings
+  try {
+    await new Promise(resolve => setTimeout(resolve, 100)); // Small delay between initializations
+    initRecordingProcessor();
+    startRecordingProcessor();
+    log('📹 Recording processor initialized and started successfully');
+  } catch (error) {
+    console.error('❌ Failed to initialize recording processor:', error);
     // Don't fail the server startup for processor issues
   }
   
