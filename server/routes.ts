@@ -11157,7 +11157,15 @@ When users ask about their metrics, KPIs, measurables, or performance data:
         return res.status(404).json({ message: "Agenda not found" });
       }
       
-      res.json(agenda);
+      // Map section.title to section.name for frontend compatibility
+      const agendaWithMappedSections = {
+        ...agenda,
+        sections: agenda.sections.map(section => ({
+          ...section,
+          name: section.title,
+        })),
+      };
+      res.json(agendaWithMappedSections);
     } catch (error) {
       next(error);
     }
@@ -11174,7 +11182,19 @@ When users ask about their metrics, KPIs, measurables, or performance data:
       }
       
       const agenda = await storage.getDefaultMeetingAgenda(teamId);
-      res.json(agenda || null);
+      if (!agenda) {
+        return res.json(null);
+      }
+      
+      // Map section.title to section.name for frontend compatibility
+      const agendaWithMappedSections = {
+        ...agenda,
+        sections: agenda.sections.map(section => ({
+          ...section,
+          name: section.title,
+        })),
+      };
+      res.json(agendaWithMappedSections);
     } catch (error) {
       next(error);
     }
