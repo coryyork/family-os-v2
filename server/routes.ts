@@ -1211,6 +1211,43 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Update an existing report (PATCH)
+  app.patch("/api/people-analyzer/reports/:reportId", requireAuth, async (req, res, next) => {
+    try {
+      const { reportId } = req.params;
+      const companyId = req.user!.companyId;
+      const { title, description, reportData } = req.body;
+      
+      // Verify report exists and belongs to company
+      const [existingReport] = await db.select()
+        .from(peopleAnalyzerReports)
+        .where(and(
+          eq(peopleAnalyzerReports.id, reportId),
+          eq(peopleAnalyzerReports.companyId, companyId)
+        ))
+        .limit(1);
+      
+      if (!existingReport) {
+        return res.status(404).json({ message: "Report not found" });
+      }
+      
+      // Build update object with only provided fields
+      const updateData: any = { updatedAt: new Date() };
+      if (title !== undefined) updateData.title = title;
+      if (description !== undefined) updateData.description = description;
+      if (reportData !== undefined) updateData.reportData = reportData;
+      
+      const [updatedReport] = await db.update(peopleAnalyzerReports)
+        .set(updateData)
+        .where(eq(peopleAnalyzerReports.id, reportId))
+        .returning();
+      
+      res.json(updatedReport);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Start a quarterly discussion from a report
   app.post("/api/people-analyzer/reports/:reportId/discussions", requireAuth, async (req, res, next) => {
     try {

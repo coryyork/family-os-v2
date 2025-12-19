@@ -25,7 +25,7 @@ import {
 } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import { Plus, Trash2, Users, AlertCircle, Loader2, Save, FileText, MessageSquare, Calendar, Clock, CheckCircle2, Circle, ArrowRight } from "lucide-react";
+import { Plus, Trash2, Users, AlertCircle, Loader2, Save, FileText, MessageSquare, Calendar, Clock, CheckCircle2, Circle, ArrowRight, Eye, Pencil, X } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/hooks/use-auth";
 import { useTeam } from "@/contexts/team-context";
@@ -112,6 +112,35 @@ export default function PeopleAnalyzerPage() {
   const [discussionParticipantId, setDiscussionParticipantId] = useState("");
   const [discussionQuarter, setDiscussionQuarter] = useState("");
   const [activeTab, setActiveTab] = useState("analyzer");
+  
+  // State for viewing/editing reports
+  const [loadedReport, setLoadedReport] = useState<SavedReport | null>(null);
+  const [showEditReportDialog, setShowEditReportDialog] = useState(false);
+  const [editingReport, setEditingReport] = useState<SavedReport | null>(null);
+  const [editReportTitle, setEditReportTitle] = useState("");
+  const [editReportDescription, setEditReportDescription] = useState("");
+  
+  // When a report is loaded, we use its entries; otherwise use live entries
+  const displayEntries = useMemo(() => {
+    if (loadedReport) {
+      // Transform loaded report entries to match PeopleAnalyzerEntryWithRatings structure
+      return loadedReport.reportData.entries.map(entry => ({
+        id: entry.id,
+        name: entry.name,
+        position: entry.position || null,
+        action: (entry.action || null) as ActionValue,
+        companyId: user?.companyId || "",
+        ratings: (entry.ratings || []).map(r => ({
+          id: `${entry.id}-${r.valueKey}`,
+          entryId: entry.id,
+          valueKey: r.valueKey,
+          // Handle empty string ratings as null
+          rating: (r.rating && r.rating !== "" ? r.rating : null) as RatingValue,
+        })),
+      })) as PeopleAnalyzerEntryWithRatings[];
+    }
+    return entries;
+  }, [loadedReport, entries, user?.companyId]);
 
   const { data: mvv, isLoading: mvvLoading } = useQuery<MissionVisionValues>({
     queryKey: ["/api/mission-vision-values", { companyId: user?.companyId }],
@@ -252,6 +281,26 @@ export default function PeopleAnalyzerPage() {
     },
   });
 
+  const updateReportMutation = useMutation({
+    mutationFn: async ({ reportId, title, description, reportData }: { 
+      reportId: string; 
+      title?: string; 
+      description?: string;
+      reportData?: SavedReport['reportData'];
+    }) => {
+      return apiRequest("PATCH", `/api/people-analyzer/reports/${reportId}`, { title, description, reportData });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/people-analyzer/reports"] });
+      setShowEditReportDialog(false);
+      setEditingReport(null);
+      toast({ title: "Report updated successfully" });
+    },
+    onError: () => {
+      toast({ title: "Failed to update report", variant: "destructive" });
+    },
+  });
+
   // Start quarterly discussion mutation
   const startDiscussionMutation = useMutation({
     mutationFn: async (data: { reportId: string; participantId: string; quarter: string }) => {
@@ -302,6 +351,8 @@ export default function PeopleAnalyzerPage() {
   };
 
   const toggleSelectPerson = (id: string) => {
+    // Only works on live entries, not when viewing a saved report
+    if (loadedReport) return;
     const newSelected = new Set(selectedPeople);
     if (newSelected.has(id)) {
       newSelected.delete(id);
@@ -312,6 +363,8 @@ export default function PeopleAnalyzerPage() {
   };
 
   const toggleSelectAll = () => {
+    // Only works on live entries, not when viewing a saved report
+    if (loadedReport) return;
     if (selectedPeople.size === entries.length) {
       setSelectedPeople(new Set());
     } else {
@@ -552,50 +605,106 @@ export default function PeopleAnalyzerPage() {
 
               {/* Analyzer Tab */}
               <TabsContent value="analyzer" className="space-y-4">
-                <div className="flex items-center gap-3 mb-6">
-                  <Button
-                    onClick={() => setShowAddDialog(true)}
-                    className="bg-orange-500 hover:bg-orange-600 text-white"
-                    data-testid="button-add-person"
-                  >
-                    <Plus className="w-4 h-4 mr-2" />
-                    Add Person
-                  </Button>
-                  {entries.length > 0 && (
-                    <Button
-                      variant="outline"
-                      onClick={() => setShowSaveReportDialog(true)}
-                      data-testid="button-save-report"
-                    >
-                      <Save className="w-4 h-4 mr-2" />
-                      Save Report
-                    </Button>
-                  )}
-                  {selectedPeople.size > 0 && (
-                    <Button
-                      variant="destructive"
-                      onClick={() => deleteSelectedMutation.mutate(Array.from(selectedPeople))}
-                      disabled={deleteSelectedMutation.isPending}
-                      data-testid="button-delete-selected"
-                    >
-                      <Trash2 className="w-4 h-4 mr-2" />
-                      Delete Selected ({selectedPeople.size})
-                    </Button>
-                  )}
-                </div>
+                {/* Loaded Report Banner */}
+                {loadedReport && (
+                  <Card className="border-blue-200 bg-blue-50 dark:bg-blue-950/30 mb-4">
+                    <CardContent className="p-4">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-3">
+                          <div className="w-10 h-10 rounded-full bg-blue-100 dark:bg-blue-900 flex items-center justify-center">
+                            <Eye className="w-5 h-5 text-blue-600" />
+                          </div>
+                          <div>
+                            <div className="font-semibold text-blue-900 dark:text-blue-100">
+                              Viewing Saved Report: {loadedReport.title}
+                            </div>
+                            <div className="text-sm text-blue-700 dark:text-blue-300">
+                              {loadedReport.reportData.entries.length} people • Saved {format(new Date(loadedReport.createdAt), "MMM d, yyyy")}
+                              {loadedReport.description && <span className="ml-2">• {loadedReport.description}</span>}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              setEditingReport(loadedReport);
+                              setEditReportTitle(loadedReport.title);
+                              setEditReportDescription(loadedReport.description || "");
+                              setShowEditReportDialog(true);
+                            }}
+                            className="border-blue-300 text-blue-700 hover:bg-blue-100"
+                            data-testid="button-edit-loaded-report"
+                          >
+                            <Pencil className="w-4 h-4 mr-2" />
+                            Edit Details
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setLoadedReport(null)}
+                            className="text-blue-600 hover:bg-blue-100"
+                            data-testid="button-close-loaded-report"
+                          >
+                            <X className="w-4 h-4 mr-2" />
+                            Close
+                          </Button>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                )}
 
-              <Card className="overflow-hidden border-border">
+                {/* Only show action buttons when not viewing a saved report */}
+                {!loadedReport && (
+                  <div className="flex items-center gap-3 mb-6">
+                    <Button
+                      onClick={() => setShowAddDialog(true)}
+                      className="bg-orange-500 hover:bg-orange-600 text-white"
+                      data-testid="button-add-person"
+                    >
+                      <Plus className="w-4 h-4 mr-2" />
+                      Add Person
+                    </Button>
+                    {entries.length > 0 && (
+                      <Button
+                        variant="outline"
+                        onClick={() => setShowSaveReportDialog(true)}
+                        data-testid="button-save-report"
+                      >
+                        <Save className="w-4 h-4 mr-2" />
+                        Save Report
+                      </Button>
+                    )}
+                    {selectedPeople.size > 0 && (
+                      <Button
+                        variant="destructive"
+                        onClick={() => deleteSelectedMutation.mutate(Array.from(selectedPeople))}
+                        disabled={deleteSelectedMutation.isPending}
+                        data-testid="button-delete-selected"
+                      >
+                        <Trash2 className="w-4 h-4 mr-2" />
+                        Delete Selected ({selectedPeople.size})
+                      </Button>
+                    )}
+                  </div>
+                )}
+
+                <Card className="overflow-hidden border-border">
                 <CardContent className="p-0">
                   <div className="overflow-x-auto">
                     <table className="w-full border-collapse" style={{ minWidth: `${Math.max(900, 180 + allValues.length * 60 + 160)}px` }}>
                       <thead>
                         <tr className="border-b-2 border-border">
                           <th className="w-12 p-3 border-r border-border bg-muted/50">
-                            <Checkbox
-                              checked={entries.length > 0 && selectedPeople.size === entries.length}
-                              onCheckedChange={toggleSelectAll}
-                              data-testid="checkbox-select-all"
-                            />
+                            {!loadedReport && (
+                              <Checkbox
+                                checked={displayEntries.length > 0 && selectedPeople.size === displayEntries.length}
+                                onCheckedChange={toggleSelectAll}
+                                data-testid="checkbox-select-all"
+                              />
+                            )}
                           </th>
                           <th className="text-left p-4 min-w-[180px] border-r border-border bg-muted/50">
                             <span className="text-orange-500 font-bold text-sm uppercase tracking-wider">NAME</span>
@@ -632,7 +741,7 @@ export default function PeopleAnalyzerPage() {
                         </tr>
                       </thead>
                       <tbody>
-                        {entries.length === 0 ? (
+                        {displayEntries.length === 0 ? (
                           <tr>
                             <td colSpan={allValues.length + 5} className="text-center py-16 text-muted-foreground">
                               <Users className="w-16 h-16 mx-auto mb-4 opacity-20" />
@@ -641,7 +750,7 @@ export default function PeopleAnalyzerPage() {
                             </td>
                           </tr>
                         ) : (
-                          entries.map((entry, rowIndex) => {
+                          displayEntries.map((entry, rowIndex) => {
                             const scoreData = calculateScore(entry);
                             const actionDisplay = getActionDisplay(entry.action as ActionValue);
                             
@@ -654,11 +763,13 @@ export default function PeopleAnalyzerPage() {
                                 data-testid={`row-person-${entry.id}`}
                               >
                                 <td className="p-3 border-r border-border text-center">
-                                  <Checkbox
-                                    checked={selectedPeople.has(entry.id)}
-                                    onCheckedChange={() => toggleSelectPerson(entry.id)}
-                                    data-testid={`checkbox-person-${entry.id}`}
-                                  />
+                                  {!loadedReport && (
+                                    <Checkbox
+                                      checked={selectedPeople.has(entry.id)}
+                                      onCheckedChange={() => toggleSelectPerson(entry.id)}
+                                      data-testid={`checkbox-person-${entry.id}`}
+                                    />
+                                  )}
                                 </td>
                                 <td className="p-3 border-r border-border">
                                   <div className="font-semibold text-foreground text-sm">{entry.name}</div>
@@ -677,6 +788,7 @@ export default function PeopleAnalyzerPage() {
                                       <Select
                                         value={rating || "none"}
                                         onValueChange={(val) => handleRatingChange(entry.id, value.key, val)}
+                                        disabled={!!loadedReport}
                                       >
                                         <SelectTrigger
                                           className={`w-12 h-10 mx-auto text-center font-bold text-lg border-0 shadow-none ${display.color}`}
@@ -711,6 +823,7 @@ export default function PeopleAnalyzerPage() {
                                   <Select
                                     value={entry.action || "none"}
                                     onValueChange={(val) => handleActionChange(entry.id, val)}
+                                    disabled={!!loadedReport}
                                   >
                                     <SelectTrigger
                                       className={`w-20 h-10 mx-auto text-center font-semibold text-sm border ${actionDisplay.color}`}
@@ -735,16 +848,18 @@ export default function PeopleAnalyzerPage() {
                                   </Select>
                                 </td>
                                 <td className="p-2 text-center">
-                                  <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    className="h-8 w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-                                    onClick={() => deletePersonMutation.mutate(entry.id)}
-                                    disabled={deletePersonMutation.isPending}
-                                    data-testid={`button-delete-${entry.id}`}
-                                  >
-                                    <Trash2 className="w-4 h-4" />
-                                  </Button>
+                                  {!loadedReport && (
+                                    <Button
+                                      variant="ghost"
+                                      size="icon"
+                                      className="h-8 w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                                      onClick={() => deletePersonMutation.mutate(entry.id)}
+                                      disabled={deletePersonMutation.isPending}
+                                      data-testid={`button-delete-${entry.id}`}
+                                    >
+                                      <Trash2 className="w-4 h-4" />
+                                    </Button>
+                                  )}
                                 </td>
                               </tr>
                             );
@@ -821,6 +936,33 @@ export default function PeopleAnalyzerPage() {
                               </div>
                             </div>
                             <div className="flex items-center gap-2">
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => {
+                                  setLoadedReport(report);
+                                  setActiveTab("analyzer");
+                                  toast({ title: `Loaded report: ${report.title}` });
+                                }}
+                                data-testid={`button-view-report-${report.id}`}
+                              >
+                                <Eye className="w-4 h-4 mr-2" />
+                                View
+                              </Button>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => {
+                                  setEditingReport(report);
+                                  setEditReportTitle(report.title);
+                                  setEditReportDescription(report.description || "");
+                                  setShowEditReportDialog(true);
+                                }}
+                                data-testid={`button-edit-report-${report.id}`}
+                              >
+                                <Pencil className="w-4 h-4 mr-2" />
+                                Edit
+                              </Button>
                               <Button
                                 variant="outline"
                                 size="sm"
@@ -1156,6 +1298,67 @@ export default function PeopleAnalyzerPage() {
               data-testid="button-confirm-add-person"
             >
               {addPersonMutation.isPending ? "Adding..." : "Add Person"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Report Dialog */}
+      <Dialog open={showEditReportDialog} onOpenChange={(open) => {
+        setShowEditReportDialog(open);
+        if (!open) {
+          setEditingReport(null);
+          setEditReportTitle("");
+          setEditReportDescription("");
+        }
+      }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit Report</DialogTitle>
+            <DialogDescription>
+              Update the report title and description.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div>
+              <label className="text-sm font-medium mb-2 block">Report Title *</label>
+              <Input
+                value={editReportTitle}
+                onChange={(e) => setEditReportTitle(e.target.value)}
+                placeholder="e.g., Q4 2024 Team Review"
+                data-testid="input-edit-report-title"
+              />
+            </div>
+            <div>
+              <label className="text-sm font-medium mb-2 block">Description (optional)</label>
+              <Textarea
+                value={editReportDescription}
+                onChange={(e) => setEditReportDescription(e.target.value)}
+                placeholder="Add any notes about this review..."
+                rows={3}
+                data-testid="input-edit-report-description"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowEditReportDialog(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={() => {
+                if (editingReport) {
+                  updateReportMutation.mutate({
+                    reportId: editingReport.id,
+                    title: editReportTitle,
+                    description: editReportDescription,
+                  });
+                }
+              }}
+              disabled={!editReportTitle.trim() || updateReportMutation.isPending}
+              className="bg-orange-500 hover:bg-orange-600"
+              data-testid="button-confirm-edit-report"
+            >
+              {updateReportMutation.isPending ? "Saving..." : "Save Changes"}
             </Button>
           </DialogFooter>
         </DialogContent>
