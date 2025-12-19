@@ -6117,6 +6117,9 @@ export class DatabaseStorage implements IStorage {
     // First delete all roles associated with this seat
     await db.delete(orgChartRoles).where(eq(orgChartRoles.seatId, id));
     
+    // Clear any process stages that reference this seat (set seatId to null)
+    await db.update(processStages).set({ seatId: null }).where(eq(processStages.seatId, id));
+    
     // Then delete the seat
     await db.delete(orgChartSeats).where(eq(orgChartSeats.id, id));
   }
