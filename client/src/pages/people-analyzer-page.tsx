@@ -1,8 +1,13 @@
 import { useState, useMemo } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Badge } from "@/components/ui/badge";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Select,
   SelectContent,
@@ -20,13 +25,14 @@ import {
 } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import { Plus, Trash2, Users, AlertCircle, Loader2 } from "lucide-react";
-import { Link } from "wouter";
+import { Plus, Trash2, Users, AlertCircle, Loader2, Save, FileText, MessageSquare, Calendar, Clock, CheckCircle2, Circle, ArrowRight } from "lucide-react";
+import { Link, useLocation } from "wouter";
 import { useAuth } from "@/hooks/use-auth";
 import { useTeam } from "@/contexts/team-context";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
-import type { PeopleAnalyzerEntryWithRatings, User } from "@shared/schema";
+import { format } from "date-fns";
+import type { PeopleAnalyzerEntryWithRatings, User, PeopleAnalyzerReport, QuarterlyDiscussion } from "@shared/schema";
 
 interface CoreValue {
   id: string;
@@ -51,13 +57,61 @@ const GWC_VALUES = [
 type RatingValue = "plus" | "plus_minus" | "minus" | null;
 type ActionValue = "keep" | "coach" | "change" | null;
 
+// Types for enriched discussions
+interface EnrichedDiscussion {
+  id: string;
+  reportId: string;
+  status: "pending" | "in_progress" | "completed";
+  quarter: string;
+  dueDate: string | null;
+  createdAt: string;
+  completedAt?: string | null;
+  initiatorId: string;
+  participantId: string;
+  initiator: { id: string; name: string; avatarUrl: string | null };
+  participant: { id: string; name: string; avatarUrl: string | null };
+  report: { id: string; title: string } | null;
+  isInitiator: boolean;
+  hasSelfAssessment: boolean;
+  hasOtherAssessment: boolean;
+  needsAction: boolean;
+}
+
+// Types for saved reports
+interface SavedReport {
+  id: string;
+  title: string;
+  description: string | null;
+  reportData: {
+    entries: Array<{
+      id: string;
+      name: string;
+      position?: string;
+      action?: string;
+      ratings: Array<{ valueKey: string; rating: string }>;
+    }>;
+  };
+  createdAt: string;
+  updatedAt: string;
+  createdBy: { id: string; name: string; avatarUrl: string | null };
+}
+
 export default function PeopleAnalyzerPage() {
   const { toast } = useToast();
   const { user } = useAuth();
+  const [, setLocation] = useLocation();
   const { selectedTeamId, teams, teamsLoading, handleTeamChange } = useTeam();
   const [showAddDialog, setShowAddDialog] = useState(false);
   const [selectedUserId, setSelectedUserId] = useState<string>("");
   const [selectedPeople, setSelectedPeople] = useState<Set<string>>(new Set());
+  const [showSaveReportDialog, setShowSaveReportDialog] = useState(false);
+  const [reportTitle, setReportTitle] = useState("");
+  const [reportDescription, setReportDescription] = useState("");
+  const [showStartDiscussionDialog, setShowStartDiscussionDialog] = useState(false);
+  const [selectedReportForDiscussion, setSelectedReportForDiscussion] = useState<SavedReport | null>(null);
+  const [discussionParticipantId, setDiscussionParticipantId] = useState("");
+  const [discussionQuarter, setDiscussionQuarter] = useState("");
+  const [activeTab, setActiveTab] = useState("analyzer");
 
   const { data: mvv, isLoading: mvvLoading } = useQuery<MissionVisionValues>({
     queryKey: ["/api/mission-vision-values", { companyId: user?.companyId }],
@@ -75,6 +129,21 @@ export default function PeopleAnalyzerPage() {
 
   const { data: companyUsers = [] } = useQuery<User[]>({
     queryKey: ["/api/companies/users"],
+  });
+
+  // Fetch saved reports
+  const { data: savedReports = [], isLoading: reportsLoading } = useQuery<SavedReport[]>({
+    queryKey: ["/api/people-analyzer/reports"],
+  });
+
+  // Fetch active quarterly discussions
+  const { data: activeDiscussions = [], isLoading: discussionsLoading } = useQuery<EnrichedDiscussion[]>({
+    queryKey: ["/api/quarterly-discussions/active"],
+  });
+
+  // Fetch all discussions (for history)
+  const { data: allDiscussions = [] } = useQuery<EnrichedDiscussion[]>({
+    queryKey: ["/api/quarterly-discussions"],
   });
 
   const allValues = useMemo(() => {
@@ -141,6 +210,58 @@ export default function PeopleAnalyzerPage() {
       queryClient.invalidateQueries({ queryKey: ["/api/people-analyzer"] });
       setSelectedPeople(new Set());
       toast({ title: "Selected people removed" });
+    },
+  });
+
+  // Save report mutation
+  const saveReportMutation = useMutation({
+    mutationFn: async (data: { title: string; description: string; reportData: any }) => {
+      return apiRequest("POST", "/api/people-analyzer/reports", data);
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["/api/people-analyzer/reports"] });
+      setShowSaveReportDialog(false);
+      setReportTitle("");
+      setReportDescription("");
+      setActiveTab("reports");
+      toast({ title: "Report saved successfully" });
+    },
+    onError: () => {
+      toast({ title: "Failed to save report", variant: "destructive" });
+    },
+  });
+
+  // Delete report mutation
+  const deleteReportMutation = useMutation({
+    mutationFn: async (reportId: string) => {
+      return apiRequest("DELETE", `/api/people-analyzer/reports/${reportId}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/people-analyzer/reports"] });
+      toast({ title: "Report deleted" });
+    },
+  });
+
+  // Start quarterly discussion mutation
+  const startDiscussionMutation = useMutation({
+    mutationFn: async (data: { reportId: string; participantId: string; quarter: string }) => {
+      return apiRequest("POST", `/api/people-analyzer/reports/${data.reportId}/discussions`, {
+        participantId: data.participantId,
+        quarter: data.quarter,
+      });
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["/api/quarterly-discussions"] });
+      await queryClient.invalidateQueries({ queryKey: ["/api/quarterly-discussions/active"] });
+      setShowStartDiscussionDialog(false);
+      setSelectedReportForDiscussion(null);
+      setDiscussionParticipantId("");
+      setDiscussionQuarter("");
+      setActiveTab("discussions");
+      toast({ title: "Quarterly discussion started", description: "Both parties will be notified to provide feedback." });
+    },
+    onError: () => {
+      toast({ title: "Failed to start discussion", variant: "destructive" });
     },
   });
 
@@ -234,6 +355,71 @@ export default function PeopleAnalyzerPage() {
 
   const isLoading = mvvLoading || entriesLoading;
 
+  // Save current analyzer state as a report
+  const handleSaveReport = () => {
+    if (!reportTitle.trim()) return;
+    
+    const reportData = {
+      entries: entries.map(entry => ({
+        id: entry.id,
+        name: entry.name,
+        position: entry.position || undefined,
+        action: entry.action || undefined,
+        ratings: entry.ratings?.map(r => ({
+          valueKey: r.valueKey,
+          rating: r.rating || "",
+        })) || [],
+      })),
+    };
+    
+    saveReportMutation.mutate({
+      title: reportTitle.trim(),
+      description: reportDescription.trim(),
+      reportData,
+    });
+  };
+
+  // Start a quarterly discussion from a report
+  const handleStartDiscussion = () => {
+    if (!selectedReportForDiscussion || !discussionParticipantId || !discussionQuarter) return;
+    
+    startDiscussionMutation.mutate({
+      reportId: selectedReportForDiscussion.id,
+      participantId: discussionParticipantId,
+      quarter: discussionQuarter,
+    });
+  };
+
+  // Get current quarter options
+  const getQuarterOptions = () => {
+    const now = new Date();
+    const year = now.getFullYear();
+    const currentQuarter = Math.ceil((now.getMonth() + 1) / 3);
+    const options = [];
+    
+    for (let i = 0; i < 4; i++) {
+      const q = ((currentQuarter - 1 + i) % 4) + 1;
+      const y = year + Math.floor((currentQuarter - 1 + i) / 4);
+      options.push(`Q${q} ${y}`);
+    }
+    
+    return options;
+  };
+
+  // Get status badge for discussions
+  const getDiscussionStatusBadge = (status: string) => {
+    switch (status) {
+      case "pending":
+        return <Badge variant="outline" className="bg-yellow-50 text-yellow-700 border-yellow-300">Pending</Badge>;
+      case "in_progress":
+        return <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-300">In Progress</Badge>;
+      case "completed":
+        return <Badge variant="outline" className="bg-green-50 text-green-700 border-green-300">Completed</Badge>;
+      default:
+        return <Badge variant="outline">{status}</Badge>;
+    }
+  };
+
   if (teamsLoading) {
     return (
       <div className="flex h-screen bg-background">
@@ -272,6 +458,36 @@ export default function PeopleAnalyzerPage() {
             <h1 className="text-2xl md:text-3xl font-bold text-foreground tracking-tight">THE PEOPLE ANALYZER™</h1>
           </div>
 
+          {/* Active Quarterly Discussions Banner */}
+          {activeDiscussions.filter(d => d.needsAction).length > 0 && (
+            <Card className="mb-6 border-blue-200 bg-blue-50 dark:bg-blue-950/30 dark:border-blue-800">
+              <CardContent className="p-4">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <MessageSquare className="w-5 h-5 text-blue-600" />
+                    <div>
+                      <h3 className="font-semibold text-blue-900 dark:text-blue-100">
+                        Active Quarterly Discussions
+                      </h3>
+                      <p className="text-sm text-blue-700 dark:text-blue-300">
+                        You have {activeDiscussions.filter(d => d.needsAction).length} discussion(s) requiring your feedback
+                      </p>
+                    </div>
+                  </div>
+                  <Button
+                    variant="outline"
+                    className="border-blue-300 text-blue-700 hover:bg-blue-100"
+                    onClick={() => setActiveTab("discussions")}
+                    data-testid="button-view-discussions"
+                  >
+                    View Discussions
+                    <ArrowRight className="w-4 h-4 ml-2" />
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
           {isLoading ? (
             <div className="flex items-center justify-center py-12">
               <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
@@ -297,28 +513,61 @@ export default function PeopleAnalyzerPage() {
               </CardContent>
             </Card>
           ) : (
-            <>
-              <div className="flex items-center gap-3 mb-6">
-                <Button
-                  onClick={() => setShowAddDialog(true)}
-                  className="bg-orange-500 hover:bg-orange-600 text-white"
-                  data-testid="button-add-person"
-                >
-                  <Plus className="w-4 h-4 mr-2" />
-                  Add Person
-                </Button>
-                {selectedPeople.size > 0 && (
+            <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
+              <TabsList className="grid w-full max-w-md grid-cols-3">
+                <TabsTrigger value="analyzer" data-testid="tab-analyzer">
+                  <Users className="w-4 h-4 mr-2" />
+                  Analyzer
+                </TabsTrigger>
+                <TabsTrigger value="reports" data-testid="tab-reports">
+                  <FileText className="w-4 h-4 mr-2" />
+                  Reports
+                  {savedReports.length > 0 && (
+                    <Badge variant="secondary" className="ml-2">{savedReports.length}</Badge>
+                  )}
+                </TabsTrigger>
+                <TabsTrigger value="discussions" data-testid="tab-discussions">
+                  <MessageSquare className="w-4 h-4 mr-2" />
+                  Discussions
+                  {activeDiscussions.filter(d => d.needsAction).length > 0 && (
+                    <Badge variant="destructive" className="ml-2">{activeDiscussions.filter(d => d.needsAction).length}</Badge>
+                  )}
+                </TabsTrigger>
+              </TabsList>
+
+              {/* Analyzer Tab */}
+              <TabsContent value="analyzer" className="space-y-4">
+                <div className="flex items-center gap-3 mb-6">
                   <Button
-                    variant="destructive"
-                    onClick={() => deleteSelectedMutation.mutate(Array.from(selectedPeople))}
-                    disabled={deleteSelectedMutation.isPending}
-                    data-testid="button-delete-selected"
+                    onClick={() => setShowAddDialog(true)}
+                    className="bg-orange-500 hover:bg-orange-600 text-white"
+                    data-testid="button-add-person"
                   >
-                    <Trash2 className="w-4 h-4 mr-2" />
-                    Delete Selected ({selectedPeople.size})
+                    <Plus className="w-4 h-4 mr-2" />
+                    Add Person
                   </Button>
-                )}
-              </div>
+                  {entries.length > 0 && (
+                    <Button
+                      variant="outline"
+                      onClick={() => setShowSaveReportDialog(true)}
+                      data-testid="button-save-report"
+                    >
+                      <Save className="w-4 h-4 mr-2" />
+                      Save Report
+                    </Button>
+                  )}
+                  {selectedPeople.size > 0 && (
+                    <Button
+                      variant="destructive"
+                      onClick={() => deleteSelectedMutation.mutate(Array.from(selectedPeople))}
+                      disabled={deleteSelectedMutation.isPending}
+                      data-testid="button-delete-selected"
+                    >
+                      <Trash2 className="w-4 h-4 mr-2" />
+                      Delete Selected ({selectedPeople.size})
+                    </Button>
+                  )}
+                </div>
 
               <Card className="overflow-hidden border-border">
                 <CardContent className="p-0">
@@ -491,10 +740,366 @@ export default function PeopleAnalyzerPage() {
                   </div>
                 </CardContent>
               </Card>
-            </>
+              </TabsContent>
+
+              {/* Reports Tab */}
+              <TabsContent value="reports" className="space-y-4">
+                <div className="flex items-center justify-between mb-4">
+                  <h2 className="text-lg font-semibold">Saved Reports</h2>
+                </div>
+
+                {reportsLoading ? (
+                  <div className="flex items-center justify-center py-12">
+                    <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+                  </div>
+                ) : savedReports.length === 0 ? (
+                  <Card>
+                    <CardContent className="p-8 text-center">
+                      <FileText className="w-12 h-12 mx-auto mb-4 text-muted-foreground/50" />
+                      <h3 className="font-semibold text-lg mb-2">No Saved Reports</h3>
+                      <p className="text-muted-foreground text-sm mb-4">
+                        Save your current analyzer state as a report to track progress over time.
+                      </p>
+                      <Button
+                        variant="outline"
+                        onClick={() => {
+                          setActiveTab("analyzer");
+                          setTimeout(() => setShowSaveReportDialog(true), 100);
+                        }}
+                      >
+                        <Save className="w-4 h-4 mr-2" />
+                        Save Current Analyzer
+                      </Button>
+                    </CardContent>
+                  </Card>
+                ) : (
+                  <div className="grid gap-4">
+                    {savedReports.map((report) => (
+                      <Card key={report.id} data-testid={`report-${report.id}`}>
+                        <CardContent className="p-4">
+                          <div className="flex items-start justify-between">
+                            <div className="flex-1">
+                              <h3 className="font-semibold text-lg">{report.title}</h3>
+                              {report.description && (
+                                <p className="text-sm text-muted-foreground mt-1">{report.description}</p>
+                              )}
+                              <div className="flex items-center gap-4 mt-2 text-xs text-muted-foreground">
+                                <div className="flex items-center gap-1">
+                                  <Calendar className="w-3 h-3" />
+                                  {format(new Date(report.createdAt), "MMM d, yyyy")}
+                                </div>
+                                <div className="flex items-center gap-1">
+                                  <Users className="w-3 h-3" />
+                                  {report.reportData.entries.length} people
+                                </div>
+                                {report.createdBy && (
+                                  <div className="flex items-center gap-1">
+                                    <Avatar className="w-4 h-4">
+                                      <AvatarImage src={report.createdBy.avatarUrl || undefined} />
+                                      <AvatarFallback className="text-[8px]">
+                                        {report.createdBy.name?.slice(0, 2).toUpperCase()}
+                                      </AvatarFallback>
+                                    </Avatar>
+                                    {report.createdBy.name}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => {
+                                  setSelectedReportForDiscussion(report);
+                                  setShowStartDiscussionDialog(true);
+                                }}
+                                data-testid={`button-start-discussion-${report.id}`}
+                              >
+                                <MessageSquare className="w-4 h-4 mr-2" />
+                                Start 1-on-1
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                                onClick={() => deleteReportMutation.mutate(report.id)}
+                                data-testid={`button-delete-report-${report.id}`}
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </Button>
+                            </div>
+                          </div>
+                        </CardContent>
+                      </Card>
+                    ))}
+                  </div>
+                )}
+              </TabsContent>
+
+              {/* Discussions Tab */}
+              <TabsContent value="discussions" className="space-y-4">
+                <div className="flex items-center justify-between mb-4">
+                  <h2 className="text-lg font-semibold">Quarterly Discussions</h2>
+                </div>
+
+                {discussionsLoading ? (
+                  <div className="flex items-center justify-center py-12">
+                    <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+                  </div>
+                ) : activeDiscussions.length === 0 && allDiscussions.length === 0 ? (
+                  <Card>
+                    <CardContent className="p-8 text-center">
+                      <MessageSquare className="w-12 h-12 mx-auto mb-4 text-muted-foreground/50" />
+                      <h3 className="font-semibold text-lg mb-2">No Discussions Yet</h3>
+                      <p className="text-muted-foreground text-sm">
+                        Start a quarterly discussion from a saved report to collect feedback.
+                      </p>
+                    </CardContent>
+                  </Card>
+                ) : (
+                  <div className="space-y-6">
+                    {/* Active Discussions needing action */}
+                    {activeDiscussions.filter(d => d.needsAction).length > 0 && (
+                      <div>
+                        <h3 className="font-medium text-sm text-muted-foreground mb-3 uppercase tracking-wide">
+                          Action Required
+                        </h3>
+                        <div className="grid gap-3">
+                          {activeDiscussions.filter(d => d.needsAction).map((discussion) => (
+                            <Card key={discussion.id} className="border-blue-200 bg-blue-50/50 dark:bg-blue-950/20" data-testid={`discussion-${discussion.id}`}>
+                              <CardContent className="p-4">
+                                <div className="flex items-center justify-between">
+                                  <div className="flex items-center gap-3">
+                                    <div className="w-10 h-10 rounded-full bg-blue-100 dark:bg-blue-900 flex items-center justify-center">
+                                      <MessageSquare className="w-5 h-5 text-blue-600" />
+                                    </div>
+                                    <div>
+                                      <div className="font-semibold">
+                                        {discussion.quarter} Discussion with{" "}
+                                        {discussion.isInitiator ? discussion.participant?.name : discussion.initiator?.name}
+                                      </div>
+                                      <div className="text-sm text-muted-foreground flex items-center gap-2">
+                                        {getDiscussionStatusBadge(discussion.status)}
+                                        <span>•</span>
+                                        <span>{discussion.report?.title || "Report"}</span>
+                                      </div>
+                                    </div>
+                                  </div>
+                                  <div className="flex items-center gap-2">
+                                    <div className="text-right text-xs text-muted-foreground mr-2">
+                                      {!discussion.hasSelfAssessment && (
+                                        <div className="flex items-center gap-1">
+                                          <Circle className="w-3 h-3 text-amber-500" />
+                                          Self-assessment needed
+                                        </div>
+                                      )}
+                                      {!discussion.hasOtherAssessment && (
+                                        <div className="flex items-center gap-1">
+                                          <Circle className="w-3 h-3 text-amber-500" />
+                                          {discussion.isInitiator ? "Participant" : "Initiator"} assessment needed
+                                        </div>
+                                      )}
+                                    </div>
+                                    <Button
+                                      onClick={() => setLocation(`/quarterly-discussion/${discussion.id}`)}
+                                      data-testid={`button-respond-${discussion.id}`}
+                                    >
+                                      Provide Feedback
+                                      <ArrowRight className="w-4 h-4 ml-2" />
+                                    </Button>
+                                  </div>
+                                </div>
+                              </CardContent>
+                            </Card>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Completed and In-Progress Discussions */}
+                    {allDiscussions.filter(d => !d.needsAction || d.status === "completed").length > 0 && (
+                      <div>
+                        <h3 className="font-medium text-sm text-muted-foreground mb-3 uppercase tracking-wide">
+                          All Discussions
+                        </h3>
+                        <div className="grid gap-3">
+                          {allDiscussions.map((discussion) => (
+                            <Card key={discussion.id} data-testid={`discussion-history-${discussion.id}`}>
+                              <CardContent className="p-4">
+                                <div className="flex items-center justify-between">
+                                  <div className="flex items-center gap-3">
+                                    <Avatar className="w-10 h-10">
+                                      <AvatarImage src={(discussion.isInitiator ? discussion.participant : discussion.initiator)?.avatarUrl || undefined} />
+                                      <AvatarFallback>
+                                        {(discussion.isInitiator ? discussion.participant : discussion.initiator)?.name?.slice(0, 2).toUpperCase()}
+                                      </AvatarFallback>
+                                    </Avatar>
+                                    <div>
+                                      <div className="font-semibold">
+                                        {discussion.quarter} with{" "}
+                                        {discussion.isInitiator ? discussion.participant?.name : discussion.initiator?.name}
+                                      </div>
+                                      <div className="text-sm text-muted-foreground flex items-center gap-2">
+                                        {getDiscussionStatusBadge(discussion.status)}
+                                        {discussion.completedAt && (
+                                          <>
+                                            <span>•</span>
+                                            <span>Completed {format(new Date(discussion.completedAt), "MMM d, yyyy")}</span>
+                                          </>
+                                        )}
+                                      </div>
+                                    </div>
+                                  </div>
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => setLocation(`/quarterly-discussion/${discussion.id}`)}
+                                    data-testid={`button-view-discussion-${discussion.id}`}
+                                  >
+                                    {discussion.status === "completed" ? "View Results" : "Continue"}
+                                    <ArrowRight className="w-4 h-4 ml-2" />
+                                  </Button>
+                                </div>
+                              </CardContent>
+                            </Card>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </TabsContent>
+            </Tabs>
           )}
         </main>
       </div>
+
+      {/* Save Report Dialog */}
+      <Dialog open={showSaveReportDialog} onOpenChange={setShowSaveReportDialog}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Save People Analyzer Report</DialogTitle>
+            <DialogDescription>
+              Save the current analyzer state as a report for future reference and to start quarterly discussions.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div>
+              <label className="text-sm font-medium mb-2 block">Report Title *</label>
+              <Input
+                value={reportTitle}
+                onChange={(e) => setReportTitle(e.target.value)}
+                placeholder="e.g., Q4 2024 Team Review"
+                data-testid="input-report-title"
+              />
+            </div>
+            <div>
+              <label className="text-sm font-medium mb-2 block">Description (optional)</label>
+              <Textarea
+                value={reportDescription}
+                onChange={(e) => setReportDescription(e.target.value)}
+                placeholder="Add any notes about this review..."
+                rows={3}
+                data-testid="input-report-description"
+              />
+            </div>
+            <div className="text-sm text-muted-foreground">
+              This will save {entries.length} people with their current ratings.
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowSaveReportDialog(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={handleSaveReport}
+              disabled={!reportTitle.trim() || saveReportMutation.isPending}
+              className="bg-orange-500 hover:bg-orange-600"
+              data-testid="button-confirm-save-report"
+            >
+              {saveReportMutation.isPending ? "Saving..." : "Save Report"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Start Quarterly Discussion Dialog */}
+      <Dialog open={showStartDiscussionDialog} onOpenChange={(open) => {
+        setShowStartDiscussionDialog(open);
+        if (!open) {
+          setSelectedReportForDiscussion(null);
+          setDiscussionParticipantId("");
+          setDiscussionQuarter("");
+        }
+      }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Start Quarterly Discussion</DialogTitle>
+            <DialogDescription>
+              Start a 1-on-1 feedback session. Both parties will evaluate themselves and each other.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            {selectedReportForDiscussion && (
+              <div className="p-3 bg-muted rounded-lg">
+                <div className="text-sm font-medium">{selectedReportForDiscussion.title}</div>
+                <div className="text-xs text-muted-foreground mt-1">
+                  {selectedReportForDiscussion.reportData.entries.length} people •{" "}
+                  {format(new Date(selectedReportForDiscussion.createdAt), "MMM d, yyyy")}
+                </div>
+              </div>
+            )}
+            <div>
+              <label className="text-sm font-medium mb-2 block">Select Participant *</label>
+              <Select value={discussionParticipantId} onValueChange={setDiscussionParticipantId}>
+                <SelectTrigger data-testid="select-discussion-participant">
+                  <SelectValue placeholder="Choose a person..." />
+                </SelectTrigger>
+                <SelectContent>
+                  {companyUsers.filter(u => u.id !== user?.id).map((u) => (
+                    <SelectItem key={u.id} value={u.id}>
+                      {u.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <label className="text-sm font-medium mb-2 block">Quarter *</label>
+              <Select value={discussionQuarter} onValueChange={setDiscussionQuarter}>
+                <SelectTrigger data-testid="select-discussion-quarter">
+                  <SelectValue placeholder="Select quarter..." />
+                </SelectTrigger>
+                <SelectContent>
+                  {getQuarterOptions().map((q) => (
+                    <SelectItem key={q} value={q}>
+                      {q}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => {
+              setShowStartDiscussionDialog(false);
+              setSelectedReportForDiscussion(null);
+              setDiscussionParticipantId("");
+              setDiscussionQuarter("");
+            }}>
+              Cancel
+            </Button>
+            <Button
+              onClick={handleStartDiscussion}
+              disabled={!discussionParticipantId || !discussionQuarter || startDiscussionMutation.isPending}
+              className="bg-orange-500 hover:bg-orange-600"
+              data-testid="button-confirm-start-discussion"
+            >
+              {startDiscussionMutation.isPending ? "Starting..." : "Start Discussion"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={showAddDialog} onOpenChange={setShowAddDialog}>
         <DialogContent>

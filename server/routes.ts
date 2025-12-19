@@ -7,8 +7,8 @@ import multer from 'multer';
 import { setupAuth } from "./auth";
 import { storage } from "./storage";
 import { db } from "./db";
-import { eq, and, inArray, ne, desc, sql } from "drizzle-orm";
-import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, delegateIssueSchema, sendBackIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema, updateOrgChartSeatSchema, updateOrgChartRoleSchema, insertAIKnowledgeItemSchema, insertAIKnowledgeFileSchema, insertAISettingsSchema, insertAIConversationSchema, insertMeetingTypeSchema, insertMeetingSchema, insertMeetingSessionSchema, insertMeetingAttendeeSchema, insertVisionMapSchema, visionMaps, visionAnnuals, visionQuarterlies, visionAnnualGoalSlots, visionQuarterlyGoalSlots, insertProcessMapSchema, insertProcessStageSchema, insertRoomSchema, insertRecordingSchema, User, issues, teams, meetings, meetingAttendees, meetingSessions, todos, todoComments, todoActivities, goals, goalTeams, goalMilestones, dailyPulseReports, scorecardEntries, scorecardLineItems, timeEntries, processMaps, processStages, teamMembers, aiKnowledgeItems, dashboardPreferences, aiSettings, users, companies, rooms, recordings, todoIceIdeas, peopleAnalyzerEntries, peopleAnalyzerRatings, userCompanies, quizQuestions } from "@shared/schema";
+import { eq, and, inArray, ne, desc, sql, or } from "drizzle-orm";
+import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, delegateIssueSchema, sendBackIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema, updateOrgChartSeatSchema, updateOrgChartRoleSchema, insertAIKnowledgeItemSchema, insertAIKnowledgeFileSchema, insertAISettingsSchema, insertAIConversationSchema, insertMeetingTypeSchema, insertMeetingSchema, insertMeetingSessionSchema, insertMeetingAttendeeSchema, insertVisionMapSchema, visionMaps, visionAnnuals, visionQuarterlies, visionAnnualGoalSlots, visionQuarterlyGoalSlots, insertProcessMapSchema, insertProcessStageSchema, insertRoomSchema, insertRecordingSchema, User, issues, teams, meetings, meetingAttendees, meetingSessions, todos, todoComments, todoActivities, goals, goalTeams, goalMilestones, dailyPulseReports, scorecardEntries, scorecardLineItems, timeEntries, processMaps, processStages, teamMembers, aiKnowledgeItems, dashboardPreferences, aiSettings, users, companies, rooms, recordings, todoIceIdeas, peopleAnalyzerEntries, peopleAnalyzerRatings, userCompanies, quizQuestions, peopleAnalyzerReports, quarterlyDiscussions, quarterlyDiscussionFeedback } from "@shared/schema";
 import { createDailyRoom, deleteDailyRoom, getDailyRoom, testDailyApiKey, DailyAPIError, startRecording, stopRecording, getRecording, getRecordingAccessLink, updateDailyRoom } from "./daily";
 import { z } from "zod";
 import { scrypt, randomBytes, timingSafeEqual, createHmac } from "crypto";
@@ -1054,6 +1054,481 @@ export function registerRoutes(app: Express): Server {
         .where(eq(peopleAnalyzerEntries.id, entryId));
       
       res.json({ success: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // ==========================================
+  // People Analyzer Reports & Quarterly Discussions
+  // ==========================================
+
+  // Get all saved reports for the company
+  app.get("/api/people-analyzer/reports", requireAuth, async (req, res, next) => {
+    try {
+      const companyId = req.user!.companyId;
+      
+      const reports = await db.select({
+        id: peopleAnalyzerReports.id,
+        title: peopleAnalyzerReports.title,
+        description: peopleAnalyzerReports.description,
+        reportData: peopleAnalyzerReports.reportData,
+        createdAt: peopleAnalyzerReports.createdAt,
+        updatedAt: peopleAnalyzerReports.updatedAt,
+        createdBy: {
+          id: users.id,
+          name: users.name,
+          avatarUrl: users.avatarUrl,
+        }
+      })
+        .from(peopleAnalyzerReports)
+        .leftJoin(users, eq(peopleAnalyzerReports.createdBy, users.id))
+        .where(eq(peopleAnalyzerReports.companyId, companyId))
+        .orderBy(desc(peopleAnalyzerReports.createdAt));
+      
+      res.json(reports);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Save a new people analyzer report
+  app.post("/api/people-analyzer/reports", requireAuth, async (req, res, next) => {
+    try {
+      const companyId = req.user!.companyId;
+      const userId = req.user!.id;
+      const { title, description, reportData } = req.body;
+      
+      if (!title || !reportData) {
+        return res.status(400).json({ message: "Title and report data are required" });
+      }
+      
+      const [report] = await db.insert(peopleAnalyzerReports)
+        .values({
+          companyId,
+          createdBy: userId,
+          title,
+          description,
+          reportData,
+        })
+        .returning();
+      
+      res.status(201).json(report);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Get a single report by ID
+  app.get("/api/people-analyzer/reports/:reportId", requireAuth, async (req, res, next) => {
+    try {
+      const { reportId } = req.params;
+      const companyId = req.user!.companyId;
+      
+      const [report] = await db.select({
+        id: peopleAnalyzerReports.id,
+        title: peopleAnalyzerReports.title,
+        description: peopleAnalyzerReports.description,
+        reportData: peopleAnalyzerReports.reportData,
+        createdAt: peopleAnalyzerReports.createdAt,
+        updatedAt: peopleAnalyzerReports.updatedAt,
+        createdBy: {
+          id: users.id,
+          name: users.name,
+          avatarUrl: users.avatarUrl,
+        }
+      })
+        .from(peopleAnalyzerReports)
+        .leftJoin(users, eq(peopleAnalyzerReports.createdBy, users.id))
+        .where(and(
+          eq(peopleAnalyzerReports.id, reportId),
+          eq(peopleAnalyzerReports.companyId, companyId)
+        ))
+        .limit(1);
+      
+      if (!report) {
+        return res.status(404).json({ message: "Report not found" });
+      }
+      
+      res.json(report);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Delete a report
+  app.delete("/api/people-analyzer/reports/:reportId", requireAuth, async (req, res, next) => {
+    try {
+      const { reportId } = req.params;
+      const companyId = req.user!.companyId;
+      
+      const [report] = await db.select()
+        .from(peopleAnalyzerReports)
+        .where(and(
+          eq(peopleAnalyzerReports.id, reportId),
+          eq(peopleAnalyzerReports.companyId, companyId)
+        ))
+        .limit(1);
+      
+      if (!report) {
+        return res.status(404).json({ message: "Report not found" });
+      }
+      
+      await db.delete(peopleAnalyzerReports)
+        .where(eq(peopleAnalyzerReports.id, reportId));
+      
+      res.json({ success: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Start a quarterly discussion from a report
+  app.post("/api/people-analyzer/reports/:reportId/discussions", requireAuth, async (req, res, next) => {
+    try {
+      const { reportId } = req.params;
+      const companyId = req.user!.companyId;
+      const initiatorId = req.user!.id;
+      const { participantId, quarter, dueDate } = req.body;
+      
+      // Verify report exists and belongs to company
+      const [report] = await db.select()
+        .from(peopleAnalyzerReports)
+        .where(and(
+          eq(peopleAnalyzerReports.id, reportId),
+          eq(peopleAnalyzerReports.companyId, companyId)
+        ))
+        .limit(1);
+      
+      if (!report) {
+        return res.status(404).json({ message: "Report not found" });
+      }
+      
+      if (!participantId || !quarter) {
+        return res.status(400).json({ message: "Participant and quarter are required" });
+      }
+      
+      // Create the quarterly discussion
+      const [discussion] = await db.insert(quarterlyDiscussions)
+        .values({
+          reportId,
+          initiatorId,
+          participantId,
+          quarter,
+          dueDate: dueDate ? new Date(dueDate) : null,
+          status: "pending",
+        })
+        .returning();
+      
+      res.status(201).json(discussion);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Get all quarterly discussions for the current user (both as initiator and participant)
+  app.get("/api/quarterly-discussions", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      
+      // Get discussions where user is initiator or participant
+      const discussions = await db.select({
+        id: quarterlyDiscussions.id,
+        reportId: quarterlyDiscussions.reportId,
+        status: quarterlyDiscussions.status,
+        quarter: quarterlyDiscussions.quarter,
+        dueDate: quarterlyDiscussions.dueDate,
+        createdAt: quarterlyDiscussions.createdAt,
+        completedAt: quarterlyDiscussions.completedAt,
+        initiator: {
+          id: users.id,
+          name: users.name,
+          avatarUrl: users.avatarUrl,
+        }
+      })
+        .from(quarterlyDiscussions)
+        .leftJoin(users, eq(quarterlyDiscussions.initiatorId, users.id))
+        .where(or(
+          eq(quarterlyDiscussions.initiatorId, userId),
+          eq(quarterlyDiscussions.participantId, userId)
+        ))
+        .orderBy(desc(quarterlyDiscussions.createdAt));
+      
+      // Enrich with participant info and report details
+      const enrichedDiscussions = await Promise.all(discussions.map(async (d) => {
+        // Get participant
+        const [participant] = await db.select({
+          id: users.id,
+          name: users.name,
+          avatarUrl: users.avatarUrl,
+        })
+          .from(quarterlyDiscussions)
+          .leftJoin(users, eq(quarterlyDiscussions.participantId, users.id))
+          .where(eq(quarterlyDiscussions.id, d.id))
+          .limit(1);
+        
+        // Get report title
+        const [report] = await db.select({
+          id: peopleAnalyzerReports.id,
+          title: peopleAnalyzerReports.title,
+        })
+          .from(peopleAnalyzerReports)
+          .where(eq(peopleAnalyzerReports.id, d.reportId))
+          .limit(1);
+        
+        // Get feedback count
+        const feedbackList = await db.select()
+          .from(quarterlyDiscussionFeedback)
+          .where(eq(quarterlyDiscussionFeedback.discussionId, d.id));
+        
+        return {
+          ...d,
+          participant,
+          report,
+          feedbackCount: feedbackList.length,
+          isInitiator: d.initiator?.id === userId,
+        };
+      }));
+      
+      res.json(enrichedDiscussions);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Get active (pending/in_progress) discussions where user needs to respond
+  app.get("/api/quarterly-discussions/active", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      
+      // Get discussions where user is participant and status is pending or in_progress
+      const discussions = await db.select({
+        id: quarterlyDiscussions.id,
+        reportId: quarterlyDiscussions.reportId,
+        status: quarterlyDiscussions.status,
+        quarter: quarterlyDiscussions.quarter,
+        dueDate: quarterlyDiscussions.dueDate,
+        createdAt: quarterlyDiscussions.createdAt,
+        initiatorId: quarterlyDiscussions.initiatorId,
+        participantId: quarterlyDiscussions.participantId,
+      })
+        .from(quarterlyDiscussions)
+        .where(and(
+          or(
+            eq(quarterlyDiscussions.participantId, userId),
+            eq(quarterlyDiscussions.initiatorId, userId)
+          ),
+          or(
+            eq(quarterlyDiscussions.status, "pending"),
+            eq(quarterlyDiscussions.status, "in_progress")
+          )
+        ))
+        .orderBy(desc(quarterlyDiscussions.createdAt));
+      
+      // Enrich with user info and check what feedback has been submitted
+      const enrichedDiscussions = await Promise.all(discussions.map(async (d) => {
+        // Get initiator
+        const [initiator] = await db.select({
+          id: users.id,
+          name: users.name,
+          avatarUrl: users.avatarUrl,
+        })
+          .from(users)
+          .where(eq(users.id, d.initiatorId))
+          .limit(1);
+        
+        // Get participant
+        const [participant] = await db.select({
+          id: users.id,
+          name: users.name,
+          avatarUrl: users.avatarUrl,
+        })
+          .from(users)
+          .where(eq(users.id, d.participantId))
+          .limit(1);
+        
+        // Get report title
+        const [report] = await db.select({
+          id: peopleAnalyzerReports.id,
+          title: peopleAnalyzerReports.title,
+        })
+          .from(peopleAnalyzerReports)
+          .where(eq(peopleAnalyzerReports.id, d.reportId))
+          .limit(1);
+        
+        // Get user's feedback submissions
+        const userFeedback = await db.select()
+          .from(quarterlyDiscussionFeedback)
+          .where(and(
+            eq(quarterlyDiscussionFeedback.discussionId, d.id),
+            eq(quarterlyDiscussionFeedback.submittedBy, userId)
+          ));
+        
+        const hasSelfAssessment = userFeedback.some(f => f.selfAssessment);
+        const hasOtherAssessment = userFeedback.some(f => !f.selfAssessment);
+        
+        return {
+          ...d,
+          initiator,
+          participant,
+          report,
+          isInitiator: d.initiatorId === userId,
+          hasSelfAssessment,
+          hasOtherAssessment,
+          needsAction: !hasSelfAssessment || !hasOtherAssessment,
+        };
+      }));
+      
+      res.json(enrichedDiscussions);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Get a single discussion with all details
+  app.get("/api/quarterly-discussions/:discussionId", requireAuth, async (req, res, next) => {
+    try {
+      const { discussionId } = req.params;
+      const userId = req.user!.id;
+      
+      const [discussion] = await db.select()
+        .from(quarterlyDiscussions)
+        .where(eq(quarterlyDiscussions.id, discussionId))
+        .limit(1);
+      
+      if (!discussion) {
+        return res.status(404).json({ message: "Discussion not found" });
+      }
+      
+      // Verify user is part of this discussion
+      if (discussion.initiatorId !== userId && discussion.participantId !== userId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
+      // Get initiator and participant
+      const [initiator] = await db.select({
+        id: users.id,
+        name: users.name,
+        avatarUrl: users.avatarUrl,
+      })
+        .from(users)
+        .where(eq(users.id, discussion.initiatorId))
+        .limit(1);
+      
+      const [participant] = await db.select({
+        id: users.id,
+        name: users.name,
+        avatarUrl: users.avatarUrl,
+      })
+        .from(users)
+        .where(eq(users.id, discussion.participantId))
+        .limit(1);
+      
+      // Get report
+      const [report] = await db.select()
+        .from(peopleAnalyzerReports)
+        .where(eq(peopleAnalyzerReports.id, discussion.reportId))
+        .limit(1);
+      
+      // Get all feedback
+      const feedback = await db.select()
+        .from(quarterlyDiscussionFeedback)
+        .where(eq(quarterlyDiscussionFeedback.discussionId, discussionId));
+      
+      res.json({
+        ...discussion,
+        initiator,
+        participant,
+        report,
+        feedback,
+        isInitiator: discussion.initiatorId === userId,
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Submit feedback for a quarterly discussion
+  app.post("/api/quarterly-discussions/:discussionId/feedback", requireAuth, async (req, res, next) => {
+    try {
+      const { discussionId } = req.params;
+      const userId = req.user!.id;
+      const { subjectUserId, selfAssessment, feedbackData } = req.body;
+      
+      // Get discussion
+      const [discussion] = await db.select()
+        .from(quarterlyDiscussions)
+        .where(eq(quarterlyDiscussions.id, discussionId))
+        .limit(1);
+      
+      if (!discussion) {
+        return res.status(404).json({ message: "Discussion not found" });
+      }
+      
+      // Verify user is part of this discussion
+      if (discussion.initiatorId !== userId && discussion.participantId !== userId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
+      if (!feedbackData) {
+        return res.status(400).json({ message: "Feedback data is required" });
+      }
+      
+      // Check if feedback already exists
+      const existing = await db.select()
+        .from(quarterlyDiscussionFeedback)
+        .where(and(
+          eq(quarterlyDiscussionFeedback.discussionId, discussionId),
+          eq(quarterlyDiscussionFeedback.submittedBy, userId),
+          eq(quarterlyDiscussionFeedback.subjectUserId, subjectUserId)
+        ))
+        .limit(1);
+      
+      if (existing.length > 0) {
+        // Update existing feedback
+        const [updated] = await db.update(quarterlyDiscussionFeedback)
+          .set({ feedbackData })
+          .where(eq(quarterlyDiscussionFeedback.id, existing[0].id))
+          .returning();
+        
+        res.json(updated);
+      } else {
+        // Create new feedback
+        const [feedback] = await db.insert(quarterlyDiscussionFeedback)
+          .values({
+            discussionId,
+            submittedBy: userId,
+            subjectUserId,
+            selfAssessment: selfAssessment || false,
+            feedbackData,
+          })
+          .returning();
+        
+        res.status(201).json(feedback);
+      }
+      
+      // Check if discussion should be marked as completed
+      // Both parties need to submit 2 feedbacks each (self + other)
+      const allFeedback = await db.select()
+        .from(quarterlyDiscussionFeedback)
+        .where(eq(quarterlyDiscussionFeedback.discussionId, discussionId));
+      
+      const initiatorFeedback = allFeedback.filter(f => f.submittedBy === discussion.initiatorId);
+      const participantFeedback = allFeedback.filter(f => f.submittedBy === discussion.participantId);
+      
+      // Update status based on progress
+      if (initiatorFeedback.length >= 2 && participantFeedback.length >= 2) {
+        // Both have submitted all feedback - mark as completed
+        await db.update(quarterlyDiscussions)
+          .set({ status: "completed", completedAt: new Date() })
+          .where(eq(quarterlyDiscussions.id, discussionId));
+      } else if (allFeedback.length > 0 && discussion.status === "pending") {
+        // At least one feedback submitted - mark as in_progress
+        await db.update(quarterlyDiscussions)
+          .set({ status: "in_progress" })
+          .where(eq(quarterlyDiscussions.id, discussionId));
+      }
+      
     } catch (error) {
       next(error);
     }

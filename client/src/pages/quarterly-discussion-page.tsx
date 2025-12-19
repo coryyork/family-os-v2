@@ -1,0 +1,606 @@
+import { useState, useMemo } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { useParams, useLocation } from "wouter";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { Badge } from "@/components/ui/badge";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Label } from "@/components/ui/label";
+import { Separator } from "@/components/ui/separator";
+import { useToast } from "@/hooks/use-toast";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useAuth } from "@/hooks/use-auth";
+import { useTeam } from "@/contexts/team-context";
+import Sidebar from "@/components/layout/sidebar";
+import Header from "@/components/layout/header";
+import { format } from "date-fns";
+import {
+  ArrowLeft,
+  Loader2,
+  CheckCircle2,
+  Circle,
+  MessageSquare,
+  User,
+  Send,
+  Star,
+  Users,
+} from "lucide-react";
+
+interface DiscussionFeedback {
+  id: string;
+  submittedBy: string;
+  targetUserId: string;
+  selfAssessment: boolean;
+  ratings: Record<string, string>;
+  comments: string | null;
+  submittedAt: string;
+  submittedByUser?: { id: string; name: string; avatarUrl: string | null };
+  targetUser?: { id: string; name: string; avatarUrl: string | null };
+}
+
+interface DiscussionDetails {
+  id: string;
+  reportId: string;
+  status: "pending" | "in_progress" | "completed";
+  quarter: string;
+  dueDate: string | null;
+  createdAt: string;
+  completedAt: string | null;
+  initiator: { id: string; name: string; avatarUrl: string | null };
+  participant: { id: string; name: string; avatarUrl: string | null };
+  report: {
+    id: string;
+    title: string;
+    description: string | null;
+    reportData: {
+      entries: Array<{
+        id: string;
+        name: string;
+        position?: string;
+        action?: string;
+        ratings: Array<{ valueKey: string; rating: string }>;
+      }>;
+    };
+  } | null;
+  feedback: DiscussionFeedback[];
+  isInitiator: boolean;
+}
+
+const ratingOptions = [
+  { value: "plus", label: "+", color: "text-green-600" },
+  { value: "plus_minus", label: "+/-", color: "text-amber-600" },
+  { value: "minus", label: "-", color: "text-red-600" },
+];
+
+const gwcValues = [
+  { key: "gets_it", label: "Gets It", description: "Understands the role, company culture, and mission" },
+  { key: "wants_it", label: "Wants It", description: "Motivated and passionate about the role" },
+  { key: "capacity", label: "Capacity to Do It", description: "Has the skills, time, and resources to succeed" },
+];
+
+export default function QuarterlyDiscussionPage() {
+  const { discussionId } = useParams();
+  const [, setLocation] = useLocation();
+  const { toast } = useToast();
+  const { user } = useAuth();
+  const { selectedTeamId, teams, teamsLoading, handleTeamChange } = useTeam();
+
+  const [activeTab, setActiveTab] = useState<"self" | "other">("self");
+  const [selfRatings, setSelfRatings] = useState<Record<string, string>>({});
+  const [selfComments, setSelfComments] = useState("");
+  const [otherRatings, setOtherRatings] = useState<Record<string, string>>({});
+  const [otherComments, setOtherComments] = useState("");
+
+  const { data: discussion, isLoading } = useQuery<DiscussionDetails>({
+    queryKey: [`/api/quarterly-discussions/${discussionId}`],
+    enabled: !!discussionId,
+  });
+
+  const submitFeedbackMutation = useMutation({
+    mutationFn: async (data: { selfAssessment: boolean; ratings: Record<string, string>; comments: string }) => {
+      return apiRequest("POST", `/api/quarterly-discussions/${discussionId}/feedback`, data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/quarterly-discussions/${discussionId}`] });
+      queryClient.invalidateQueries({ queryKey: ["/api/quarterly-discussions/active"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/quarterly-discussions"] });
+      toast({ title: "Feedback submitted successfully" });
+    },
+    onError: () => {
+      toast({ title: "Failed to submit feedback", variant: "destructive" });
+    },
+  });
+
+  const hasSelfFeedback = useMemo(() => {
+    if (!discussion?.feedback || !user) return false;
+    return discussion.feedback.some(
+      (f) => f.submittedBy === user.id && f.selfAssessment
+    );
+  }, [discussion, user]);
+
+  const hasOtherFeedback = useMemo(() => {
+    if (!discussion?.feedback || !user) return false;
+    return discussion.feedback.some(
+      (f) => f.submittedBy === user.id && !f.selfAssessment
+    );
+  }, [discussion, user]);
+
+  const otherPerson = useMemo(() => {
+    if (!discussion || !user) return null;
+    return discussion.initiator?.id === user.id
+      ? discussion.participant
+      : discussion.initiator;
+  }, [discussion, user]);
+
+  const handleSubmitSelfAssessment = () => {
+    if (Object.keys(selfRatings).length < gwcValues.length) {
+      toast({
+        title: "Please complete all ratings",
+        description: "Rate yourself on all GWC criteria before submitting",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    submitFeedbackMutation.mutate({
+      selfAssessment: true,
+      ratings: selfRatings,
+      comments: selfComments,
+    });
+  };
+
+  const handleSubmitOtherAssessment = () => {
+    if (Object.keys(otherRatings).length < gwcValues.length) {
+      toast({
+        title: "Please complete all ratings",
+        description: "Rate the other person on all GWC criteria before submitting",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    submitFeedbackMutation.mutate({
+      selfAssessment: false,
+      ratings: otherRatings,
+      comments: otherComments,
+    });
+  };
+
+  const getRatingDisplay = (rating: string | undefined) => {
+    if (!rating) return { text: "-", color: "text-muted-foreground" };
+    switch (rating) {
+      case "plus":
+        return { text: "+", color: "text-green-600" };
+      case "plus_minus":
+        return { text: "+/-", color: "text-amber-600" };
+      case "minus":
+        return { text: "-", color: "text-red-600" };
+      default:
+        return { text: "-", color: "text-muted-foreground" };
+    }
+  };
+
+  const getStatusBadge = (status: string) => {
+    switch (status) {
+      case "pending":
+        return <Badge variant="outline" className="bg-yellow-50 text-yellow-700 border-yellow-300">Pending</Badge>;
+      case "in_progress":
+        return <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-300">In Progress</Badge>;
+      case "completed":
+        return <Badge variant="outline" className="bg-green-50 text-green-700 border-green-300">Completed</Badge>;
+      default:
+        return <Badge variant="outline">{status}</Badge>;
+    }
+  };
+
+  if (teamsLoading || isLoading) {
+    return (
+      <div className="flex h-screen bg-background">
+        <Sidebar
+          user={user}
+          teams={teams}
+          selectedTeamId={selectedTeamId}
+          onTeamChange={handleTeamChange}
+        />
+        <div className="flex-1 flex items-center justify-center">
+          <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+        </div>
+      </div>
+    );
+  }
+
+  if (!discussion) {
+    return (
+      <div className="flex h-screen bg-background">
+        <Sidebar
+          user={user}
+          teams={teams}
+          selectedTeamId={selectedTeamId}
+          onTeamChange={handleTeamChange}
+        />
+        <div className="flex-1 flex flex-col overflow-hidden">
+          <Header
+            teams={teams}
+            selectedTeamId={selectedTeamId}
+            onTeamChange={handleTeamChange}
+          />
+          <main className="flex-1 overflow-auto p-4 sm:p-6">
+            <div className="text-center py-12">
+              <p className="text-muted-foreground">Discussion not found</p>
+              <Button
+                variant="outline"
+                onClick={() => setLocation("/people-analyzer")}
+                className="mt-4"
+              >
+                <ArrowLeft className="w-4 h-4 mr-2" />
+                Back to People Analyzer
+              </Button>
+            </div>
+          </main>
+        </div>
+      </div>
+    );
+  }
+
+  const allFeedbackComplete = hasSelfFeedback && hasOtherFeedback;
+  const isCompleted = discussion.status === "completed";
+
+  return (
+    <div className="flex h-screen bg-background">
+      <Sidebar
+        user={user}
+        teams={teams}
+        selectedTeamId={selectedTeamId}
+        onTeamChange={handleTeamChange}
+      />
+      <div className="flex-1 flex flex-col overflow-hidden">
+        <Header
+          teams={teams}
+          selectedTeamId={selectedTeamId}
+          onTeamChange={handleTeamChange}
+        />
+        <main className="flex-1 overflow-auto p-4 sm:p-6">
+          <div className="max-w-4xl mx-auto">
+            <Button
+              variant="ghost"
+              onClick={() => setLocation("/people-analyzer")}
+              className="mb-4"
+              data-testid="button-back"
+            >
+              <ArrowLeft className="w-4 h-4 mr-2" />
+              Back to People Analyzer
+            </Button>
+
+            <div className="flex items-center gap-3 mb-6">
+              <div className="w-1.5 h-10 bg-orange-500 rounded-full"></div>
+              <div>
+                <h1 className="text-2xl md:text-3xl font-bold text-foreground tracking-tight">
+                  {discussion.quarter} Quarterly Discussion
+                </h1>
+                <div className="flex items-center gap-2 mt-1">
+                  {getStatusBadge(discussion.status)}
+                  <span className="text-sm text-muted-foreground">
+                    with {otherPerson?.name}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {isCompleted ? (
+              <Card className="mb-6">
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2">
+                    <CheckCircle2 className="w-5 h-5 text-green-600" />
+                    Discussion Completed
+                  </CardTitle>
+                  <CardDescription>
+                    This discussion was completed on{" "}
+                    {discussion.completedAt
+                      ? format(new Date(discussion.completedAt), "MMM d, yyyy")
+                      : "Unknown date"}
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-6">
+                    <h3 className="font-semibold text-lg">Feedback Summary</h3>
+                    
+                    {discussion.feedback?.length === 0 ? (
+                      <p className="text-muted-foreground">No feedback submitted</p>
+                    ) : (
+                      <div className="grid gap-4">
+                        {discussion.feedback?.map((fb) => (
+                          <Card key={fb.id} className="bg-muted/30">
+                            <CardContent className="p-4">
+                              <div className="flex items-center gap-3 mb-3">
+                                <Avatar className="w-8 h-8">
+                                  <AvatarImage src={fb.submittedByUser?.avatarUrl || undefined} />
+                                  <AvatarFallback>
+                                    {fb.submittedByUser?.name?.slice(0, 2).toUpperCase()}
+                                  </AvatarFallback>
+                                </Avatar>
+                                <div>
+                                  <span className="font-medium">{fb.submittedByUser?.name}</span>
+                                  <span className="text-muted-foreground mx-2">→</span>
+                                  <span className={fb.selfAssessment ? "text-blue-600" : "text-purple-600"}>
+                                    {fb.selfAssessment ? "Self-assessment" : `Feedback for ${fb.targetUser?.name}`}
+                                  </span>
+                                </div>
+                              </div>
+                              <div className="grid grid-cols-3 gap-3 mb-3">
+                                {gwcValues.map((gwc) => {
+                                  const rating = fb.ratings?.[gwc.key];
+                                  const display = getRatingDisplay(rating);
+                                  return (
+                                    <div key={gwc.key} className="text-center p-2 bg-background rounded">
+                                      <div className="text-xs text-muted-foreground mb-1">{gwc.label}</div>
+                                      <div className={`text-lg font-bold ${display.color}`}>{display.text}</div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                              {fb.comments && (
+                                <div className="text-sm text-muted-foreground border-t pt-3 mt-3">
+                                  "{fb.comments}"
+                                </div>
+                              )}
+                            </CardContent>
+                          </Card>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+            ) : (
+              <div className="space-y-6">
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Your Progress</CardTitle>
+                    <CardDescription>
+                      Complete both your self-assessment and feedback for {otherPerson?.name}
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="flex items-center gap-6">
+                      <div className="flex items-center gap-2">
+                        {hasSelfFeedback ? (
+                          <CheckCircle2 className="w-5 h-5 text-green-600" />
+                        ) : (
+                          <Circle className="w-5 h-5 text-muted-foreground" />
+                        )}
+                        <span className={hasSelfFeedback ? "text-green-600" : "text-muted-foreground"}>
+                          Self-assessment
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {hasOtherFeedback ? (
+                          <CheckCircle2 className="w-5 h-5 text-green-600" />
+                        ) : (
+                          <Circle className="w-5 h-5 text-muted-foreground" />
+                        )}
+                        <span className={hasOtherFeedback ? "text-green-600" : "text-muted-foreground"}>
+                          Feedback for {otherPerson?.name}
+                        </span>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as "self" | "other")} className="space-y-4">
+                  <TabsList className="grid w-full max-w-md grid-cols-2">
+                    <TabsTrigger value="self" disabled={hasSelfFeedback} data-testid="tab-self-assessment">
+                      <User className="w-4 h-4 mr-2" />
+                      Self-Assessment
+                      {hasSelfFeedback && <CheckCircle2 className="w-4 h-4 ml-2 text-green-600" />}
+                    </TabsTrigger>
+                    <TabsTrigger value="other" disabled={hasOtherFeedback} data-testid="tab-other-assessment">
+                      <Users className="w-4 h-4 mr-2" />
+                      {otherPerson?.name}
+                      {hasOtherFeedback && <CheckCircle2 className="w-4 h-4 ml-2 text-green-600" />}
+                    </TabsTrigger>
+                  </TabsList>
+
+                  <TabsContent value="self">
+                    {hasSelfFeedback ? (
+                      <Card>
+                        <CardContent className="p-6 text-center">
+                          <CheckCircle2 className="w-12 h-12 mx-auto mb-4 text-green-600" />
+                          <h3 className="font-semibold text-lg mb-2">Self-Assessment Complete</h3>
+                          <p className="text-muted-foreground">
+                            You've already submitted your self-assessment for this discussion.
+                          </p>
+                        </CardContent>
+                      </Card>
+                    ) : (
+                      <Card>
+                        <CardHeader>
+                          <CardTitle>Rate Yourself</CardTitle>
+                          <CardDescription>
+                            How would you rate yourself on the GWC criteria?
+                          </CardDescription>
+                        </CardHeader>
+                        <CardContent className="space-y-6">
+                          {gwcValues.map((gwc) => (
+                            <div key={gwc.key}>
+                              <Label className="font-semibold">{gwc.label}</Label>
+                              <p className="text-sm text-muted-foreground mb-3">{gwc.description}</p>
+                              <RadioGroup
+                                value={selfRatings[gwc.key] || ""}
+                                onValueChange={(v) => setSelfRatings({ ...selfRatings, [gwc.key]: v })}
+                                className="flex gap-4"
+                              >
+                                {ratingOptions.map((opt) => (
+                                  <div key={opt.value} className="flex items-center space-x-2">
+                                    <RadioGroupItem
+                                      value={opt.value}
+                                      id={`self-${gwc.key}-${opt.value}`}
+                                      data-testid={`radio-self-${gwc.key}-${opt.value}`}
+                                    />
+                                    <Label
+                                      htmlFor={`self-${gwc.key}-${opt.value}`}
+                                      className={`font-bold text-lg cursor-pointer ${opt.color}`}
+                                    >
+                                      {opt.label}
+                                    </Label>
+                                  </div>
+                                ))}
+                              </RadioGroup>
+                            </div>
+                          ))}
+
+                          <Separator />
+
+                          <div>
+                            <Label className="font-semibold">Additional Comments (Optional)</Label>
+                            <Textarea
+                              value={selfComments}
+                              onChange={(e) => setSelfComments(e.target.value)}
+                              placeholder="Share any additional thoughts about your performance..."
+                              rows={4}
+                              className="mt-2"
+                              data-testid="textarea-self-comments"
+                            />
+                          </div>
+
+                          <Button
+                            onClick={handleSubmitSelfAssessment}
+                            disabled={submitFeedbackMutation.isPending}
+                            className="w-full bg-orange-500 hover:bg-orange-600"
+                            data-testid="button-submit-self"
+                          >
+                            {submitFeedbackMutation.isPending ? (
+                              <>
+                                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                                Submitting...
+                              </>
+                            ) : (
+                              <>
+                                <Send className="w-4 h-4 mr-2" />
+                                Submit Self-Assessment
+                              </>
+                            )}
+                          </Button>
+                        </CardContent>
+                      </Card>
+                    )}
+                  </TabsContent>
+
+                  <TabsContent value="other">
+                    {hasOtherFeedback ? (
+                      <Card>
+                        <CardContent className="p-6 text-center">
+                          <CheckCircle2 className="w-12 h-12 mx-auto mb-4 text-green-600" />
+                          <h3 className="font-semibold text-lg mb-2">Feedback Complete</h3>
+                          <p className="text-muted-foreground">
+                            You've already submitted your feedback for {otherPerson?.name}.
+                          </p>
+                        </CardContent>
+                      </Card>
+                    ) : (
+                      <Card>
+                        <CardHeader>
+                          <CardTitle className="flex items-center gap-3">
+                            <Avatar className="w-8 h-8">
+                              <AvatarImage src={otherPerson?.avatarUrl || undefined} />
+                              <AvatarFallback>
+                                {otherPerson?.name?.slice(0, 2).toUpperCase()}
+                              </AvatarFallback>
+                            </Avatar>
+                            Rate {otherPerson?.name}
+                          </CardTitle>
+                          <CardDescription>
+                            How would you rate {otherPerson?.name} on the GWC criteria?
+                          </CardDescription>
+                        </CardHeader>
+                        <CardContent className="space-y-6">
+                          {gwcValues.map((gwc) => (
+                            <div key={gwc.key}>
+                              <Label className="font-semibold">{gwc.label}</Label>
+                              <p className="text-sm text-muted-foreground mb-3">{gwc.description}</p>
+                              <RadioGroup
+                                value={otherRatings[gwc.key] || ""}
+                                onValueChange={(v) => setOtherRatings({ ...otherRatings, [gwc.key]: v })}
+                                className="flex gap-4"
+                              >
+                                {ratingOptions.map((opt) => (
+                                  <div key={opt.value} className="flex items-center space-x-2">
+                                    <RadioGroupItem
+                                      value={opt.value}
+                                      id={`other-${gwc.key}-${opt.value}`}
+                                      data-testid={`radio-other-${gwc.key}-${opt.value}`}
+                                    />
+                                    <Label
+                                      htmlFor={`other-${gwc.key}-${opt.value}`}
+                                      className={`font-bold text-lg cursor-pointer ${opt.color}`}
+                                    >
+                                      {opt.label}
+                                    </Label>
+                                  </div>
+                                ))}
+                              </RadioGroup>
+                            </div>
+                          ))}
+
+                          <Separator />
+
+                          <div>
+                            <Label className="font-semibold">Additional Comments (Optional)</Label>
+                            <Textarea
+                              value={otherComments}
+                              onChange={(e) => setOtherComments(e.target.value)}
+                              placeholder={`Share any feedback for ${otherPerson?.name}...`}
+                              rows={4}
+                              className="mt-2"
+                              data-testid="textarea-other-comments"
+                            />
+                          </div>
+
+                          <Button
+                            onClick={handleSubmitOtherAssessment}
+                            disabled={submitFeedbackMutation.isPending}
+                            className="w-full bg-orange-500 hover:bg-orange-600"
+                            data-testid="button-submit-other"
+                          >
+                            {submitFeedbackMutation.isPending ? (
+                              <>
+                                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                                Submitting...
+                              </>
+                            ) : (
+                              <>
+                                <Send className="w-4 h-4 mr-2" />
+                                Submit Feedback
+                              </>
+                            )}
+                          </Button>
+                        </CardContent>
+                      </Card>
+                    )}
+                  </TabsContent>
+                </Tabs>
+
+                {allFeedbackComplete && (
+                  <Card className="bg-green-50 border-green-200 dark:bg-green-950/30 dark:border-green-800">
+                    <CardContent className="p-6 text-center">
+                      <CheckCircle2 className="w-12 h-12 mx-auto mb-4 text-green-600" />
+                      <h3 className="font-semibold text-lg text-green-900 dark:text-green-100 mb-2">
+                        All Your Feedback Submitted!
+                      </h3>
+                      <p className="text-green-700 dark:text-green-300">
+                        You've completed both your self-assessment and feedback for {otherPerson?.name}.
+                        The discussion will be marked complete once {otherPerson?.name} also submits their feedback.
+                      </p>
+                    </CardContent>
+                  </Card>
+                )}
+              </div>
+            )}
+          </div>
+        </main>
+      </div>
+    </div>
+  );
+}

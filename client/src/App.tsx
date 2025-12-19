@@ -61,6 +61,7 @@ import PublicQuizPage from "@/pages/public-quiz-page";
 import PublicGoalPage from "@/pages/public-goal-page";
 import MissionVisionValuesPage from "@/pages/mission-vision-values-page";
 import PeopleAnalyzerPage from "@/pages/people-analyzer-page";
+import QuarterlyDiscussionPage from "@/pages/quarterly-discussion-page";
 import BadgesPage from "@/pages/badges-page";
 import WeeklyPlanningPage from "@/pages/weekly-planning-page";
 import PreloadedYearPage from "@/pages/preloaded-year-page";
@@ -96,6 +97,7 @@ function Router() {
         <ProtectedRoute path="/accountability-chart/drafts" component={AccountabilityChartDraftsPage} />
         <ProtectedRoute path="/mission-vision-values" component={MissionVisionValuesPage} />
         <ProtectedRoute path="/people-analyzer" component={PeopleAnalyzerPage} />
+        <ProtectedRoute path="/quarterly-discussion/:discussionId" component={QuarterlyDiscussionPage} />
         <ProtectedRoute path="/badges" component={BadgesPage} />
         <ProtectedRoute path="/calendar" component={CalendarPage} />
         <ProtectedRoute path="/weekly-planning" component={WeeklyPlanningPage} />
