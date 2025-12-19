@@ -7987,9 +7987,13 @@ export class DatabaseStorage implements IStorage {
       if (meetingType.agendaTemplate && Array.isArray(meetingType.agendaTemplate)) {
         // Use the meeting type's agenda template
         // Handle various field name conventions from frontend
+        // IMPORTANT: Use typeof checks instead of || for sortOrder since 0 is a valid value
         agendaSections = (meetingType.agendaTemplate as any[]).map((section, index) => ({
           sectionName: section.name || section.sectionName || section.title || 'Section',
-          sectionOrder: section.sortOrder || section.order || section.sectionOrder || index + 1,
+          sectionOrder: typeof section.sortOrder === 'number' ? section.sortOrder + 1 
+                      : typeof section.order === 'number' ? section.order 
+                      : typeof section.sectionOrder === 'number' ? section.sectionOrder 
+                      : index + 1,
           plannedDuration: section.durationMinutes || section.duration || section.plannedDuration || 5
         }));
         console.log(`🔄 Auto-creating ${agendaSections.length} sessions from meeting type "${meetingType.name}" template for meeting ${meetingId}:`, agendaSections);
