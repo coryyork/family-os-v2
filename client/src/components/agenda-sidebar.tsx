@@ -140,20 +140,22 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
   // Merge section timing data to get real-time status
   const agendaSections = useMemo(() => {
     return baseAgendaSections.map(section => {
-      // Map section names to timing keys (matching the backend)
-      const sectionKeyMap: Record<string, string> = {
-        "Segue": "segue",
-        "Scorecard": "scorecard",  // Fixed from "Scorecard Review"
-        "Goals": "goals",  // Fixed from "Goals Review"
-        "Headlines": "headlines",
-        "ToDos": "todos",  // Fixed from "To-Do List"
-        "IDS (Issues)": "ids",  // Fixed from "IDS (Issues/Discussions)"
-        "Conclude": "conclude"
+      // Normalize section name to key - handle all variants
+      const normalizeToKey = (name: string): string => {
+        const lower = name.toLowerCase();
+        if (lower.includes("segue") || lower.includes("wins")) return "segue";
+        if (lower.includes("scorecard")) return "scorecard";
+        if (lower.includes("goal")) return "goals";
+        if (lower.includes("headline")) return "headlines";
+        if (lower.includes("todo") || lower.includes("to-do")) return "todos";
+        if (lower.includes("ids") || lower.includes("issue") || lower.includes("discuss")) return "ids";
+        if (lower.includes("conclude")) return "conclude";
+        return name.toLowerCase().replace(/[^a-z]/g, "");
       };
       
-      // Find matching section timing
-      const timingKey = sectionKeyMap[section.name] || section.id;
-      const timing = sectionTimings.find(t => t.sectionKey === timingKey);
+      // Find matching section timing by normalized key
+      const timingKey = normalizeToKey(section.name);
+      const timing = sectionTimings.find(t => t.sectionKey === timingKey || normalizeToKey(t.sectionKey) === timingKey);
       
       if (timing) {
         // Use timing status if available
