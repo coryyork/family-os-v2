@@ -1078,7 +1078,7 @@ export function registerRoutes(app: Express): Server {
         updatedAt: peopleAnalyzerReports.updatedAt,
         createdById: users.id,
         createdByName: users.name,
-        createdByAvatarUrl: users.avatarUrl,
+        createdByAvatarUrl: users.profilePhotoPath,
       })
         .from(peopleAnalyzerReports)
         .leftJoin(users, eq(peopleAnalyzerReports.createdBy, users.id))
@@ -1140,18 +1140,16 @@ export function registerRoutes(app: Express): Server {
       const { reportId } = req.params;
       const companyId = req.user!.companyId;
       
-      const [report] = await db.select({
+      const [rawReport] = await db.select({
         id: peopleAnalyzerReports.id,
         title: peopleAnalyzerReports.title,
         description: peopleAnalyzerReports.description,
         reportData: peopleAnalyzerReports.reportData,
         createdAt: peopleAnalyzerReports.createdAt,
         updatedAt: peopleAnalyzerReports.updatedAt,
-        createdBy: {
-          id: users.id,
-          name: users.name,
-          avatarUrl: users.avatarUrl,
-        }
+        createdById: users.id,
+        createdByName: users.name,
+        createdByAvatarUrl: users.profilePhotoPath,
       })
         .from(peopleAnalyzerReports)
         .leftJoin(users, eq(peopleAnalyzerReports.createdBy, users.id))
@@ -1161,9 +1159,24 @@ export function registerRoutes(app: Express): Server {
         ))
         .limit(1);
       
-      if (!report) {
+      if (!rawReport) {
         return res.status(404).json({ message: "Report not found" });
       }
+      
+      // Transform to expected format with nested createdBy object
+      const report = {
+        id: rawReport.id,
+        title: rawReport.title,
+        description: rawReport.description,
+        reportData: rawReport.reportData,
+        createdAt: rawReport.createdAt,
+        updatedAt: rawReport.updatedAt,
+        createdBy: rawReport.createdById ? {
+          id: rawReport.createdById,
+          name: rawReport.createdByName,
+          avatarUrl: rawReport.createdByAvatarUrl,
+        } : null,
+      };
       
       res.json(report);
     } catch (error) {
@@ -1257,7 +1270,7 @@ export function registerRoutes(app: Express): Server {
         completedAt: quarterlyDiscussions.completedAt,
         initiatorId: users.id,
         initiatorName: users.name,
-        initiatorAvatarUrl: users.avatarUrl,
+        initiatorAvatarUrl: users.profilePhotoPath,
       })
         .from(quarterlyDiscussions)
         .leftJoin(users, eq(quarterlyDiscussions.initiatorId, users.id))
@@ -1289,7 +1302,7 @@ export function registerRoutes(app: Express): Server {
         const [rawParticipant] = await db.select({
           participantId: users.id,
           participantName: users.name,
-          participantAvatarUrl: users.avatarUrl,
+          participantAvatarUrl: users.profilePhotoPath,
         })
           .from(quarterlyDiscussions)
           .leftJoin(users, eq(quarterlyDiscussions.participantId, users.id))
@@ -1366,7 +1379,7 @@ export function registerRoutes(app: Express): Server {
         const [initiator] = await db.select({
           id: users.id,
           name: users.name,
-          avatarUrl: users.avatarUrl,
+          avatarUrl: users.profilePhotoPath,
         })
           .from(users)
           .where(eq(users.id, d.initiatorId))
@@ -1376,7 +1389,7 @@ export function registerRoutes(app: Express): Server {
         const [participant] = await db.select({
           id: users.id,
           name: users.name,
-          avatarUrl: users.avatarUrl,
+          avatarUrl: users.profilePhotoPath,
         })
           .from(users)
           .where(eq(users.id, d.participantId))
@@ -1444,7 +1457,7 @@ export function registerRoutes(app: Express): Server {
       const [initiator] = await db.select({
         id: users.id,
         name: users.name,
-        avatarUrl: users.avatarUrl,
+        avatarUrl: users.profilePhotoPath,
       })
         .from(users)
         .where(eq(users.id, discussion.initiatorId))
@@ -1453,7 +1466,7 @@ export function registerRoutes(app: Express): Server {
       const [participant] = await db.select({
         id: users.id,
         name: users.name,
-        avatarUrl: users.avatarUrl,
+        avatarUrl: users.profilePhotoPath,
       })
         .from(users)
         .where(eq(users.id, discussion.participantId))
