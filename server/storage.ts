@@ -514,6 +514,7 @@ export interface IStorage {
   getMeetingTypeById(id: string): Promise<MeetingType | undefined>;
   getMeetingTypeByNameAndCompany(name: string, companyId: string): Promise<MeetingType | undefined>;
   createMeetingType(data: InsertMeetingType): Promise<MeetingType>;
+  updateMeetingType(id: string, updates: Partial<InsertMeetingType>): Promise<MeetingType>;
 
   // Core Meeting methods
   createMeeting(data: InsertMeeting, createdBy: string): Promise<Meeting>;
@@ -6891,6 +6892,15 @@ export class DatabaseStorage implements IStorage {
     const [meetingType] = await db
       .insert(meetingTypes)
       .values(data)
+      .returning();
+    return meetingType;
+  }
+
+  async updateMeetingType(id: string, updates: Partial<InsertMeetingType>): Promise<MeetingType> {
+    const [meetingType] = await db
+      .update(meetingTypes)
+      .set(updates)
+      .where(eq(meetingTypes.id, id))
       .returning();
     return meetingType;
   }
