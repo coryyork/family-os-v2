@@ -174,6 +174,17 @@ export function MeetingRatingModal({
       });
       return;
     }
+    
+    // Require notes/feedback if rating is below 8.5
+    if (selectedRating < 8.5 && (!notes || notes.trim().length === 0)) {
+      toast({
+        title: "Feedback required",
+        description: "Please share what needs to change to make this meeting a 10.",
+        variant: "destructive",
+      });
+      return;
+    }
+    
     submitFeedbackMutation.mutate({ rating: selectedRating, notes, isAbsent: false });
   };
 
@@ -244,15 +255,28 @@ export function MeetingRatingModal({
                       )}
                     </div>
 
-                    {/* Optional Notes */}
+                    {/* Notes - Required if rating < 8.5 */}
                     <div className="space-y-2">
-                      <Label htmlFor="notes">Additional comments (optional)</Label>
+                      <Label htmlFor="notes">
+                        {selectedRating !== null && selectedRating < 8.5 ? (
+                          <span className="text-red-600 dark:text-red-400">
+                            What needs to change to make this meeting a 10? (required)
+                          </span>
+                        ) : (
+                          "Additional comments (optional)"
+                        )}
+                      </Label>
                       <Textarea
                         id="notes"
                         value={notes}
                         onChange={(e) => setNotes(e.target.value)}
-                        placeholder="What went well? What could be improved?"
+                        placeholder={selectedRating !== null && selectedRating < 8.5 
+                          ? "Please share what would make this meeting a 10..."
+                          : "What went well? What could be improved?"}
                         rows={3}
+                        className={selectedRating !== null && selectedRating < 8.5 && !notes.trim() 
+                          ? "border-red-300 focus:border-red-500" 
+                          : ""}
                         data-testid="input-rating-notes"
                       />
                     </div>

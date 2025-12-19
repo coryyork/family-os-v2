@@ -526,7 +526,7 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
         "IDS (Issues)": "issues",
         "IDS (Issues/Discussions)": "issues",
         "IDS (Identify, Discuss, Solve)": "issues",
-        "Conclude": "overview"
+        "Conclude": "conclude"
       };
       
       // Also support legacy ID-based lookup for hardcoded default agenda
@@ -537,7 +537,7 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
         "headlines": "headlines", 
         "todos": "todos",
         "ids": "issues",
-        "conclude": "overview"
+        "conclude": "conclude"
       };
       
       // Try name first, then ID, then default to overview

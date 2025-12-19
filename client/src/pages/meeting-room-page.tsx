@@ -18,6 +18,7 @@ import { TimerChip } from "@/components/timer-chip";
 import { AgendaSidebar } from "@/components/agenda-sidebar";
 import { TeamDataSections } from "@/components/team-data-sections";
 import { MeetingRatingModal } from "@/components/meetings/meeting-rating-modal";
+import { MeetingRatingsPanel } from "@/components/meetings/meeting-ratings-panel";
 import { useToast } from "@/hooks/use-toast";
 import { 
   Play, 
@@ -203,7 +204,7 @@ export default function MeetingRoomPage() {
         "headlines": "headlines",
         "todos": "todos",
         "ids": "issues",
-        "conclude": "overview"
+        "conclude": "conclude"
       };
       
       const viewSection = contentMap[sectionKey] || "overview";
@@ -795,6 +796,19 @@ export default function MeetingRoomPage() {
                                 teamDataExists: !!teamData,
                                 shouldShow: activeAgendaItem && ["goals", "scorecard", "headlines", "todos", "issues"].includes(activeAgendaItem)
                               });
+                              
+                              // Display conclude/rating section when Conclude is active
+                              if (activeAgendaItem === "conclude") {
+                                console.log("✅ Rendering MeetingRatingsPanel for Conclude section");
+                                return (
+                                  <div key="meeting-ratings">
+                                    <MeetingRatingsPanel 
+                                      meetingId={meeting.id} 
+                                      currentUserId={user!.id} 
+                                    />
+                                  </div>
+                                );
+                              }
                               
                               // Display team data sections when an agenda item is active
                               if (activeAgendaItem && ["goals", "scorecard", "headlines", "todos", "issues"].includes(activeAgendaItem)) {
