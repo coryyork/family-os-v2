@@ -132,9 +132,18 @@ export default function PeopleAnalyzerPage() {
   });
 
   // Fetch saved reports
-  const { data: savedReports = [], isLoading: reportsLoading, refetch: refetchReports } = useQuery<SavedReport[]>({
+  const { data: savedReports = [], isLoading: reportsLoading, refetch: refetchReports, error: reportsError, isError: reportsIsError } = useQuery<SavedReport[]>({
     queryKey: ["/api/people-analyzer/reports"],
     staleTime: 0, // Always consider data stale to ensure fresh fetches
+  });
+  
+  // Debug logging for reports
+  console.log("📊 Reports Query Debug:", { 
+    savedReports, 
+    reportsLoading, 
+    reportsIsError, 
+    reportsError,
+    reportsCount: savedReports?.length 
   });
 
   // Fetch active quarterly discussions
