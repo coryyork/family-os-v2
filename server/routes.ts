@@ -1067,6 +1067,7 @@ export function registerRoutes(app: Express): Server {
   app.get("/api/people-analyzer/reports", requireAuth, async (req, res, next) => {
     try {
       const companyId = req.user!.companyId;
+      console.log(`📊 Fetching people analyzer reports for company: ${companyId}`);
       
       const reports = await db.select({
         id: peopleAnalyzerReports.id,
@@ -1086,6 +1087,7 @@ export function registerRoutes(app: Express): Server {
         .where(eq(peopleAnalyzerReports.companyId, companyId))
         .orderBy(desc(peopleAnalyzerReports.createdAt));
       
+      console.log(`📊 Found ${reports.length} reports`);
       res.json(reports);
     } catch (error) {
       next(error);
