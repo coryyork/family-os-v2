@@ -6,7 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
-import { Bell, Mail, MessageSquare, Loader2 } from "lucide-react";
+import { Bell, Mail, MessageSquare, Loader2, Send } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 
@@ -35,6 +35,25 @@ export default function NotificationPreferences() {
       toast({
         title: "Error",
         description: error.message || "Failed to update preferences",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const testEmailMutation = useMutation({
+    mutationFn: async () => {
+      return await apiRequest("POST", "/api/admin/test-daily-pulse-email");
+    },
+    onSuccess: (data: any) => {
+      toast({
+        title: "Test email sent",
+        description: `A test daily pulse email was sent to ${data.sentTo}. Check your inbox.`,
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to send test email",
         variant: "destructive",
       });
     },
@@ -95,16 +114,32 @@ export default function NotificationPreferences() {
                 </Label>
               </div>
               <p className="text-xs text-muted-foreground">
-                Daily metric reminders at 7 AM UTC, task assignments, and @mentions
+                Daily pulse reminders at 8 AM in your timezone, task assignments, and @mentions
               </p>
             </div>
-            <Switch
-              id="email-notifications"
-              checked={emailNotifications}
-              onCheckedChange={handleEmailToggle}
-              disabled={updatePreferencesMutation.isPending}
-              data-testid="switch-email-notifications"
-            />
+            <div className="flex items-center gap-3">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => testEmailMutation.mutate()}
+                disabled={testEmailMutation.isPending || !emailNotifications}
+                data-testid="button-test-email"
+              >
+                {testEmailMutation.isPending ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Send className="h-4 w-4" />
+                )}
+                <span className="ml-1">Test</span>
+              </Button>
+              <Switch
+                id="email-notifications"
+                checked={emailNotifications}
+                onCheckedChange={handleEmailToggle}
+                disabled={updatePreferencesMutation.isPending}
+                data-testid="switch-email-notifications"
+              />
+            </div>
           </div>
 
           {/* SMS Notifications */}

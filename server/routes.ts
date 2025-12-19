@@ -7286,6 +7286,37 @@ Keep the tone professional but conversational. Be specific about which metrics y
     }
   });
 
+  // Admin endpoint to send a single test daily pulse email to the current user
+  app.post("/api/admin/test-daily-pulse-email", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user!;
+      const company = await storage.getCompany(user.companyId!);
+      const companyName = company?.name || 'Your Company';
+      
+      console.log(`🧪 Sending test daily pulse email to ${user.username} (${user.name})`);
+      
+      const success = await dailyPulseReminderScheduler.sendTestEmail(
+        user.username,
+        user.name,
+        companyName
+      );
+      
+      if (success) {
+        res.json({ 
+          message: "Test email sent successfully", 
+          sentTo: user.username 
+        });
+      } else {
+        res.status(500).json({ 
+          message: "Failed to send test email - check server logs for details" 
+        });
+      }
+    } catch (error) {
+      console.error('❌ Test daily pulse email failed:', error);
+      next(error);
+    }
+  });
+
   // Admin endpoint to migrate legacy goal teams
   app.post("/api/admin/migrate-goal-teams", requireAuth, async (req, res, next) => {
     try {

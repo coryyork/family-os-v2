@@ -255,6 +255,19 @@ export class DailyPulseReminderScheduler {
     console.log(`📅 Manual trigger: Sent ${emailCount} daily pulse reminder emails`);
   }
 
+  async sendTestEmail(userEmail: string, userName: string, companyName: string): Promise<boolean> {
+    console.log(`🧪 Sending test daily pulse email to ${userEmail}...`);
+    
+    try {
+      const result = await sendDailyPulseReminderEmail(userEmail, userName, companyName);
+      console.log(`🧪 Test email to ${userEmail}: ${result ? 'SUCCESS' : 'FAILED'}`);
+      return result;
+    } catch (error) {
+      console.error(`❌ Test email to ${userEmail} failed:`, error);
+      return false;
+    }
+  }
+
   getStatus(): { isScheduled: boolean; isRunning: boolean; schedule: string } {
     return {
       isScheduled: this.cronJob !== undefined,
