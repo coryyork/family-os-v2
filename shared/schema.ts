@@ -2959,3 +2959,108 @@ export const insertPersonalEventSchema = createInsertSchema(personalEvents).omit
 // Personal Events Types
 export type PersonalEvent = typeof personalEvents.$inferSelect;
 export type InsertPersonalEvent = z.infer<typeof insertPersonalEventSchema>;
+
+// Accountability Chart Drafts - for creating/managing/sharing chart versions
+export const accountabilityChartDrafts = pgTable("accountability_chart_drafts", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  companyId: varchar("company_id").references(() => companies.id, { onDelete: "cascade" }).notNull(),
+  name: text("name").notNull(),
+  description: text("description"),
+  status: text("status").notNull().default("draft"), // 'draft', 'active', 'archived'
+  createdById: varchar("created_by_id").references(() => users.id).notNull(),
+  shareToken: text("share_token"), // unique token for sharing
+  sharePermission: text("share_permission").default("view"), // 'view', 'edit', or null if not shared
+  isPublished: boolean("is_published").default(false), // whether this is the active/live chart
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Accountability Chart Draft Seats - seats belonging to a draft
+export const draftOrgChartSeats = pgTable("draft_org_chart_seats", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  draftId: varchar("draft_id").references(() => accountabilityChartDrafts.id, { onDelete: "cascade" }).notNull(),
+  title: text("title").notNull(),
+  assignedUserId: varchar("assigned_user_id").references(() => users.id),
+  parentSeatId: varchar("parent_seat_id"), // Self-reference handled in relations
+  sortOrder: integer("sort_order").default(0),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Draft Org Chart Roles
+export const draftOrgChartRoles = pgTable("draft_org_chart_roles", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  seatId: varchar("seat_id").references(() => draftOrgChartSeats.id, { onDelete: "cascade" }).notNull(),
+  title: text("title").notNull(),
+  description: text("description"),
+  sortOrder: integer("sort_order").default(0),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Accountability Chart Drafts Relations
+export const accountabilityChartDraftsRelations = relations(accountabilityChartDrafts, ({ one, many }) => ({
+  company: one(companies, {
+    fields: [accountabilityChartDrafts.companyId],
+    references: [companies.id],
+  }),
+  createdBy: one(users, {
+    fields: [accountabilityChartDrafts.createdById],
+    references: [users.id],
+  }),
+  seats: many(draftOrgChartSeats),
+}));
+
+export const draftOrgChartSeatsRelations = relations(draftOrgChartSeats, ({ one, many }) => ({
+  draft: one(accountabilityChartDrafts, {
+    fields: [draftOrgChartSeats.draftId],
+    references: [accountabilityChartDrafts.id],
+  }),
+  assignedUser: one(users, {
+    fields: [draftOrgChartSeats.assignedUserId],
+    references: [users.id],
+  }),
+  parentSeat: one(draftOrgChartSeats, {
+    fields: [draftOrgChartSeats.parentSeatId],
+    references: [draftOrgChartSeats.id],
+    relationName: "parentChild",
+  }),
+  childSeats: many(draftOrgChartSeats, {
+    relationName: "parentChild",
+  }),
+  roles: many(draftOrgChartRoles),
+}));
+
+export const draftOrgChartRolesRelations = relations(draftOrgChartRoles, ({ one }) => ({
+  seat: one(draftOrgChartSeats, {
+    fields: [draftOrgChartRoles.seatId],
+    references: [draftOrgChartSeats.id],
+  }),
+}));
+
+// Accountability Chart Drafts Schemas
+export const insertAccountabilityChartDraftSchema = createInsertSchema(accountabilityChartDrafts).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const insertDraftOrgChartSeatSchema = createInsertSchema(draftOrgChartSeats).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const insertDraftOrgChartRoleSchema = createInsertSchema(draftOrgChartRoles).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+// Accountability Chart Drafts Types
+export type AccountabilityChartDraft = typeof accountabilityChartDrafts.$inferSelect;
+export type InsertAccountabilityChartDraft = z.infer<typeof insertAccountabilityChartDraftSchema>;
+export type DraftOrgChartSeat = typeof draftOrgChartSeats.$inferSelect;
+export type InsertDraftOrgChartSeat = z.infer<typeof insertDraftOrgChartSeatSchema>;
+export type DraftOrgChartRole = typeof draftOrgChartRoles.$inferSelect;
+export type InsertDraftOrgChartRole = z.infer<typeof insertDraftOrgChartRoleSchema>;
