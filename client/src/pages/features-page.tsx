@@ -231,6 +231,18 @@ export default function FeaturesPage() {
       ]
     },
     {
+      icon: <Globe className="h-8 w-8" />,
+      title: "AI Agent (Perplexity)",
+      description: "Intelligent AI agent powered by Perplexity for real-time web research and fact-checked answers.",
+      features: [
+        "Live internet search for current events and real-time data",
+        "Automatic source citations for verified information",
+        "Research assistant for todos, goals, and issues",
+        "Voice and chat interfaces with web search capability",
+        "Context-aware research tailored to your workflow",
+      ]
+    },
+    {
       icon: <Calendar className="h-8 w-8" />,
       title: "Calendar Integration",
       description: "Read-only Google Calendar integration with world clock for distributed teams.",
