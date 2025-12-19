@@ -72,18 +72,18 @@ export function MeetingRatingsPanel({
 
   const { data: attendees = [] } = useQuery<MeetingAttendee[]>({
     queryKey: ["/api/meetings", meetingId, "attendees"],
-    enabled: !!meetingId,
+    enabled: !!meetingId && !!currentUserId,
   });
 
   const { data: feedback = [], refetch: refetchFeedback } = useQuery<AttendeeFeedback[]>({
     queryKey: ["/api/meetings", meetingId, "feedback"],
-    enabled: !!meetingId,
+    enabled: !!meetingId && !!currentUserId,
     refetchInterval: 5000,
   });
 
   const { data: feedbackStatus, refetch: refetchStatus } = useQuery<FeedbackStatus>({
     queryKey: ["/api/meetings", meetingId, "feedback-status"],
-    enabled: !!meetingId,
+    enabled: !!meetingId && !!currentUserId,
     refetchInterval: 5000,
   });
 
