@@ -88,6 +88,7 @@ const management = [
   { name: "Teams", icon: Users, href: "/teams" },
   { name: "Directory", icon: Users, href: "/directory" },
   { name: "Accountability Chart", icon: Users, href: "/accountability-chart" },
+  { name: "Chart Drafts", icon: GitBranch, href: "/accountability-chart/drafts" },
   { name: "Mission, Vision & Values", icon: Target, href: "/mission-vision-values" },
   { name: "People Analyzer", icon: Users, href: "/people-analyzer" },
   { name: "Badges", icon: Award, href: "/badges", adminOnly: true },

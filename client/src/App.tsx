@@ -40,6 +40,8 @@ import ScorecardLineItemsPage from "@/pages/scorecard-line-items-page";
 import ScorecardEditPage from "@/pages/scorecard-edit-page";
 import HeadlinesPage from "@/pages/headlines-page";
 import AccountabilityChartPage from "@/pages/accountability-chart-page";
+import AccountabilityChartDraftsPage from "@/pages/accountability-chart-drafts-page";
+import SharedAccountabilityDraftPage from "@/pages/shared-accountability-draft-page";
 import CalendarPage from "@/pages/calendar-page";
 import MeetingsPage from "@/pages/meetings-page";
 import MeetingRoomPage from "@/pages/meeting-room-page";
@@ -91,6 +93,7 @@ function Router() {
         <ProtectedRoute path="/scorecards/:id/edit" component={ScorecardEditPage} />
         <ProtectedRoute path="/headlines" component={HeadlinesPage} />
         <ProtectedRoute path="/accountability-chart" component={AccountabilityChartPage} />
+        <ProtectedRoute path="/accountability-chart/drafts" component={AccountabilityChartDraftsPage} />
         <ProtectedRoute path="/mission-vision-values" component={MissionVisionValuesPage} />
         <ProtectedRoute path="/people-analyzer" component={PeopleAnalyzerPage} />
         <ProtectedRoute path="/badges" component={BadgesPage} />
@@ -117,6 +120,7 @@ function Router() {
         <Route path="/vote/:token" component={PublicVotePage} />
         <Route path="/quiz/:token" component={PublicQuizPage} />
         <Route path="/public/goal/:token" component={PublicGoalPage} />
+        <Route path="/share/accountability/:token" component={SharedAccountabilityDraftPage} />
         <Route path="/auth" component={AuthPage} />
         <Route component={NotFound} />
       </Switch>
