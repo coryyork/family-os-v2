@@ -86,7 +86,8 @@ import {
   type PersonalEvent, type InsertPersonalEvent, personalEvents,
   type AccountabilityChartDraft, type InsertAccountabilityChartDraft, accountabilityChartDrafts,
   type DraftOrgChartSeat, type InsertDraftOrgChartSeat, draftOrgChartSeats,
-  type DraftOrgChartRole, type InsertDraftOrgChartRole, draftOrgChartRoles
+  type DraftOrgChartRole, type InsertDraftOrgChartRole, draftOrgChartRoles,
+  type DraftUserShare, type InsertDraftUserShare, draftUserShares
 } from "@shared/schema";
 import { db, pool } from "./db";
 import { eq, and, or, desc, count, isNull, isNotNull, inArray, ne, sql, lt, asc, gte, lte } from "drizzle-orm";
@@ -475,6 +476,13 @@ export interface IStorage {
   deleteDraftRole(id: string): Promise<void>;
   publishDraft(draftId: string, companyId: string): Promise<void>;
   copyLiveChartToDraft(companyId: string, draftName: string, createdById: string): Promise<any>;
+  
+  // Draft User Shares methods (internal user sharing)
+  getDraftShares(draftId: string): Promise<any[]>;
+  getDraftsSharedWithUser(userId: string): Promise<any[]>;
+  shareDraftWithUser(draftId: string, userId: string, sharedById: string, permission: string): Promise<any>;
+  unshareDraftWithUser(draftId: string, userId: string): Promise<void>;
+  updateDraftSharePermission(draftId: string, userId: string, permission: string): Promise<any>;
 
   // AI Knowledge methods
   createKnowledgeItem(item: InsertAIKnowledgeItem, teamIds?: string[]): Promise<AIKnowledgeItemWithTeams>;
@@ -6484,6 +6492,115 @@ export class DatabaseStorage implements IStorage {
     }
 
     return draft;
+  }
+
+  // Draft User Shares methods (internal user sharing)
+  async getDraftShares(draftId: string): Promise<any[]> {
+    const shares = await db
+      .select({
+        share: draftUserShares,
+        user: {
+          id: users.id,
+          name: users.name,
+          email: users.email
+        },
+        sharedBy: {
+          id: sql<string>`shared_by.id`.as('shared_by_id'),
+          name: sql<string>`shared_by.name`.as('shared_by_name')
+        }
+      })
+      .from(draftUserShares)
+      .leftJoin(users, eq(draftUserShares.userId, users.id))
+      .leftJoin(
+        sql`users as shared_by`,
+        sql`${draftUserShares.sharedById} = shared_by.id`
+      )
+      .where(eq(draftUserShares.draftId, draftId));
+
+    return shares.map(s => ({
+      ...s.share,
+      user: s.user,
+      sharedBy: s.sharedBy
+    }));
+  }
+
+  async getDraftsSharedWithUser(userId: string): Promise<any[]> {
+    const shares = await db
+      .select({
+        share: draftUserShares,
+        draft: accountabilityChartDrafts,
+        createdBy: {
+          id: users.id,
+          name: users.name
+        }
+      })
+      .from(draftUserShares)
+      .innerJoin(accountabilityChartDrafts, eq(draftUserShares.draftId, accountabilityChartDrafts.id))
+      .leftJoin(users, eq(accountabilityChartDrafts.createdById, users.id))
+      .where(eq(draftUserShares.userId, userId))
+      .orderBy(desc(accountabilityChartDrafts.updatedAt));
+
+    return shares.map(s => ({
+      ...s.draft,
+      createdBy: s.createdBy,
+      sharePermission: s.share.permission
+    }));
+  }
+
+  async shareDraftWithUser(draftId: string, userId: string, sharedById: string, permission: string): Promise<any> {
+    // Check if share already exists
+    const [existing] = await db
+      .select()
+      .from(draftUserShares)
+      .where(and(
+        eq(draftUserShares.draftId, draftId),
+        eq(draftUserShares.userId, userId)
+      ));
+
+    if (existing) {
+      // Update permission if exists
+      const [updated] = await db
+        .update(draftUserShares)
+        .set({ permission })
+        .where(eq(draftUserShares.id, existing.id))
+        .returning();
+      return updated;
+    }
+
+    // Create new share
+    const [share] = await db
+      .insert(draftUserShares)
+      .values({
+        draftId,
+        userId,
+        sharedById,
+        permission
+      })
+      .returning();
+
+    return share;
+  }
+
+  async unshareDraftWithUser(draftId: string, userId: string): Promise<void> {
+    await db
+      .delete(draftUserShares)
+      .where(and(
+        eq(draftUserShares.draftId, draftId),
+        eq(draftUserShares.userId, userId)
+      ));
+  }
+
+  async updateDraftSharePermission(draftId: string, userId: string, permission: string): Promise<any> {
+    const [updated] = await db
+      .update(draftUserShares)
+      .set({ permission })
+      .where(and(
+        eq(draftUserShares.draftId, draftId),
+        eq(draftUserShares.userId, userId)
+      ))
+      .returning();
+
+    return updated;
   }
 
   // Get all seats assigned to a user
