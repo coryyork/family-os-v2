@@ -10345,11 +10345,29 @@ When users ask about their metrics, KPIs, measurables, or performance data:
     try {
       // Parse the request body without companyId (we'll set it server-side for security)
       const validatedData = insertMeetingTypeSchema.omit({ companyId: true }).parse(req.body);
+      const companyId = req.user!.companyId;
+      
+      // Check if a meeting type with this name already exists for this company
+      const existingMeetingType = await storage.getMeetingTypeByNameAndCompany(validatedData.name, companyId);
+      
+      if (existingMeetingType) {
+        // Update the existing meeting type with new agenda template if provided
+        if (validatedData.agendaTemplate) {
+          const updatedMeetingType = await storage.updateMeetingType(existingMeetingType.id, {
+            agendaTemplate: validatedData.agendaTemplate,
+            defaultDuration: validatedData.defaultDuration,
+            description: validatedData.description,
+          });
+          return res.status(200).json(updatedMeetingType);
+        }
+        // Return existing meeting type if no template update needed
+        return res.status(200).json(existingMeetingType);
+      }
       
       // Add companyId from authenticated user
       const meetingTypeData = {
         ...validatedData,
-        companyId: req.user!.companyId
+        companyId
       };
       
       const meetingType = await storage.createMeetingType(meetingTypeData);

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { useTeam } from "@/contexts/team-context";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -18,15 +18,27 @@ import { useToast } from "@/hooks/use-toast";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import type { User } from "@shared/schema";
 
-// Meeting type options
-const meetingTypes = [
-  { value: "daily-standup", label: "Daily Standup", duration: "15 min" },
-  { value: "weekly-sync", label: "Weekly Team Sync", duration: "30 min" },
-  { value: "weekly-pulse", label: "Team Weekly Pulse", duration: "90 min" },
-  { value: "monthly-review", label: "Monthly Review", duration: "60 min" },
-  { value: "one-on-one", label: "One-on-One", duration: "30 min" },
-  { value: "custom", label: "Custom Meeting", duration: "Variable" }
-];
+// Interface for meeting agenda with sections
+interface MeetingAgendaSection {
+  id: string;
+  agendaId: string;
+  name: string;
+  description: string | null;
+  durationMinutes: number;
+  sortOrder: number;
+}
+
+interface MeetingAgenda {
+  id: string;
+  teamId: string;
+  name: string;
+  description: string | null;
+  isDefault: boolean;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+  sections: MeetingAgendaSection[];
+}
 
 // Mock past meetings data - this would come from an API in a real implementation
 const mockPastMeetings = [
@@ -62,7 +74,7 @@ const mockPastMeetings = [
 export default function MeetingsPage() {
   const { user } = useAuth();
   const { selectedTeamId, teams, teamsLoading, handleTeamChange } = useTeam();
-  const [selectedMeetingType, setSelectedMeetingType] = useState("weekly-pulse");
+  const [selectedAgendaId, setSelectedAgendaId] = useState<string>("");
   const [showNewMeetingDialog, setShowNewMeetingDialog] = useState(false);
   const [, setLocation] = useLocation();
   const { toast } = useToast();
@@ -70,6 +82,45 @@ export default function MeetingsPage() {
   // Use "ALL" when no specific team is selected to get meetings across all teams
   const effectiveTeamId = selectedTeamId || "ALL";
   const isAllTeams = effectiveTeamId === "ALL";
+
+  // Fetch meeting agendas for the selected team
+  const { data: meetingAgendas = [], isLoading: agendasLoading } = useQuery<MeetingAgenda[]>({
+    queryKey: ["/api/teams", selectedTeamId, "meeting-agendas"],
+    enabled: !!selectedTeamId && !isAllTeams
+  });
+
+  // Track previous team to detect team changes
+  const prevTeamIdRef = useRef(selectedTeamId);
+  
+  // Create a stable key based on agenda IDs and updatedAt to detect when agendas actually change
+  const agendasKey = meetingAgendas.map(a => `${a.id}:${a.updatedAt}`).join(',');
+  
+  // Reset selected agenda when team changes and set default when agendas load
+  useEffect(() => {
+    // Only update if team changed
+    const teamChanged = prevTeamIdRef.current !== selectedTeamId;
+    if (teamChanged) {
+      prevTeamIdRef.current = selectedTeamId;
+      setSelectedAgendaId(""); // Reset on team change
+      return; // Wait for new agendas to load
+    }
+    
+    // Set default agenda only if we don't have one selected and agendas are available
+    if (!selectedAgendaId && meetingAgendas.length > 0) {
+      const defaultAgenda = meetingAgendas.find(a => a.isDefault) || meetingAgendas[0];
+      if (defaultAgenda) {
+        setSelectedAgendaId(defaultAgenda.id);
+      }
+    }
+    
+    // If selected agenda no longer exists in the list, reset to default
+    if (selectedAgendaId && meetingAgendas.length > 0 && !meetingAgendas.find(a => a.id === selectedAgendaId)) {
+      const defaultAgenda = meetingAgendas.find(a => a.isDefault) || meetingAgendas[0];
+      if (defaultAgenda) {
+        setSelectedAgendaId(defaultAgenda.id);
+      }
+    }
+  }, [selectedTeamId, agendasKey, selectedAgendaId]);
 
   // Fetch team members for current team (only when specific team selected)
   const { data: teamMembers, isLoading: teamMembersLoading } = useQuery<User[]>({
@@ -167,6 +218,16 @@ export default function MeetingsPage() {
     },
   });
 
+  // Helper to calculate total duration of an agenda
+  const getAgendaTotalDuration = (agenda: MeetingAgenda) => {
+    return agenda.sections.reduce((sum, section) => sum + section.durationMinutes, 0);
+  };
+
+  // Get selected agenda info
+  const getSelectedAgenda = () => {
+    return meetingAgendas.find(a => a.id === selectedAgendaId);
+  };
+
   const handleStartMeeting = async () => {
     if (!selectedTeamId || isAllTeams) {
       toast({
@@ -177,15 +238,39 @@ export default function MeetingsPage() {
       return;
     }
 
+    const selectedAgenda = getSelectedAgenda();
+    if (!selectedAgenda) {
+      toast({
+        title: "Select an agenda",
+        description: "Please select a meeting agenda template.",
+        variant: "destructive",
+      });
+      return;
+    }
+
     try {
-      // First, create or get the meeting type
-      const meetingTypeInfo = getMeetingTypeInfo(selectedMeetingType);
-      console.log("Creating meeting type:", meetingTypeInfo);
+      // First, create or get the meeting type from the selected agenda
+      console.log("Creating meeting type from agenda:", selectedAgenda.name);
+      
+      // Build the agenda template from the selected agenda's sections
+      const agendaTemplate = selectedAgenda.sections
+        .sort((a, b) => a.sortOrder - b.sortOrder)
+        .map(section => ({
+          name: section.name,
+          description: section.description,
+          durationMinutes: section.durationMinutes,
+          sortOrder: section.sortOrder,
+        }));
+      
+      // Use agenda ID in the meeting type name to ensure uniqueness per agenda
+      // This prevents cross-team collisions and ensures each agenda has its own meeting type
+      const meetingTypeName = `${selectedAgenda.name} [${selectedAgenda.id.slice(0, 8)}]`;
       
       const meetingTypeResponse = await apiRequest("POST", "/api/meeting-types", {
-        name: meetingTypeInfo.label,
-        description: `${meetingTypeInfo.label} meeting`,
-        defaultDuration: parseInt(meetingTypeInfo.duration.replace(' min', '')),
+        name: meetingTypeName,
+        description: selectedAgenda.description || `${selectedAgenda.name} meeting`,
+        defaultDuration: getAgendaTotalDuration(selectedAgenda),
+        agendaTemplate: agendaTemplate,
       });
       
       console.log("Meeting type response:", meetingTypeResponse.status, meetingTypeResponse.ok);
@@ -200,7 +285,7 @@ export default function MeetingsPage() {
 
       // Then create the meeting with the meeting type ID
       createMeetingMutation.mutate({
-        title: meetingTypeInfo.label,
+        title: selectedAgenda.name,
         meetingTypeId: meetingType.id,
       });
     } catch (error: any) {
@@ -211,10 +296,6 @@ export default function MeetingsPage() {
         variant: "destructive",
       });
     }
-  };
-
-  const getMeetingTypeInfo = (type: string) => {
-    return meetingTypes.find(t => t.value === type) || meetingTypes[0];
   };
 
   const getStatusBadgeVariant = (status: string) => {
@@ -298,27 +379,33 @@ export default function MeetingsPage() {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div className="space-y-2">
                     <label className="text-sm font-medium text-foreground">
-                      Meeting Type
+                      Meeting Agenda
                     </label>
                     <Select 
-                      value={selectedMeetingType} 
-                      onValueChange={setSelectedMeetingType}
+                      value={selectedAgendaId} 
+                      onValueChange={setSelectedAgendaId}
+                      disabled={agendasLoading || meetingAgendas.length === 0}
                       data-testid="select-meeting-type"
                     >
                       <SelectTrigger className="w-full">
-                        <SelectValue placeholder="Select meeting type" />
+                        <SelectValue placeholder={agendasLoading ? "Loading agendas..." : meetingAgendas.length === 0 ? "No agendas available" : "Select meeting agenda"} />
                       </SelectTrigger>
                       <SelectContent>
-                        {meetingTypes.map((type) => (
+                        {meetingAgendas.map((agenda) => (
                           <SelectItem 
-                            key={type.value} 
-                            value={type.value}
-                            data-testid={`meeting-type-${type.value}`}
+                            key={agenda.id} 
+                            value={agenda.id}
+                            data-testid={`meeting-agenda-${agenda.id}`}
                           >
                             <div className="flex justify-between items-center w-full">
-                              <span>{type.label}</span>
+                              <span className="flex items-center gap-2">
+                                {agenda.name}
+                                {agenda.isDefault && (
+                                  <Badge variant="secondary" className="text-xs">Default</Badge>
+                                )}
+                              </span>
                               <Badge variant="outline" className="ml-2 text-xs">
-                                {type.duration}
+                                {getAgendaTotalDuration(agenda)} min
                               </Badge>
                             </div>
                           </SelectItem>
@@ -334,12 +421,15 @@ export default function MeetingsPage() {
                     <div className="flex gap-2">
                       <Button 
                         onClick={handleStartMeeting}
-                        disabled={createMeetingMutation.isPending || isAllTeams}
+                        disabled={createMeetingMutation.isPending || isAllTeams || !selectedAgendaId || meetingAgendas.length === 0}
                         className="flex-1 touch-manipulation min-h-[44px]"
                         data-testid="button-quick-start-meeting"
                       >
                         <Video className="h-4 w-4 mr-2" />
-                        <span className="text-sm">{createMeetingMutation.isPending ? "Starting..." : "Start Meeting"}</span>
+                        <span className="text-sm">
+                          {createMeetingMutation.isPending ? "Starting..." : 
+                           meetingAgendas.length === 0 ? "No Agendas" : "Start Meeting"}
+                        </span>
                       </Button>
                       <Button 
                         variant="outline"
@@ -369,19 +459,19 @@ export default function MeetingsPage() {
                   </div>
                 </div>
                 
-                {selectedMeetingType && (
+                {selectedAgendaId && getSelectedAgenda() && (
                   <div className="mt-4 p-3 bg-background rounded-md border">
                     <div className="flex items-center justify-between">
                       <div>
                         <h4 className="font-medium text-foreground">
-                          {getMeetingTypeInfo(selectedMeetingType).label}
+                          {getSelectedAgenda()!.name}
                         </h4>
                         <p className="text-sm text-muted-foreground">
-                          Estimated duration: {getMeetingTypeInfo(selectedMeetingType).duration}
+                          {getSelectedAgenda()!.sections.length} sections • Estimated duration: {getAgendaTotalDuration(getSelectedAgenda()!)} min
                         </p>
                       </div>
                       <Badge variant="secondary" data-testid="text-meeting-duration">
-                        {getMeetingTypeInfo(selectedMeetingType).duration}
+                        {getAgendaTotalDuration(getSelectedAgenda()!)} min
                       </Badge>
                     </div>
                   </div>
