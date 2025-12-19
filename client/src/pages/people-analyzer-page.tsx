@@ -132,8 +132,9 @@ export default function PeopleAnalyzerPage() {
   });
 
   // Fetch saved reports
-  const { data: savedReports = [], isLoading: reportsLoading } = useQuery<SavedReport[]>({
+  const { data: savedReports = [], isLoading: reportsLoading, refetch: refetchReports } = useQuery<SavedReport[]>({
     queryKey: ["/api/people-analyzer/reports"],
+    staleTime: 0, // Always consider data stale to ensure fresh fetches
   });
 
   // Fetch active quarterly discussions
@@ -513,7 +514,12 @@ export default function PeopleAnalyzerPage() {
               </CardContent>
             </Card>
           ) : (
-            <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
+            <Tabs value={activeTab} onValueChange={(value) => {
+              setActiveTab(value);
+              if (value === "reports") {
+                refetchReports();
+              }
+            }} className="space-y-4">
               <TabsList className="grid w-full max-w-md grid-cols-3">
                 <TabsTrigger value="analyzer" data-testid="tab-analyzer">
                   <Users className="w-4 h-4 mr-2" />
