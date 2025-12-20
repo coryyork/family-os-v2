@@ -1064,12 +1064,24 @@ export function registerRoutes(app: Express): Server {
   // People Analyzer Reports & Quarterly Discussions
   // ==========================================
 
-  // Get all saved reports for the company
+  // Get reports visible to the current user (creator OR involved in discussions)
   app.get("/api/people-analyzer/reports", requireAuth, async (req, res, next) => {
     try {
       const companyId = req.user!.companyId;
-      console.log(`📊 Fetching people analyzer reports for company: ${companyId}`);
+      const userId = req.user!.id;
+      console.log(`📊 Fetching people analyzer reports for user: ${userId} in company: ${companyId}`);
       
+      // Get report IDs where user is involved in discussions (as initiator or participant)
+      const discussionReportIds = await db.selectDistinct({ reportId: quarterlyDiscussions.reportId })
+        .from(quarterlyDiscussions)
+        .where(or(
+          eq(quarterlyDiscussions.initiatorId, userId),
+          eq(quarterlyDiscussions.participantId, userId)
+        ));
+      
+      const reportIdsFromDiscussions = discussionReportIds.map(d => d.reportId);
+      
+      // Get reports where user is creator OR involved in discussions
       const rawReports = await db.select({
         id: peopleAnalyzerReports.id,
         title: peopleAnalyzerReports.title,
@@ -1083,7 +1095,15 @@ export function registerRoutes(app: Express): Server {
       })
         .from(peopleAnalyzerReports)
         .leftJoin(users, eq(peopleAnalyzerReports.createdBy, users.id))
-        .where(eq(peopleAnalyzerReports.companyId, companyId))
+        .where(and(
+          eq(peopleAnalyzerReports.companyId, companyId),
+          or(
+            eq(peopleAnalyzerReports.createdBy, userId),
+            reportIdsFromDiscussions.length > 0 
+              ? inArray(peopleAnalyzerReports.id, reportIdsFromDiscussions)
+              : sql`false`
+          )
+        ))
         .orderBy(desc(peopleAnalyzerReports.createdAt));
       
       // Transform to expected format with nested createdBy object
@@ -1101,7 +1121,7 @@ export function registerRoutes(app: Express): Server {
         } : null,
       }));
       
-      console.log(`📊 Found ${reports.length} reports`);
+      console.log(`📊 Found ${reports.length} reports for user ${userId}`);
       res.json(reports);
     } catch (error) {
       next(error);
