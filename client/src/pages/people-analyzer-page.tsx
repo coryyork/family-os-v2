@@ -174,6 +174,7 @@ export default function PeopleAnalyzerPage() {
   }, [mvv?.coreValues]);
 
   // When a report is loaded, we use its entries (or edited data if in edit mode); otherwise use live entries
+  // PRIVACY: If user is NOT the creator of the report, only show their own entry
   const displayEntries = useMemo(() => {
     if (loadedReport) {
       // Use edited data if in edit mode, otherwise use original report data
@@ -181,8 +182,16 @@ export default function PeopleAnalyzerPage() {
         ? editedReportData.entries 
         : loadedReport.reportData.entries;
       
+      // Check if current user is the creator of the report
+      const isCreator = loadedReport.createdBy?.id === user?.id;
+      
+      // Filter entries: creators see all, participants only see their own
+      const filteredData = isCreator 
+        ? dataSource 
+        : dataSource.filter(entry => entry.userId === user?.id);
+      
       // Transform loaded report entries to match PeopleAnalyzerEntryWithRatings structure
-      return dataSource.map(entry => ({
+      return filteredData.map(entry => ({
         id: entry.id,
         name: entry.name,
         position: entry.position || null,
@@ -198,7 +207,7 @@ export default function PeopleAnalyzerPage() {
       })) as PeopleAnalyzerEntryWithRatings[];
     }
     return entries;
-  }, [loadedReport, loadedReportMode, editedReportData, entries, user?.companyId]);
+  }, [loadedReport, loadedReportMode, editedReportData, entries, user?.companyId, user?.id]);
 
   const addPeopleMutation = useMutation({
     mutationFn: async (users: Array<{ name: string; userId: string }>) => {
