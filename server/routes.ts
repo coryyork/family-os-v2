@@ -888,14 +888,19 @@ export function registerRoutes(app: Express): Server {
   // People Analyzer API
   // ==========================================
 
-  // Get all people analyzer entries for user's company
+  // Get all people analyzer entries created by the current user
   app.get("/api/people-analyzer", requireAuth, async (req, res, next) => {
     try {
+      const userId = req.user!.id;
       const companyId = req.user!.companyId;
       
+      // Only show entries created by this user (privacy filtering)
       const entries = await db.select()
         .from(peopleAnalyzerEntries)
-        .where(eq(peopleAnalyzerEntries.companyId, companyId))
+        .where(and(
+          eq(peopleAnalyzerEntries.companyId, companyId),
+          eq(peopleAnalyzerEntries.createdBy, userId)
+        ))
         .orderBy(peopleAnalyzerEntries.name);
       
       // Get ratings for all entries
@@ -921,6 +926,7 @@ export function registerRoutes(app: Express): Server {
   // Add a new person to the people analyzer
   app.post("/api/people-analyzer", requireAuth, async (req, res, next) => {
     try {
+      const currentUserId = req.user!.id;
       const companyId = req.user!.companyId;
       const { name, position, userId } = req.body;
       
@@ -931,6 +937,7 @@ export function registerRoutes(app: Express): Server {
       const [newEntry] = await db.insert(peopleAnalyzerEntries)
         .values({
           companyId,
+          createdBy: currentUserId,
           userId: userId || null,
           name: name.trim(),
           position: position?.trim() || null,
@@ -948,14 +955,16 @@ export function registerRoutes(app: Express): Server {
     try {
       const { entryId } = req.params;
       const { valueKey, rating } = req.body;
+      const userId = req.user!.id;
       const companyId = req.user!.companyId;
       
-      // Verify entry belongs to user's company
+      // Verify entry belongs to user (createdBy check for privacy)
       const [entry] = await db.select()
         .from(peopleAnalyzerEntries)
         .where(and(
           eq(peopleAnalyzerEntries.id, entryId),
-          eq(peopleAnalyzerEntries.companyId, companyId)
+          eq(peopleAnalyzerEntries.companyId, companyId),
+          eq(peopleAnalyzerEntries.createdBy, userId)
         ))
         .limit(1);
       
@@ -1000,14 +1009,16 @@ export function registerRoutes(app: Express): Server {
     try {
       const { entryId } = req.params;
       const { action } = req.body;
+      const userId = req.user!.id;
       const companyId = req.user!.companyId;
       
-      // Verify entry belongs to user's company
+      // Verify entry belongs to user (createdBy check for privacy)
       const [entry] = await db.select()
         .from(peopleAnalyzerEntries)
         .where(and(
           eq(peopleAnalyzerEntries.id, entryId),
-          eq(peopleAnalyzerEntries.companyId, companyId)
+          eq(peopleAnalyzerEntries.companyId, companyId),
+          eq(peopleAnalyzerEntries.createdBy, userId)
         ))
         .limit(1);
       
@@ -1035,14 +1046,16 @@ export function registerRoutes(app: Express): Server {
   app.delete("/api/people-analyzer/:entryId", requireAuth, async (req, res, next) => {
     try {
       const { entryId } = req.params;
+      const userId = req.user!.id;
       const companyId = req.user!.companyId;
       
-      // Verify entry belongs to user's company
+      // Verify entry belongs to user (createdBy check for privacy)
       const [entry] = await db.select()
         .from(peopleAnalyzerEntries)
         .where(and(
           eq(peopleAnalyzerEntries.id, entryId),
-          eq(peopleAnalyzerEntries.companyId, companyId)
+          eq(peopleAnalyzerEntries.companyId, companyId),
+          eq(peopleAnalyzerEntries.createdBy, userId)
         ))
         .limit(1);
       

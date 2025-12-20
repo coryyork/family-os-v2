@@ -2573,6 +2573,7 @@ export const peopleAnalyzerEntries = pgTable("people_analyzer_entries", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   companyId: varchar("company_id").references(() => companies.id, { onDelete: "cascade" }).notNull(),
   userId: varchar("user_id").references(() => users.id, { onDelete: "set null" }), // Link to actual user for batch discussions
+  createdBy: varchar("created_by").references(() => users.id, { onDelete: "cascade" }), // Who created this entry (for privacy filtering)
   name: text("name").notNull(),
   position: text("position"), // Optional role/position
   action: peopleAnalyzerActionEnum("action"), // keep, coach, or change decision
