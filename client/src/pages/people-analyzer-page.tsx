@@ -103,7 +103,7 @@ export default function PeopleAnalyzerPage() {
   const [, setLocation] = useLocation();
   const { selectedTeamId, teams, teamsLoading, handleTeamChange } = useTeam();
   const [showAddDialog, setShowAddDialog] = useState(false);
-  const [selectedUserId, setSelectedUserId] = useState<string>("");
+  const [selectedUserIds, setSelectedUserIds] = useState<Set<string>>(new Set());
   const [selectedPeople, setSelectedPeople] = useState<Set<string>>(new Set());
   const [showSaveReportDialog, setShowSaveReportDialog] = useState(false);
   const [reportTitle, setReportTitle] = useState("");
@@ -200,18 +200,24 @@ export default function PeopleAnalyzerPage() {
     return entries;
   }, [loadedReport, loadedReportMode, editedReportData, entries, user?.companyId]);
 
-  const addPersonMutation = useMutation({
-    mutationFn: async (data: { name: string; position?: string; userId?: string }) => {
-      return apiRequest("POST", "/api/people-analyzer", data);
+  const addPeopleMutation = useMutation({
+    mutationFn: async (users: Array<{ name: string; userId: string }>) => {
+      // Add all selected users in parallel
+      await Promise.all(
+        users.map(u => apiRequest("POST", "/api/people-analyzer", {
+          name: u.name,
+          userId: u.userId,
+        }))
+      );
     },
-    onSuccess: () => {
+    onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: ["/api/people-analyzer"] });
       setShowAddDialog(false);
-      setSelectedUserId("");
-      toast({ title: "Person added successfully" });
+      setSelectedUserIds(new Set());
+      toast({ title: `${variables.length} ${variables.length === 1 ? 'person' : 'people'} added successfully` });
     },
     onError: () => {
-      toast({ title: "Failed to add person", variant: "destructive" });
+      toast({ title: "Failed to add people", variant: "destructive" });
     },
   });
 
@@ -384,16 +390,34 @@ export default function PeopleAnalyzerPage() {
     },
   });
 
-  const handleAddPerson = () => {
-    if (!selectedUserId) return;
-    const selectedUser = companyUsers.find(u => u.id === selectedUserId);
-    if (!selectedUser) return;
+  const handleAddPeople = () => {
+    if (selectedUserIds.size === 0) return;
+    const usersToAdd = companyUsers
+      .filter(u => selectedUserIds.has(u.id))
+      .map(u => ({ name: u.name, userId: u.id }));
+    if (usersToAdd.length === 0) return;
     
-    addPersonMutation.mutate({
-      name: selectedUser.name,
-      position: undefined,
-      userId: selectedUser.id,
+    addPeopleMutation.mutate(usersToAdd);
+  };
+  
+  const toggleUserSelection = (userId: string) => {
+    setSelectedUserIds(prev => {
+      const next = new Set(prev);
+      if (next.has(userId)) {
+        next.delete(userId);
+      } else {
+        next.add(userId);
+      }
+      return next;
     });
+  };
+  
+  const toggleSelectAllUsers = () => {
+    if (selectedUserIds.size === availableUsers.length) {
+      setSelectedUserIds(new Set());
+    } else {
+      setSelectedUserIds(new Set(availableUsers.map(u => u.id)));
+    }
   };
 
   const getRating = (entry: PeopleAnalyzerEntryWithRatings, valueKey: string): RatingValue => {
@@ -840,7 +864,7 @@ export default function PeopleAnalyzerPage() {
                       data-testid="button-add-person"
                     >
                       <Plus className="w-4 h-4 mr-2" />
-                      Add Person
+                      Add People
                     </Button>
                     {entries.length > 0 && (
                       <Button
@@ -1511,46 +1535,72 @@ export default function PeopleAnalyzerPage() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={showAddDialog} onOpenChange={setShowAddDialog}>
-        <DialogContent>
+      <Dialog open={showAddDialog} onOpenChange={(open) => {
+        setShowAddDialog(open);
+        if (!open) setSelectedUserIds(new Set());
+      }}>
+        <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Add Person to Analyzer</DialogTitle>
+            <DialogTitle>Add People to Analyzer</DialogTitle>
             <DialogDescription>
-              Select a team member to add to the People Analyzer
+              Select team members to add to the People Analyzer
             </DialogDescription>
           </DialogHeader>
           <div className="py-4">
-            <label className="text-sm font-medium mb-2 block">Select Team Member</label>
-            <Select value={selectedUserId} onValueChange={setSelectedUserId}>
-              <SelectTrigger data-testid="select-team-member">
-                <SelectValue placeholder="Choose a person..." />
-              </SelectTrigger>
-              <SelectContent>
-                {availableUsers.length === 0 ? (
-                  <div className="p-3 text-center text-muted-foreground text-sm">
-                    All team members have been added
-                  </div>
-                ) : (
-                  availableUsers.map((u) => (
-                    <SelectItem key={u.id} value={u.id}>
-                      {u.name}
-                    </SelectItem>
-                  ))
+            {availableUsers.length === 0 ? (
+              <div className="p-6 text-center text-muted-foreground text-sm border rounded-lg">
+                All team members have been added
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <label className="text-sm font-medium">Select Team Members</label>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={toggleSelectAllUsers}
+                    className="text-xs h-7"
+                    data-testid="button-select-all-users"
+                  >
+                    {selectedUserIds.size === availableUsers.length ? "Deselect All" : "Select All"}
+                  </Button>
+                </div>
+                <div className="border rounded-lg max-h-64 overflow-y-auto">
+                  {availableUsers.map((u) => (
+                    <div
+                      key={u.id}
+                      className="flex items-center gap-3 p-3 hover:bg-muted/50 cursor-pointer border-b last:border-b-0"
+                      onClick={() => toggleUserSelection(u.id)}
+                      data-testid={`user-option-${u.id}`}
+                    >
+                      <Checkbox
+                        checked={selectedUserIds.has(u.id)}
+                        onCheckedChange={() => toggleUserSelection(u.id)}
+                        data-testid={`checkbox-user-${u.id}`}
+                      />
+                      <span className="text-sm">{u.name}</span>
+                    </div>
+                  ))}
+                </div>
+                {selectedUserIds.size > 0 && (
+                  <p className="text-xs text-muted-foreground">
+                    {selectedUserIds.size} {selectedUserIds.size === 1 ? 'person' : 'people'} selected
+                  </p>
                 )}
-              </SelectContent>
-            </Select>
+              </div>
+            )}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setShowAddDialog(false)}>
               Cancel
             </Button>
             <Button
-              onClick={handleAddPerson}
-              disabled={!selectedUserId || addPersonMutation.isPending}
+              onClick={handleAddPeople}
+              disabled={selectedUserIds.size === 0 || addPeopleMutation.isPending}
               className="bg-orange-500 hover:bg-orange-600"
               data-testid="button-confirm-add-person"
             >
-              {addPersonMutation.isPending ? "Adding..." : "Add Person"}
+              {addPeopleMutation.isPending ? "Adding..." : `Add ${selectedUserIds.size > 0 ? selectedUserIds.size : ''} ${selectedUserIds.size === 1 ? 'Person' : 'People'}`}
             </Button>
           </DialogFooter>
         </DialogContent>
