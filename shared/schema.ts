@@ -2572,6 +2572,7 @@ export const peopleAnalyzerActionEnum = pgEnum("people_analyzer_action", ["keep"
 export const peopleAnalyzerEntries = pgTable("people_analyzer_entries", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   companyId: varchar("company_id").references(() => companies.id, { onDelete: "cascade" }).notNull(),
+  userId: varchar("user_id").references(() => users.id, { onDelete: "set null" }), // Link to actual user for batch discussions
   name: text("name").notNull(),
   position: text("position"), // Optional role/position
   action: peopleAnalyzerActionEnum("action"), // keep, coach, or change decision
@@ -2643,6 +2644,7 @@ export const peopleAnalyzerReports = pgTable("people_analyzer_reports", {
   reportData: jsonb("report_data").$type<{
     entries: Array<{
       id: string;
+      userId?: string; // Link to actual user for batch discussions
       name: string;
       position?: string;
       action?: string;
@@ -2662,6 +2664,16 @@ export const quarterlyDiscussions = pgTable("quarterly_discussions", {
   status: quarterlyDiscussionStatusEnum("status").default("pending").notNull(),
   quarter: text("quarter").notNull(), // e.g., "Q1 2025"
   dueDate: timestamp("due_date"),
+  snapshotReportData: jsonb("snapshot_report_data").$type<{
+    entries: Array<{
+      id: string;
+      userId?: string;
+      name: string;
+      position?: string;
+      action?: string;
+      ratings: Array<{ valueKey: string; rating: string }>;
+    }>;
+  }>(), // 2-person mini-report snapshot (initiator + participant)
   createdAt: timestamp("created_at").defaultNow(),
   completedAt: timestamp("completed_at"),
 });
