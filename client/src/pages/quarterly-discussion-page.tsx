@@ -228,10 +228,10 @@ export default function QuarterlyDiscussionPage() {
   }, [discussion, user]);
 
   const handleSubmitSelfAssessment = () => {
-    if (Object.keys(selfRatings).length < gwcValues.length) {
+    if (Object.keys(selfRatings).length < allValueColumns.length) {
       toast({
         title: "Please complete all ratings",
-        description: "Rate yourself on all GWC criteria before submitting",
+        description: "Rate yourself on all core values and GWC criteria before submitting",
         variant: "destructive",
       });
       return;
@@ -245,10 +245,10 @@ export default function QuarterlyDiscussionPage() {
   };
 
   const handleSubmitOtherAssessment = () => {
-    if (Object.keys(otherRatings).length < gwcValues.length) {
+    if (Object.keys(otherRatings).length < allValueColumns.length) {
       toast({
         title: "Please complete all ratings",
-        description: "Rate the other person on all GWC criteria before submitting",
+        description: "Rate the other person on all core values and GWC criteria before submitting",
         variant: "destructive",
       });
       return;
@@ -653,14 +653,60 @@ export default function QuarterlyDiscussionPage() {
                         <CardHeader>
                           <CardTitle>Rate Yourself</CardTitle>
                           <CardDescription>
-                            How would you rate yourself on the GWC criteria?
+                            How would you rate yourself on all company core values and GWC criteria?
                           </CardDescription>
                         </CardHeader>
                         <CardContent className="space-y-6">
+                          {/* Core Values Section */}
+                          {allValueColumns.filter(col => !gwcValues.some(g => g.key === col.key)).length > 0 && (
+                            <>
+                              <div className="border-b pb-2">
+                                <h4 className="font-semibold text-sm text-muted-foreground uppercase tracking-wide">
+                                  Core Values
+                                </h4>
+                              </div>
+                              {allValueColumns
+                                .filter(col => !gwcValues.some(g => g.key === col.key))
+                                .map((value) => (
+                                  <div key={value.key}>
+                                    <Label className="font-semibold">{value.label}</Label>
+                                    <RadioGroup
+                                      value={selfRatings[value.key] || ""}
+                                      onValueChange={(v) => setSelfRatings({ ...selfRatings, [value.key]: v })}
+                                      className="flex gap-4 mt-2"
+                                    >
+                                      {ratingOptions.map((opt) => (
+                                        <div key={opt.value} className="flex items-center space-x-2">
+                                          <RadioGroupItem
+                                            value={opt.value}
+                                            id={`self-${value.key}-${opt.value}`}
+                                            data-testid={`radio-self-${value.key}-${opt.value}`}
+                                          />
+                                          <Label
+                                            htmlFor={`self-${value.key}-${opt.value}`}
+                                            className={`font-bold text-lg cursor-pointer ${opt.color}`}
+                                          >
+                                            {opt.label}
+                                          </Label>
+                                        </div>
+                                      ))}
+                                    </RadioGroup>
+                                  </div>
+                                ))}
+                              <Separator />
+                            </>
+                          )}
+
+                          {/* GWC Section */}
+                          <div className="border-b pb-2">
+                            <h4 className="font-semibold text-sm text-muted-foreground uppercase tracking-wide">
+                              GWC Criteria
+                            </h4>
+                          </div>
                           {gwcValues.map((gwc) => (
                             <div key={gwc.key}>
                               <Label className="font-semibold">{gwc.label}</Label>
-                              <p className="text-sm text-muted-foreground mb-3">{gwc.description}</p>
+                              <p className="text-sm text-muted-foreground mb-2">{gwc.description}</p>
                               <RadioGroup
                                 value={selfRatings[gwc.key] || ""}
                                 onValueChange={(v) => setSelfRatings({ ...selfRatings, [gwc.key]: v })}
@@ -746,14 +792,60 @@ export default function QuarterlyDiscussionPage() {
                             Rate {otherPerson?.name}
                           </CardTitle>
                           <CardDescription>
-                            How would you rate {otherPerson?.name} on the GWC criteria?
+                            How would you rate {otherPerson?.name} on all company core values and GWC criteria?
                           </CardDescription>
                         </CardHeader>
                         <CardContent className="space-y-6">
+                          {/* Core Values Section */}
+                          {allValueColumns.filter(col => !gwcValues.some(g => g.key === col.key)).length > 0 && (
+                            <>
+                              <div className="border-b pb-2">
+                                <h4 className="font-semibold text-sm text-muted-foreground uppercase tracking-wide">
+                                  Core Values
+                                </h4>
+                              </div>
+                              {allValueColumns
+                                .filter(col => !gwcValues.some(g => g.key === col.key))
+                                .map((value) => (
+                                  <div key={value.key}>
+                                    <Label className="font-semibold">{value.label}</Label>
+                                    <RadioGroup
+                                      value={otherRatings[value.key] || ""}
+                                      onValueChange={(v) => setOtherRatings({ ...otherRatings, [value.key]: v })}
+                                      className="flex gap-4 mt-2"
+                                    >
+                                      {ratingOptions.map((opt) => (
+                                        <div key={opt.value} className="flex items-center space-x-2">
+                                          <RadioGroupItem
+                                            value={opt.value}
+                                            id={`other-${value.key}-${opt.value}`}
+                                            data-testid={`radio-other-${value.key}-${opt.value}`}
+                                          />
+                                          <Label
+                                            htmlFor={`other-${value.key}-${opt.value}`}
+                                            className={`font-bold text-lg cursor-pointer ${opt.color}`}
+                                          >
+                                            {opt.label}
+                                          </Label>
+                                        </div>
+                                      ))}
+                                    </RadioGroup>
+                                  </div>
+                                ))}
+                              <Separator />
+                            </>
+                          )}
+
+                          {/* GWC Section */}
+                          <div className="border-b pb-2">
+                            <h4 className="font-semibold text-sm text-muted-foreground uppercase tracking-wide">
+                              GWC Criteria
+                            </h4>
+                          </div>
                           {gwcValues.map((gwc) => (
                             <div key={gwc.key}>
                               <Label className="font-semibold">{gwc.label}</Label>
-                              <p className="text-sm text-muted-foreground mb-3">{gwc.description}</p>
+                              <p className="text-sm text-muted-foreground mb-2">{gwc.description}</p>
                               <RadioGroup
                                 value={otherRatings[gwc.key] || ""}
                                 onValueChange={(v) => setOtherRatings({ ...otherRatings, [gwc.key]: v })}
