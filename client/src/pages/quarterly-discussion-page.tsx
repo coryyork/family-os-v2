@@ -598,7 +598,92 @@ export default function QuarterlyDiscussionPage() {
                   </div>
                 </CardContent>
               </Card>
+            ) : discussion.isInitiator ? (
+              /* INITIATOR VIEW - They already rated the receiver in the original People Analyzer */
+              <div className="space-y-6">
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="flex items-center gap-2">
+                      <Star className="w-5 h-5 text-orange-500" />
+                      Waiting for {otherPerson?.name}
+                    </CardTitle>
+                    <CardDescription>
+                      You've already provided your evaluation in the People Analyzer report. 
+                      Waiting for {otherPerson?.name} to complete their self-assessment and feedback.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    <div className="bg-muted/50 rounded-lg p-4">
+                      <h4 className="font-medium mb-3">Their Progress:</h4>
+                      <div className="flex items-center gap-6">
+                        <div className="flex items-center gap-2">
+                          {discussion.feedback?.some(f => f.submittedBy === otherPerson?.id && f.selfAssessment) ? (
+                            <CheckCircle2 className="w-5 h-5 text-green-600" />
+                          ) : (
+                            <Circle className="w-5 h-5 text-muted-foreground" />
+                          )}
+                          <span className={discussion.feedback?.some(f => f.submittedBy === otherPerson?.id && f.selfAssessment) ? "text-green-600" : "text-muted-foreground"}>
+                            Self-assessment
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          {discussion.feedback?.some(f => f.submittedBy === otherPerson?.id && !f.selfAssessment) ? (
+                            <CheckCircle2 className="w-5 h-5 text-green-600" />
+                          ) : (
+                            <Circle className="w-5 h-5 text-muted-foreground" />
+                          )}
+                          <span className={discussion.feedback?.some(f => f.submittedBy === otherPerson?.id && !f.selfAssessment) ? "text-green-600" : "text-muted-foreground"}>
+                            Feedback for you
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Reveal button for initiator */}
+                    {!discussion.dataRevealedAt ? (
+                      <div className="border rounded-lg p-4 bg-orange-50 dark:bg-orange-950/30">
+                        <div className="flex items-center gap-2 mb-2">
+                          <EyeOff className="w-5 h-5 text-orange-600" />
+                          <span className="font-medium text-orange-800 dark:text-orange-200">Evaluation Hidden</span>
+                        </div>
+                        <p className="text-sm text-muted-foreground mb-3">
+                          Your original People Analyzer ratings are hidden from {otherPerson?.name} until you reveal them during your 1-on-1 meeting.
+                        </p>
+                        <Button
+                          onClick={() => revealDataMutation.mutate()}
+                          disabled={revealDataMutation.isPending}
+                          className="bg-orange-500 hover:bg-orange-600"
+                          data-testid="button-reveal-evaluation"
+                        >
+                          {revealDataMutation.isPending ? (
+                            <>
+                              <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                              Revealing...
+                            </>
+                          ) : (
+                            <>
+                              <Eye className="w-4 h-4 mr-2" />
+                              Reveal Evaluation to {otherPerson?.name}
+                            </>
+                          )}
+                        </Button>
+                      </div>
+                    ) : (
+                      <div className="border rounded-lg p-4 bg-green-50 dark:bg-green-950/30">
+                        <div className="flex items-center gap-2">
+                          <Eye className="w-5 h-5 text-green-600" />
+                          <span className="font-medium text-green-800 dark:text-green-200">Evaluation Revealed</span>
+                        </div>
+                        <p className="text-sm text-muted-foreground mt-1">
+                          {otherPerson?.name} can now see your People Analyzer ratings.
+                        </p>
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              </div>
             ) : (
+              /* RECEIVER VIEW - They complete self-assessment and rate the initiator */
               <div className="space-y-6">
                 <Card>
                   <CardHeader>
