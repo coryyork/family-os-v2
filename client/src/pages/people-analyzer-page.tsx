@@ -120,28 +120,6 @@ export default function PeopleAnalyzerPage() {
   const [editReportTitle, setEditReportTitle] = useState("");
   const [editReportDescription, setEditReportDescription] = useState("");
   
-  // When a report is loaded, we use its entries; otherwise use live entries
-  const displayEntries = useMemo(() => {
-    if (loadedReport) {
-      // Transform loaded report entries to match PeopleAnalyzerEntryWithRatings structure
-      return loadedReport.reportData.entries.map(entry => ({
-        id: entry.id,
-        name: entry.name,
-        position: entry.position || null,
-        action: (entry.action || null) as ActionValue,
-        companyId: user?.companyId || "",
-        ratings: (entry.ratings || []).map(r => ({
-          id: `${entry.id}-${r.valueKey}`,
-          entryId: entry.id,
-          valueKey: r.valueKey,
-          // Handle empty string ratings as null
-          rating: (r.rating && r.rating !== "" ? r.rating : null) as RatingValue,
-        })),
-      })) as PeopleAnalyzerEntryWithRatings[];
-    }
-    return entries;
-  }, [loadedReport, entries, user?.companyId]);
-
   const { data: mvv, isLoading: mvvLoading } = useQuery<MissionVisionValues>({
     queryKey: ["/api/mission-vision-values", { companyId: user?.companyId }],
     queryFn: async () => {
@@ -192,6 +170,28 @@ export default function PeopleAnalyzerPage() {
     }));
     return [...coreValueColumns, ...GWC_VALUES];
   }, [mvv?.coreValues]);
+
+  // When a report is loaded, we use its entries; otherwise use live entries
+  const displayEntries = useMemo(() => {
+    if (loadedReport) {
+      // Transform loaded report entries to match PeopleAnalyzerEntryWithRatings structure
+      return loadedReport.reportData.entries.map(entry => ({
+        id: entry.id,
+        name: entry.name,
+        position: entry.position || null,
+        action: (entry.action || null) as ActionValue,
+        companyId: user?.companyId || "",
+        ratings: (entry.ratings || []).map(r => ({
+          id: `${entry.id}-${r.valueKey}`,
+          entryId: entry.id,
+          valueKey: r.valueKey,
+          // Handle empty string ratings as null
+          rating: (r.rating && r.rating !== "" ? r.rating : null) as RatingValue,
+        })),
+      })) as PeopleAnalyzerEntryWithRatings[];
+    }
+    return entries;
+  }, [loadedReport, entries, user?.companyId]);
 
   const addPersonMutation = useMutation({
     mutationFn: async (data: { name: string; position?: string }) => {
