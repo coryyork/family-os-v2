@@ -1339,10 +1339,20 @@ export function registerRoutes(app: Express): Server {
       
       // Get all entries in the report that have a userId
       const reportData = report.reportData as { entries: Array<{ id: string; userId?: string; name: string; position?: string; action?: string; ratings: Array<{ valueKey: string; rating: string }> }> };
-      const entriesWithUserId = reportData.entries.filter(e => e.userId && e.userId !== initiatorId);
-      const entriesWithoutUserId = reportData.entries.filter(e => !e.userId || e.userId === initiatorId);
       
-      if (entriesWithUserId.length === 0) {
+      // Dedupe entries by userId to prevent duplicate discussions from duplicate report entries
+      const seenUserIds = new Set<string>();
+      const deduplicatedEntriesWithUserId: typeof reportData.entries = [];
+      for (const entry of reportData.entries) {
+        if (entry.userId && entry.userId !== initiatorId && !seenUserIds.has(entry.userId)) {
+          seenUserIds.add(entry.userId);
+          deduplicatedEntriesWithUserId.push(entry);
+        }
+      }
+      
+      const entriesWithoutUserId = reportData.entries.filter(e => !e.userId);
+      
+      if (deduplicatedEntriesWithUserId.length === 0) {
         return res.status(400).json({ message: "No users with linked accounts found in this report" });
       }
       
@@ -1355,29 +1365,59 @@ export function registerRoutes(app: Express): Server {
           inArray(quarterlyDiscussions.status, ["pending", "in_progress"])
         ));
       
-      const existingParticipantIds = new Set(existingDiscussions.map(d => d.participantId));
+      const processedParticipantIds = new Set(existingDiscussions.map(d => d.participantId));
       
       // Find the initiator's entry in the report (for snapshotReportData)
       const initiatorEntry = reportData.entries.find(e => e.userId === initiatorId);
+      
+      // If initiator is not in the report, we can't create valid 2-person snapshots
+      if (!initiatorEntry) {
+        return res.status(400).json({ 
+          message: "You must be included in this report to start batch discussions. Please add yourself to the report first.",
+          error: "INITIATOR_NOT_IN_REPORT"
+        });
+      }
       
       // Create discussions for each user (skip duplicates)
       const createdDiscussions = [];
       const skippedUsers: Array<{ name: string; reason: string }> = [];
       
-      for (const entry of entriesWithUserId) {
+      // Define required GWC rating keys for normalization
+      const requiredRatingKeys = ["gets_it", "wants_it", "capacity"];
+      
+      // Helper to normalize ratings - ensures required GWC keys exist with defaults
+      const normalizeRatings = (ratings: Array<{ valueKey: string; rating: string }> | undefined) => {
+        const ratingMap = new Map((ratings || []).map(r => [r.valueKey, r.rating]));
+        const normalizedRatings = [...(ratings || [])];
+        
+        // Ensure all required GWC keys exist
+        for (const key of requiredRatingKeys) {
+          if (!ratingMap.has(key)) {
+            normalizedRatings.push({ valueKey: key, rating: "" });
+          }
+        }
+        return normalizedRatings;
+      };
+      
+      for (const entry of deduplicatedEntriesWithUserId) {
         // Skip if a discussion already exists for this participant in this quarter
-        if (existingParticipantIds.has(entry.userId!)) {
+        if (processedParticipantIds.has(entry.userId!)) {
           skippedUsers.push({ name: entry.name, reason: "Discussion already exists for this quarter" });
           continue;
         }
         
-        // Create 2-person snapshot: initiator + this participant
-        const snapshotEntries = [entry];
-        if (initiatorEntry) {
-          snapshotEntries.unshift(initiatorEntry);
-        }
+        // Normalize ratings for both initiator and participant
+        const normalizedInitiatorEntry = {
+          ...initiatorEntry,
+          ratings: normalizeRatings(initiatorEntry.ratings)
+        };
+        const normalizedParticipantEntry = {
+          ...entry,
+          ratings: normalizeRatings(entry.ratings)
+        };
         
-        const snapshotReportData = { entries: snapshotEntries };
+        // Create 2-person snapshot: initiator + this participant (initiator is guaranteed to exist)
+        const snapshotReportData = { entries: [normalizedInitiatorEntry, normalizedParticipantEntry] };
         
         const [discussion] = await db.insert(quarterlyDiscussions)
           .values({
@@ -1392,13 +1432,14 @@ export function registerRoutes(app: Express): Server {
           .returning();
         
         createdDiscussions.push(discussion);
+        
+        // Add to processed set to prevent duplicates within same batch
+        processedParticipantIds.add(entry.userId!);
       }
       
       // Add entries without userId to skipped list
       for (const entry of entriesWithoutUserId) {
-        if (entry.userId !== initiatorId) {
-          skippedUsers.push({ name: entry.name, reason: "Not linked to user account" });
-        }
+        skippedUsers.push({ name: entry.name, reason: "Not linked to user account" });
       }
       
       res.status(201).json({ 
@@ -1410,7 +1451,7 @@ export function registerRoutes(app: Express): Server {
         summary: {
           created: createdDiscussions.length,
           skipped: skippedUsers.length,
-          total: entriesWithUserId.length + entriesWithoutUserId.length - 1 // minus initiator
+          total: deduplicatedEntriesWithUserId.length + entriesWithoutUserId.length
         }
       });
     } catch (error) {
