@@ -35,13 +35,13 @@ import {
 interface DiscussionFeedback {
   id: string;
   submittedBy: string;
-  targetUserId: string;
+  subjectUserId: string;
   selfAssessment: boolean;
-  ratings: Record<string, string>;
-  comments: string | null;
+  feedbackData: {
+    ratings: Record<string, string>;
+    comments?: string;
+  };
   submittedAt: string;
-  submittedByUser?: { id: string; name: string; avatarUrl: string | null };
-  targetUser?: { id: string; name: string; avatarUrl: string | null };
 }
 
 interface DiscussionDetails {
@@ -183,27 +183,29 @@ export default function QuarterlyDiscussionPage() {
       : discussion.initiator;
   }, [discussion, user]);
 
-  // Build all value columns from snapshot data (core values + GWC)
+  // Build all value columns from the participant's snapshot entry (core values + GWC)
   // GWC values are ALWAYS included regardless of snapshot data
   const allValueColumns = useMemo(() => {
     // Build column definitions: core values first, then GWC (always included)
     const columns: Array<{ key: string; label: string; description?: string }> = [];
     
-    // If we have snapshot data, extract core value keys from it
-    if (discussion?.snapshotReportData?.entries?.[0]?.ratings) {
-      const allKeys = new Set<string>();
-      discussion.snapshotReportData.entries.forEach(entry => {
-        entry.ratings?.forEach(r => allKeys.add(r.valueKey));
-      });
-      
-      // Add core values (non-GWC keys) in the order they appear in the snapshot
+    // Find the participant's entry in snapshot to get the relevant value keys
+    const participantEntry = discussion?.snapshotReportData?.entries?.find(
+      e => e.userId === discussion?.participant?.id
+    );
+    
+    // If we have the participant's snapshot entry, extract core value keys from it
+    if (participantEntry?.ratings) {
       const coreValues = mvv?.coreValues || [];
-      allKeys.forEach(key => {
-        if (!gwcValues.some(g => g.key === key)) {
-          const coreValue = coreValues.find(v => v.id === key);
+      
+      // Add core values in the order they appear in the participant's ratings
+      participantEntry.ratings.forEach(r => {
+        // Skip GWC values - they're added separately at the end
+        if (!gwcValues.some(g => g.key === r.valueKey)) {
+          const coreValue = coreValues.find(v => v.id === r.valueKey);
           columns.push({
-            key,
-            label: coreValue?.title || key,
+            key: r.valueKey,
+            label: coreValue?.title || r.valueKey,
           });
         }
       });
@@ -306,6 +308,215 @@ export default function QuarterlyDiscussionPage() {
       default:
         return <Badge variant="outline">{status}</Badge>;
     }
+  };
+
+  // Get initiator's original evaluation of participant from snapshot data
+  const initiatorEvaluationOfParticipant = useMemo(() => {
+    if (!discussion?.snapshotReportData?.entries || !discussion.participant) return null;
+    const entry = discussion.snapshotReportData.entries.find(
+      e => e.userId === discussion.participant.id
+    );
+    if (!entry?.ratings) return null;
+    const ratings: Record<string, string> = {};
+    entry.ratings.forEach(r => {
+      ratings[r.valueKey] = r.rating;
+    });
+    return ratings;
+  }, [discussion]);
+
+  // Get feedback entries for comparison display
+  const feedbackByPerson = useMemo(() => {
+    if (!discussion?.feedback) return { initiator: null, participant: null };
+    
+    const initiatorId = discussion.initiator?.id;
+    const participantId = discussion.participant?.id;
+    
+    // Initiator's feedback about themselves (self-assessment)
+    const initiatorSelf = discussion.feedback.find(
+      f => f.submittedBy === initiatorId && f.selfAssessment
+    );
+    // Initiator's feedback about participant (from original People Analyzer)
+    // This is stored in the snapshot, not in feedback table
+    
+    // Participant's feedback about themselves (self-assessment)
+    const participantSelf = discussion.feedback.find(
+      f => f.submittedBy === participantId && f.selfAssessment
+    );
+    // Participant's feedback about initiator
+    const participantAboutInitiator = discussion.feedback.find(
+      f => f.submittedBy === participantId && !f.selfAssessment
+    );
+    
+    return {
+      initiatorSelf,
+      participantSelf,
+      participantAboutInitiator,
+    };
+  }, [discussion]);
+
+  // Render the shared evaluation comparison table
+  const renderEvaluationComparison = () => {
+    if (!discussion || !canSeeEvaluationData) return null;
+    
+    const initiator = discussion.initiator;
+    const participant = discussion.participant;
+    
+    return (
+      <Card className="border-2 border-blue-200 bg-blue-50/30 dark:bg-blue-950/20">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Users className="w-5 h-5 text-blue-600" />
+            Shared Evaluation Results
+          </CardTitle>
+          <CardDescription>
+            Compare evaluations side-by-side for a productive 1-on-1 discussion
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-8">
+          {/* Section 1: Evaluating the Participant */}
+          <div>
+            <div className="flex items-center gap-3 mb-4">
+              <Avatar className="w-10 h-10">
+                <AvatarImage src={participant?.avatarUrl || undefined} />
+                <AvatarFallback>{participant?.name?.slice(0, 2).toUpperCase()}</AvatarFallback>
+              </Avatar>
+              <div>
+                <h3 className="font-semibold text-lg">{participant?.name}</h3>
+                <p className="text-sm text-muted-foreground">Evaluations from both perspectives</p>
+              </div>
+            </div>
+            
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse" data-testid="table-participant-comparison">
+                <thead>
+                  <tr className="border-b">
+                    <th className="text-left p-2 font-medium text-muted-foreground">Value / Criteria</th>
+                    <th className="text-center p-2 font-medium">
+                      <div className="flex flex-col items-center gap-1">
+                        <span className="text-xs text-muted-foreground">Self-Rating</span>
+                        <span className="text-sm">{participant?.name}</span>
+                      </div>
+                    </th>
+                    <th className="text-center p-2 font-medium">
+                      <div className="flex flex-col items-center gap-1">
+                        <span className="text-xs text-muted-foreground">Evaluation by</span>
+                        <span className="text-sm">{initiator?.name}</span>
+                      </div>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {allValueColumns.map((col, idx) => {
+                    const participantSelfRating = feedbackByPerson.participantSelf?.feedbackData?.ratings?.[col.key];
+                    const initiatorRating = initiatorEvaluationOfParticipant?.[col.key];
+                    const participantDisplay = getRatingDisplay(participantSelfRating);
+                    const initiatorDisplay = getRatingDisplay(initiatorRating);
+                    
+                    const isGwc = gwcValues.some(g => g.key === col.key);
+                    
+                    return (
+                      <tr key={col.key} className={`border-b ${idx % 2 === 0 ? 'bg-muted/20' : ''}`}>
+                        <td className="p-2">
+                          <div className="font-medium">{col.label}</div>
+                          {col.description && (
+                            <div className="text-xs text-muted-foreground">{col.description}</div>
+                          )}
+                          {isGwc && <Badge variant="outline" className="mt-1 text-xs">GWC</Badge>}
+                        </td>
+                        <td className="text-center p-2">
+                          <span className={`text-2xl font-bold ${participantDisplay.color}`}>
+                            {participantDisplay.text}
+                          </span>
+                        </td>
+                        <td className="text-center p-2">
+                          <span className={`text-2xl font-bold ${initiatorDisplay.color}`}>
+                            {initiatorDisplay.text}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Comments for participant */}
+            {feedbackByPerson.participantSelf?.feedbackData?.comments && (
+              <div className="mt-4 p-3 bg-muted/50 rounded-lg">
+                <div className="text-sm font-medium mb-1">{participant?.name}'s self-reflection:</div>
+                <div className="text-sm text-muted-foreground italic">"{feedbackByPerson.participantSelf.feedbackData.comments}"</div>
+              </div>
+            )}
+          </div>
+
+          <Separator />
+
+          {/* Section 2: Evaluating the Initiator */}
+          <div>
+            <div className="flex items-center gap-3 mb-4">
+              <Avatar className="w-10 h-10">
+                <AvatarImage src={initiator?.avatarUrl || undefined} />
+                <AvatarFallback>{initiator?.name?.slice(0, 2).toUpperCase()}</AvatarFallback>
+              </Avatar>
+              <div>
+                <h3 className="font-semibold text-lg">{initiator?.name}</h3>
+                <p className="text-sm text-muted-foreground">Feedback from {participant?.name}</p>
+              </div>
+            </div>
+            
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse" data-testid="table-initiator-feedback">
+                <thead>
+                  <tr className="border-b">
+                    <th className="text-left p-2 font-medium text-muted-foreground">Value / Criteria</th>
+                    <th className="text-center p-2 font-medium">
+                      <div className="flex flex-col items-center gap-1">
+                        <span className="text-xs text-muted-foreground">Feedback from</span>
+                        <span className="text-sm">{participant?.name}</span>
+                      </div>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {allValueColumns.map((col, idx) => {
+                    const rating = feedbackByPerson.participantAboutInitiator?.feedbackData?.ratings?.[col.key];
+                    const display = getRatingDisplay(rating);
+                    const isGwc = gwcValues.some(g => g.key === col.key);
+                    
+                    return (
+                      <tr key={col.key} className={`border-b ${idx % 2 === 0 ? 'bg-muted/20' : ''}`}>
+                        <td className="p-2">
+                          <div className="font-medium">{col.label}</div>
+                          {col.description && (
+                            <div className="text-xs text-muted-foreground">{col.description}</div>
+                          )}
+                          {isGwc && <Badge variant="outline" className="mt-1 text-xs">GWC</Badge>}
+                        </td>
+                        <td className="text-center p-2">
+                          {rating ? (
+                            <span className={`text-2xl font-bold ${display.color}`}>{display.text}</span>
+                          ) : (
+                            <span className="text-muted-foreground text-sm">Not yet submitted</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Comments for initiator */}
+            {feedbackByPerson.participantAboutInitiator?.feedbackData?.comments && (
+              <div className="mt-4 p-3 bg-muted/50 rounded-lg">
+                <div className="text-sm font-medium mb-1">{participant?.name}'s feedback for {initiator?.name}:</div>
+                <div className="text-sm text-muted-foreground italic">"{feedbackByPerson.participantAboutInitiator.feedbackData.comments}"</div>
+              </div>
+            )}
+          </div>
+        </CardContent>
+      </Card>
+    );
   };
 
   if (teamsLoading || isLoading) {
@@ -544,70 +755,25 @@ export default function QuarterlyDiscussionPage() {
             )}
 
             {isCompleted ? (
-              <Card className="mb-6">
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
-                    <CheckCircle2 className="w-5 h-5 text-green-600" />
-                    Discussion Completed
-                  </CardTitle>
-                  <CardDescription>
-                    This discussion was completed on{" "}
-                    {discussion.completedAt
-                      ? format(new Date(discussion.completedAt), "MMM d, yyyy")
-                      : "Unknown date"}
-                  </CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <div className="space-y-6">
-                    <h3 className="font-semibold text-lg">Feedback Summary</h3>
-                    
-                    {discussion.feedback?.length === 0 ? (
-                      <p className="text-muted-foreground">No feedback submitted</p>
-                    ) : (
-                      <div className="grid gap-4">
-                        {discussion.feedback?.map((fb) => (
-                          <Card key={fb.id} className="bg-muted/30">
-                            <CardContent className="p-4">
-                              <div className="flex items-center gap-3 mb-3">
-                                <Avatar className="w-8 h-8">
-                                  <AvatarImage src={fb.submittedByUser?.avatarUrl || undefined} />
-                                  <AvatarFallback>
-                                    {fb.submittedByUser?.name?.slice(0, 2).toUpperCase()}
-                                  </AvatarFallback>
-                                </Avatar>
-                                <div>
-                                  <span className="font-medium">{fb.submittedByUser?.name}</span>
-                                  <span className="text-muted-foreground mx-2">→</span>
-                                  <span className={fb.selfAssessment ? "text-blue-600" : "text-purple-600"}>
-                                    {fb.selfAssessment ? "Self-assessment" : `Feedback for ${fb.targetUser?.name}`}
-                                  </span>
-                                </div>
-                              </div>
-                              <div className="grid grid-cols-3 gap-3 mb-3">
-                                {gwcValues.map((gwc) => {
-                                  const rating = fb.ratings?.[gwc.key];
-                                  const display = getRatingDisplay(rating);
-                                  return (
-                                    <div key={gwc.key} className="text-center p-2 bg-background rounded">
-                                      <div className="text-xs text-muted-foreground mb-1">{gwc.label}</div>
-                                      <div className={`text-lg font-bold ${display.color}`}>{display.text}</div>
-                                    </div>
-                                  );
-                                })}
-                              </div>
-                              {fb.comments && (
-                                <div className="text-sm text-muted-foreground border-t pt-3 mt-3">
-                                  "{fb.comments}"
-                                </div>
-                              )}
-                            </CardContent>
-                          </Card>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
+              <div className="space-y-6">
+                <Card className="bg-green-50 border-green-200 dark:bg-green-950/30 dark:border-green-800">
+                  <CardHeader>
+                    <CardTitle className="flex items-center gap-2">
+                      <CheckCircle2 className="w-5 h-5 text-green-600" />
+                      Discussion Completed
+                    </CardTitle>
+                    <CardDescription>
+                      This discussion was completed on{" "}
+                      {discussion.completedAt
+                        ? format(new Date(discussion.completedAt), "MMM d, yyyy")
+                        : "Unknown date"}
+                    </CardDescription>
+                  </CardHeader>
+                </Card>
+
+                {/* Show full comparison for completed discussions */}
+                {renderEvaluationComparison()}
+              </div>
             ) : discussion.isInitiator ? (
               /* INITIATOR VIEW - They already rated the receiver in the original People Analyzer */
               <div className="space-y-6">
@@ -685,12 +851,15 @@ export default function QuarterlyDiscussionPage() {
                           <span className="font-medium text-green-800 dark:text-green-200">Evaluation Revealed</span>
                         </div>
                         <p className="text-sm text-muted-foreground mt-1">
-                          {otherPerson?.name} can now see your People Analyzer ratings.
+                          Both parties can now see all evaluation data below for your 1-on-1 discussion.
                         </p>
                       </div>
                     )}
                   </CardContent>
                 </Card>
+
+                {/* Show comparison table after reveal */}
+                {discussion.dataRevealedAt && renderEvaluationComparison()}
               </div>
             ) : (
               /* RECEIVER VIEW - They complete self-assessment and rate the initiator */
@@ -1023,6 +1192,23 @@ export default function QuarterlyDiscussionPage() {
                       <p className="text-green-700 dark:text-green-300">
                         You've completed both your self-assessment and feedback for {otherPerson?.name}.
                         The discussion will be marked complete once {otherPerson?.name} also submits their feedback.
+                      </p>
+                    </CardContent>
+                  </Card>
+                )}
+
+                {/* Show comparison table for participant after reveal */}
+                {discussion.dataRevealedAt && renderEvaluationComparison()}
+
+                {/* Message when waiting for reveal */}
+                {!discussion.dataRevealedAt && (
+                  <Card className="border-orange-200 bg-orange-50/50 dark:bg-orange-950/20">
+                    <CardContent className="p-6 text-center">
+                      <Lock className="w-12 h-12 mx-auto mb-4 text-orange-500" />
+                      <h3 className="font-semibold text-lg mb-2">Evaluation Data Hidden</h3>
+                      <p className="text-muted-foreground">
+                        {otherPerson?.name}'s original People Analyzer ratings will be revealed during your 1-on-1 meeting.
+                        Complete your assessments above so you're ready for the discussion.
                       </p>
                     </CardContent>
                   </Card>
