@@ -184,35 +184,34 @@ export default function QuarterlyDiscussionPage() {
   }, [discussion, user]);
 
   // Build all value columns from snapshot data (core values + GWC)
+  // GWC values are ALWAYS included regardless of snapshot data
   const allValueColumns = useMemo(() => {
-    if (!discussion?.snapshotReportData?.entries?.[0]?.ratings) return [...gwcValues];
+    // Build column definitions: core values first, then GWC (always included)
+    const columns: Array<{ key: string; label: string; description?: string }> = [];
     
-    // Get all unique value keys from the snapshot data
-    const allKeys = new Set<string>();
-    discussion.snapshotReportData.entries.forEach(entry => {
-      entry.ratings?.forEach(r => allKeys.add(r.valueKey));
-    });
+    // If we have snapshot data, extract core value keys from it
+    if (discussion?.snapshotReportData?.entries?.[0]?.ratings) {
+      const allKeys = new Set<string>();
+      discussion.snapshotReportData.entries.forEach(entry => {
+        entry.ratings?.forEach(r => allKeys.add(r.valueKey));
+      });
+      
+      // Add core values (non-GWC keys) in the order they appear in the snapshot
+      const coreValues = mvv?.coreValues || [];
+      allKeys.forEach(key => {
+        if (!gwcValues.some(g => g.key === key)) {
+          const coreValue = coreValues.find(v => v.id === key);
+          columns.push({
+            key,
+            label: coreValue?.title || key,
+          });
+        }
+      });
+    }
     
-    // Build column definitions: core values first, then GWC
-    const columns: Array<{ key: string; label: string }> = [];
-    
-    // Add core values (non-GWC keys) in the order they appear in the snapshot
-    const coreValues = mvv?.coreValues || [];
-    allKeys.forEach(key => {
-      if (!gwcValues.some(g => g.key === key)) {
-        const coreValue = coreValues.find(v => v.id === key);
-        columns.push({
-          key,
-          label: coreValue?.title || key,
-        });
-      }
-    });
-    
-    // Add GWC values at the end
+    // ALWAYS add GWC values at the end (regardless of snapshot)
     gwcValues.forEach(g => {
-      if (allKeys.has(g.key)) {
-        columns.push({ key: g.key, label: g.label });
-      }
+      columns.push({ key: g.key, label: g.label, description: g.description });
     });
     
     return columns;
@@ -227,11 +226,18 @@ export default function QuarterlyDiscussionPage() {
     return !!discussion.dataRevealedAt;
   }, [discussion, user]);
 
+  // Valid rating values
+  const validRatings = new Set(ratingOptions.map(r => r.value));
+
   const handleSubmitSelfAssessment = () => {
-    if (Object.keys(selfRatings).length < allValueColumns.length) {
+    // Validate that ALL required keys are present with valid rating values
+    const missingKeys = allValueColumns.filter(col => 
+      !selfRatings[col.key] || !validRatings.has(selfRatings[col.key])
+    );
+    if (missingKeys.length > 0) {
       toast({
         title: "Please complete all ratings",
-        description: "Rate yourself on all core values and GWC criteria before submitting",
+        description: `Missing: ${missingKeys.map(k => k.label).join(", ")}`,
         variant: "destructive",
       });
       return;
@@ -245,10 +251,14 @@ export default function QuarterlyDiscussionPage() {
   };
 
   const handleSubmitOtherAssessment = () => {
-    if (Object.keys(otherRatings).length < allValueColumns.length) {
+    // Validate that ALL required keys are present with valid rating values
+    const missingKeys = allValueColumns.filter(col => 
+      !otherRatings[col.key] || !validRatings.has(otherRatings[col.key])
+    );
+    if (missingKeys.length > 0) {
       toast({
         title: "Please complete all ratings",
-        description: "Rate the other person on all core values and GWC criteria before submitting",
+        description: `Missing: ${missingKeys.map(k => k.label).join(", ")}`,
         variant: "destructive",
       });
       return;
