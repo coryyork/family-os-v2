@@ -148,7 +148,7 @@ export default function QuarterlyDiscussionPage() {
   });
 
   const submitFeedbackMutation = useMutation({
-    mutationFn: async (data: { selfAssessment: boolean; ratings: Record<string, string>; comments: string }) => {
+    mutationFn: async (data: { subjectUserId: string; selfAssessment: boolean; feedbackData: { ratings: Record<string, string>; comments: string } }) => {
       return apiRequest("POST", `/api/quarterly-discussions/${discussionId}/feedback`, data);
     },
     onSuccess: () => {
@@ -230,6 +230,8 @@ export default function QuarterlyDiscussionPage() {
   const validRatings = new Set(ratingOptions.map(r => r.value));
 
   const handleSubmitSelfAssessment = () => {
+    if (!user) return;
+    
     // Validate that ALL required keys are present with valid rating values
     const missingKeys = allValueColumns.filter(col => 
       !selfRatings[col.key] || !validRatings.has(selfRatings[col.key])
@@ -244,13 +246,18 @@ export default function QuarterlyDiscussionPage() {
     }
 
     submitFeedbackMutation.mutate({
+      subjectUserId: user.id, // Self-assessment is about yourself
       selfAssessment: true,
-      ratings: selfRatings,
-      comments: selfComments,
+      feedbackData: {
+        ratings: selfRatings,
+        comments: selfComments,
+      },
     });
   };
 
   const handleSubmitOtherAssessment = () => {
+    if (!otherPerson) return;
+    
     // Validate that ALL required keys are present with valid rating values
     const missingKeys = allValueColumns.filter(col => 
       !otherRatings[col.key] || !validRatings.has(otherRatings[col.key])
@@ -265,9 +272,12 @@ export default function QuarterlyDiscussionPage() {
     }
 
     submitFeedbackMutation.mutate({
+      subjectUserId: otherPerson.id, // Rating the other person
       selfAssessment: false,
-      ratings: otherRatings,
-      comments: otherComments,
+      feedbackData: {
+        ratings: otherRatings,
+        comments: otherComments,
+      },
     });
   };
 
