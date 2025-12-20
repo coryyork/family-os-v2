@@ -1231,6 +1231,26 @@ export function registerRoutes(app: Express): Server {
         return res.status(404).json({ message: "Report not found" });
       }
       
+      // If trying to update reportData, check if report is locked (has active discussions)
+      if (reportData !== undefined) {
+        const activeDiscussions = await db.select()
+          .from(quarterlyDiscussions)
+          .where(and(
+            eq(quarterlyDiscussions.reportId, reportId),
+            or(
+              eq(quarterlyDiscussions.status, "pending"),
+              eq(quarterlyDiscussions.status, "in_progress")
+            )
+          ))
+          .limit(1);
+        
+        if (activeDiscussions.length > 0) {
+          return res.status(403).json({ 
+            message: "This report is locked because a quarterly discussion is in progress. Complete or cancel the discussion to edit ratings." 
+          });
+        }
+      }
+      
       // Build update object with only provided fields
       const updateData: any = { updatedAt: new Date() };
       if (title !== undefined) updateData.title = title;

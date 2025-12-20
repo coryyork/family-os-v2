@@ -25,7 +25,7 @@ import {
 } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import { Plus, Trash2, Users, AlertCircle, Loader2, Save, FileText, MessageSquare, Calendar, Clock, CheckCircle2, Circle, ArrowRight, Eye, Pencil, X } from "lucide-react";
+import { Plus, Trash2, Users, AlertCircle, Loader2, Save, FileText, MessageSquare, Calendar, Clock, CheckCircle2, Circle, ArrowRight, Eye, Pencil, X, Lock } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/hooks/use-auth";
 import { useTeam } from "@/contexts/team-context";
@@ -115,6 +115,8 @@ export default function PeopleAnalyzerPage() {
   
   // State for viewing/editing reports
   const [loadedReport, setLoadedReport] = useState<SavedReport | null>(null);
+  const [loadedReportMode, setLoadedReportMode] = useState<"view" | "edit" | null>(null);
+  const [editedReportData, setEditedReportData] = useState<SavedReport["reportData"] | null>(null);
   const [showEditReportDialog, setShowEditReportDialog] = useState(false);
   const [editingReport, setEditingReport] = useState<SavedReport | null>(null);
   const [editReportTitle, setEditReportTitle] = useState("");
@@ -171,11 +173,16 @@ export default function PeopleAnalyzerPage() {
     return [...coreValueColumns, ...GWC_VALUES];
   }, [mvv?.coreValues]);
 
-  // When a report is loaded, we use its entries; otherwise use live entries
+  // When a report is loaded, we use its entries (or edited data if in edit mode); otherwise use live entries
   const displayEntries = useMemo(() => {
     if (loadedReport) {
+      // Use edited data if in edit mode, otherwise use original report data
+      const dataSource = loadedReportMode === "edit" && editedReportData 
+        ? editedReportData.entries 
+        : loadedReport.reportData.entries;
+      
       // Transform loaded report entries to match PeopleAnalyzerEntryWithRatings structure
-      return loadedReport.reportData.entries.map(entry => ({
+      return dataSource.map(entry => ({
         id: entry.id,
         name: entry.name,
         position: entry.position || null,
@@ -191,7 +198,7 @@ export default function PeopleAnalyzerPage() {
       })) as PeopleAnalyzerEntryWithRatings[];
     }
     return entries;
-  }, [loadedReport, entries, user?.companyId]);
+  }, [loadedReport, loadedReportMode, editedReportData, entries, user?.companyId]);
 
   const addPersonMutation = useMutation({
     mutationFn: async (data: { name: string; position?: string }) => {
@@ -290,14 +297,26 @@ export default function PeopleAnalyzerPage() {
     }) => {
       return apiRequest("PATCH", `/api/people-analyzer/reports/${reportId}`, { title, description, reportData });
     },
-    onSuccess: () => {
+    onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: ["/api/people-analyzer/reports"] });
       setShowEditReportDialog(false);
       setEditingReport(null);
+      
+      // If we were editing report data, update loaded report and exit edit mode
+      if (variables.reportData && loadedReport) {
+        setLoadedReport({
+          ...loadedReport,
+          reportData: variables.reportData,
+        });
+        setLoadedReportMode("view");
+        setEditedReportData(null);
+      }
+      
       toast({ title: "Report updated successfully" });
     },
-    onError: () => {
-      toast({ title: "Failed to update report", variant: "destructive" });
+    onError: (error: any) => {
+      const message = error?.message || "Failed to update report";
+      toast({ title: message, variant: "destructive" });
     },
   });
 
@@ -342,11 +361,48 @@ export default function PeopleAnalyzerPage() {
 
   const handleRatingChange = (entryId: string, valueKey: string, rating: string) => {
     const ratingValue = rating === "none" ? null : rating as RatingValue;
+    
+    // If editing a loaded report, update local state instead of calling API
+    if (loadedReport && loadedReportMode === "edit" && editedReportData) {
+      setEditedReportData(prev => {
+        if (!prev) return prev;
+        return {
+          entries: prev.entries.map(entry => {
+            if (entry.id !== entryId) return entry;
+            const existingRatingIndex = entry.ratings.findIndex(r => r.valueKey === valueKey);
+            const newRatings = [...entry.ratings];
+            if (existingRatingIndex >= 0) {
+              newRatings[existingRatingIndex] = { valueKey, rating: ratingValue || "" };
+            } else {
+              newRatings.push({ valueKey, rating: ratingValue || "" });
+            }
+            return { ...entry, ratings: newRatings };
+          }),
+        };
+      });
+      return;
+    }
+    
     updateRatingMutation.mutate({ entryId, valueKey, rating: ratingValue });
   };
 
   const handleActionChange = (entryId: string, action: string) => {
     const actionValue = action === "none" ? null : action as ActionValue;
+    
+    // If editing a loaded report, update local state instead of calling API
+    if (loadedReport && loadedReportMode === "edit" && editedReportData) {
+      setEditedReportData(prev => {
+        if (!prev) return prev;
+        return {
+          entries: prev.entries.map(entry => {
+            if (entry.id !== entryId) return entry;
+            return { ...entry, action: actionValue || "" };
+          }),
+        };
+      });
+      return;
+    }
+    
     updateActionMutation.mutate({ entryId, action: actionValue });
   };
 
@@ -607,44 +663,131 @@ export default function PeopleAnalyzerPage() {
               <TabsContent value="analyzer" className="space-y-4">
                 {/* Loaded Report Banner */}
                 {loadedReport && (
-                  <Card className="border-blue-200 bg-blue-50 dark:bg-blue-950/30 mb-4">
+                  <Card className={`mb-4 ${
+                    loadedReportMode === "edit" 
+                      ? "border-orange-200 bg-orange-50 dark:bg-orange-950/30" 
+                      : "border-blue-200 bg-blue-50 dark:bg-blue-950/30"
+                  }`}>
                     <CardContent className="p-4">
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 rounded-full bg-blue-100 dark:bg-blue-900 flex items-center justify-center">
-                            <Eye className="w-5 h-5 text-blue-600" />
+                          <div className={`w-10 h-10 rounded-full flex items-center justify-center ${
+                            loadedReportMode === "edit"
+                              ? "bg-orange-100 dark:bg-orange-900"
+                              : "bg-blue-100 dark:bg-blue-900"
+                          }`}>
+                            {loadedReportMode === "edit" ? (
+                              <Pencil className="w-5 h-5 text-orange-600" />
+                            ) : (
+                              <Eye className="w-5 h-5 text-blue-600" />
+                            )}
                           </div>
                           <div>
-                            <div className="font-semibold text-blue-900 dark:text-blue-100">
-                              Viewing Saved Report: {loadedReport.title}
+                            <div className={`font-semibold ${
+                              loadedReportMode === "edit"
+                                ? "text-orange-900 dark:text-orange-100"
+                                : "text-blue-900 dark:text-blue-100"
+                            }`}>
+                              {loadedReportMode === "edit" ? "Editing Report: " : "Viewing Report: "}
+                              {loadedReport.title}
                             </div>
-                            <div className="text-sm text-blue-700 dark:text-blue-300">
-                              {loadedReport.reportData.entries.length} people • Saved {format(new Date(loadedReport.createdAt), "MMM d, yyyy")}
+                            <div className={`text-sm ${
+                              loadedReportMode === "edit"
+                                ? "text-orange-700 dark:text-orange-300"
+                                : "text-blue-700 dark:text-blue-300"
+                            }`}>
+                              {loadedReportMode === "edit" && editedReportData 
+                                ? editedReportData.entries.length 
+                                : loadedReport.reportData.entries.length} people • Saved {format(new Date(loadedReport.createdAt), "MMM d, yyyy")}
                               {loadedReport.description && <span className="ml-2">• {loadedReport.description}</span>}
                             </div>
                           </div>
                         </div>
                         <div className="flex items-center gap-2">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => {
-                              setEditingReport(loadedReport);
-                              setEditReportTitle(loadedReport.title);
-                              setEditReportDescription(loadedReport.description || "");
-                              setShowEditReportDialog(true);
-                            }}
-                            className="border-blue-300 text-blue-700 hover:bg-blue-100"
-                            data-testid="button-edit-loaded-report"
-                          >
-                            <Pencil className="w-4 h-4 mr-2" />
-                            Edit Details
-                          </Button>
+                          {loadedReportMode === "edit" ? (
+                            <>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => {
+                                  // Cancel editing and revert to view mode
+                                  setLoadedReportMode("view");
+                                  setEditedReportData(null);
+                                }}
+                                className="border-orange-300 text-orange-700 hover:bg-orange-100"
+                                data-testid="button-cancel-edit-report"
+                              >
+                                Cancel
+                              </Button>
+                              <Button
+                                size="sm"
+                                onClick={() => {
+                                  if (editedReportData) {
+                                    updateReportMutation.mutate({
+                                      reportId: loadedReport.id,
+                                      title: loadedReport.title,
+                                      description: loadedReport.description || "",
+                                      reportData: editedReportData,
+                                    });
+                                  }
+                                }}
+                                disabled={updateReportMutation.isPending}
+                                className="bg-orange-500 hover:bg-orange-600 text-white"
+                                data-testid="button-save-report-changes"
+                              >
+                                <Save className="w-4 h-4 mr-2" />
+                                {updateReportMutation.isPending ? "Saving..." : "Save Changes"}
+                              </Button>
+                            </>
+                          ) : (
+                            <>
+                              {(() => {
+                                // Check if this report is locked
+                                const hasActiveDiscussion = allDiscussions.some(
+                                  d => d.report?.id === loadedReport.id && (d.status === "pending" || d.status === "in_progress")
+                                );
+                                
+                                if (hasActiveDiscussion) {
+                                  return (
+                                    <div className="flex items-center gap-1 text-xs text-muted-foreground bg-muted px-2 py-1 rounded">
+                                      <Lock className="w-3 h-3" />
+                                      Locked (1-on-1 in progress)
+                                    </div>
+                                  );
+                                }
+                                
+                                return (
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => {
+                                      // Switch to edit mode
+                                      setLoadedReportMode("edit");
+                                      setEditedReportData({ ...loadedReport.reportData });
+                                      toast({ title: "Editing report - make changes and save" });
+                                    }}
+                                    className="border-blue-300 text-blue-700 hover:bg-blue-100"
+                                    data-testid="button-edit-loaded-report"
+                                  >
+                                    <Pencil className="w-4 h-4 mr-2" />
+                                    Edit Ratings
+                                  </Button>
+                                );
+                              })()}
+                            </>
+                          )}
                           <Button
                             variant="ghost"
                             size="sm"
-                            onClick={() => setLoadedReport(null)}
-                            className="text-blue-600 hover:bg-blue-100"
+                            onClick={() => {
+                              setLoadedReport(null);
+                              setLoadedReportMode(null);
+                              setEditedReportData(null);
+                            }}
+                            className={loadedReportMode === "edit" 
+                              ? "text-orange-600 hover:bg-orange-100" 
+                              : "text-blue-600 hover:bg-blue-100"
+                            }
                             data-testid="button-close-loaded-report"
                           >
                             <X className="w-4 h-4 mr-2" />
@@ -788,7 +931,7 @@ export default function PeopleAnalyzerPage() {
                                       <Select
                                         value={rating || "none"}
                                         onValueChange={(val) => handleRatingChange(entry.id, value.key, val)}
-                                        disabled={!!loadedReport}
+                                        disabled={loadedReport && loadedReportMode !== "edit"}
                                       >
                                         <SelectTrigger
                                           className={`w-12 h-10 mx-auto text-center font-bold text-lg border-0 shadow-none ${display.color}`}
@@ -823,7 +966,7 @@ export default function PeopleAnalyzerPage() {
                                   <Select
                                     value={entry.action || "none"}
                                     onValueChange={(val) => handleActionChange(entry.id, val)}
-                                    disabled={!!loadedReport}
+                                    disabled={loadedReport && loadedReportMode !== "edit"}
                                   >
                                     <SelectTrigger
                                       className={`w-20 h-10 mx-auto text-center font-semibold text-sm border ${actionDisplay.color}`}
@@ -936,54 +1079,80 @@ export default function PeopleAnalyzerPage() {
                               </div>
                             </div>
                             <div className="flex items-center gap-2">
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => {
-                                  setLoadedReport(report);
-                                  setActiveTab("analyzer");
-                                  toast({ title: `Loaded report: ${report.title}` });
-                                }}
-                                data-testid={`button-view-report-${report.id}`}
-                              >
-                                <Eye className="w-4 h-4 mr-2" />
-                                View
-                              </Button>
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => {
-                                  setEditingReport(report);
-                                  setEditReportTitle(report.title);
-                                  setEditReportDescription(report.description || "");
-                                  setShowEditReportDialog(true);
-                                }}
-                                data-testid={`button-edit-report-${report.id}`}
-                              >
-                                <Pencil className="w-4 h-4 mr-2" />
-                                Edit
-                              </Button>
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => {
-                                  setSelectedReportForDiscussion(report);
-                                  setShowStartDiscussionDialog(true);
-                                }}
-                                data-testid={`button-start-discussion-${report.id}`}
-                              >
-                                <MessageSquare className="w-4 h-4 mr-2" />
-                                Start 1-on-1
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                                onClick={() => deleteReportMutation.mutate(report.id)}
-                                data-testid={`button-delete-report-${report.id}`}
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </Button>
+                              {(() => {
+                                // Check if report is locked (has active/in-progress discussions)
+                                const hasActiveDiscussion = allDiscussions.some(
+                                  d => d.report?.id === report.id && (d.status === "pending" || d.status === "in_progress")
+                                );
+                                const isLocked = hasActiveDiscussion;
+                                
+                                return (
+                                  <>
+                                    <Button
+                                      variant="outline"
+                                      size="sm"
+                                      onClick={() => {
+                                        setLoadedReport(report);
+                                        setLoadedReportMode("view");
+                                        setEditedReportData(null);
+                                        setActiveTab("analyzer");
+                                        toast({ title: `Viewing report: ${report.title}` });
+                                      }}
+                                      data-testid={`button-view-report-${report.id}`}
+                                    >
+                                      <Eye className="w-4 h-4 mr-2" />
+                                      View
+                                    </Button>
+                                    {!isLocked && (
+                                      <Button
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() => {
+                                          // Load report in edit mode
+                                          setLoadedReport(report);
+                                          setLoadedReportMode("edit");
+                                          setEditedReportData({ ...report.reportData });
+                                          setActiveTab("analyzer");
+                                          toast({ title: `Editing report: ${report.title}` });
+                                        }}
+                                        data-testid={`button-edit-report-${report.id}`}
+                                      >
+                                        <Pencil className="w-4 h-4 mr-2" />
+                                        Edit
+                                      </Button>
+                                    )}
+                                    {isLocked && (
+                                      <div className="flex items-center gap-1 text-xs text-muted-foreground bg-muted px-2 py-1 rounded">
+                                        <Lock className="w-3 h-3" />
+                                        Locked
+                                      </div>
+                                    )}
+                                    <Button
+                                      variant="outline"
+                                      size="sm"
+                                      onClick={() => {
+                                        setSelectedReportForDiscussion(report);
+                                        setShowStartDiscussionDialog(true);
+                                      }}
+                                      data-testid={`button-start-discussion-${report.id}`}
+                                    >
+                                      <MessageSquare className="w-4 h-4 mr-2" />
+                                      Start 1-on-1
+                                    </Button>
+                                    {!isLocked && (
+                                      <Button
+                                        variant="ghost"
+                                        size="icon"
+                                        className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                                        onClick={() => deleteReportMutation.mutate(report.id)}
+                                        data-testid={`button-delete-report-${report.id}`}
+                                      >
+                                        <Trash2 className="w-4 h-4" />
+                                      </Button>
+                                    )}
+                                  </>
+                                );
+                              })()}
                             </div>
                           </div>
                         </CardContent>
