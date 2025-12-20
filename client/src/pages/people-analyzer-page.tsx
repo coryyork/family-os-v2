@@ -85,6 +85,7 @@ interface SavedReport {
   reportData: {
     entries: Array<{
       id: string;
+      userId?: string;
       name: string;
       position?: string;
       action?: string;
@@ -109,7 +110,6 @@ export default function PeopleAnalyzerPage() {
   const [reportDescription, setReportDescription] = useState("");
   const [showStartDiscussionDialog, setShowStartDiscussionDialog] = useState(false);
   const [selectedReportForDiscussion, setSelectedReportForDiscussion] = useState<SavedReport | null>(null);
-  const [discussionParticipantId, setDiscussionParticipantId] = useState("");
   const [discussionQuarter, setDiscussionQuarter] = useState("");
   const [activeTab, setActiveTab] = useState("analyzer");
   
@@ -201,7 +201,7 @@ export default function PeopleAnalyzerPage() {
   }, [loadedReport, loadedReportMode, editedReportData, entries, user?.companyId]);
 
   const addPersonMutation = useMutation({
-    mutationFn: async (data: { name: string; position?: string }) => {
+    mutationFn: async (data: { name: string; position?: string; userId?: string }) => {
       return apiRequest("POST", "/api/people-analyzer", data);
     },
     onSuccess: () => {
@@ -320,7 +320,7 @@ export default function PeopleAnalyzerPage() {
     },
   });
 
-  // Start quarterly discussion mutation
+  // Start quarterly discussion mutation (single)
   const startDiscussionMutation = useMutation({
     mutationFn: async (data: { reportId: string; participantId: string; quarter: string }) => {
       return apiRequest("POST", `/api/people-analyzer/reports/${data.reportId}/discussions`, {
@@ -343,6 +343,47 @@ export default function PeopleAnalyzerPage() {
     },
   });
 
+  // Batch start quarterly discussions mutation (for all users in report)
+  const batchStartDiscussionMutation = useMutation({
+    mutationFn: async (data: { reportId: string; quarter: string }) => {
+      return apiRequest("POST", `/api/people-analyzer/reports/${data.reportId}/batch-discussions`, {
+        quarter: data.quarter,
+      });
+    },
+    onSuccess: async (response: any) => {
+      await queryClient.invalidateQueries({ queryKey: ["/api/quarterly-discussions"] });
+      await queryClient.invalidateQueries({ queryKey: ["/api/quarterly-discussions/active"] });
+      await queryClient.invalidateQueries({ queryKey: ["/api/people-analyzer/reports"] });
+      setShowStartDiscussionDialog(false);
+      setSelectedReportForDiscussion(null);
+      setDiscussionQuarter("");
+      setActiveTab("discussions");
+      
+      const created = response?.summary?.created || 0;
+      const skipped = response?.summary?.skipped || 0;
+      
+      if (created > 0) {
+        const description = skipped > 0 
+          ? `${skipped} participant(s) were skipped (already have discussions or not linked).`
+          : "All participants will be notified to provide feedback.";
+        toast({ 
+          title: `Created ${created} 1-on-1 discussion${created > 1 ? 's' : ''}`, 
+          description
+        });
+      } else {
+        toast({ 
+          title: "No new discussions created", 
+          description: "All participants already have active discussions for this quarter.",
+          variant: "destructive"
+        });
+      }
+    },
+    onError: (error: any) => {
+      const message = error?.message || "Failed to start batch discussions";
+      toast({ title: message, variant: "destructive" });
+    },
+  });
+
   const handleAddPerson = () => {
     if (!selectedUserId) return;
     const selectedUser = companyUsers.find(u => u.id === selectedUserId);
@@ -351,6 +392,7 @@ export default function PeopleAnalyzerPage() {
     addPersonMutation.mutate({
       name: selectedUser.name,
       position: undefined,
+      userId: selectedUser.id,
     });
   };
 
@@ -481,6 +523,7 @@ export default function PeopleAnalyzerPage() {
     const reportData = {
       entries: entries.map(entry => ({
         id: entry.id,
+        userId: entry.userId || undefined,
         name: entry.name,
         position: entry.position || undefined,
         action: entry.action || undefined,
@@ -495,17 +538,6 @@ export default function PeopleAnalyzerPage() {
       title: reportTitle.trim(),
       description: reportDescription.trim(),
       reportData,
-    });
-  };
-
-  // Start a quarterly discussion from a report
-  const handleStartDiscussion = () => {
-    if (!selectedReportForDiscussion || !discussionParticipantId || !discussionQuarter) return;
-    
-    startDiscussionMutation.mutate({
-      reportId: selectedReportForDiscussion.id,
-      participantId: discussionParticipantId,
-      quarter: discussionQuarter,
     });
   };
 
@@ -1349,47 +1381,90 @@ export default function PeopleAnalyzerPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Start Quarterly Discussion Dialog */}
+      {/* Start Batch 1-on-1 Discussion Dialog */}
       <Dialog open={showStartDiscussionDialog} onOpenChange={(open) => {
         setShowStartDiscussionDialog(open);
         if (!open) {
           setSelectedReportForDiscussion(null);
-          setDiscussionParticipantId("");
           setDiscussionQuarter("");
         }
       }}>
-        <DialogContent>
+        <DialogContent className="max-w-lg">
           <DialogHeader>
-            <DialogTitle>Start Quarterly Discussion</DialogTitle>
+            <DialogTitle>Start 1-on-1 Discussions</DialogTitle>
             <DialogDescription>
-              Start a 1-on-1 feedback session. Both parties will evaluate themselves and each other.
+              Create discussions with all team members in this report. Each person will evaluate themselves and you.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">
             {selectedReportForDiscussion && (
-              <div className="p-3 bg-muted rounded-lg">
-                <div className="text-sm font-medium">{selectedReportForDiscussion.title}</div>
-                <div className="text-xs text-muted-foreground mt-1">
-                  {selectedReportForDiscussion.reportData.entries.length} people •{" "}
-                  {format(new Date(selectedReportForDiscussion.createdAt), "MMM d, yyyy")}
+              <>
+                <div className="p-3 bg-muted rounded-lg">
+                  <div className="text-sm font-medium">{selectedReportForDiscussion.title}</div>
+                  <div className="text-xs text-muted-foreground mt-1">
+                    {selectedReportForDiscussion.reportData.entries.length} people •{" "}
+                    {format(new Date(selectedReportForDiscussion.createdAt), "MMM d, yyyy")}
+                  </div>
                 </div>
-              </div>
+                
+                {/* Show who will receive discussions */}
+                {(() => {
+                  const entriesWithUserId = selectedReportForDiscussion.reportData.entries.filter(
+                    (e: any) => e.userId && e.userId !== user?.id
+                  );
+                  const entriesWithoutUserId = selectedReportForDiscussion.reportData.entries.filter(
+                    (e: any) => !e.userId || e.userId === user?.id
+                  );
+                  
+                  return (
+                    <div className="space-y-3">
+                      {entriesWithUserId.length > 0 && (
+                        <div>
+                          <div className="text-sm font-medium text-green-700 dark:text-green-400 mb-2 flex items-center gap-2">
+                            <CheckCircle2 className="w-4 h-4" />
+                            Will receive 1-on-1 ({entriesWithUserId.length})
+                          </div>
+                          <div className="flex flex-wrap gap-2">
+                            {entriesWithUserId.map((entry: any) => (
+                              <Badge key={entry.id} variant="secondary" className="bg-green-50 dark:bg-green-950 text-green-700 dark:text-green-300">
+                                {entry.name}
+                              </Badge>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                      
+                      {entriesWithoutUserId.length > 0 && (
+                        <div>
+                          <div className="text-sm font-medium text-muted-foreground mb-2 flex items-center gap-2">
+                            <AlertCircle className="w-4 h-4" />
+                            Not linked to user account ({entriesWithoutUserId.length})
+                          </div>
+                          <div className="flex flex-wrap gap-2">
+                            {entriesWithoutUserId.map((entry: any) => (
+                              <Badge key={entry.id} variant="outline" className="text-muted-foreground">
+                                {entry.name}
+                              </Badge>
+                            ))}
+                          </div>
+                          <div className="text-xs text-muted-foreground mt-2">
+                            Re-add these people from the team list to link their accounts.
+                          </div>
+                        </div>
+                      )}
+                      
+                      {entriesWithUserId.length === 0 && (
+                        <div className="p-3 bg-amber-50 dark:bg-amber-950 rounded-lg border border-amber-200 dark:border-amber-800">
+                          <div className="text-sm text-amber-700 dark:text-amber-300">
+                            No team members with linked accounts found. Re-add people from the team list to enable 1-on-1 discussions.
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+              </>
             )}
-            <div>
-              <label className="text-sm font-medium mb-2 block">Select Participant *</label>
-              <Select value={discussionParticipantId} onValueChange={setDiscussionParticipantId}>
-                <SelectTrigger data-testid="select-discussion-participant">
-                  <SelectValue placeholder="Choose a person..." />
-                </SelectTrigger>
-                <SelectContent>
-                  {companyUsers.filter(u => u.id !== user?.id).map((u) => (
-                    <SelectItem key={u.id} value={u.id}>
-                      {u.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
             <div>
               <label className="text-sm font-medium mb-2 block">Quarter *</label>
               <Select value={discussionQuarter} onValueChange={setDiscussionQuarter}>
@@ -1410,18 +1485,27 @@ export default function PeopleAnalyzerPage() {
             <Button variant="outline" onClick={() => {
               setShowStartDiscussionDialog(false);
               setSelectedReportForDiscussion(null);
-              setDiscussionParticipantId("");
               setDiscussionQuarter("");
             }}>
               Cancel
             </Button>
             <Button
-              onClick={handleStartDiscussion}
-              disabled={!discussionParticipantId || !discussionQuarter || startDiscussionMutation.isPending}
+              onClick={() => {
+                if (!selectedReportForDiscussion || !discussionQuarter) return;
+                batchStartDiscussionMutation.mutate({
+                  reportId: selectedReportForDiscussion.id,
+                  quarter: discussionQuarter,
+                });
+              }}
+              disabled={
+                !discussionQuarter || 
+                batchStartDiscussionMutation.isPending ||
+                !selectedReportForDiscussion?.reportData.entries.some((e: any) => e.userId && e.userId !== user?.id)
+              }
               className="bg-orange-500 hover:bg-orange-600"
               data-testid="button-confirm-start-discussion"
             >
-              {startDiscussionMutation.isPending ? "Starting..." : "Start Discussion"}
+              {batchStartDiscussionMutation.isPending ? "Starting..." : "Start All Discussions"}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -922,7 +922,7 @@ export function registerRoutes(app: Express): Server {
   app.post("/api/people-analyzer", requireAuth, async (req, res, next) => {
     try {
       const companyId = req.user!.companyId;
-      const { name, position } = req.body;
+      const { name, position, userId } = req.body;
       
       if (!name || typeof name !== "string") {
         return res.status(400).json({ message: "Name is required" });
@@ -931,6 +931,7 @@ export function registerRoutes(app: Express): Server {
       const [newEntry] = await db.insert(peopleAnalyzerEntries)
         .values({
           companyId,
+          userId: userId || null,
           name: name.trim(),
           position: position?.trim() || null,
         })
@@ -1306,6 +1307,112 @@ export function registerRoutes(app: Express): Server {
         .returning();
       
       res.status(201).json(discussion);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Batch start 1-on-1 discussions for all users in a report
+  app.post("/api/people-analyzer/reports/:reportId/batch-discussions", requireAuth, async (req, res, next) => {
+    try {
+      const { reportId } = req.params;
+      const companyId = req.user!.companyId;
+      const initiatorId = req.user!.id;
+      const { quarter, dueDate } = req.body;
+      
+      // Verify report exists and belongs to company
+      const [report] = await db.select()
+        .from(peopleAnalyzerReports)
+        .where(and(
+          eq(peopleAnalyzerReports.id, reportId),
+          eq(peopleAnalyzerReports.companyId, companyId)
+        ))
+        .limit(1);
+      
+      if (!report) {
+        return res.status(404).json({ message: "Report not found" });
+      }
+      
+      if (!quarter) {
+        return res.status(400).json({ message: "Quarter is required" });
+      }
+      
+      // Get all entries in the report that have a userId
+      const reportData = report.reportData as { entries: Array<{ id: string; userId?: string; name: string; position?: string; action?: string; ratings: Array<{ valueKey: string; rating: string }> }> };
+      const entriesWithUserId = reportData.entries.filter(e => e.userId && e.userId !== initiatorId);
+      const entriesWithoutUserId = reportData.entries.filter(e => !e.userId || e.userId === initiatorId);
+      
+      if (entriesWithUserId.length === 0) {
+        return res.status(400).json({ message: "No users with linked accounts found in this report" });
+      }
+      
+      // Check for existing active discussions for the same quarter to prevent duplicates
+      const existingDiscussions = await db.select()
+        .from(quarterlyDiscussions)
+        .where(and(
+          eq(quarterlyDiscussions.reportId, reportId),
+          eq(quarterlyDiscussions.quarter, quarter),
+          inArray(quarterlyDiscussions.status, ["pending", "in_progress"])
+        ));
+      
+      const existingParticipantIds = new Set(existingDiscussions.map(d => d.participantId));
+      
+      // Find the initiator's entry in the report (for snapshotReportData)
+      const initiatorEntry = reportData.entries.find(e => e.userId === initiatorId);
+      
+      // Create discussions for each user (skip duplicates)
+      const createdDiscussions = [];
+      const skippedUsers: Array<{ name: string; reason: string }> = [];
+      
+      for (const entry of entriesWithUserId) {
+        // Skip if a discussion already exists for this participant in this quarter
+        if (existingParticipantIds.has(entry.userId!)) {
+          skippedUsers.push({ name: entry.name, reason: "Discussion already exists for this quarter" });
+          continue;
+        }
+        
+        // Create 2-person snapshot: initiator + this participant
+        const snapshotEntries = [entry];
+        if (initiatorEntry) {
+          snapshotEntries.unshift(initiatorEntry);
+        }
+        
+        const snapshotReportData = { entries: snapshotEntries };
+        
+        const [discussion] = await db.insert(quarterlyDiscussions)
+          .values({
+            reportId,
+            initiatorId,
+            participantId: entry.userId!,
+            quarter,
+            dueDate: dueDate ? new Date(dueDate) : null,
+            status: "pending",
+            snapshotReportData,
+          })
+          .returning();
+        
+        createdDiscussions.push(discussion);
+      }
+      
+      // Add entries without userId to skipped list
+      for (const entry of entriesWithoutUserId) {
+        if (entry.userId !== initiatorId) {
+          skippedUsers.push({ name: entry.name, reason: "Not linked to user account" });
+        }
+      }
+      
+      res.status(201).json({ 
+        message: createdDiscussions.length > 0 
+          ? `Created ${createdDiscussions.length} discussions` 
+          : "No new discussions created",
+        discussions: createdDiscussions,
+        skipped: skippedUsers,
+        summary: {
+          created: createdDiscussions.length,
+          skipped: skippedUsers.length,
+          total: entriesWithUserId.length + entriesWithoutUserId.length - 1 // minus initiator
+        }
+      });
     } catch (error) {
       next(error);
     }

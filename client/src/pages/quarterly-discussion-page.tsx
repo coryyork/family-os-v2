@@ -58,6 +58,7 @@ interface DiscussionDetails {
     reportData: {
       entries: Array<{
         id: string;
+        userId?: string;
         name: string;
         position?: string;
         action?: string;
@@ -65,6 +66,16 @@ interface DiscussionDetails {
       }>;
     };
   } | null;
+  snapshotReportData?: {
+    entries: Array<{
+      id: string;
+      userId?: string;
+      name: string;
+      position?: string;
+      action?: string;
+      ratings: Array<{ valueKey: string; rating: string }>;
+    }>;
+  };
   feedback: DiscussionFeedback[];
   isInitiator: boolean;
 }
@@ -288,6 +299,88 @@ export default function QuarterlyDiscussionPage() {
                 </div>
               </div>
             </div>
+
+            {/* Mini-Analyzer Context Card */}
+            {discussion.snapshotReportData && discussion.snapshotReportData.entries.length > 0 && (
+              <Card className="mb-6 border-blue-200 dark:border-blue-800">
+                <CardHeader className="pb-3">
+                  <CardTitle className="flex items-center gap-2 text-base">
+                    <Users className="w-5 h-5 text-blue-600" />
+                    Discussion Context
+                  </CardTitle>
+                  <CardDescription>
+                    Current ratings for this 1-on-1 discussion
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="border-b">
+                          <th className="text-left font-medium py-2 px-3 min-w-[120px]">Person</th>
+                          {gwcValues.map((gwc) => (
+                            <th key={gwc.key} className="text-center font-medium py-2 px-2 min-w-[60px]">
+                              {gwc.label}
+                            </th>
+                          ))}
+                          <th className="text-center font-medium py-2 px-2 min-w-[70px]">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {discussion.snapshotReportData.entries.map((entry) => {
+                          const isCurrentUser = entry.userId === user?.id;
+                          return (
+                            <tr 
+                              key={entry.id} 
+                              className={`border-b last:border-b-0 ${isCurrentUser ? 'bg-blue-50/50 dark:bg-blue-950/30' : ''}`}
+                            >
+                              <td className="py-2 px-3">
+                                <div className="flex items-center gap-2">
+                                  <span className="font-medium">{entry.name}</span>
+                                  {isCurrentUser && (
+                                    <Badge variant="outline" className="text-xs bg-blue-100 text-blue-700 border-blue-200">
+                                      You
+                                    </Badge>
+                                  )}
+                                </div>
+                                {entry.position && (
+                                  <div className="text-xs text-muted-foreground">{entry.position}</div>
+                                )}
+                              </td>
+                              {gwcValues.map((gwc) => {
+                                const rating = entry.ratings?.find((r) => r.valueKey === gwc.key);
+                                const display = getRatingDisplay(rating?.rating);
+                                return (
+                                  <td key={gwc.key} className="text-center py-2 px-2">
+                                    <span className={`font-bold ${display.color}`}>{display.text}</span>
+                                  </td>
+                                );
+                              })}
+                              <td className="text-center py-2 px-2">
+                                {entry.action ? (
+                                  <Badge 
+                                    variant="outline" 
+                                    className={
+                                      entry.action === 'keep' ? 'bg-green-50 text-green-700 border-green-200' :
+                                      entry.action === 'coach' ? 'bg-amber-50 text-amber-700 border-amber-200' :
+                                      'bg-red-50 text-red-700 border-red-200'
+                                    }
+                                  >
+                                    {entry.action.charAt(0).toUpperCase() + entry.action.slice(1)}
+                                  </Badge>
+                                ) : (
+                                  <span className="text-muted-foreground">-</span>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
 
             {isCompleted ? (
               <Card className="mb-6">
