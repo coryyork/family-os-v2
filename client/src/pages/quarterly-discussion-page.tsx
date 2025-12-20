@@ -84,9 +84,18 @@ interface DiscussionDetails {
   isInitiator: boolean;
 }
 
-interface CompanyValue {
+interface CoreValue {
   id: string;
-  name: string;
+  title: string;
+  description?: string;
+}
+
+interface MissionVisionValues {
+  id: string;
+  companyId: string;
+  mission: string | null;
+  vision: string | null;
+  coreValues: CoreValue[];
 }
 
 const ratingOptions = [
@@ -119,9 +128,9 @@ export default function QuarterlyDiscussionPage() {
     enabled: !!discussionId,
   });
 
-  // Fetch company values to display all value columns in the evaluation
-  const { data: companyValues } = useQuery<CompanyValue[]>({
-    queryKey: ["/api/company-values"],
+  // Fetch mission-vision-values to get core values for display
+  const { data: mvv } = useQuery<MissionVisionValues>({
+    queryKey: ["/api/mission-vision-values"],
   });
 
   // Mutation to reveal evaluation data to participant
@@ -174,7 +183,7 @@ export default function QuarterlyDiscussionPage() {
       : discussion.initiator;
   }, [discussion, user]);
 
-  // Build all value columns from snapshot data (company values + GWC)
+  // Build all value columns from snapshot data (core values + GWC)
   const allValueColumns = useMemo(() => {
     if (!discussion?.snapshotReportData?.entries?.[0]?.ratings) return [...gwcValues];
     
@@ -184,16 +193,17 @@ export default function QuarterlyDiscussionPage() {
       entry.ratings?.forEach(r => allKeys.add(r.valueKey));
     });
     
-    // Build column definitions: company values first, then GWC
+    // Build column definitions: core values first, then GWC
     const columns: Array<{ key: string; label: string }> = [];
     
-    // Add company values (non-GWC keys)
+    // Add core values (non-GWC keys) in the order they appear in the snapshot
+    const coreValues = mvv?.coreValues || [];
     allKeys.forEach(key => {
       if (!gwcValues.some(g => g.key === key)) {
-        const companyValue = companyValues?.find(v => v.id === key);
+        const coreValue = coreValues.find(v => v.id === key);
         columns.push({
           key,
-          label: companyValue?.name || key,
+          label: coreValue?.title || key,
         });
       }
     });
@@ -206,7 +216,7 @@ export default function QuarterlyDiscussionPage() {
     });
     
     return columns;
-  }, [discussion, companyValues]);
+  }, [discussion, mvv]);
 
   // Check if data is revealed (initiator always sees it, participant only after reveal)
   const canSeeEvaluationData = useMemo(() => {
