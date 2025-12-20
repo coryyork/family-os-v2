@@ -27,6 +27,9 @@ import {
   Send,
   Star,
   Users,
+  Eye,
+  EyeOff,
+  Lock,
 } from "lucide-react";
 
 interface DiscussionFeedback {
@@ -49,6 +52,7 @@ interface DiscussionDetails {
   dueDate: string | null;
   createdAt: string;
   completedAt: string | null;
+  dataRevealedAt: string | null;
   initiator: { id: string; name: string; avatarUrl: string | null };
   participant: { id: string; name: string; avatarUrl: string | null };
   report: {
@@ -80,6 +84,11 @@ interface DiscussionDetails {
   isInitiator: boolean;
 }
 
+interface CompanyValue {
+  id: string;
+  name: string;
+}
+
 const ratingOptions = [
   { value: "plus", label: "+", color: "text-green-600" },
   { value: "plus_minus", label: "+/-", color: "text-amber-600" },
@@ -108,6 +117,25 @@ export default function QuarterlyDiscussionPage() {
   const { data: discussion, isLoading } = useQuery<DiscussionDetails>({
     queryKey: [`/api/quarterly-discussions/${discussionId}`],
     enabled: !!discussionId,
+  });
+
+  // Fetch company values to display all value columns in the evaluation
+  const { data: companyValues } = useQuery<CompanyValue[]>({
+    queryKey: ["/api/company-values"],
+  });
+
+  // Mutation to reveal evaluation data to participant
+  const revealDataMutation = useMutation({
+    mutationFn: async () => {
+      return apiRequest("POST", `/api/quarterly-discussions/${discussionId}/reveal`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/quarterly-discussions/${discussionId}`] });
+      toast({ title: "Evaluation data revealed", description: "The participant can now see the evaluation data" });
+    },
+    onError: () => {
+      toast({ title: "Failed to reveal data", variant: "destructive" });
+    },
   });
 
   const submitFeedbackMutation = useMutation({
@@ -144,6 +172,49 @@ export default function QuarterlyDiscussionPage() {
     return discussion.initiator?.id === user.id
       ? discussion.participant
       : discussion.initiator;
+  }, [discussion, user]);
+
+  // Build all value columns from snapshot data (company values + GWC)
+  const allValueColumns = useMemo(() => {
+    if (!discussion?.snapshotReportData?.entries?.[0]?.ratings) return [...gwcValues];
+    
+    // Get all unique value keys from the snapshot data
+    const allKeys = new Set<string>();
+    discussion.snapshotReportData.entries.forEach(entry => {
+      entry.ratings?.forEach(r => allKeys.add(r.valueKey));
+    });
+    
+    // Build column definitions: company values first, then GWC
+    const columns: Array<{ key: string; label: string }> = [];
+    
+    // Add company values (non-GWC keys)
+    allKeys.forEach(key => {
+      if (!gwcValues.some(g => g.key === key)) {
+        const companyValue = companyValues?.find(v => v.id === key);
+        columns.push({
+          key,
+          label: companyValue?.name || key,
+        });
+      }
+    });
+    
+    // Add GWC values at the end
+    gwcValues.forEach(g => {
+      if (allKeys.has(g.key)) {
+        columns.push({ key: g.key, label: g.label });
+      }
+    });
+    
+    return columns;
+  }, [discussion, companyValues]);
+
+  // Check if data is revealed (initiator always sees it, participant only after reveal)
+  const canSeeEvaluationData = useMemo(() => {
+    if (!discussion || !user) return false;
+    // Initiator always sees the data
+    if (discussion.isInitiator) return true;
+    // Participant sees after reveal
+    return !!discussion.dataRevealedAt;
   }, [discussion, user]);
 
   const handleSubmitSelfAssessment = () => {
@@ -300,84 +371,144 @@ export default function QuarterlyDiscussionPage() {
               </div>
             </div>
 
-            {/* Mini-Analyzer Context Card */}
+            {/* Initial Evaluation Context Card */}
             {discussion.snapshotReportData && discussion.snapshotReportData.entries.length > 0 && (
               <Card className="mb-6 border-blue-200 dark:border-blue-800">
                 <CardHeader className="pb-3">
                   <CardTitle className="flex items-center gap-2 text-base">
                     <Users className="w-5 h-5 text-blue-600" />
-                    Discussion Context
+                    Initial Evaluation by {discussion.initiator?.name}
                   </CardTitle>
                   <CardDescription>
-                    Current ratings for this 1-on-1 discussion
+                    {canSeeEvaluationData 
+                      ? "Evaluation ratings from the People Analyzer report"
+                      : "This evaluation will be revealed during the 1-on-1 meeting"
+                    }
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
-                      <thead>
-                        <tr className="border-b">
-                          <th className="text-left font-medium py-2 px-3 min-w-[120px]">Person</th>
-                          {gwcValues.map((gwc) => (
-                            <th key={gwc.key} className="text-center font-medium py-2 px-2 min-w-[60px]">
-                              {gwc.label}
-                            </th>
-                          ))}
-                          <th className="text-center font-medium py-2 px-2 min-w-[70px]">Action</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {discussion.snapshotReportData.entries.map((entry) => {
-                          const isCurrentUser = entry.userId === user?.id;
-                          return (
-                            <tr 
-                              key={entry.id} 
-                              className={`border-b last:border-b-0 ${isCurrentUser ? 'bg-blue-50/50 dark:bg-blue-950/30' : ''}`}
-                            >
-                              <td className="py-2 px-3">
-                                <div className="flex items-center gap-2">
-                                  <span className="font-medium">{entry.name}</span>
-                                  {isCurrentUser && (
-                                    <Badge variant="outline" className="text-xs bg-blue-100 text-blue-700 border-blue-200">
-                                      You
-                                    </Badge>
-                                  )}
-                                </div>
-                                {entry.position && (
-                                  <div className="text-xs text-muted-foreground">{entry.position}</div>
-                                )}
-                              </td>
-                              {gwcValues.map((gwc) => {
-                                const rating = entry.ratings?.find((r) => r.valueKey === gwc.key);
-                                const display = getRatingDisplay(rating?.rating);
-                                return (
-                                  <td key={gwc.key} className="text-center py-2 px-2">
-                                    <span className={`font-bold ${display.color}`}>{display.text}</span>
-                                  </td>
-                                );
-                              })}
-                              <td className="text-center py-2 px-2">
-                                {entry.action ? (
-                                  <Badge 
-                                    variant="outline" 
-                                    className={
-                                      entry.action === 'keep' ? 'bg-green-50 text-green-700 border-green-200' :
-                                      entry.action === 'coach' ? 'bg-amber-50 text-amber-700 border-amber-200' :
-                                      'bg-red-50 text-red-700 border-red-200'
-                                    }
-                                  >
-                                    {entry.action.charAt(0).toUpperCase() + entry.action.slice(1)}
-                                  </Badge>
-                                ) : (
-                                  <span className="text-muted-foreground">-</span>
-                                )}
-                              </td>
+                  {canSeeEvaluationData ? (
+                    <>
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-sm">
+                          <thead>
+                            <tr className="border-b">
+                              <th className="text-left font-medium py-2 px-3 min-w-[120px]">Person</th>
+                              {allValueColumns.map((col) => (
+                                <th key={col.key} className="text-center font-medium py-2 px-2 min-w-[60px]">
+                                  {col.label}
+                                </th>
+                              ))}
+                              <th className="text-center font-medium py-2 px-2 min-w-[70px]">Action</th>
                             </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
+                          </thead>
+                          <tbody>
+                            {discussion.snapshotReportData.entries.map((entry) => {
+                              const isCurrentUser = entry.userId === user?.id;
+                              return (
+                                <tr 
+                                  key={entry.id} 
+                                  className={`border-b last:border-b-0 ${isCurrentUser ? 'bg-blue-50/50 dark:bg-blue-950/30' : ''}`}
+                                >
+                                  <td className="py-2 px-3">
+                                    <div className="flex items-center gap-2">
+                                      <span className="font-medium">{entry.name}</span>
+                                      {isCurrentUser && (
+                                        <Badge variant="outline" className="text-xs bg-blue-100 text-blue-700 border-blue-200">
+                                          You
+                                        </Badge>
+                                      )}
+                                    </div>
+                                    {entry.position && (
+                                      <div className="text-xs text-muted-foreground">{entry.position}</div>
+                                    )}
+                                  </td>
+                                  {allValueColumns.map((col) => {
+                                    const rating = entry.ratings?.find((r) => r.valueKey === col.key);
+                                    const display = getRatingDisplay(rating?.rating);
+                                    return (
+                                      <td key={col.key} className="text-center py-2 px-2">
+                                        <span className={`font-bold ${display.color}`}>{display.text}</span>
+                                      </td>
+                                    );
+                                  })}
+                                  <td className="text-center py-2 px-2">
+                                    {entry.action ? (
+                                      <Badge 
+                                        variant="outline" 
+                                        className={
+                                          entry.action === 'keep' ? 'bg-green-50 text-green-700 border-green-200' :
+                                          entry.action === 'coach' ? 'bg-amber-50 text-amber-700 border-amber-200' :
+                                          'bg-red-50 text-red-700 border-red-200'
+                                        }
+                                      >
+                                        {entry.action.charAt(0).toUpperCase() + entry.action.slice(1)}
+                                      </Badge>
+                                    ) : (
+                                      <span className="text-muted-foreground">-</span>
+                                    )}
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                      
+                      {/* Reveal button for initiator if not yet revealed */}
+                      {discussion.isInitiator && !discussion.dataRevealedAt && (
+                        <div className="mt-4 pt-4 border-t">
+                          <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                              <EyeOff className="w-4 h-4" />
+                              <span>{discussion.participant?.name} cannot see this evaluation yet</span>
+                            </div>
+                            <Button
+                              onClick={() => revealDataMutation.mutate()}
+                              disabled={revealDataMutation.isPending}
+                              variant="outline"
+                              className="border-blue-300 text-blue-700 hover:bg-blue-50"
+                              data-testid="button-reveal-data"
+                            >
+                              {revealDataMutation.isPending ? (
+                                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                              ) : (
+                                <Eye className="w-4 h-4 mr-2" />
+                              )}
+                              Reveal to {discussion.participant?.name}
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+                      
+                      {/* Show revealed status */}
+                      {discussion.dataRevealedAt && (
+                        <div className="mt-4 pt-4 border-t">
+                          <div className="flex items-center gap-2 text-sm text-green-600">
+                            <Eye className="w-4 h-4" />
+                            <span>
+                              Revealed to {discussion.participant?.name} on{" "}
+                              {format(new Date(discussion.dataRevealedAt), "MMM d, yyyy 'at' h:mm a")}
+                            </span>
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    /* Greyed out state for participant before reveal */
+                    <div className="relative">
+                      <div className="bg-muted/50 rounded-lg p-8 text-center">
+                        <Lock className="w-12 h-12 mx-auto mb-4 text-muted-foreground/50" />
+                        <h3 className="font-semibold text-lg text-muted-foreground mb-2">
+                          Waiting to see during 1-on-1 meeting
+                        </h3>
+                        <p className="text-sm text-muted-foreground max-w-md mx-auto">
+                          {discussion.initiator?.name} will reveal the evaluation data during your discussion.
+                          You can still complete your self-assessment and feedback below.
+                        </p>
+                      </div>
+                    </div>
+                  )}
                 </CardContent>
               </Card>
             )}

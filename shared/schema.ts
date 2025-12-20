@@ -2674,6 +2674,7 @@ export const quarterlyDiscussions = pgTable("quarterly_discussions", {
       ratings: Array<{ valueKey: string; rating: string }>;
     }>;
   }>(), // 2-person mini-report snapshot (initiator + participant)
+  dataRevealedAt: timestamp("data_revealed_at"), // When initiator revealed the data to participant
   createdAt: timestamp("created_at").defaultNow(),
   completedAt: timestamp("completed_at"),
 });

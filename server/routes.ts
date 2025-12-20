@@ -1787,6 +1787,44 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Reveal discussion data to participant (initiator only)
+  app.post("/api/quarterly-discussions/:discussionId/reveal", requireAuth, async (req, res, next) => {
+    try {
+      const { discussionId } = req.params;
+      const userId = req.user!.id;
+      
+      // Get discussion
+      const [discussion] = await db.select()
+        .from(quarterlyDiscussions)
+        .where(eq(quarterlyDiscussions.id, discussionId))
+        .limit(1);
+      
+      if (!discussion) {
+        return res.status(404).json({ message: "Discussion not found" });
+      }
+      
+      // Only initiator can reveal the data
+      if (discussion.initiatorId !== userId) {
+        return res.status(403).json({ message: "Only the initiator can reveal the evaluation data" });
+      }
+      
+      // Check if already revealed
+      if (discussion.dataRevealedAt) {
+        return res.status(400).json({ message: "Data has already been revealed" });
+      }
+      
+      // Reveal the data
+      const [updated] = await db.update(quarterlyDiscussions)
+        .set({ dataRevealedAt: new Date() })
+        .where(eq(quarterlyDiscussions.id, discussionId))
+        .returning();
+      
+      res.json(updated);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Teams - filtered by user's currently active company for multi-org isolation
   // Company admins see ALL teams in the organization
   app.get("/api/teams", requireAuth, async (req, res, next) => {
