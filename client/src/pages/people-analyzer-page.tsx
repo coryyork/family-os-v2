@@ -1576,6 +1576,7 @@ export default function PeopleAnalyzerPage() {
                       <Checkbox
                         checked={selectedUserIds.has(u.id)}
                         onCheckedChange={() => toggleUserSelection(u.id)}
+                        onClick={(e) => e.stopPropagation()}
                         data-testid={`checkbox-user-${u.id}`}
                       />
                       <span className="text-sm">{u.name}</span>
