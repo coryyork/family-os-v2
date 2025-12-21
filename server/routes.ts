@@ -8,7 +8,7 @@ import { setupAuth } from "./auth";
 import { storage } from "./storage";
 import { db } from "./db";
 import { eq, and, inArray, ne, desc, sql, or } from "drizzle-orm";
-import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, delegateIssueSchema, sendBackIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema, updateOrgChartSeatSchema, updateOrgChartRoleSchema, insertAIKnowledgeItemSchema, insertAIKnowledgeFileSchema, insertAISettingsSchema, insertAIConversationSchema, insertMeetingTypeSchema, insertMeetingSchema, insertMeetingSessionSchema, insertMeetingAttendeeSchema, insertVisionMapSchema, visionMaps, visionAnnuals, visionQuarterlies, visionAnnualGoalSlots, visionQuarterlyGoalSlots, insertProcessMapSchema, insertProcessStageSchema, insertRoomSchema, insertRecordingSchema, User, issues, teams, meetings, meetingAttendees, meetingSessions, todos, todoComments, todoActivities, goals, goalTeams, goalMilestones, dailyPulseReports, scorecardEntries, scorecardLineItems, timeEntries, processMaps, processStages, teamMembers, aiKnowledgeItems, dashboardPreferences, aiSettings, users, companies, rooms, recordings, todoIceIdeas, peopleAnalyzerEntries, peopleAnalyzerRatings, userCompanies, quizQuestions, peopleAnalyzerReports, quarterlyDiscussions, quarterlyDiscussionFeedback } from "@shared/schema";
+import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, delegateIssueSchema, sendBackIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema, updateOrgChartSeatSchema, updateOrgChartRoleSchema, insertAIKnowledgeItemSchema, insertAIKnowledgeFileSchema, insertAISettingsSchema, insertAIConversationSchema, insertMeetingTypeSchema, insertMeetingSchema, insertMeetingSessionSchema, insertMeetingAttendeeSchema, insertVisionMapSchema, visionMaps, visionAnnuals, visionQuarterlies, visionAnnualGoalSlots, visionQuarterlyGoalSlots, insertProcessMapSchema, insertProcessStageSchema, insertRoomSchema, insertRecordingSchema, User, issues, teams, meetings, meetingAttendees, meetingSessions, todos, todoComments, todoActivities, goals, goalTeams, goalMilestones, dailyPulseReports, scorecardEntries, scorecardLineItems, timeEntries, processMaps, processStages, teamMembers, aiKnowledgeItems, dashboardPreferences, aiSettings, users, companies, rooms, recordings, todoIceIdeas, peopleAnalyzerEntries, peopleAnalyzerRatings, userCompanies, quizQuestions, peopleAnalyzerReports, quarterlyDiscussions, quarterlyDiscussionFeedback, warGamePlayerCountries, warGameOrders, warGameResourceAwards } from "@shared/schema";
 import { createDailyRoom, deleteDailyRoom, getDailyRoom, testDailyApiKey, DailyAPIError, startRecording, stopRecording, getRecording, getRecordingAccessLink, updateDailyRoom } from "./daily";
 import { z } from "zod";
 import { scrypt, randomBytes, timingSafeEqual, createHmac } from "crypto";
@@ -48,6 +48,7 @@ import {
   getPassTypeIdentifier 
 } from "./wallet-pass-service";
 import { getTeamGoalAnalytics, getGoalAnalysis, generateTeamGoalAISummary, generateGoalAIAnalysis } from "./goal-analytics";
+import * as warGameEngine from "./war-game-engine";
 
 const scryptAsync = promisify(scrypt);
 
@@ -16977,6 +16978,291 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
       res.json({ success: true });
     } catch (error) {
       console.error("Error deleting personal event:", error);
+      next(error);
+    }
+  });
+
+  // ============ World at Work - War Game ============
+  
+  // Get or create current season for user's company
+  app.get("/api/war-game/season", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      if (!user.companyId) {
+        return res.status(400).json({ error: "User must belong to a company" });
+      }
+      
+      // Initialize territories if needed
+      await warGameEngine.initializeTerritoriesForCompany(user.companyId);
+      
+      const season = await warGameEngine.getOrCreateCurrentSeason(user.companyId);
+      res.json(season);
+    } catch (error) {
+      console.error("Error fetching war game season:", error);
+      next(error);
+    }
+  });
+  
+  // Get player's country for current season
+  app.get("/api/war-game/player", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      if (!user.companyId) {
+        return res.status(400).json({ error: "User must belong to a company" });
+      }
+      
+      const season = await warGameEngine.getOrCreateCurrentSeason(user.companyId);
+      const playerCountry = await warGameEngine.getOrCreatePlayerCountry(season.id, user.id);
+      res.json(playerCountry);
+    } catch (error) {
+      console.error("Error fetching player country:", error);
+      next(error);
+    }
+  });
+  
+  // Set player's country name
+  app.patch("/api/war-game/player/name", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const { countryName } = req.body;
+      
+      if (!user.companyId) {
+        return res.status(400).json({ error: "User must belong to a company" });
+      }
+      
+      if (!countryName || typeof countryName !== "string") {
+        return res.status(400).json({ error: "Country name required" });
+      }
+      
+      const season = await warGameEngine.getOrCreateCurrentSeason(user.companyId);
+      
+      // Update country name
+      const [updated] = await db
+        .update(warGamePlayerCountries)
+        .set({ countryName })
+        .where(
+          and(
+            eq(warGamePlayerCountries.seasonId, season.id),
+            eq(warGamePlayerCountries.userId, user.id)
+          )
+        )
+        .returning();
+      
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating country name:", error);
+      next(error);
+    }
+  });
+  
+  // Get map state for current season
+  app.get("/api/war-game/map", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      if (!user.companyId) {
+        return res.status(400).json({ error: "User must belong to a company" });
+      }
+      
+      const season = await warGameEngine.getOrCreateCurrentSeason(user.companyId);
+      const mapState = await warGameEngine.getMapState(season.id);
+      res.json(mapState);
+    } catch (error) {
+      console.error("Error fetching map state:", error);
+      next(error);
+    }
+  });
+  
+  // Claim a territory (first-come-first-serve at season start)
+  app.post("/api/war-game/claim-territory", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const { territoryId } = req.body;
+      
+      if (!user.companyId) {
+        return res.status(400).json({ error: "User must belong to a company" });
+      }
+      
+      if (!territoryId) {
+        return res.status(400).json({ error: "Territory ID required" });
+      }
+      
+      const season = await warGameEngine.getOrCreateCurrentSeason(user.companyId);
+      
+      if (season.status !== "active") {
+        return res.status(400).json({ error: "Season is not active" });
+      }
+      
+      const result = await warGameEngine.claimTerritory(season.id, user.id, territoryId);
+      
+      if (!result.success) {
+        return res.status(400).json({ error: result.message });
+      }
+      
+      res.json(result);
+    } catch (error) {
+      console.error("Error claiming territory:", error);
+      next(error);
+    }
+  });
+  
+  // Create an order (reinforce, attack, support)
+  app.post("/api/war-game/orders", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const { orderType, sourceTerritoryId, targetTerritoryId, targetUserId, troopsCommitted } = req.body;
+      
+      if (!user.companyId) {
+        return res.status(400).json({ error: "User must belong to a company" });
+      }
+      
+      if (!orderType || !["reinforce", "attack", "support"].includes(orderType)) {
+        return res.status(400).json({ error: "Valid order type required (reinforce, attack, support)" });
+      }
+      
+      const season = await warGameEngine.getOrCreateCurrentSeason(user.companyId);
+      
+      if (season.status !== "active") {
+        return res.status(400).json({ error: "Season is not active" });
+      }
+      
+      // Ensure player has a country
+      await warGameEngine.getOrCreatePlayerCountry(season.id, user.id);
+      
+      // Create the order
+      const [order] = await db
+        .insert(warGameOrders)
+        .values({
+          seasonId: season.id,
+          userId: user.id,
+          orderType,
+          sourceTerritoryId: sourceTerritoryId || null,
+          targetTerritoryId: targetTerritoryId || null,
+          targetUserId: targetUserId || null,
+          troopsCommitted: troopsCommitted || 0,
+        })
+        .returning();
+      
+      // Process the order immediately
+      const result = await warGameEngine.processOrder(order.id);
+      
+      // Get updated order with result
+      const [processedOrder] = await db
+        .select()
+        .from(warGameOrders)
+        .where(eq(warGameOrders.id, order.id));
+      
+      res.json({
+        order: processedOrder,
+        result,
+      });
+    } catch (error) {
+      console.error("Error creating order:", error);
+      next(error);
+    }
+  });
+  
+  // Get order history for current season
+  app.get("/api/war-game/orders", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      
+      if (!user.companyId) {
+        return res.status(400).json({ error: "User must belong to a company" });
+      }
+      
+      const season = await warGameEngine.getOrCreateCurrentSeason(user.companyId);
+      
+      const orders = await db
+        .select()
+        .from(warGameOrders)
+        .where(
+          and(
+            eq(warGameOrders.seasonId, season.id),
+            eq(warGameOrders.userId, user.id)
+          )
+        )
+        .orderBy(desc(warGameOrders.createdAt))
+        .limit(50);
+      
+      res.json(orders);
+    } catch (error) {
+      console.error("Error fetching orders:", error);
+      next(error);
+    }
+  });
+  
+  // Get leaderboard for current season
+  app.get("/api/war-game/leaderboard", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      
+      if (!user.companyId) {
+        return res.status(400).json({ error: "User must belong to a company" });
+      }
+      
+      const season = await warGameEngine.getOrCreateCurrentSeason(user.companyId);
+      const leaderboard = await warGameEngine.getSeasonLeaderboard(season.id);
+      res.json(leaderboard);
+    } catch (error) {
+      console.error("Error fetching leaderboard:", error);
+      next(error);
+    }
+  });
+  
+  // Get battle history for current season
+  app.get("/api/war-game/battles", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      
+      if (!user.companyId) {
+        return res.status(400).json({ error: "User must belong to a company" });
+      }
+      
+      const season = await warGameEngine.getOrCreateCurrentSeason(user.companyId);
+      const battles = await warGameEngine.getBattleHistory(season.id, 50);
+      res.json(battles);
+    } catch (error) {
+      console.error("Error fetching battle history:", error);
+      next(error);
+    }
+  });
+  
+  // Get resource awards history
+  app.get("/api/war-game/resource-awards", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      
+      if (!user.companyId) {
+        return res.status(400).json({ error: "User must belong to a company" });
+      }
+      
+      const season = await warGameEngine.getOrCreateCurrentSeason(user.companyId);
+      
+      const awards = await db
+        .select()
+        .from(warGameResourceAwards)
+        .where(
+          and(
+            eq(warGameResourceAwards.seasonId, season.id),
+            eq(warGameResourceAwards.userId, user.id)
+          )
+        )
+        .orderBy(desc(warGameResourceAwards.createdAt))
+        .limit(50);
+      
+      res.json(awards);
+    } catch (error) {
+      console.error("Error fetching resource awards:", error);
+      next(error);
+    }
+  });
+  
+  // Get game configuration (public)
+  app.get("/api/war-game/config", requireAuth, async (req, res, next) => {
+    try {
+      res.json(warGameEngine.WAR_GAME_CONFIG);
+    } catch (error) {
+      console.error("Error fetching game config:", error);
       next(error);
     }
   });
