@@ -17046,8 +17046,15 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
         return res.status(400).json({ error: "User must belong to a company" });
       }
       
-      // Initialize territories if needed
-      await warGameEngine.initializeTerritoriesForCompany(user.companyId);
+      // Get user count for this company to scale territory generation
+      const companyUsers = await db
+        .select({ id: userCompanies.userId })
+        .from(userCompanies)
+        .where(eq(userCompanies.companyId, user.companyId));
+      const userCount = companyUsers.length;
+      
+      // Initialize territories with dynamic count based on users
+      await warGameEngine.initializeTerritoriesForCompany(user.companyId, userCount);
       
       const season = await warGameEngine.getOrCreateCurrentSeason(user.companyId);
       res.json(season);

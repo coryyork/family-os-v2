@@ -27,7 +27,7 @@ import {
   type InsertWarGameResourceAward,
 } from "@shared/schema";
 import { eq, and, desc, asc, isNull, sql, inArray } from "drizzle-orm";
-import { TERRITORIES, CONTINENTS } from "@shared/war-game-map-config";
+import { getOrGenerateTerritories } from "./war-game-land-generator";
 
 // =============================================
 // CONFIGURATION CONSTANTS
@@ -191,73 +191,16 @@ export async function getOrCreateAnnualSeason(companyId: string, year: number) {
 }
 
 // =============================================
-// TERRITORY INITIALIZATION
+// TERRITORY INITIALIZATION (Dynamic Generation)
 // =============================================
 
-export async function initializeTerritoriesForCompany(companyId: string): Promise<WarGameTerritory[]> {
-  // Check if territories already exist
-  const existing = await db
-    .select()
-    .from(warGameTerritories)
-    .where(eq(warGameTerritories.companyId, companyId));
-  
-  // If we have the old 10-territory setup, migrate to 150 territories
-  const expectedTerritoryCount = TERRITORIES.length;
-  if (existing.length > 0 && existing.length < expectedTerritoryCount) {
-    console.log(`🔄 Migrating territories from ${existing.length} to ${expectedTerritoryCount}...`);
-    
-    // Get territory IDs for batch delete
-    const territoryIds = existing.map(t => t.id);
-    
-    // Batch delete ownership records for these territories
-    if (territoryIds.length > 0) {
-      await db.delete(warGameTerritoryOwnership).where(inArray(warGameTerritoryOwnership.territoryId, territoryIds));
-    }
-    
-    // Delete old territories
-    await db.delete(warGameTerritories).where(eq(warGameTerritories.companyId, companyId));
-    
-    console.log(`🗑️ Cleared old territories, creating new 150-territory map...`);
-  } else if (existing.length >= expectedTerritoryCount) {
-    return existing;
-  }
-  
-  // Create territories from config (150 territories across 6 continents)
-  const territories: WarGameTerritory[] = [];
-  
-  for (const t of TERRITORIES) {
-    const [newTerritory] = await db
-      .insert(warGameTerritories)
-      .values({
-        companyId,
-        name: t.name,
-        mapX: t.mapX,
-        mapY: t.mapY,
-        baseValue: t.baseValue,
-        adjacentTerritoryIds: [], // Will update after all created
-      })
-      .returning();
-    territories.push(newTerritory);
-  }
-  
-  // Update adjacencies using the config
-  for (const territory of territories) {
-    const configTerritory = TERRITORIES.find(t => t.name === territory.name);
-    if (!configTerritory) continue;
-    
-    const adjacentNames = configTerritory.adjacentTo || [];
-    const adjacentIds = territories
-      .filter(t => adjacentNames.includes(t.name))
-      .map(t => t.id);
-    
-    await db
-      .update(warGameTerritories)
-      .set({ adjacentTerritoryIds: adjacentIds })
-      .where(eq(warGameTerritories.id, territory.id));
-  }
-  
-  console.log(`✅ Created ${territories.length} territories for war game`);
-  return territories;
+export async function initializeTerritoriesForCompany(
+  companyId: string,
+  userCount: number = 10
+): Promise<WarGameTerritory[]> {
+  // Use the dynamic territory generator that scales with user count
+  // Minimum 10 territories, adds more as users join
+  return getOrGenerateTerritories(companyId, userCount);
 }
 
 // =============================================
