@@ -6040,6 +6040,52 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // AI Writing Assistant endpoint for rich text editor
+  app.post("/api/ai/write", requireAuth, async (req, res, next) => {
+    try {
+      const { prompt, context, existingContent } = req.body;
+      
+      if (!prompt || typeof prompt !== 'string') {
+        return res.status(400).json({ error: "Please describe what you'd like me to write" });
+      }
+      
+      if (!process.env.OPENAI_API_KEY) {
+        return res.status(503).json({ error: "AI service not configured" });
+      }
+
+      const OpenAI = (await import('openai')).default;
+      const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+
+      const systemPrompt = `You are a professional writing assistant for a business productivity platform. 
+Help users draft clear, professional content for processes, goals, meeting notes, and documentation.
+Write in a clear, concise, and professional tone.
+Format your response with proper paragraphs and structure.
+Use bullet points or numbered lists when appropriate.
+Keep content focused and actionable.
+${existingContent ? 'The user has existing content - integrate your writing naturally with it or replace it as appropriate.' : ''}`;
+
+      const userPrompt = existingContent 
+        ? `Existing content:\n${existingContent}\n\nUser request: ${prompt}${context ? `\n\nAdditional context: ${context}` : ''}`
+        : `${prompt}${context ? `\n\nContext: ${context}` : ''}`;
+
+      const completion = await openai.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userPrompt }
+        ],
+        temperature: 0.7,
+        max_tokens: 1500
+      });
+
+      const content = completion.choices[0]?.message?.content || "Unable to generate content";
+      res.json({ content });
+    } catch (error) {
+      console.error('AI write error:', error);
+      res.status(500).json({ error: "Failed to generate content" });
+    }
+  });
+
   // AI Assistance endpoint for IDS workflow
   app.post("/api/ai/suggest", requireAuth, async (req, res, next) => {
     try {
