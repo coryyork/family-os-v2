@@ -1397,7 +1397,7 @@ export default function KnowledgeBasePage() {
                   </div>
                 </DialogHeader>
                 
-                <ScrollArea className="flex-1 pr-4">
+                <ScrollArea className="flex-1 min-h-0 pr-4">
                   <div className="space-y-4">
                     {/* Cover Image */}
                     {viewingItem?.coverImagePath && (
