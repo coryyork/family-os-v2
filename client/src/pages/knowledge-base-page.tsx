@@ -27,7 +27,8 @@ import {
   Lock,
   Trash2,
   Edit,
-  Brain
+  Brain,
+  Search
 } from "lucide-react";
 import type { AIKnowledgeItem } from "@shared/schema";
 
@@ -48,6 +49,7 @@ export default function KnowledgeBasePage() {
   const [knowledgeTeamId, setKnowledgeTeamId] = useState<string>("");
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<AIKnowledgeItem | null>(null);
+  const [searchQuery, setSearchQuery] = useState<string>("");
   const [formData, setFormData] = useState<KnowledgeFormData>({
     title: "",
     content: "",
@@ -220,9 +222,29 @@ export default function KnowledgeBasePage() {
       );
     }
     
+    // Filter items based on search query
+    const filteredItems = searchQuery.trim() 
+      ? items.filter((item) => 
+          item.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          item.content.toLowerCase().includes(searchQuery.toLowerCase())
+        )
+      : items;
+    
+    if (filteredItems.length === 0) {
+      return (
+        <div className="text-center py-8 text-muted-foreground">
+          <Search className="h-12 w-12 mx-auto mb-4 opacity-50" />
+          <p>No results found for "{searchQuery}"</p>
+          <p className="text-sm mt-2">
+            Try a different search term
+          </p>
+        </div>
+      );
+    }
+    
     return (
       <div className="space-y-2">
-        {items.map((item: AIKnowledgeItemWithTeams) => (
+        {filteredItems.map((item: AIKnowledgeItemWithTeams) => (
           <Card key={item.id} className="p-4" data-testid={`card-knowledge-${item.id}`}>
             <div className="flex items-start justify-between">
               <div className="flex-1">
@@ -330,6 +352,17 @@ export default function KnowledgeBasePage() {
                 Add information that your AI assistant can reference when helping you
               </CardDescription>
             </div>
+            <div className="flex items-center gap-3">
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Input
+                  placeholder="Search knowledge..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="pl-9 w-64"
+                  data-testid="input-search-knowledge"
+                />
+              </div>
             <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
               <DialogTrigger asChild>
                 <Button
@@ -503,6 +536,7 @@ export default function KnowledgeBasePage() {
                 </DialogFooter>
               </DialogContent>
             </Dialog>
+            </div>
           </div>
         </CardHeader>
         <CardContent>
