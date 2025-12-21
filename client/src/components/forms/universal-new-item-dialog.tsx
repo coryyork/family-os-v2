@@ -295,6 +295,8 @@ const UniversalNewItemDialog = memo(({
   useEffect(() => {
     if (isOpen && initialFormData?.teamName && teams.length > 0 && resolvedTeamId) {
       form.setValue("teamId", resolvedTeamId);
+      // Reset assignee mismatch flag so we can retry matching with correct team members
+      setShownAssigneeMismatch(false);
       if (itemType === "headline" || itemType === "goal") {
         setSelectedTeams([resolvedTeamId]);
       }
