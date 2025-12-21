@@ -1585,6 +1585,7 @@ export const aiKnowledgeItems = pgTable("ai_knowledge_items", {
   teamId: varchar("team_id").references(() => teams.id), // nullable
   userId: varchar("user_id").references(() => users.id), // for private items
   ownerId: varchar("owner_id").references(() => users.id), // assigned owner of the item
+  coverImagePath: text("cover_image_path"), // Object storage path for cover image
   embedding: text("embedding"), // for vector search later
   metadata: json("metadata"), // for additional data
   viewCount: integer("view_count").default(0).notNull(), // Analytics: how many times accessed

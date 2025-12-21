@@ -10346,6 +10346,128 @@ Keep the tone professional but conversational. Be specific about which metrics y
     }
   });
 
+  // Get upload URL for knowledge item cover image
+  app.post("/api/ai/knowledge/:id/cover-image/upload-url", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      
+      // Verify the knowledge item exists
+      const existing = await storage.getKnowledgeItem(id);
+      if (!existing) {
+        return res.status(404).json({ message: "Knowledge item not found" });
+      }
+      
+      const uploadURL = await objectStorageService.getObjectEntityUploadURL();
+      res.json({ uploadURL });
+    } catch (error) {
+      console.error('Error getting cover image upload URL:', error);
+      next(error);
+    }
+  });
+
+  // Save cover image path after upload
+  app.post("/api/ai/knowledge/:id/cover-image", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const userId = req.user!.id;
+      const { coverImagePath } = req.body;
+      
+      // Verify the knowledge item exists
+      const existing = await storage.getKnowledgeItem(id);
+      if (!existing) {
+        return res.status(404).json({ message: "Knowledge item not found" });
+      }
+      
+      // Check permissions
+      if (existing.scope === "private" && existing.userId !== userId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
+      // Normalize and set ACL policy for the uploaded cover image
+      const normalizedPath = await objectStorageService.trySetObjectEntityAclPolicy(
+        coverImagePath,
+        { visibility: "private", ownerUserId: userId }
+      );
+      
+      // Update the knowledge item with the cover image path
+      const updated = await storage.updateKnowledgeItem(id, { coverImagePath: normalizedPath });
+      res.json(updated);
+    } catch (error) {
+      console.error('Error saving cover image:', error);
+      next(error);
+    }
+  });
+
+  // Create a todo from a knowledge item
+  app.post("/api/ai/knowledge/:id/create-todo", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const userId = req.user!.id;
+      const { teamId, title, description, assigneeId, dueDate, priority } = req.body;
+      
+      // Verify the knowledge item exists
+      const existing = await storage.getKnowledgeItem(id);
+      if (!existing) {
+        return res.status(404).json({ message: "Knowledge item not found" });
+      }
+      
+      if (!teamId) {
+        return res.status(400).json({ message: "Team ID is required" });
+      }
+      
+      // Create a todo linked to this knowledge item context
+      const todo = await storage.createTodo({
+        title: title || `Action from: ${existing.title}`,
+        description: description || `Created from knowledge item: ${existing.title}\n\n${existing.content.substring(0, 200)}...`,
+        teamId,
+        assigneeId: assigneeId || userId,
+        createdBy: userId,
+        dueDate: dueDate ? new Date(dueDate) : undefined,
+        priority: priority || "3",
+        status: "not_started",
+      });
+      
+      res.status(201).json(todo);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Create an issue from a knowledge item
+  app.post("/api/ai/knowledge/:id/create-issue", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const userId = req.user!.id;
+      const { teamId, title, description, assigneeId, priority, issueType } = req.body;
+      
+      // Verify the knowledge item exists
+      const existing = await storage.getKnowledgeItem(id);
+      if (!existing) {
+        return res.status(404).json({ message: "Knowledge item not found" });
+      }
+      
+      if (!teamId) {
+        return res.status(400).json({ message: "Team ID is required" });
+      }
+      
+      // Create an issue linked to this knowledge item context
+      const issue = await storage.createIssue({
+        title: title || `Issue from: ${existing.title}`,
+        description: description || `Created from knowledge item: ${existing.title}\n\n${existing.content.substring(0, 200)}...`,
+        teamId,
+        assigneeId: assigneeId || null,
+        reporterId: userId,
+        priority: priority || "3",
+        issueType: issueType || "short_term",
+        status: "open",
+      });
+      
+      res.status(201).json(issue);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Delete a knowledge item comment
   app.delete("/api/ai/knowledge/comments/:commentId", requireAuth, async (req, res, next) => {
     try {
