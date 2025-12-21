@@ -257,7 +257,9 @@ export default function KnowledgeBasePage() {
       queryClient.invalidateQueries({ queryKey: ["/api/ai/knowledge"] });
       setIsAddDialogOpen(false);
       setEditingItem(null);
-      setFormData({ title: "", content: "", type: "faq", teamIds: [], scope: "company", ownerId: user?.id || "" });
+      setFormData({ title: "", content: "", type: "faq", teamIds: [], scope: "company", ownerId: user?.id || "", coverImagePath: "" });
+      setCoverImageFile(null);
+      setCoverImagePreview("");
       toast({
         title: editingItem ? "Item updated" : "Item created",
         description: editingItem ? "Knowledge item has been updated." : "New knowledge item has been added.",
@@ -1011,6 +1013,78 @@ export default function KnowledgeBasePage() {
                     </Select>
                   </div>
                   
+                  {/* Cover Image Upload - only show when editing */}
+                  {editingItem && (
+                    <div className="grid gap-2">
+                      <Label>Cover Image</Label>
+                      <div className="flex items-start gap-4">
+                        {/* Preview */}
+                        <div className="flex-shrink-0">
+                          {(coverImagePreview || formData.coverImagePath) ? (
+                            <div className="relative">
+                              <img
+                                src={coverImagePreview || `/objects/${formData.coverImagePath?.replace('/objects/', '')}`}
+                                alt="Cover preview"
+                                className="w-24 h-24 object-cover rounded-lg border"
+                              />
+                              <Button
+                                variant="destructive"
+                                size="icon"
+                                className="absolute -top-2 -right-2 h-6 w-6"
+                                onClick={() => {
+                                  setCoverImageFile(null);
+                                  setCoverImagePreview("");
+                                  setFormData({ ...formData, coverImagePath: "" });
+                                }}
+                                data-testid="button-remove-cover-image"
+                              >
+                                <X className="h-3 w-3" />
+                              </Button>
+                            </div>
+                          ) : (
+                            <div className="w-24 h-24 bg-muted rounded-lg border flex items-center justify-center">
+                              <Image className="h-8 w-8 text-muted-foreground opacity-50" />
+                            </div>
+                          )}
+                        </div>
+                        
+                        {/* Upload controls */}
+                        <div className="flex flex-col gap-2">
+                          <input
+                            type="file"
+                            accept="image/*"
+                            onChange={handleCoverImageSelect}
+                            className="hidden"
+                            id="cover-image-input"
+                            data-testid="input-cover-image"
+                          />
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => document.getElementById('cover-image-input')?.click()}
+                            data-testid="button-select-cover-image"
+                          >
+                            <Upload className="h-4 w-4 mr-2" />
+                            Select Image
+                          </Button>
+                          {coverImageFile && (
+                            <Button
+                              size="sm"
+                              onClick={() => handleUploadCoverImage(editingItem.id)}
+                              disabled={uploadingCoverImage}
+                              data-testid="button-upload-cover-image"
+                            >
+                              {uploadingCoverImage ? "Uploading..." : "Upload Image"}
+                            </Button>
+                          )}
+                          <p className="text-xs text-muted-foreground">
+                            Recommended: 400x400px or larger
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                  
                   {/* Comments Section - only show when editing */}
                   {editingItem && user?.id && (
                     <KnowledgeItemComments 
@@ -1109,6 +1183,110 @@ export default function KnowledgeBasePage() {
                 <DialogFooter>
                   <Button variant="outline" onClick={() => setHistoryDialogOpen(false)}>
                     Close
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
+            
+            {/* Create Todo Dialog */}
+            <Dialog open={createTodoDialogOpen} onOpenChange={(open) => {
+              setCreateTodoDialogOpen(open);
+              if (!open) setSelectedItemForAction(null);
+            }}>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle className="flex items-center gap-2">
+                    <CheckSquare className="h-5 w-5" />
+                    Create Todo from Knowledge Item
+                  </DialogTitle>
+                  <DialogDescription>
+                    Create a new todo based on: {selectedItemForAction?.title}
+                  </DialogDescription>
+                </DialogHeader>
+                <div className="grid gap-4 py-4">
+                  <div className="grid gap-2">
+                    <Label htmlFor="todo-team">Team *</Label>
+                    <Select
+                      onValueChange={(value) => {
+                        if (selectedItemForAction) {
+                          createTodoMutation.mutate({
+                            knowledgeItemId: selectedItemForAction.id,
+                            teamId: value,
+                          });
+                        }
+                      }}
+                    >
+                      <SelectTrigger id="todo-team" data-testid="select-todo-team">
+                        <SelectValue placeholder="Select a team..." />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {teams && teams.map((team: any) => (
+                          <SelectItem key={team.id} value={team.id}>
+                            {team.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <p className="text-xs text-muted-foreground">
+                      Select a team to create the todo. The todo will be created with default values and you can edit it afterwards.
+                    </p>
+                  </div>
+                </div>
+                <DialogFooter>
+                  <Button variant="outline" onClick={() => setCreateTodoDialogOpen(false)}>
+                    Cancel
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
+            
+            {/* Create Issue Dialog */}
+            <Dialog open={createIssueDialogOpen} onOpenChange={(open) => {
+              setCreateIssueDialogOpen(open);
+              if (!open) setSelectedItemForAction(null);
+            }}>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle className="flex items-center gap-2">
+                    <AlertCircle className="h-5 w-5" />
+                    Create Issue from Knowledge Item
+                  </DialogTitle>
+                  <DialogDescription>
+                    Create a new issue based on: {selectedItemForAction?.title}
+                  </DialogDescription>
+                </DialogHeader>
+                <div className="grid gap-4 py-4">
+                  <div className="grid gap-2">
+                    <Label htmlFor="issue-team">Team *</Label>
+                    <Select
+                      onValueChange={(value) => {
+                        if (selectedItemForAction) {
+                          createIssueMutation.mutate({
+                            knowledgeItemId: selectedItemForAction.id,
+                            teamId: value,
+                          });
+                        }
+                      }}
+                    >
+                      <SelectTrigger id="issue-team" data-testid="select-issue-team">
+                        <SelectValue placeholder="Select a team..." />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {teams && teams.map((team: any) => (
+                          <SelectItem key={team.id} value={team.id}>
+                            {team.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <p className="text-xs text-muted-foreground">
+                      Select a team to create the issue. The issue will be created with default values and you can edit it afterwards.
+                    </p>
+                  </div>
+                </div>
+                <DialogFooter>
+                  <Button variant="outline" onClick={() => setCreateIssueDialogOpen(false)}>
+                    Cancel
                   </Button>
                 </DialogFooter>
               </DialogContent>
