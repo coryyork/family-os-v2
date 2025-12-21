@@ -3562,6 +3562,122 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Recordings - Generate transcript using batch processor
+  app.post("/api/recordings/:id/generate-transcript", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const userId = req.user!.id;
+
+      // Get the recording
+      const [result] = await db
+        .select({
+          recording: recordings,
+          room: rooms,
+        })
+        .from(recordings)
+        .leftJoin(rooms, eq(recordings.roomId, rooms.id))
+        .where(eq(recordings.id, id))
+        .limit(1);
+
+      if (!result) {
+        return res.status(404).json({ message: "Recording not found" });
+      }
+
+      // Verify access (owner or team member for team rooms)
+      if (result.recording.ownerId !== userId) {
+        if (result.room && result.room.teamId) {
+          const userTeams = await storage.getUserTeams(userId);
+          const hasAccess = userTeams.some(team => team.id === result.room!.teamId);
+          if (!hasAccess) {
+            return res.status(403).json({ message: "Access denied" });
+          }
+        } else {
+          return res.status(403).json({ message: "Access denied" });
+        }
+      }
+
+      // Check if recording is ready
+      if (result.recording.status !== 'ready') {
+        return res.status(400).json({ message: "Recording is not ready yet" });
+      }
+
+      // Check if transcript already exists
+      if (result.recording.transcriptUrl) {
+        return res.json({ 
+          message: "Transcript already exists",
+          transcriptUrl: result.recording.transcriptUrl
+        });
+      }
+
+      // Get the Daily recording ID
+      const dailyRecordingId = result.recording.dailyRecordingId;
+      if (!dailyRecordingId) {
+        return res.status(400).json({ message: "No Daily recording ID found - cannot generate transcript" });
+      }
+
+      // Check if there's already a batch job in progress
+      if (result.recording.batchTranscriptJobId) {
+        // Check status of existing job
+        const { getBatchJobStatus } = await import('./daily');
+        const jobStatus = await getBatchJobStatus(result.recording.batchTranscriptJobId);
+        
+        if (jobStatus) {
+          if (jobStatus.status === 'pending' || jobStatus.status === 'processing') {
+            return res.json({
+              message: "Transcript generation is already in progress",
+              jobId: result.recording.batchTranscriptJobId,
+              status: jobStatus.status,
+            });
+          } else if (jobStatus.status === 'finished' && jobStatus.outputs?.transcription) {
+            // Job finished - get the transcript URL
+            const transcriptOutput = jobStatus.outputs.transcription;
+            const transcriptUrl = transcriptOutput.vtt || transcriptOutput.txt;
+            
+            if (transcriptUrl) {
+              await db
+                .update(recordings)
+                .set({ transcriptUrl: transcriptUrl })
+                .where(eq(recordings.id, id));
+              
+              return res.json({
+                message: "Transcript is ready",
+                transcriptUrl: transcriptUrl,
+              });
+            }
+          }
+        }
+      }
+
+      // Start batch transcription
+      console.log(`📝 Starting batch transcription for recording ${id} (Daily ID: ${dailyRecordingId})`);
+      const { startBatchTranscription } = await import('./daily');
+      const batchResult = await startBatchTranscription(dailyRecordingId);
+
+      if (batchResult.jobId) {
+        // Save the job ID
+        await db
+          .update(recordings)
+          .set({ batchTranscriptJobId: batchResult.jobId })
+          .where(eq(recordings.id, id));
+
+        console.log(`✅ Batch transcription job started for recording ${id}: ${batchResult.jobId}`);
+        res.json({
+          message: "Transcript generation started. This may take a few minutes.",
+          jobId: batchResult.jobId,
+          status: 'pending',
+        });
+      } else {
+        console.error(`❌ Failed to start batch transcription: ${batchResult.error}`);
+        res.status(500).json({ 
+          message: "Failed to start transcript generation",
+          error: batchResult.error 
+        });
+      }
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Daily.co Webhook Handler
   // This endpoint receives webhooks from Daily.co when recordings and transcripts are ready
   // HMAC verification middleware: use raw body for signature verification
@@ -3647,11 +3763,10 @@ export function registerRoutes(app: Express): Server {
         const roomName = payload.room_name;
         const downloadLink = payload.download_link;
 
-        console.log(`📝 Transcript ready for room: ${roomName}`);
+        console.log(`📝 Transcript ready for room: ${roomName}, transcriptId: ${transcriptId}`);
 
         // Find the recording by room name and update with transcript
-        // Note: We may need to correlate transcript with recording differently
-        // For now, we'll find the most recent "processing" recording for this room
+        // Look for recordings in any status (processing, ready, etc.) since video webhook may have already updated it
         const [room] = await db
           .select()
           .from(rooms)
@@ -3659,13 +3774,18 @@ export function registerRoutes(app: Express): Server {
           .limit(1);
 
         if (room) {
+          // First try to find the most recent recording without a transcript
           const [recording] = await db
             .select()
             .from(recordings)
             .where(
               and(
                 eq(recordings.roomId, room.id),
-                eq(recordings.status, 'processing')
+                or(
+                  eq(recordings.status, 'processing'),
+                  eq(recordings.status, 'ready'),
+                  eq(recordings.status, 'in_progress')
+                )
               )
             )
             .orderBy(desc(recordings.startedAt))
@@ -3681,7 +3801,11 @@ export function registerRoutes(app: Express): Server {
               .where(eq(recordings.id, recording.id));
 
             console.log(`✅ Updated recording ${recording.id} with transcript URL`);
+          } else {
+            console.warn(`⚠️ No recording found for room ${roomName} to attach transcript`);
           }
+        } else {
+          console.warn(`⚠️ Room not found for Daily room name: ${roomName}`);
         }
       } else if (eventType === 'recording.error' || eventType === 'transcript.error') {
         const payload = body.payload;

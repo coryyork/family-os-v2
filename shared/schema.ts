@@ -705,6 +705,7 @@ export const recordings = pgTable("recordings", {
   ownerId: varchar("owner_id").references(() => users.id).notNull(), // User who started the recording
   dailyRecordingId: text("daily_recording_id"), // Daily.co recording ID
   dailyTranscriptId: text("daily_transcript_id"), // Daily.co transcript ID
+  batchTranscriptJobId: text("batch_transcript_job_id"), // Daily.co batch processor job ID for transcript generation
   status: recordingStatusEnum("status").default("in_progress"),
   startedAt: timestamp("started_at").defaultNow(),
   endedAt: timestamp("ended_at"),
