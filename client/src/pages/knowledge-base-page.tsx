@@ -28,7 +28,9 @@ import {
   Trash2,
   Edit,
   Brain,
-  Search
+  Search,
+  Eye,
+  RefreshCw
 } from "lucide-react";
 import type { AIKnowledgeItem } from "@shared/schema";
 
@@ -58,9 +60,12 @@ export default function KnowledgeBasePage() {
     scope: "company"
   });
   
-  // Extended type for items with team associations
+  // Extended type for items with team associations and analytics
   interface AIKnowledgeItemWithTeams extends AIKnowledgeItem {
     teamIds?: string[];
+    viewCount?: number;
+    updateCount?: number;
+    lastViewedAt?: string | Date | null;
   }
   
   // Fetch knowledge items based on scope (with team associations)
@@ -121,6 +126,18 @@ export default function KnowledgeBasePage() {
     },
   });
   
+  // Track view mutation
+  const trackViewMutation = useMutation({
+    mutationFn: async (id: string) => {
+      const res = await apiRequest("POST", `/api/ai/knowledge/${id}/view`);
+      return await res.json();
+    },
+    onSuccess: () => {
+      // Silently refresh to update view counts
+      queryClient.invalidateQueries({ queryKey: ["/api/ai/knowledge"] });
+    },
+  });
+  
   const handleSaveKnowledgeItem = () => {
     // Use formData.scope for both create and edit
     const scope = editingItem ? formData.scope : activeTab;
@@ -149,6 +166,9 @@ export default function KnowledgeBasePage() {
   };
   
   const handleEditItem = (item: AIKnowledgeItemWithTeams) => {
+    // Track view when user opens the item for viewing/editing
+    trackViewMutation.mutate(item.id);
+    
     setEditingItem(item);
     setFormData({
       title: item.title,
@@ -264,10 +284,31 @@ export default function KnowledgeBasePage() {
                   dangerouslySetInnerHTML={{ __html: sanitizeHTML(item.content) }}
                   onClick={handleMentionClick}
                 />
-                <div className="flex items-center gap-2 mt-2 flex-wrap">
+                <div className="flex items-center gap-3 mt-2 flex-wrap">
                   <p className="text-xs text-muted-foreground">
                     Added {item.createdAt ? new Date(item.createdAt).toLocaleDateString() : 'Unknown'}
                   </p>
+                  
+                  {/* Analytics badges */}
+                  <div className="flex items-center gap-2">
+                    <Badge 
+                      variant="outline" 
+                      className="text-xs bg-emerald-50 dark:bg-emerald-900/20 border-emerald-200 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300"
+                      data-testid={`badge-views-${item.id}`}
+                    >
+                      <Eye className="h-3 w-3 mr-1" />
+                      {item.viewCount || 0} views
+                    </Badge>
+                    <Badge 
+                      variant="outline" 
+                      className="text-xs bg-purple-50 dark:bg-purple-900/20 border-purple-200 dark:border-purple-700 text-purple-700 dark:text-purple-300"
+                      data-testid={`badge-updates-${item.id}`}
+                    >
+                      <RefreshCw className="h-3 w-3 mr-1" />
+                      {item.updateCount || 0} updates
+                    </Badge>
+                  </div>
+                  
                   {item.teamIds && item.teamIds.length > 0 && (
                     <div className="flex items-center gap-1 flex-wrap">
                       {item.teamIds.map((teamId: string) => (

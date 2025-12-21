@@ -1586,6 +1586,9 @@ export const aiKnowledgeItems = pgTable("ai_knowledge_items", {
   userId: varchar("user_id").references(() => users.id), // for private items
   embedding: text("embedding"), // for vector search later
   metadata: json("metadata"), // for additional data
+  viewCount: integer("view_count").default(0).notNull(), // Analytics: how many times accessed
+  updateCount: integer("update_count").default(0).notNull(), // Analytics: how many times edited
+  lastViewedAt: timestamp("last_viewed_at"), // Analytics: last access time
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });

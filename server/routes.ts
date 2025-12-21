@@ -10220,7 +10220,27 @@ Keep the tone professional but conversational. Be specific about which metrics y
         : (updates.scope ? [] : undefined); // Clear teams if changing away from team scope
       
       const updated = await storage.updateKnowledgeItem(id, updates, teamIdsArray);
+      
+      // Increment update count when content or title is changed
+      if (updates.content || updates.title) {
+        await storage.incrementKnowledgeItemUpdateCount(id);
+      }
+      
       res.json(updated);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Track knowledge item view
+  app.post("/api/ai/knowledge/:id/view", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const item = await storage.trackKnowledgeItemView(id);
+      if (!item) {
+        return res.status(404).json({ message: "Knowledge item not found" });
+      }
+      res.json({ success: true, viewCount: item.viewCount });
     } catch (error) {
       next(error);
     }

@@ -6830,6 +6830,27 @@ export class DatabaseStorage implements IStorage {
     await db.delete(aiKnowledgeItems).where(eq(aiKnowledgeItems.id, id));
   }
 
+  async trackKnowledgeItemView(id: string): Promise<AIKnowledgeItem | null> {
+    const [result] = await db
+      .update(aiKnowledgeItems)
+      .set({
+        viewCount: sql`${aiKnowledgeItems.viewCount} + 1`,
+        lastViewedAt: new Date()
+      })
+      .where(eq(aiKnowledgeItems.id, id))
+      .returning();
+    return result || null;
+  }
+
+  async incrementKnowledgeItemUpdateCount(id: string): Promise<void> {
+    await db
+      .update(aiKnowledgeItems)
+      .set({
+        updateCount: sql`${aiKnowledgeItems.updateCount} + 1`
+      })
+      .where(eq(aiKnowledgeItems.id, id));
+  }
+
   async searchKnowledge(query: string, filters: { companyId?: string; teamId?: string; userId?: string; }): Promise<AIKnowledgeItem[]> {
     const conditions = [];
     
