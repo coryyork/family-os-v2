@@ -1,5 +1,5 @@
 import { Button } from "@/components/ui/button";
-import { Plus, Download, Mic, MicOff, RefreshCw, Pause, Play, Calendar, Home, Bot } from "lucide-react";
+import { Plus, Download, Mic, MicOff, RefreshCw, Pause, Play, Calendar, Home, Bot, Loader2 } from "lucide-react";
 import { NotificationsCenter } from "@/components/notifications/notifications-center";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -9,9 +9,10 @@ import { SuperSearch } from "@/components/search/super-search";
 import { useAI } from "@/contexts/ai-context";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
-import { useState } from "react";
-import UniversalNewItemDialog from "@/components/forms/universal-new-item-dialog";
+import { useState, useRef, useCallback } from "react";
+import UniversalNewItemDialog, { type VoiceFormData } from "@/components/forms/universal-new-item-dialog";
 import CalendarDrawer from "@/components/layout/calendar-drawer";
+import { useVoiceRecording } from "@/hooks/use-voice-recording";
 import type { User, Team } from "@shared/schema";
 
 interface HeaderProps {
@@ -33,6 +34,14 @@ export default function Header({ teams = [], selectedTeamId, onTeamChange, user,
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [showNewItemDialog, setShowNewItemDialog] = useState(false);
   const [showCalendarDrawer, setShowCalendarDrawer] = useState(false);
+  
+  // Voice recording state for long-press
+  const { state: voiceState, startRecording, stopRecording, resetRecording } = useVoiceRecording();
+  const [isVoiceRecordMode, setIsVoiceRecordMode] = useState(false);
+  const [isProcessingVoice, setIsProcessingVoice] = useState(false);
+  const [voiceFormData, setVoiceFormData] = useState<VoiceFormData | undefined>(undefined);
+  const longPressTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const isLongPressRef = useRef(false);
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
@@ -49,6 +58,109 @@ export default function Header({ teams = [], selectedTeamId, onTeamChange, user,
       });
     }, 500);
   };
+
+  // Handle voice button press start (long-press detection)
+  const handleVoiceButtonDown = useCallback(() => {
+    isLongPressRef.current = false;
+    
+    // Start long-press timer (1 second)
+    longPressTimeoutRef.current = setTimeout(async () => {
+      isLongPressRef.current = true;
+      setIsVoiceRecordMode(true);
+      
+      try {
+        await startRecording();
+        toast({
+          title: "Recording...",
+          description: "Speak now. Release to process.",
+        });
+      } catch (error: any) {
+        toast({
+          title: "Microphone Error",
+          description: error.message || "Could not access microphone",
+          variant: "destructive",
+        });
+        setIsVoiceRecordMode(false);
+      }
+    }, 1000);
+  }, [startRecording, toast]);
+
+  // Handle voice button release
+  const handleVoiceButtonUp = useCallback(async () => {
+    // Clear the long-press timer
+    if (longPressTimeoutRef.current) {
+      clearTimeout(longPressTimeoutRef.current);
+      longPressTimeoutRef.current = null;
+    }
+
+    // If it was a long press and we're recording, process the audio
+    if (isLongPressRef.current && voiceState.isRecording) {
+      setIsVoiceRecordMode(false);
+      setIsProcessingVoice(true);
+      
+      try {
+        const audioBlob = await stopRecording();
+        
+        if (!audioBlob) {
+          toast({
+            title: "Recording Error",
+            description: "No audio was recorded",
+            variant: "destructive",
+          });
+          setIsProcessingVoice(false);
+          return;
+        }
+
+        // Send to backend for transcription and parsing
+        const formData = new FormData();
+        formData.append('audio', audioBlob, 'recording.webm');
+
+        const response = await fetch('/api/ai/voice-transcribe', {
+          method: 'POST',
+          body: formData,
+          credentials: 'include',
+        });
+
+        if (!response.ok) {
+          const errorData = await response.json();
+          throw new Error(errorData.error || 'Failed to process voice');
+        }
+
+        const result = await response.json();
+        
+        toast({
+          title: "Voice processed",
+          description: `"${result.transcription.substring(0, 50)}${result.transcription.length > 50 ? '...' : ''}"`,
+        });
+
+        // Set form data and open dialog
+        setVoiceFormData(result.formData);
+        setShowNewItemDialog(true);
+        
+      } catch (error: any) {
+        console.error('Voice processing error:', error);
+        toast({
+          title: "Processing Error",
+          description: error.message || "Could not process voice recording",
+          variant: "destructive",
+        });
+      } finally {
+        setIsProcessingVoice(false);
+        resetRecording();
+      }
+    } else if (!isLongPressRef.current) {
+      // Short press - toggle voice assistant as before
+      setVoiceEnabled(!isVoiceEnabled);
+    }
+    
+    isLongPressRef.current = false;
+  }, [voiceState.isRecording, stopRecording, resetRecording, toast, isVoiceEnabled, setVoiceEnabled]);
+
+  // Handle closing the dialog - clear voice form data
+  const handleCloseNewItemDialog = useCallback(() => {
+    setShowNewItemDialog(false);
+    setVoiceFormData(undefined);
+  }, []);
 
   return (
     <header className="sticky top-0 z-50 bg-card border-b border-border">
@@ -131,21 +243,40 @@ export default function Header({ teams = [], selectedTeamId, onTeamChange, user,
             <ThemeToggle />
           )}
           
-          {/* Voice Assistant Toggle */}
+          {/* Voice Assistant Toggle - Long press for voice recording */}
           <Button
-            onClick={() => setVoiceEnabled(!isVoiceEnabled)}
+            onMouseDown={handleVoiceButtonDown}
+            onMouseUp={handleVoiceButtonUp}
+            onMouseLeave={() => {
+              if (longPressTimeoutRef.current) {
+                clearTimeout(longPressTimeoutRef.current);
+                longPressTimeoutRef.current = null;
+              }
+            }}
+            onTouchStart={handleVoiceButtonDown}
+            onTouchEnd={handleVoiceButtonUp}
             variant={isVoiceEnabled ? "default" : "ghost"}
             size="sm"
+            disabled={isProcessingVoice}
             className={`relative ${
-              isVoiceEnabled && isVoiceConnected
+              isVoiceRecordMode || voiceState.isRecording
+                ? 'bg-red-600 hover:bg-red-700 text-white animate-pulse'
+                : isProcessingVoice
+                ? 'bg-blue-500 text-white'
+                : isVoiceEnabled && isVoiceConnected
                 ? 'bg-green-600 hover:bg-green-700 text-white' 
                 : isVoiceEnabled
                 ? 'bg-yellow-500 hover:bg-yellow-600 text-white'
                 : ''
             }`}
             data-testid="button-voice-toggle"
+            title="Click to toggle voice assistant. Hold 1 sec to record voice note."
           >
-            <Mic className="w-4 h-4" />
+            {isProcessingVoice ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <Mic className="w-4 h-4" />
+            )}
           </Button>
           
           {/* AI Chat Button */}
@@ -175,7 +306,10 @@ export default function Header({ teams = [], selectedTeamId, onTeamChange, user,
             </Button>
           )}
           <Button 
-            onClick={() => setShowNewItemDialog(true)}
+            onClick={() => {
+              setVoiceFormData(undefined); // Clear any previous voice data
+              setShowNewItemDialog(true);
+            }}
             className="bg-primary text-primary-foreground hover:opacity-90"
             size="sm"
             data-testid="button-new-item"
@@ -190,8 +324,9 @@ export default function Header({ teams = [], selectedTeamId, onTeamChange, user,
       {/* Universal New Item Dialog - Always the same across all pages */}
       <UniversalNewItemDialog
         isOpen={showNewItemDialog}
-        onClose={() => setShowNewItemDialog(false)}
+        onClose={handleCloseNewItemDialog}
         selectedTeamId={selectedTeamId !== "ALL" ? selectedTeamId : undefined}
+        initialFormData={voiceFormData}
       />
       
       {/* Calendar Drawer */}

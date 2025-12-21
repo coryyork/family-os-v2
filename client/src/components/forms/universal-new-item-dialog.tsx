@@ -59,6 +59,16 @@ import {
 // Component types
 type ItemType = "todo" | "issue" | "headline" | "goal";
 
+export interface VoiceFormData {
+  itemType?: ItemType;
+  title?: string;
+  description?: string;
+  priority?: string;
+  dueDate?: string | null;
+  teamName?: string | null;
+  assigneeName?: string | null;
+}
+
 interface UniversalNewItemDialogProps {
   isOpen: boolean;
   onClose: () => void;
@@ -66,6 +76,7 @@ interface UniversalNewItemDialogProps {
   defaultType?: ItemType;
   selectedTeamId?: string;
   defaultAssigneeId?: string;
+  initialFormData?: VoiceFormData;
 }
 
 // Form schemas for each type
@@ -112,10 +123,11 @@ const UniversalNewItemDialog = memo(({
   defaultType = "todo",
   selectedTeamId,
   defaultAssigneeId,
+  initialFormData,
 }: UniversalNewItemDialogProps) => {
   const { user } = useAuth();
   const { toast } = useToast();
-  const [itemType, setItemType] = useState<ItemType>(defaultType);
+  const [itemType, setItemType] = useState<ItemType>(initialFormData?.itemType || defaultType);
   const [selectedTeams, setSelectedTeams] = useState<string[]>([]);
   const [selectedTime, setSelectedTime] = useState({ hours: "5", minutes: "00", period: "PM" });
   const [makeRecurring, setMakeRecurring] = useState(false);
@@ -133,12 +145,28 @@ const UniversalNewItemDialog = memo(({
     enabled: isOpen,
   });
 
+  // Resolve team name to ID from voice input
+  const resolvedTeamId = (() => {
+    if (initialFormData?.teamName && teams.length > 0) {
+      const normalizedTeamName = initialFormData.teamName.toLowerCase().trim();
+      const matchedTeam = teams.find(t => 
+        t.name.toLowerCase().includes(normalizedTeamName) ||
+        normalizedTeamName.includes(t.name.toLowerCase())
+      );
+      if (matchedTeam) return matchedTeam.id;
+    }
+    return selectedTeamId || "";
+  })();
+
   // Form setup based on current type
   const getDefaultValues = (): FormDataMap[ItemType] => {
+    // Parse due date from initialFormData if provided
+    const parsedDueDate = initialFormData?.dueDate ? new Date(initialFormData.dueDate) : null;
+    
     const commonDefaults = {
-      title: "",
-      description: "",
-      teamId: selectedTeamId || "",
+      title: initialFormData?.title || "",
+      description: initialFormData?.description || "",
+      teamId: resolvedTeamId,
     };
 
     switch (itemType) {
@@ -147,9 +175,9 @@ const UniversalNewItemDialog = memo(({
           ...commonDefaults,
           assigneeId: defaultAssigneeId || user?.id || "",
           createdBy: user?.id || "",
-          priority: "3",
+          priority: initialFormData?.priority || "3",
           status: "not_started",
-          dueDate: null,
+          dueDate: parsedDueDate,
         } as TodoFormData;
       case "issue":
         return {
@@ -157,28 +185,28 @@ const UniversalNewItemDialog = memo(({
           assigneeId: defaultAssigneeId || user?.id || "",
           reporterId: user?.id || "",
           createdBy: user?.id || "",
-          priority: "3",
+          priority: initialFormData?.priority || "3",
           status: "open",
-          dueDate: null,
+          dueDate: parsedDueDate,
           issueType: "short_term",
         } as IssueFormData;
       case "headline":
         return {
-          title: "",
-          description: "",
+          title: initialFormData?.title || "",
+          description: initialFormData?.description || "",
           teamIds: selectedTeamId ? [selectedTeamId] : [],
           createdBy: user?.id || "",
           status: "active",
         } as HeadlineFormData;
       case "goal":
         return {
-          title: "",
-          description: "",
+          title: initialFormData?.title || "",
+          description: initialFormData?.description || "",
           teamIds: selectedTeamId ? [selectedTeamId] : [],
           assigneeId: defaultAssigneeId || user?.id || "",
           status: "on_track",
           priority: "personal",
-          dueDate: null,
+          dueDate: parsedDueDate,
         } as GoalFormData;
     }
   };
@@ -209,31 +237,58 @@ const UniversalNewItemDialog = memo(({
   // Reset form when type changes or dialog opens/closes
   useEffect(() => {
     if (isOpen) {
-      setItemType(defaultType);
+      // Use initialFormData type if provided, otherwise use defaultType
+      const typeToUse = initialFormData?.itemType || defaultType;
+      setItemType(typeToUse);
       form.reset(getDefaultValues());
       // Only pre-select team if it's not the "ALL" option
-      if ((itemType === "headline" || itemType === "goal") && selectedTeamId && selectedTeamId !== "ALL") {
+      if ((typeToUse === "headline" || typeToUse === "goal") && selectedTeamId && selectedTeamId !== "ALL") {
         setSelectedTeams([selectedTeamId]);
       }
     } else {
       form.reset();
       setSelectedTeams([]);
     }
-  }, [isOpen, defaultType, selectedTeamId]);
+  }, [isOpen, defaultType, selectedTeamId, initialFormData]);
 
   useEffect(() => {
     form.reset(getDefaultValues());
     if (itemType === "headline" || itemType === "goal") {
-      // Only pre-select team if it's not the "ALL" option
-      setSelectedTeams(selectedTeamId && selectedTeamId !== "ALL" ? [selectedTeamId] : []);
+      // Only pre-select team if it's not the "ALL" option or if resolved from voice
+      const teamIdToUse = resolvedTeamId || selectedTeamId;
+      setSelectedTeams(teamIdToUse && teamIdToUse !== "ALL" ? [teamIdToUse] : []);
     }
-  }, [itemType]);
+  }, [itemType, resolvedTeamId]);
+
+  // Re-resolve team when teams are loaded and we have voice data
+  useEffect(() => {
+    if (isOpen && initialFormData?.teamName && teams.length > 0 && resolvedTeamId) {
+      form.setValue("teamId", resolvedTeamId);
+      if (itemType === "headline" || itemType === "goal") {
+        setSelectedTeams([resolvedTeamId]);
+      }
+    }
+  }, [isOpen, teams.length, resolvedTeamId, initialFormData?.teamName]);
 
   // Update assignee when team changes and ensure current user is selected if they're a team member
+  // Also resolve assignee name from voice input
   useEffect(() => {
     if (currentTeamId && teamMembers.length > 0 && (itemType === "todo" || itemType === "issue" || itemType === "goal")) {
       const currentAssignee = form.getValues("assigneeId");
       const isCurrentAssigneeInTeam = teamMembers.some(member => member.id === currentAssignee);
+      
+      // First check if there's a voice-provided assignee name to resolve
+      if (initialFormData?.assigneeName) {
+        const normalizedName = initialFormData.assigneeName.toLowerCase().trim();
+        const matchedMember = teamMembers.find(member => {
+          const memberName = member.name?.toLowerCase() || "";
+          return memberName.includes(normalizedName) || normalizedName.includes(memberName);
+        });
+        if (matchedMember) {
+          form.setValue("assigneeId", matchedMember.id);
+          return; // Exit early if voice assignee was resolved
+        }
+      }
       
       if (!isCurrentAssigneeInTeam) {
         // Priority: defaultAssigneeId > current user > first team member
@@ -251,7 +306,7 @@ const UniversalNewItemDialog = memo(({
         }
       }
     }
-  }, [currentTeamId, teamMembers, itemType, user?.id, defaultAssigneeId]);
+  }, [currentTeamId, teamMembers, itemType, user?.id, defaultAssigneeId, initialFormData?.assigneeName]);
 
   // Create mutations
   const createTodoMutation = useMutation({
