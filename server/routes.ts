@@ -10251,8 +10251,29 @@ Keep the tone professional but conversational. Be specific about which metrics y
   app.get("/api/knowledge/collections", requireAuth, async (req, res, next) => {
     try {
       const companyId = req.user!.companyId;
+      const userId = req.user!.id;
       const includeDeleted = req.query.includeDeleted === "true";
-      const collections = await storage.listKnowledgeCollections(companyId, includeDeleted);
+      const scope = req.query.scope as 'company' | 'team' | 'private' | undefined;
+      const teamId = req.query.teamId as string | undefined;
+      
+      let teamIds: string[] | undefined;
+      
+      // For team scope without specific teamId, get user's team memberships
+      if (scope === 'team' && !teamId) {
+        const userTeams = await storage.getUserTeams(userId, companyId);
+        teamIds = userTeams.map(team => team.id);
+        if (teamIds.length === 0) {
+          return res.json([]);
+        }
+      }
+      
+      const collections = await storage.listKnowledgeCollections(companyId, {
+        includeDeleted,
+        scope,
+        teamId,
+        userId,
+        teamIds,
+      });
       res.json(collections);
     } catch (error) {
       next(error);
@@ -10284,9 +10305,18 @@ Keep the tone professional but conversational. Be specific about which metrics y
 
   app.post("/api/knowledge/collections", requireAuth, async (req, res, next) => {
     try {
-      const { name, description, coverImage } = req.body;
+      const { name, description, coverImage, scope, teamId } = req.body;
       if (!name) {
         return res.status(400).json({ message: "Collection name is required" });
+      }
+      
+      // Validate scope and teamId
+      const validScopes = ['company', 'team', 'private'];
+      const collectionScope = scope && validScopes.includes(scope) ? scope : 'company';
+      
+      // Team scope requires a teamId
+      if (collectionScope === 'team' && !teamId) {
+        return res.status(400).json({ message: "Team ID is required for team-scoped collections" });
       }
       
       const collection = await storage.createKnowledgeCollection({
@@ -10295,6 +10325,8 @@ Keep the tone professional but conversational. Be specific about which metrics y
         coverImage: coverImage || null,
         companyId: req.user!.companyId,
         createdBy: req.user!.id,
+        scope: collectionScope,
+        teamId: collectionScope === 'team' ? teamId : null,
       });
       
       res.status(201).json(collection);

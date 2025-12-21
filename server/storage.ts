@@ -6936,10 +6936,38 @@ export class DatabaseStorage implements IStorage {
     return result || undefined;
   }
 
-  async listKnowledgeCollections(companyId: string, includeDeleted: boolean = false): Promise<KnowledgeCollectionWithCount[]> {
+  async listKnowledgeCollections(
+    companyId: string, 
+    options: { 
+      includeDeleted?: boolean; 
+      scope?: 'company' | 'team' | 'private';
+      teamId?: string;
+      userId?: string;
+      teamIds?: string[];
+    } = {}
+  ): Promise<KnowledgeCollectionWithCount[]> {
+    const { includeDeleted = false, scope, teamId, userId, teamIds } = options;
     const conditions = [eq(knowledgeCollections.companyId, companyId)];
+    
     if (!includeDeleted) {
       conditions.push(eq(knowledgeCollections.isDeleted, false));
+    }
+    
+    // Scope-based filtering
+    if (scope === 'company') {
+      conditions.push(eq(knowledgeCollections.scope, 'company'));
+    } else if (scope === 'team') {
+      conditions.push(eq(knowledgeCollections.scope, 'team'));
+      if (teamId) {
+        conditions.push(eq(knowledgeCollections.teamId, teamId));
+      } else if (teamIds && teamIds.length > 0) {
+        conditions.push(inArray(knowledgeCollections.teamId, teamIds));
+      }
+    } else if (scope === 'private') {
+      conditions.push(eq(knowledgeCollections.scope, 'private'));
+      if (userId) {
+        conditions.push(eq(knowledgeCollections.createdBy, userId));
+      }
     }
 
     const collections = await db

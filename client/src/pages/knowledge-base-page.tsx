@@ -71,7 +71,12 @@ export default function KnowledgeBasePage() {
   const [isCollectionDialogOpen, setIsCollectionDialogOpen] = useState(false);
   const [editingCollection, setEditingCollection] = useState<KnowledgeCollectionWithCount | null>(null);
   const [selectedCollectionId, setSelectedCollectionId] = useState<string | null>(null);
-  const [collectionFormData, setCollectionFormData] = useState({ name: "", description: "" });
+  const [collectionFormData, setCollectionFormData] = useState<{ 
+    name: string; 
+    description: string; 
+    scope: "company" | "team" | "private";
+    teamId: string;
+  }>({ name: "", description: "", scope: "company", teamId: "" });
   const [showDeletedCollections, setShowDeletedCollections] = useState(false);
   
   // Extended type for items with team associations
@@ -137,12 +142,15 @@ export default function KnowledgeBasePage() {
     },
   });
   
-  // Collections query
+  // Collections query - filtered by current scope
   const { data: collections, isLoading: collectionsLoading } = useQuery<KnowledgeCollectionWithCount[]>({
-    queryKey: ["/api/knowledge/collections", { includeDeleted: showDeletedCollections }],
+    queryKey: ["/api/knowledge/collections", { scope: activeTab, teamId: knowledgeTeamId, includeDeleted: showDeletedCollections }],
     queryFn: async () => {
-      const params = new URLSearchParams();
+      const params = new URLSearchParams({ scope: activeTab });
       if (showDeletedCollections) params.append("includeDeleted", "true");
+      if (activeTab === "team" && knowledgeTeamId) {
+        params.append("teamId", knowledgeTeamId);
+      }
       const res = await apiRequest("GET", `/api/knowledge/collections?${params}`);
       return await res.json();
     },
@@ -161,12 +169,17 @@ export default function KnowledgeBasePage() {
   
   // Create/Update collection mutation
   const saveCollectionMutation = useMutation({
-    mutationFn: async (data: { id?: string; name: string; description?: string }) => {
+    mutationFn: async (data: { id?: string; name: string; description?: string; scope?: string; teamId?: string }) => {
       if (data.id) {
         const res = await apiRequest("PATCH", `/api/knowledge/collections/${data.id}`, { name: data.name, description: data.description });
         return await res.json();
       } else {
-        const res = await apiRequest("POST", "/api/knowledge/collections", { name: data.name, description: data.description });
+        const res = await apiRequest("POST", "/api/knowledge/collections", { 
+          name: data.name, 
+          description: data.description,
+          scope: data.scope,
+          teamId: data.teamId,
+        });
         return await res.json();
       }
     },
@@ -174,7 +187,7 @@ export default function KnowledgeBasePage() {
       queryClient.invalidateQueries({ queryKey: ["/api/knowledge/collections"] });
       setIsCollectionDialogOpen(false);
       setEditingCollection(null);
-      setCollectionFormData({ name: "", description: "" });
+      setCollectionFormData({ name: "", description: "", scope: "company", teamId: "" });
       toast({
         title: editingCollection ? "Collection updated" : "Collection created",
         description: editingCollection ? "Collection has been updated." : "New collection has been created.",
@@ -226,12 +239,19 @@ export default function KnowledgeBasePage() {
       id: editingCollection?.id,
       name: collectionFormData.name,
       description: collectionFormData.description || undefined,
+      scope: collectionFormData.scope,
+      teamId: collectionFormData.scope === 'team' ? collectionFormData.teamId : undefined,
     });
   };
   
-  const handleEditCollection = (collection: KnowledgeCollectionWithCount) => {
+  const handleEditCollection = (collection: KnowledgeCollectionWithCount & { scope?: string; teamId?: string }) => {
     setEditingCollection(collection);
-    setCollectionFormData({ name: collection.name, description: collection.description || "" });
+    setCollectionFormData({ 
+      name: collection.name, 
+      description: collection.description || "",
+      scope: (collection.scope as "company" | "team" | "private") || "company",
+      teamId: collection.teamId || "",
+    });
     setIsCollectionDialogOpen(true);
   };
   
@@ -440,10 +460,10 @@ export default function KnowledgeBasePage() {
                   <div>
                     <CardTitle className="flex items-center gap-2">
                       <FolderOpen className="h-5 w-5" />
-                      Collections
+                      {activeTab === 'company' ? 'Company' : activeTab === 'team' ? 'Team' : 'Private'} Collections
                     </CardTitle>
                     <CardDescription>
-                      Organize your knowledge items into collections for easier management
+                      Organize your {activeTab === 'company' ? 'company-wide' : activeTab === 'team' ? 'team' : 'private'} knowledge items into collections
                     </CardDescription>
                   </div>
                   <div className="flex items-center gap-2">
@@ -460,7 +480,12 @@ export default function KnowledgeBasePage() {
                         <Button
                           onClick={() => {
                             setEditingCollection(null);
-                            setCollectionFormData({ name: "", description: "" });
+                            setCollectionFormData({ 
+                              name: "", 
+                              description: "", 
+                              scope: activeTab,
+                              teamId: activeTab === 'team' && knowledgeTeamId ? knowledgeTeamId : "",
+                            });
                           }}
                           data-testid="button-create-collection"
                         >
@@ -498,11 +523,50 @@ export default function KnowledgeBasePage() {
                               data-testid="input-collection-description"
                             />
                           </div>
+                          
+                          {/* Show current scope indicator */}
+                          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                            {getScopeIcon(collectionFormData.scope)}
+                            <span>
+                              This collection will be visible in the{' '}
+                              <span className="font-medium">
+                                {collectionFormData.scope === 'company' ? 'Company' : 
+                                 collectionFormData.scope === 'team' ? 'Team' : 'Private'}
+                              </span>{' '}
+                              section
+                            </span>
+                          </div>
+                          
+                          {/* Team selector for team scope */}
+                          {collectionFormData.scope === 'team' && teams && teams.length > 0 && (
+                            <div className="grid gap-2">
+                              <Label htmlFor="collection-team">Team</Label>
+                              <Select
+                                value={collectionFormData.teamId}
+                                onValueChange={(value) => setCollectionFormData({ ...collectionFormData, teamId: value })}
+                              >
+                                <SelectTrigger data-testid="select-collection-team">
+                                  <SelectValue placeholder="Select a team" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  {teams.filter((team: any) => !team.isPrivate).map((team: any) => (
+                                    <SelectItem key={team.id} value={team.id}>
+                                      {team.name}
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                            </div>
+                          )}
                         </div>
                         <DialogFooter>
                           <Button
                             onClick={handleSaveCollection}
-                            disabled={!collectionFormData.name || saveCollectionMutation.isPending}
+                            disabled={
+                              !collectionFormData.name || 
+                              saveCollectionMutation.isPending ||
+                              (collectionFormData.scope === 'team' && !collectionFormData.teamId)
+                            }
                             data-testid="button-save-collection"
                           >
                             {saveCollectionMutation.isPending ? "Saving..." : (editingCollection ? "Update" : "Create")}
@@ -857,7 +921,10 @@ export default function KnowledgeBasePage() {
           </div>
         </CardHeader>
         <CardContent>
-          <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as any)}>
+          <Tabs value={activeTab} onValueChange={(v) => {
+            setActiveTab(v as any);
+            setSelectedCollectionId(null); // Clear selected collection when switching tabs
+          }}>
             <TabsList className="grid w-full grid-cols-3">
               <TabsTrigger value="company" className="flex items-center gap-2">
                 <Building2 className="h-4 w-4" />
