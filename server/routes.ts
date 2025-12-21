@@ -10256,15 +10256,47 @@ Keep the tone professional but conversational. Be specific about which metrics y
     }
   });
 
-  // Track knowledge item view
+  // Track knowledge item view (records individual view with user info)
   app.post("/api/ai/knowledge/:id/view", requireAuth, async (req, res, next) => {
     try {
       const { id } = req.params;
-      const item = await storage.trackKnowledgeItemView(id);
+      const userId = req.user!.id;
+      
+      // Verify item exists first
+      const item = await storage.getKnowledgeItem(id);
       if (!item) {
         return res.status(404).json({ message: "Knowledge item not found" });
       }
-      res.json({ success: true, viewCount: item.viewCount });
+      
+      // Record the individual view with user info
+      await storage.recordKnowledgeItemView(id, userId);
+      
+      // Get updated item for view count
+      const updatedItem = await storage.getKnowledgeItem(id);
+      res.json({ success: true, viewCount: updatedItem?.viewCount || 0 });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Get view history for a knowledge item (who viewed it and when)
+  app.get("/api/ai/knowledge/:id/views", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const views = await storage.getKnowledgeItemViews(id);
+      res.json(views);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Get trending knowledge items for the company
+  app.get("/api/ai/knowledge-trending", requireAuth, async (req, res, next) => {
+    try {
+      const companyId = req.user!.companyId;
+      const limit = parseInt(req.query.limit as string) || 10;
+      const items = await storage.getTrendingKnowledgeItems(companyId, limit);
+      res.json(items);
     } catch (error) {
       next(error);
     }
