@@ -124,6 +124,11 @@ export default function WarGamePage() {
   const [targetTerritoryId, setTargetTerritoryId] = useState<string>("");
   const [countryNameDialogOpen, setCountryNameDialogOpen] = useState(false);
   const [newCountryName, setNewCountryName] = useState("");
+  
+  const { data: teams = [] } = useQuery<any[]>({
+    queryKey: ["/api/teams"],
+    enabled: !!user,
+  });
 
   const { data: season, isLoading: seasonLoading } = useQuery<WarGameSeason>({
     queryKey: ["/api/war-game/season"],
@@ -224,7 +229,7 @@ export default function WarGamePage() {
   if (seasonLoading || playerLoading) {
     return (
       <div className="flex h-screen bg-background">
-        <Sidebar />
+        <Sidebar user={user} teams={teams} selectedTeamId="" onTeamChange={() => {}} />
         <div className="flex-1 flex flex-col overflow-hidden">
           <Header />
           <main className="flex-1 flex items-center justify-center">
@@ -242,7 +247,7 @@ export default function WarGamePage() {
         <meta name="description" content="Strategic war game where real work earns you troops and orders to conquer territories" />
       </Helmet>
       <div className="flex h-screen bg-background">
-        <Sidebar />
+        <Sidebar user={user} teams={teams} selectedTeamId="" onTeamChange={() => {}} />
         <div className="flex-1 flex flex-col overflow-hidden">
           <Header />
           <main className="flex-1 overflow-auto p-6">
