@@ -648,7 +648,12 @@ export default function KnowledgeBasePage() {
     return (
       <div className="space-y-2">
         {filteredItems.map((item: AIKnowledgeItemWithTeams) => (
-          <Card key={item.id} className="p-4" data-testid={`card-knowledge-${item.id}`}>
+          <Card 
+            key={item.id} 
+            className="p-4 cursor-pointer hover:bg-muted/50 transition-colors" 
+            data-testid={`card-knowledge-${item.id}`}
+            onClick={() => handleViewItem(item)}
+          >
             <div className="flex items-start gap-4">
               {/* Cover Image */}
               {item.coverImagePath && (
@@ -738,7 +743,7 @@ export default function KnowledgeBasePage() {
                   </Badge>
                 </div>
               </div>
-              <div className="flex items-center gap-1 flex-shrink-0">
+              <div className="flex items-center gap-1 flex-shrink-0" onClick={(e) => e.stopPropagation()}>
                 <Button
                   variant="ghost"
                   size="icon"
