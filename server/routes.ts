@@ -4497,6 +4497,49 @@ export function registerRoutes(app: Express): Server {
             console.error('Failed to notify goal followers:', notifyError);
           }
         }
+        
+        // Auto-generate trophy badge when rock is completed
+        if (originalGoal.status !== 'completed' && goal.status === 'completed' && goal.assigneeId) {
+          try {
+            // Get the company ID from the goal's teams
+            const goalTeams = await storage.getGoalTeams(id);
+            const companyId = goalTeams.length > 0 ? goalTeams[0].companyId : null;
+            
+            if (companyId) {
+              // Calculate quarter and year from completion date
+              const now = new Date();
+              const quarter = Math.ceil((now.getMonth() + 1) / 3);
+              const year = now.getFullYear();
+              
+              // Create the trophy badge
+              const trophyBadge = await storage.createBadge({
+                name: goal.title,
+                description: `Rock completed successfully - Q${quarter} ${year}`,
+                icon: 'trophy',
+                color: '#FFD700', // Gold color for trophies
+                companyId: companyId,
+                createdBy: req.user.id,
+                category: 'rock_completion',
+                goalId: goal.id,
+                quarter: quarter,
+                year: year,
+              });
+              
+              // Award the trophy to the assignee
+              await storage.assignBadge({
+                userId: goal.assigneeId,
+                badgeId: trophyBadge.id,
+                awardedBy: req.user.id,
+                note: `Completed rock: ${goal.title}`,
+              });
+              
+              console.log(`Trophy badge awarded to ${goal.assigneeId} for completing rock: ${goal.title}`);
+            }
+          } catch (badgeError) {
+            console.error('Failed to create trophy badge for completed rock:', badgeError);
+            // Don't fail the goal update if badge creation fails
+          }
+        }
       }
       
       res.json(goal);
