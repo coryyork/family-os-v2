@@ -6,7 +6,6 @@ import { recurringTodoScheduler } from "./recurring-todo-scheduler";
 import { metricReminderScheduler } from "./metric-reminder-scheduler";
 import { ringChallengeScheduler } from "./ring-challenge-scheduler";
 import { dailyPulseReminderScheduler } from "./daily-pulse-reminder-scheduler";
-import { issueOverdueScheduler } from "./issue-overdue-scheduler";
 import { initLimitlessProcessor } from "./limitless-processor";
 import { initRecordingProcessor, startRecordingProcessor } from "./recording-processor";
 import { seedTodoTemplates, seedQuizTemplates, seedDefaultMeetingAgendasForAllTeams } from "./seed-templates";
@@ -107,17 +106,6 @@ async function initializeSchedulersAsync() {
     // Don't fail the server startup for scheduler issues
   }
 
-  // Initialize and start issue overdue scheduler (sends wallet notifications for overdue issues)
-  try {
-    await new Promise(resolve => setTimeout(resolve, 100)); // Small delay between initializations
-    issueOverdueScheduler.initialize();
-    issueOverdueScheduler.start();
-    log('⚠️ Issue overdue scheduler initialized and started successfully');
-  } catch (error) {
-    console.error('❌ Failed to initialize issue overdue scheduler:', error);
-    // Don't fail the server startup for scheduler issues
-  }
-
   // Initialize Limitless transcript processor
   try {
     await new Promise(resolve => setTimeout(resolve, 100)); // Small delay between initializations
@@ -171,7 +159,6 @@ process.on('uncaughtException', (error) => {
   metricReminderScheduler.stop();
   ringChallengeScheduler.stop();
   dailyPulseReminderScheduler.stop();
-  issueOverdueScheduler.stop();
   process.exit(1);
 });
 
@@ -182,7 +169,6 @@ process.on('unhandledRejection', (reason, promise) => {
   metricReminderScheduler.stop();
   ringChallengeScheduler.stop();
   dailyPulseReminderScheduler.stop();
-  issueOverdueScheduler.stop();
   process.exit(1);
 });
 
@@ -194,7 +180,6 @@ process.on('SIGINT', () => {
   metricReminderScheduler.stop();
   ringChallengeScheduler.stop();
   dailyPulseReminderScheduler.stop();
-  issueOverdueScheduler.stop();
   process.exit(0);
 });
 
@@ -205,7 +190,6 @@ process.on('SIGTERM', () => {
   metricReminderScheduler.stop();
   ringChallengeScheduler.stop();
   dailyPulseReminderScheduler.stop();
-  issueOverdueScheduler.stop();
   process.exit(0);
 });
 

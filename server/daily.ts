@@ -536,7 +536,7 @@ export async function getTranscriptAccessLink(transcriptId: string): Promise<str
   }
 
   try {
-    const response = await fetch(`${DAILY_API_BASE_URL}/transcript/${transcriptId}/access-link`, {
+    const response = await fetch(`${DAILY_API_BASE_URL}/transcripts/${transcriptId}/access-link`, {
       method: 'GET',
       headers: {
         'Authorization': `Bearer ${apiKey}`,
@@ -550,158 +550,9 @@ export async function getTranscriptAccessLink(transcriptId: string): Promise<str
     }
 
     const data = await response.json();
-    return data.link || data.download_link || null;
+    return data.link || null;
   } catch (error) {
     console.error('❌ Error getting transcript access link:', error);
     return null;
-  }
-}
-
-/**
- * Start batch processing to generate transcript from a recording
- * This creates a transcript from an existing recording using Daily's batch processor
- */
-export async function startBatchTranscription(recordingId: string): Promise<{ jobId: string | null; error?: string }> {
-  const apiKey = getDailyApiKey();
-  if (!apiKey) {
-    return { jobId: null, error: 'Daily.co API key not configured' };
-  }
-
-  try {
-    console.log(`📝 Starting batch transcription for recording: ${recordingId}`);
-    
-    const response = await fetch(`${DAILY_API_BASE_URL}/batch-processor`, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        preset: 'transcript',
-        inParams: {
-          sourceType: 'recordingId',
-          recordingId: recordingId,
-        },
-        outParams: {
-          s3Config: {
-            s3KeyTemplate: `transcript-${recordingId}`,
-          },
-        },
-      }),
-    });
-
-    if (!response.ok) {
-      const errorData = await response.json();
-      console.error('❌ Failed to start batch transcription:', errorData);
-      return { jobId: null, error: errorData.error || errorData.info || 'Failed to start batch transcription' };
-    }
-
-    const data = await response.json();
-    console.log(`✅ Batch transcription started, job ID: ${data.id}`);
-    return { jobId: data.id };
-  } catch (error) {
-    console.error('❌ Error starting batch transcription:', error);
-    return { jobId: null, error: String(error) };
-  }
-}
-
-/**
- * Check batch processor job status
- */
-export async function getBatchJobStatus(jobId: string): Promise<{ status: string; outputs?: any; error?: string } | null> {
-  const apiKey = getDailyApiKey();
-  if (!apiKey) {
-    return null;
-  }
-
-  try {
-    const response = await fetch(`${DAILY_API_BASE_URL}/batch-processor/${jobId}`, {
-      method: 'GET',
-      headers: {
-        'Authorization': `Bearer ${apiKey}`,
-      },
-    });
-
-    if (!response.ok) {
-      const errorData = await response.json();
-      console.error('❌ Failed to get batch job status:', errorData);
-      return null;
-    }
-
-    const data = await response.json();
-    return {
-      status: data.status,
-      outputs: data.outputs,
-      error: data.error,
-    };
-  } catch (error) {
-    console.error('❌ Error getting batch job status:', error);
-    return null;
-  }
-}
-
-/**
- * Get batch job access links for downloading outputs
- */
-export async function getBatchJobAccessLinks(jobId: string): Promise<{ transcription?: Array<{ format: string; link: string }>; summary?: { format: string; link: string } } | null> {
-  const apiKey = getDailyApiKey();
-  if (!apiKey) {
-    return null;
-  }
-
-  try {
-    const response = await fetch(`${DAILY_API_BASE_URL}/batch-processor/${jobId}/access-link`, {
-      method: 'GET',
-      headers: {
-        'Authorization': `Bearer ${apiKey}`,
-      },
-    });
-
-    if (!response.ok) {
-      const errorData = await response.json();
-      console.error('❌ Failed to get batch job access links:', errorData);
-      return null;
-    }
-
-    const data = await response.json();
-    return {
-      transcription: data.transcription,
-      summary: data.summary,
-    };
-  } catch (error) {
-    console.error('❌ Error getting batch job access links:', error);
-    return null;
-  }
-}
-
-/**
- * Get all transcripts (without room_name filter) to find available transcripts
- */
-export async function listAllTranscripts(limit: number = 100): Promise<any[]> {
-  const apiKey = getDailyApiKey();
-  if (!apiKey) {
-    return [];
-  }
-
-  try {
-    const response = await fetch(`${DAILY_API_BASE_URL}/transcript?limit=${limit}`, {
-      method: 'GET',
-      headers: {
-        'Authorization': `Bearer ${apiKey}`,
-      },
-    });
-
-    if (!response.ok) {
-      const errorData = await response.json();
-      console.error('❌ Failed to list transcripts:', errorData);
-      return [];
-    }
-
-    const data = await response.json();
-    console.log(`📝 Listed ${data.data?.length || 0} transcripts from Daily.co`);
-    return data.data || [];
-  } catch (error) {
-    console.error('❌ Error listing transcripts:', error);
-    return [];
   }
 }

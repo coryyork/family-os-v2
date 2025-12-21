@@ -3562,122 +3562,6 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
-  // Recordings - Generate transcript using batch processor
-  app.post("/api/recordings/:id/generate-transcript", requireAuth, async (req, res, next) => {
-    try {
-      const { id } = req.params;
-      const userId = req.user!.id;
-
-      // Get the recording
-      const [result] = await db
-        .select({
-          recording: recordings,
-          room: rooms,
-        })
-        .from(recordings)
-        .leftJoin(rooms, eq(recordings.roomId, rooms.id))
-        .where(eq(recordings.id, id))
-        .limit(1);
-
-      if (!result) {
-        return res.status(404).json({ message: "Recording not found" });
-      }
-
-      // Verify access (owner or team member for team rooms)
-      if (result.recording.ownerId !== userId) {
-        if (result.room && result.room.teamId) {
-          const userTeams = await storage.getUserTeams(userId);
-          const hasAccess = userTeams.some(team => team.id === result.room!.teamId);
-          if (!hasAccess) {
-            return res.status(403).json({ message: "Access denied" });
-          }
-        } else {
-          return res.status(403).json({ message: "Access denied" });
-        }
-      }
-
-      // Check if recording is ready
-      if (result.recording.status !== 'ready') {
-        return res.status(400).json({ message: "Recording is not ready yet" });
-      }
-
-      // Check if transcript already exists
-      if (result.recording.transcriptUrl) {
-        return res.json({ 
-          message: "Transcript already exists",
-          transcriptUrl: result.recording.transcriptUrl
-        });
-      }
-
-      // Get the Daily recording ID
-      const dailyRecordingId = result.recording.dailyRecordingId;
-      if (!dailyRecordingId) {
-        return res.status(400).json({ message: "No Daily recording ID found - cannot generate transcript" });
-      }
-
-      // Check if there's already a batch job in progress
-      if (result.recording.batchTranscriptJobId) {
-        // Check status of existing job
-        const { getBatchJobStatus } = await import('./daily');
-        const jobStatus = await getBatchJobStatus(result.recording.batchTranscriptJobId);
-        
-        if (jobStatus) {
-          if (jobStatus.status === 'pending' || jobStatus.status === 'processing') {
-            return res.json({
-              message: "Transcript generation is already in progress",
-              jobId: result.recording.batchTranscriptJobId,
-              status: jobStatus.status,
-            });
-          } else if (jobStatus.status === 'finished' && jobStatus.outputs?.transcription) {
-            // Job finished - get the transcript URL
-            const transcriptOutput = jobStatus.outputs.transcription;
-            const transcriptUrl = transcriptOutput.vtt || transcriptOutput.txt;
-            
-            if (transcriptUrl) {
-              await db
-                .update(recordings)
-                .set({ transcriptUrl: transcriptUrl })
-                .where(eq(recordings.id, id));
-              
-              return res.json({
-                message: "Transcript is ready",
-                transcriptUrl: transcriptUrl,
-              });
-            }
-          }
-        }
-      }
-
-      // Start batch transcription
-      console.log(`📝 Starting batch transcription for recording ${id} (Daily ID: ${dailyRecordingId})`);
-      const { startBatchTranscription } = await import('./daily');
-      const batchResult = await startBatchTranscription(dailyRecordingId);
-
-      if (batchResult.jobId) {
-        // Save the job ID
-        await db
-          .update(recordings)
-          .set({ batchTranscriptJobId: batchResult.jobId })
-          .where(eq(recordings.id, id));
-
-        console.log(`✅ Batch transcription job started for recording ${id}: ${batchResult.jobId}`);
-        res.json({
-          message: "Transcript generation started. This may take a few minutes.",
-          jobId: batchResult.jobId,
-          status: 'pending',
-        });
-      } else {
-        console.error(`❌ Failed to start batch transcription: ${batchResult.error}`);
-        res.status(500).json({ 
-          message: "Failed to start transcript generation",
-          error: batchResult.error 
-        });
-      }
-    } catch (error) {
-      next(error);
-    }
-  });
-
   // Daily.co Webhook Handler
   // This endpoint receives webhooks from Daily.co when recordings and transcripts are ready
   // HMAC verification middleware: use raw body for signature verification
@@ -3763,10 +3647,11 @@ export function registerRoutes(app: Express): Server {
         const roomName = payload.room_name;
         const downloadLink = payload.download_link;
 
-        console.log(`📝 Transcript ready for room: ${roomName}, transcriptId: ${transcriptId}`);
+        console.log(`📝 Transcript ready for room: ${roomName}`);
 
         // Find the recording by room name and update with transcript
-        // Look for recordings in any status (processing, ready, etc.) since video webhook may have already updated it
+        // Note: We may need to correlate transcript with recording differently
+        // For now, we'll find the most recent "processing" recording for this room
         const [room] = await db
           .select()
           .from(rooms)
@@ -3774,18 +3659,13 @@ export function registerRoutes(app: Express): Server {
           .limit(1);
 
         if (room) {
-          // First try to find the most recent recording without a transcript
           const [recording] = await db
             .select()
             .from(recordings)
             .where(
               and(
                 eq(recordings.roomId, room.id),
-                or(
-                  eq(recordings.status, 'processing'),
-                  eq(recordings.status, 'ready'),
-                  eq(recordings.status, 'in_progress')
-                )
+                eq(recordings.status, 'processing')
               )
             )
             .orderBy(desc(recordings.startedAt))
@@ -3801,11 +3681,7 @@ export function registerRoutes(app: Express): Server {
               .where(eq(recordings.id, recording.id));
 
             console.log(`✅ Updated recording ${recording.id} with transcript URL`);
-          } else {
-            console.warn(`⚠️ No recording found for room ${roomName} to attach transcript`);
           }
-        } else {
-          console.warn(`⚠️ Room not found for Daily room name: ${roomName}`);
         }
       } else if (eventType === 'recording.error' || eventType === 'transcript.error') {
         const payload = body.payload;
@@ -6161,52 +6037,6 @@ export function registerRoutes(app: Express): Server {
       res.json(milestones);
     } catch (error) {
       next(error);
-    }
-  });
-
-  // AI Writing Assistant endpoint for rich text editor
-  app.post("/api/ai/write", requireAuth, async (req, res, next) => {
-    try {
-      const { prompt, context, existingContent } = req.body;
-      
-      if (!prompt || typeof prompt !== 'string') {
-        return res.status(400).json({ error: "Please describe what you'd like me to write" });
-      }
-      
-      if (!process.env.OPENAI_API_KEY) {
-        return res.status(503).json({ error: "AI service not configured" });
-      }
-
-      const OpenAI = (await import('openai')).default;
-      const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
-
-      const systemPrompt = `You are a professional writing assistant for a business productivity platform. 
-Help users draft clear, professional content for processes, goals, meeting notes, and documentation.
-Write in a clear, concise, and professional tone.
-Format your response with proper paragraphs and structure.
-Use bullet points or numbered lists when appropriate.
-Keep content focused and actionable.
-${existingContent ? 'The user has existing content - integrate your writing naturally with it or replace it as appropriate.' : ''}`;
-
-      const userPrompt = existingContent 
-        ? `Existing content:\n${existingContent}\n\nUser request: ${prompt}${context ? `\n\nAdditional context: ${context}` : ''}`
-        : `${prompt}${context ? `\n\nContext: ${context}` : ''}`;
-
-      const completion = await openai.chat.completions.create({
-        model: "gpt-4o-mini",
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: userPrompt }
-        ],
-        temperature: 0.7,
-        max_tokens: 1500
-      });
-
-      const content = completion.choices[0]?.message?.content || "Unable to generate content";
-      res.json({ content });
-    } catch (error) {
-      console.error('AI write error:', error);
-      res.status(500).json({ error: "Failed to generate content" });
     }
   });
 
@@ -10243,156 +10073,6 @@ Keep the tone professional but conversational. Be specific about which metrics y
       if (error instanceof z.ZodError) {
         return res.status(400).json({ message: "Invalid settings data", errors: error.errors });
       }
-      next(error);
-    }
-  });
-
-  // Knowledge Collections API routes
-  app.get("/api/knowledge/collections", requireAuth, async (req, res, next) => {
-    try {
-      const companyId = req.user!.companyId;
-      const userId = req.user!.id;
-      const includeDeleted = req.query.includeDeleted === "true";
-      const scope = req.query.scope as 'company' | 'team' | 'private' | undefined;
-      const teamId = req.query.teamId as string | undefined;
-      
-      let teamIds: string[] | undefined;
-      
-      // For team scope without specific teamId, get user's team memberships
-      if (scope === 'team' && !teamId) {
-        const userTeams = await storage.getUserTeams(userId, companyId);
-        teamIds = userTeams.map(team => team.id);
-        if (teamIds.length === 0) {
-          return res.json([]);
-        }
-      }
-      
-      const collections = await storage.listKnowledgeCollections(companyId, {
-        includeDeleted,
-        scope,
-        teamId,
-        userId,
-        teamIds,
-      });
-      res.json(collections);
-    } catch (error) {
-      next(error);
-    }
-  });
-
-  app.get("/api/knowledge/collections/:id", requireAuth, async (req, res, next) => {
-    try {
-      const { id } = req.params;
-      const collection = await storage.getKnowledgeCollection(id);
-      if (!collection) {
-        return res.status(404).json({ message: "Collection not found" });
-      }
-      res.json(collection);
-    } catch (error) {
-      next(error);
-    }
-  });
-
-  app.get("/api/knowledge/collections/:id/items", requireAuth, async (req, res, next) => {
-    try {
-      const { id } = req.params;
-      const items = await storage.getCollectionItems(id);
-      res.json(items);
-    } catch (error) {
-      next(error);
-    }
-  });
-
-  app.post("/api/knowledge/collections", requireAuth, async (req, res, next) => {
-    try {
-      const { name, description, coverImage, scope, teamId } = req.body;
-      if (!name) {
-        return res.status(400).json({ message: "Collection name is required" });
-      }
-      
-      // Validate scope and teamId
-      const validScopes = ['company', 'team', 'private'];
-      const collectionScope = scope && validScopes.includes(scope) ? scope : 'company';
-      
-      // Team scope requires a teamId
-      if (collectionScope === 'team' && !teamId) {
-        return res.status(400).json({ message: "Team ID is required for team-scoped collections" });
-      }
-      
-      const collection = await storage.createKnowledgeCollection({
-        name,
-        description: description || null,
-        coverImage: coverImage || null,
-        companyId: req.user!.companyId,
-        createdBy: req.user!.id,
-        scope: collectionScope,
-        teamId: collectionScope === 'team' ? teamId : null,
-      });
-      
-      res.status(201).json(collection);
-    } catch (error) {
-      next(error);
-    }
-  });
-
-  app.patch("/api/knowledge/collections/:id", requireAuth, async (req, res, next) => {
-    try {
-      const { id } = req.params;
-      const { name, description, coverImage } = req.body;
-      
-      const updated = await storage.updateKnowledgeCollection(id, {
-        name,
-        description,
-        coverImage,
-      });
-      
-      res.json(updated);
-    } catch (error) {
-      next(error);
-    }
-  });
-
-  app.delete("/api/knowledge/collections/:id", requireAuth, async (req, res, next) => {
-    try {
-      const { id } = req.params;
-      const permanent = req.query.permanent === "true";
-      await storage.deleteKnowledgeCollection(id, permanent);
-      res.json({ success: true });
-    } catch (error) {
-      next(error);
-    }
-  });
-
-  app.post("/api/knowledge/collections/:id/restore", requireAuth, async (req, res, next) => {
-    try {
-      const { id } = req.params;
-      const restored = await storage.restoreKnowledgeCollection(id);
-      res.json(restored);
-    } catch (error) {
-      next(error);
-    }
-  });
-
-  app.post("/api/knowledge/collections/:id/items", requireAuth, async (req, res, next) => {
-    try {
-      const { id } = req.params;
-      const { itemId } = req.body;
-      if (!itemId) {
-        return res.status(400).json({ message: "Item ID is required" });
-      }
-      await storage.addItemToCollection(itemId, id);
-      res.json({ success: true });
-    } catch (error) {
-      next(error);
-    }
-  });
-
-  app.delete("/api/knowledge/collections/:id/items/:itemId", requireAuth, async (req, res, next) => {
-    try {
-      const { itemId } = req.params;
-      await storage.removeItemFromCollection(itemId);
-      res.json({ success: true });
-    } catch (error) {
       next(error);
     }
   });

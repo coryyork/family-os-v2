@@ -5,15 +5,6 @@ import Link from '@tiptap/extension-link';
 import Mention from '@tiptap/extension-mention';
 import { Button } from '@/components/ui/button';
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { Textarea } from '@/components/ui/textarea';
-import {
   Bold,
   Italic,
   List,
@@ -21,14 +12,9 @@ import {
   Heading2,
   Link as LinkIcon,
   AtSign,
-  Sparkles,
-  Loader2,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { useEffect, useState } from 'react';
-import { useMutation } from '@tanstack/react-query';
-import { apiRequest } from '@/lib/queryClient';
-import { useToast } from '@/hooks/use-toast';
+import { useEffect } from 'react';
 import tippy, { Instance as TippyInstance } from 'tippy.js';
 import 'tippy.js/dist/tippy.css';
 
@@ -40,13 +26,7 @@ interface RichTextEditorProps {
   className?: string;
 }
 
-interface MenuBarProps {
-  editor: Editor | null;
-  onAiWrite: () => void;
-  isAiLoading: boolean;
-}
-
-const MenuBar = ({ editor, onAiWrite, isAiLoading }: MenuBarProps) => {
+const MenuBar = ({ editor }: { editor: Editor | null }) => {
   if (!editor) {
     return null;
   }
@@ -56,24 +36,6 @@ const MenuBar = ({ editor, onAiWrite, isAiLoading }: MenuBarProps) => {
 
   return (
     <div className="border-b border-gray-600 bg-gray-800 p-2 flex flex-wrap gap-1 rounded-t-md">
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        onClick={onAiWrite}
-        disabled={isAiLoading}
-        className={cn(buttonBaseClass, 'w-auto px-2 gap-1 text-purple-400 hover:text-purple-300 border-purple-500/50 hover:border-purple-400')}
-        data-testid="button-ai-write"
-        title="AI Write for me"
-      >
-        {isAiLoading ? (
-          <Loader2 className="h-4 w-4 animate-spin" />
-        ) : (
-          <Sparkles className="h-4 w-4" />
-        )}
-        <span className="text-xs">Write</span>
-      </Button>
-      <div className="w-px h-6 bg-gray-600 mx-1 self-center" />
       <Button
         type="button"
         variant="ghost"
@@ -163,50 +125,6 @@ export function RichTextEditor({
   knowledgeItems = [],
   className,
 }: RichTextEditorProps) {
-  const { toast } = useToast();
-  const [showAiDialog, setShowAiDialog] = useState(false);
-  const [aiPrompt, setAiPrompt] = useState('');
-
-  const aiWriteMutation = useMutation({
-    mutationFn: async (data: { prompt: string; existingContent?: string }) => {
-      const res = await apiRequest('POST', '/api/ai/write', data);
-      return res.json();
-    },
-    onSuccess: (data) => {
-      if (editor && data.content) {
-        editor.commands.setContent(data.content);
-        onChange(data.content);
-        toast({
-          title: 'Content generated',
-          description: 'AI has drafted content for you. Feel free to edit it.',
-        });
-      }
-      setShowAiDialog(false);
-      setAiPrompt('');
-    },
-    onError: (error: any) => {
-      toast({
-        title: 'Failed to generate content',
-        description: error.message || 'Please try again',
-        variant: 'destructive',
-      });
-    },
-  });
-
-  const handleAiWrite = () => {
-    setShowAiDialog(true);
-  };
-
-  const handleSubmitAiPrompt = () => {
-    if (!aiPrompt.trim()) return;
-    
-    const existingContent = editor?.getText() || '';
-    aiWriteMutation.mutate({
-      prompt: aiPrompt,
-      existingContent: existingContent.trim() || undefined,
-    });
-  };
-
   const editor = useEditor({
     extensions: [
       StarterKit,
@@ -321,69 +239,11 @@ export function RichTextEditor({
   }, [content, editor]);
 
   return (
-    <>
-      <div className={cn('border border-gray-600 rounded-md bg-gray-900 overflow-hidden', className)}>
-        <MenuBar 
-          editor={editor} 
-          onAiWrite={handleAiWrite}
-          isAiLoading={aiWriteMutation.isPending}
-        />
-        <div className="min-h-[300px] bg-gray-900">
-          <EditorContent editor={editor} />
-        </div>
+    <div className={cn('border border-gray-600 rounded-md bg-gray-900 overflow-hidden', className)}>
+      <MenuBar editor={editor} />
+      <div className="min-h-[300px] bg-gray-900">
+        <EditorContent editor={editor} />
       </div>
-
-      <Dialog open={showAiDialog} onOpenChange={setShowAiDialog}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Sparkles className="h-5 w-5 text-purple-400" />
-              AI Write Assistant
-            </DialogTitle>
-            <DialogDescription>
-              Describe what you'd like me to write. I'll draft content based on your description.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4">
-            <Textarea
-              placeholder="e.g., Write a process for onboarding new employees, including key steps and responsibilities..."
-              value={aiPrompt}
-              onChange={(e) => setAiPrompt(e.target.value)}
-              className="min-h-[120px]"
-              data-testid="textarea-ai-prompt"
-            />
-          </div>
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => {
-                setShowAiDialog(false);
-                setAiPrompt('');
-              }}
-            >
-              Cancel
-            </Button>
-            <Button
-              onClick={handleSubmitAiPrompt}
-              disabled={!aiPrompt.trim() || aiWriteMutation.isPending}
-              className="gap-2"
-              data-testid="button-generate-content"
-            >
-              {aiWriteMutation.isPending ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Generating...
-                </>
-              ) : (
-                <>
-                  <Sparkles className="h-4 w-4" />
-                  Generate
-                </>
-              )}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </>
+    </div>
   );
 }
