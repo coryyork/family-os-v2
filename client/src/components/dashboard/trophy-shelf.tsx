@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Trophy, Crown, Users, ChevronDown, ChevronUp, Loader2, ExternalLink, Award, Star, Medal, Zap, Heart, Target, Flame, Rocket } from "lucide-react";
+import { Trophy, Crown, Users, ChevronDown, ChevronUp, Loader2, ExternalLink, Award, Star, Medal, Zap, Heart, Target, Flame, Rocket, Mountain } from "lucide-react";
 import { format } from "date-fns";
 import { useLocation } from "wouter";
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
@@ -70,6 +70,7 @@ function getBadgeIcon(icon: string | null) {
     case 'target': return Target;
     case 'flame': return Flame;
     case 'rocket': return Rocket;
+    case 'mountain': return Mountain;
     default: return Award;
   }
 }

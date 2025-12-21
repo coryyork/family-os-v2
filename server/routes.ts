@@ -4515,7 +4515,7 @@ export function registerRoutes(app: Express): Server {
               const trophyBadge = await storage.createBadge({
                 name: goal.title,
                 description: `Rock completed successfully - Q${quarter} ${year}`,
-                icon: 'trophy',
+                icon: 'mountain',
                 color: '#FFD700', // Gold color for trophies
                 companyId: companyId,
                 createdBy: req.user.id,

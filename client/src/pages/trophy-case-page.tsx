@@ -6,7 +6,7 @@ import { useTeam } from "@/contexts/team-context";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { Trophy, Crown, Users, Loader2, Swords, ChevronLeft, Award, Star, Medal, Zap, Heart, Target, Flame, Rocket } from "lucide-react";
+import { Trophy, Crown, Users, Loader2, Swords, ChevronLeft, Award, Star, Medal, Zap, Heart, Target, Flame, Rocket, Mountain } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { format } from "date-fns";
 import { useLocation } from "wouter";
@@ -69,6 +69,7 @@ function getBadgeIcon(icon: string | null) {
     case 'target': return Target;
     case 'flame': return Flame;
     case 'rocket': return Rocket;
+    case 'mountain': return Mountain;
     default: return Award;
   }
 }
