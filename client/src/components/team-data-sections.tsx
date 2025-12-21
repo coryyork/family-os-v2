@@ -892,11 +892,47 @@ function ScorecardSection({ scorecards, teamId }: { scorecards: Scorecard[]; tea
     annual: 0
   });
 
-  // Fetch line items for the team
-  const { data: lineItems = [], isLoading: lineItemsLoading } = useQuery<any[]>({
-    queryKey: [`/api/scorecard-line-items/team/${teamId}`],
+  // Fetch team's scorecards to get assignments
+  const { data: teamScorecards = [], isLoading: scorecardsLoading } = useQuery<any[]>({
+    queryKey: [`/api/teams/${teamId}/scorecards`],
     enabled: !!teamId
   });
+  
+  // Fetch assignments for each scorecard - this links scorecards to metrics
+  const scorecardIds = teamScorecards.map((s: any) => s.id);
+  const { data: assignments = {}, isLoading: assignmentsLoading } = useQuery<Record<string, any[]>>({
+    queryKey: [`/api/scorecard-assignments`, scorecardIds],
+    queryFn: async () => {
+      if (!scorecardIds.length) return {};
+      
+      const assignmentPromises = scorecardIds.map(async (scorecardId: string) => {
+        try {
+          const response = await fetch(`/api/scorecards/${scorecardId}/assignments`);
+          if (response.ok) {
+            const data = await response.json();
+            return { [scorecardId]: data };
+          }
+          return { [scorecardId]: [] };
+        } catch {
+          return { [scorecardId]: [] };
+        }
+      });
+      
+      const results = await Promise.all(assignmentPromises);
+      return Object.assign({}, ...results);
+    },
+    enabled: scorecardIds.length > 0
+  });
+  
+  // Extract unique line items from all assignments
+  const lineItems = Object.values(assignments).flat().reduce((acc: any[], assignment: any) => {
+    if (assignment?.lineItem && !acc.find(item => item.id === assignment.lineItem.id)) {
+      acc.push(assignment.lineItem);
+    }
+    return acc;
+  }, []);
+  
+  const lineItemsLoading = scorecardsLoading || assignmentsLoading;
 
   // Fetch all entries for all line items
   const lineItemIds = lineItems.map(item => item.id);
