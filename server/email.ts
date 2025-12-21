@@ -1076,3 +1076,91 @@ To manage your notification preferences, visit: ${settingsUrl}`;
     text: textContent,
   });
 }
+
+interface BadgeNotificationParams {
+  recipientEmail: string;
+  recipientName: string;
+  badgeName: string;
+  badgeDescription?: string;
+  awardedByName?: string;
+  badgeType: 'badge' | 'trophy';
+  trophyCaseUrl: string;
+}
+
+export async function sendBadgeNotificationEmail(params: BadgeNotificationParams): Promise<boolean> {
+  const { recipientEmail, recipientName, badgeName, badgeDescription, awardedByName, badgeType, trophyCaseUrl } = params;
+  
+  const typeLabel = badgeType === 'trophy' ? 'trophy' : 'badge';
+  const subject = awardedByName 
+    ? `${awardedByName} awarded you a ${typeLabel}!`
+    : `You earned a new ${typeLabel}!`;
+  
+  const introText = awardedByName
+    ? `<strong>${awardedByName}</strong> awarded you a ${typeLabel}:`
+    : `Congratulations! You've earned a new ${typeLabel}:`;
+  
+  const htmlContent = `
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    </head>
+    <body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background-color: #f9fafb;">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width: 600px; margin: 0 auto; background-color: #ffffff;">
+        <tr>
+          <td style="padding: 32px 24px;">
+            <p style="margin: 0 0 16px 0; font-size: 16px; line-height: 24px; color: #374151;">Hi ${recipientName},</p>
+            
+            <p style="margin: 0 0 24px 0; font-size: 16px; line-height: 24px; color: #374151;">
+              ${introText}
+            </p>
+            
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin: 0 0 24px 0;">
+              <tr>
+                <td style="padding: 20px; background: linear-gradient(135deg, #fef3c7 0%, #fde68a 100%); border-radius: 12px; text-align: center;">
+                  <p style="margin: 0 0 8px 0; font-size: 24px;">🏆</p>
+                  <p style="margin: 0 0 8px 0; font-size: 18px; font-weight: 600; color: #92400e;">${badgeName}</p>
+                  ${badgeDescription ? `<p style="margin: 0; font-size: 14px; color: #78350f;">${badgeDescription}</p>` : ''}
+                </td>
+              </tr>
+            </table>
+            
+            <table role="presentation" cellspacing="0" cellpadding="0" style="margin: 0 0 24px 0;">
+              <tr>
+                <td style="background-color: #f97316; border-radius: 6px;">
+                  <a href="${trophyCaseUrl}" style="display: inline-block; padding: 14px 28px; font-size: 16px; font-weight: 600; color: #ffffff; text-decoration: none;">View Trophy Case</a>
+                </td>
+              </tr>
+            </table>
+            
+            <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 24px 0;">
+            
+            <p style="margin: 0; font-size: 12px; line-height: 18px; color: #9ca3af;">
+              Keep up the great work! Your achievements are being recognized.
+            </p>
+          </td>
+        </tr>
+      </table>
+    </body>
+    </html>
+  `;
+  
+  const textContent = `Hi ${recipientName},
+
+${awardedByName ? `${awardedByName} awarded you a ${typeLabel}:` : `Congratulations! You've earned a new ${typeLabel}:`}
+
+${badgeName}
+${badgeDescription || ''}
+
+View your trophy case: ${trophyCaseUrl}
+
+Keep up the great work! Your achievements are being recognized.`;
+
+  return sendEmail({
+    to: recipientEmail,
+    subject,
+    html: htmlContent,
+    text: textContent,
+  });
+}
