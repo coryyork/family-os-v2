@@ -27,9 +27,20 @@ import {
   Lock,
   Trash2,
   Edit,
-  Brain
+  Brain,
+  FolderPlus,
+  FolderOpen,
+  MoreHorizontal,
+  RotateCcw,
+  X
 } from "lucide-react";
-import type { AIKnowledgeItem } from "@shared/schema";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import type { AIKnowledgeItem, KnowledgeCollectionWithCount } from "@shared/schema";
 
 interface KnowledgeFormData {
   title: string;
@@ -55,6 +66,13 @@ export default function KnowledgeBasePage() {
     teamIds: [],
     scope: "company"
   });
+  
+  // Collections state
+  const [isCollectionDialogOpen, setIsCollectionDialogOpen] = useState(false);
+  const [editingCollection, setEditingCollection] = useState<KnowledgeCollectionWithCount | null>(null);
+  const [selectedCollectionId, setSelectedCollectionId] = useState<string | null>(null);
+  const [collectionFormData, setCollectionFormData] = useState({ name: "", description: "" });
+  const [showDeletedCollections, setShowDeletedCollections] = useState(false);
   
   // Extended type for items with team associations
   interface AIKnowledgeItemWithTeams extends AIKnowledgeItem {
@@ -118,6 +136,104 @@ export default function KnowledgeBasePage() {
       });
     },
   });
+  
+  // Collections query
+  const { data: collections, isLoading: collectionsLoading } = useQuery<KnowledgeCollectionWithCount[]>({
+    queryKey: ["/api/knowledge/collections", { includeDeleted: showDeletedCollections }],
+    queryFn: async () => {
+      const params = new URLSearchParams();
+      if (showDeletedCollections) params.append("includeDeleted", "true");
+      const res = await apiRequest("GET", `/api/knowledge/collections?${params}`);
+      return await res.json();
+    },
+  });
+  
+  // Collection items query (when a collection is selected)
+  const { data: collectionItems, isLoading: collectionItemsLoading } = useQuery<AIKnowledgeItemWithTeams[]>({
+    queryKey: ["/api/knowledge/collections", selectedCollectionId, "items"],
+    queryFn: async () => {
+      if (!selectedCollectionId) return [];
+      const res = await apiRequest("GET", `/api/knowledge/collections/${selectedCollectionId}/items`);
+      return await res.json();
+    },
+    enabled: !!selectedCollectionId,
+  });
+  
+  // Create/Update collection mutation
+  const saveCollectionMutation = useMutation({
+    mutationFn: async (data: { id?: string; name: string; description?: string }) => {
+      if (data.id) {
+        const res = await apiRequest("PATCH", `/api/knowledge/collections/${data.id}`, { name: data.name, description: data.description });
+        return await res.json();
+      } else {
+        const res = await apiRequest("POST", "/api/knowledge/collections", { name: data.name, description: data.description });
+        return await res.json();
+      }
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/knowledge/collections"] });
+      setIsCollectionDialogOpen(false);
+      setEditingCollection(null);
+      setCollectionFormData({ name: "", description: "" });
+      toast({
+        title: editingCollection ? "Collection updated" : "Collection created",
+        description: editingCollection ? "Collection has been updated." : "New collection has been created.",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error?.message || "Failed to save collection.",
+        variant: "destructive",
+      });
+    },
+  });
+  
+  // Delete collection mutation
+  const deleteCollectionMutation = useMutation({
+    mutationFn: async ({ id, permanent }: { id: string; permanent?: boolean }) => {
+      const params = permanent ? "?permanent=true" : "";
+      const res = await apiRequest("DELETE", `/api/knowledge/collections/${id}${params}`);
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/knowledge/collections"] });
+      setSelectedCollectionId(null);
+      toast({
+        title: "Collection deleted",
+        description: "Collection has been moved to trash.",
+      });
+    },
+  });
+  
+  // Restore collection mutation
+  const restoreCollectionMutation = useMutation({
+    mutationFn: async (id: string) => {
+      const res = await apiRequest("POST", `/api/knowledge/collections/${id}/restore`);
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/knowledge/collections"] });
+      toast({
+        title: "Collection restored",
+        description: "Collection has been restored.",
+      });
+    },
+  });
+  
+  const handleSaveCollection = () => {
+    saveCollectionMutation.mutate({
+      id: editingCollection?.id,
+      name: collectionFormData.name,
+      description: collectionFormData.description || undefined,
+    });
+  };
+  
+  const handleEditCollection = (collection: KnowledgeCollectionWithCount) => {
+    setEditingCollection(collection);
+    setCollectionFormData({ name: collection.name, description: collection.description || "" });
+    setIsCollectionDialogOpen(true);
+  };
   
   const handleSaveKnowledgeItem = () => {
     // Use formData.scope for both create and edit
@@ -316,6 +432,241 @@ export default function KnowledgeBasePage() {
                 Teach your AI assistant about your company, teams, and personal preferences.
               </p>
             </div>
+            
+            {/* Collections Section */}
+            <Card className="mb-6">
+              <CardHeader>
+                <div className="flex items-center justify-between">
+                  <div>
+                    <CardTitle className="flex items-center gap-2">
+                      <FolderOpen className="h-5 w-5" />
+                      Collections
+                    </CardTitle>
+                    <CardDescription>
+                      Organize your knowledge items into collections for easier management
+                    </CardDescription>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setShowDeletedCollections(!showDeletedCollections)}
+                      data-testid="button-toggle-deleted-collections"
+                    >
+                      {showDeletedCollections ? "Hide Trash" : "Show Trash"}
+                    </Button>
+                    <Dialog open={isCollectionDialogOpen} onOpenChange={setIsCollectionDialogOpen}>
+                      <DialogTrigger asChild>
+                        <Button
+                          onClick={() => {
+                            setEditingCollection(null);
+                            setCollectionFormData({ name: "", description: "" });
+                          }}
+                          data-testid="button-create-collection"
+                        >
+                          <FolderPlus className="h-4 w-4 mr-2" />
+                          New Collection
+                        </Button>
+                      </DialogTrigger>
+                      <DialogContent>
+                        <DialogHeader>
+                          <DialogTitle>
+                            {editingCollection ? "Edit Collection" : "Create Collection"}
+                          </DialogTitle>
+                          <DialogDescription>
+                            {editingCollection ? "Update your collection details." : "Create a new collection to organize your knowledge items."}
+                          </DialogDescription>
+                        </DialogHeader>
+                        <div className="grid gap-4 py-4">
+                          <div className="grid gap-2">
+                            <Label htmlFor="collection-name">Name</Label>
+                            <Input
+                              id="collection-name"
+                              value={collectionFormData.name}
+                              onChange={(e) => setCollectionFormData({ ...collectionFormData, name: e.target.value })}
+                              placeholder="Collection name..."
+                              data-testid="input-collection-name"
+                            />
+                          </div>
+                          <div className="grid gap-2">
+                            <Label htmlFor="collection-description">Description (optional)</Label>
+                            <Input
+                              id="collection-description"
+                              value={collectionFormData.description}
+                              onChange={(e) => setCollectionFormData({ ...collectionFormData, description: e.target.value })}
+                              placeholder="Brief description..."
+                              data-testid="input-collection-description"
+                            />
+                          </div>
+                        </div>
+                        <DialogFooter>
+                          <Button
+                            onClick={handleSaveCollection}
+                            disabled={!collectionFormData.name || saveCollectionMutation.isPending}
+                            data-testid="button-save-collection"
+                          >
+                            {saveCollectionMutation.isPending ? "Saving..." : (editingCollection ? "Update" : "Create")}
+                          </Button>
+                        </DialogFooter>
+                      </DialogContent>
+                    </Dialog>
+                  </div>
+                </div>
+              </CardHeader>
+              <CardContent>
+                {collectionsLoading ? (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
+                    <Skeleton className="h-32" />
+                    <Skeleton className="h-32" />
+                    <Skeleton className="h-32" />
+                  </div>
+                ) : !collections || collections.length === 0 ? (
+                  <div className="text-center py-8 text-muted-foreground">
+                    <FolderOpen className="h-12 w-12 mx-auto mb-4 opacity-50" />
+                    <p>No collections yet</p>
+                    <p className="text-sm mt-2">Create your first collection to organize knowledge items</p>
+                  </div>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
+                      {collections.filter(c => !c.isDeleted).map((collection) => (
+                        <Card 
+                          key={collection.id} 
+                          className={`cursor-pointer transition-all hover:shadow-md ${selectedCollectionId === collection.id ? 'ring-2 ring-primary' : ''}`}
+                          onClick={() => setSelectedCollectionId(selectedCollectionId === collection.id ? null : collection.id)}
+                          data-testid={`card-collection-${collection.id}`}
+                        >
+                          <CardContent className="p-4">
+                            <div className="flex items-start justify-between mb-2">
+                              <FolderOpen className="h-8 w-8 text-primary" />
+                              <DropdownMenu>
+                                <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
+                                  <Button variant="ghost" size="icon" className="h-6 w-6" data-testid={`button-collection-menu-${collection.id}`}>
+                                    <MoreHorizontal className="h-4 w-4" />
+                                  </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end">
+                                  <DropdownMenuItem onClick={(e) => { e.stopPropagation(); handleEditCollection(collection); }}>
+                                    <Edit className="h-4 w-4 mr-2" />
+                                    Edit
+                                  </DropdownMenuItem>
+                                  <DropdownMenuItem 
+                                    className="text-destructive" 
+                                    onClick={(e) => { e.stopPropagation(); deleteCollectionMutation.mutate({ id: collection.id }); }}
+                                  >
+                                    <Trash2 className="h-4 w-4 mr-2" />
+                                    Delete
+                                  </DropdownMenuItem>
+                                </DropdownMenuContent>
+                              </DropdownMenu>
+                            </div>
+                            <h3 className="font-medium truncate">{collection.name}</h3>
+                            {collection.description && (
+                              <p className="text-xs text-muted-foreground truncate mt-1">{collection.description}</p>
+                            )}
+                            <Badge variant="secondary" className="mt-2">
+                              {collection.itemCount} {collection.itemCount === 1 ? 'item' : 'items'}
+                            </Badge>
+                          </CardContent>
+                        </Card>
+                      ))}
+                    </div>
+                    
+                    {/* Deleted collections */}
+                    {showDeletedCollections && collections.filter(c => c.isDeleted).length > 0 && (
+                      <div className="mt-6">
+                        <h4 className="text-sm font-medium text-muted-foreground mb-3 flex items-center gap-2">
+                          <Trash2 className="h-4 w-4" />
+                          Trash
+                        </h4>
+                        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
+                          {collections.filter(c => c.isDeleted).map((collection) => (
+                            <Card 
+                              key={collection.id} 
+                              className="opacity-60"
+                              data-testid={`card-deleted-collection-${collection.id}`}
+                            >
+                              <CardContent className="p-4">
+                                <div className="flex items-start justify-between mb-2">
+                                  <FolderOpen className="h-8 w-8 text-muted-foreground" />
+                                  <div className="flex gap-1">
+                                    <Button 
+                                      variant="ghost" 
+                                      size="icon" 
+                                      className="h-6 w-6"
+                                      onClick={() => restoreCollectionMutation.mutate(collection.id)}
+                                      data-testid={`button-restore-collection-${collection.id}`}
+                                    >
+                                      <RotateCcw className="h-4 w-4" />
+                                    </Button>
+                                    <Button 
+                                      variant="ghost" 
+                                      size="icon" 
+                                      className="h-6 w-6 text-destructive"
+                                      onClick={() => {
+                                        if (confirm("Permanently delete this collection? This cannot be undone.")) {
+                                          deleteCollectionMutation.mutate({ id: collection.id, permanent: true });
+                                        }
+                                      }}
+                                      data-testid={`button-permanent-delete-collection-${collection.id}`}
+                                    >
+                                      <X className="h-4 w-4" />
+                                    </Button>
+                                  </div>
+                                </div>
+                                <h3 className="font-medium truncate">{collection.name}</h3>
+                                <Badge variant="secondary" className="mt-2">
+                                  {collection.itemCount} {collection.itemCount === 1 ? 'item' : 'items'}
+                                </Badge>
+                              </CardContent>
+                            </Card>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </>
+                )}
+                
+                {/* Selected collection items */}
+                {selectedCollectionId && (
+                  <div className="mt-6 border-t pt-6">
+                    <div className="flex items-center justify-between mb-4">
+                      <h4 className="font-medium">
+                        Items in "{collections?.find(c => c.id === selectedCollectionId)?.name}"
+                      </h4>
+                      <Button variant="ghost" size="sm" onClick={() => setSelectedCollectionId(null)}>
+                        <X className="h-4 w-4 mr-2" />
+                        Close
+                      </Button>
+                    </div>
+                    {collectionItemsLoading ? (
+                      <div className="space-y-2">
+                        <Skeleton className="h-16 w-full" />
+                        <Skeleton className="h-16 w-full" />
+                      </div>
+                    ) : !collectionItems || collectionItems.length === 0 ? (
+                      <p className="text-sm text-muted-foreground text-center py-4">No items in this collection</p>
+                    ) : (
+                      <div className="space-y-2">
+                        {collectionItems.map((item) => (
+                          <Card key={item.id} className="p-3" data-testid={`card-collection-item-${item.id}`}>
+                            <div className="flex items-center gap-2">
+                              {item.type === "faq" ? (
+                                <HelpCircle className="h-4 w-4 text-muted-foreground" />
+                              ) : (
+                                <FileText className="h-4 w-4 text-muted-foreground" />
+                              )}
+                              <span className="font-medium">{item.title}</span>
+                              <Badge variant="secondary" className="text-xs ml-auto">{item.type.toUpperCase()}</Badge>
+                            </div>
+                          </Card>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
       
       {/* Knowledge Base Card */}
       <Card>
