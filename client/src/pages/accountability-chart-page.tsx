@@ -489,9 +489,6 @@ export default function AccountabilityChartPage() {
                       <div className="w-1 h-1 bg-foreground rounded-full mt-1.5 mr-1.5 flex-shrink-0"></div>
                       <div className="flex-1 min-w-0">
                         <span className="text-xs text-foreground leading-tight">{role.title}</span>
-                        {role.description && (
-                          <p className="text-[10px] text-muted-foreground leading-tight mt-0.5">{role.description}</p>
-                        )}
                         {isEditMode && (
                           <Button
                             variant="ghost"
