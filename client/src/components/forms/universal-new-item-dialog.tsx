@@ -145,17 +145,23 @@ const UniversalNewItemDialog = memo(({
     enabled: isOpen,
   });
 
+  // State to track if we've shown mismatch notifications
+  const [shownTeamMismatch, setShownTeamMismatch] = useState(false);
+  const [shownAssigneeMismatch, setShownAssigneeMismatch] = useState(false);
+
   // Resolve team name to ID from voice input
-  const resolvedTeamId = (() => {
+  const { resolvedTeamId, teamMismatch } = (() => {
     if (initialFormData?.teamName && teams.length > 0) {
       const normalizedTeamName = initialFormData.teamName.toLowerCase().trim();
       const matchedTeam = teams.find(t => 
         t.name.toLowerCase().includes(normalizedTeamName) ||
         normalizedTeamName.includes(t.name.toLowerCase())
       );
-      if (matchedTeam) return matchedTeam.id;
+      if (matchedTeam) return { resolvedTeamId: matchedTeam.id, teamMismatch: false };
+      // Team name was provided but no match found
+      return { resolvedTeamId: selectedTeamId || "", teamMismatch: true };
     }
-    return selectedTeamId || "";
+    return { resolvedTeamId: selectedTeamId || "", teamMismatch: false };
   })();
 
   // Form setup based on current type
@@ -270,6 +276,26 @@ const UniversalNewItemDialog = memo(({
     }
   }, [isOpen, teams.length, resolvedTeamId, initialFormData?.teamName]);
 
+  // Show toast when voice-specified team could not be matched
+  useEffect(() => {
+    if (isOpen && teamMismatch && !shownTeamMismatch && initialFormData?.teamName) {
+      toast({
+        title: "Team not found",
+        description: `Couldn't find team "${initialFormData.teamName}". Using current team instead.`,
+        variant: "default",
+      });
+      setShownTeamMismatch(true);
+    }
+  }, [isOpen, teamMismatch, shownTeamMismatch, initialFormData?.teamName]);
+
+  // Reset mismatch flags when dialog closes
+  useEffect(() => {
+    if (!isOpen) {
+      setShownTeamMismatch(false);
+      setShownAssigneeMismatch(false);
+    }
+  }, [isOpen]);
+
   // Update assignee when team changes and ensure current user is selected if they're a team member
   // Also resolve assignee name from voice input
   useEffect(() => {
@@ -287,6 +313,14 @@ const UniversalNewItemDialog = memo(({
         if (matchedMember) {
           form.setValue("assigneeId", matchedMember.id);
           return; // Exit early if voice assignee was resolved
+        } else if (!shownAssigneeMismatch) {
+          // Assignee name was provided but no match found
+          toast({
+            title: "Person not found",
+            description: `Couldn't find "${initialFormData.assigneeName}" on this team. Using default assignee.`,
+            variant: "default",
+          });
+          setShownAssigneeMismatch(true);
         }
       }
       
@@ -306,7 +340,7 @@ const UniversalNewItemDialog = memo(({
         }
       }
     }
-  }, [currentTeamId, teamMembers, itemType, user?.id, defaultAssigneeId, initialFormData?.assigneeName]);
+  }, [currentTeamId, teamMembers, itemType, user?.id, defaultAssigneeId, initialFormData?.assigneeName, shownAssigneeMismatch]);
 
   // Create mutations
   const createTodoMutation = useMutation({
