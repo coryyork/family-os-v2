@@ -165,6 +165,107 @@ export function registerRoutes(app: Express): Server {
     next();
   };
 
+  // Configure multer for audio file uploads (voice recording)
+  const audioUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: {
+      fileSize: 25 * 1024 * 1024, // 25MB limit for audio
+    },
+    fileFilter: (req, file, cb) => {
+      if (file.mimetype.startsWith('audio/') || file.mimetype === 'application/octet-stream') {
+        cb(null, true);
+      } else {
+        cb(new Error('Only audio files are allowed'));
+      }
+    }
+  });
+
+  // Voice transcription and parsing endpoint
+  app.post("/api/voice/transcribe-and-parse", requireAuth, audioUpload.single('audio'), async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      
+      if (!req.file) {
+        return res.status(400).json({ message: "No audio file provided" });
+      }
+
+      console.log(`🎤 Received audio for transcription from user ${user.id}, size: ${req.file.size} bytes`);
+
+      // Step 1: Transcribe audio using OpenAI Whisper
+      const audioFile = new File([req.file.buffer], 'recording.webm', { type: req.file.mimetype });
+      
+      const transcription = await openai.audio.transcriptions.create({
+        file: audioFile,
+        model: "whisper-1",
+        language: "en",
+      });
+
+      console.log(`📝 Transcription: "${transcription.text}"`);
+
+      if (!transcription.text || transcription.text.trim().length === 0) {
+        return res.status(400).json({ message: "Could not transcribe audio. Please try again." });
+      }
+
+      // Step 2: Parse the transcription into structured form data using AI
+      const today = new Date();
+      const systemPrompt = `You are an AI assistant that parses voice notes into structured form data for a task management system.
+
+Current date/time: ${today.toISOString()}
+
+Based on the user's voice input, extract the following information:
+- type: One of "todo", "issue", "goal", or "headline". Default to "todo" if unclear.
+  - Use "todo" for tasks, action items, things to do
+  - Use "issue" for problems, bugs, things that need to be fixed
+  - Use "goal" for objectives, targets, things to achieve over time
+  - Use "headline" for announcements, news, updates to share with the team
+- title: A clear, concise title (max 100 characters)
+- description: Additional details if provided (optional)
+- priority: "1" (low), "2" (medium), "3" (high), or "4" (urgent). Default to "3" if not specified.
+- dueDate: ISO date string if a date/time is mentioned, null otherwise. Interpret relative dates like "tomorrow", "next week", "Friday", etc. relative to the current date.
+
+Return ONLY a valid JSON object with these fields. Do not include markdown code blocks.`;
+
+      const parseResponse = await openai.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: transcription.text }
+        ],
+        response_format: { type: "json_object" },
+        temperature: 0.3,
+      });
+
+      const parsedContent = parseResponse.choices[0]?.message?.content;
+      if (!parsedContent) {
+        return res.status(500).json({ message: "Failed to parse voice input" });
+      }
+
+      let parsedData;
+      try {
+        parsedData = JSON.parse(parsedContent);
+      } catch (e) {
+        console.error("Failed to parse AI response:", parsedContent);
+        return res.status(500).json({ message: "Failed to parse voice input" });
+      }
+
+      console.log(`✅ Parsed voice data:`, parsedData);
+
+      res.json({
+        transcription: transcription.text,
+        parsedData: {
+          type: parsedData.type || "todo",
+          title: parsedData.title || transcription.text.substring(0, 100),
+          description: parsedData.description || "",
+          priority: parsedData.priority || "3",
+          dueDate: parsedData.dueDate || null,
+        }
+      });
+    } catch (error) {
+      console.error("Voice transcription error:", error);
+      next(error);
+    }
+  });
+
   // SECURITY: Authorization helpers to prevent cross-tenant data access
   async function checkUserAccessToTeam(userId: string, teamId: string, userCompanyId: string): Promise<boolean> {
     try {
