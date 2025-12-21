@@ -35,7 +35,12 @@ import {
   RotateCcw,
   GraduationCap,
   MessageSquare,
-  Send
+  Send,
+  Image,
+  Upload,
+  CheckSquare,
+  AlertCircle,
+  X
 } from "lucide-react";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import type { AIKnowledgeItem, AIKnowledgeItemVersion, AIKnowledgeItemComment, User } from "@shared/schema";
@@ -51,6 +56,7 @@ interface KnowledgeFormData {
   teamIds: string[];
   scope: "company" | "team" | "private";
   ownerId: string;
+  coverImagePath?: string;
 }
 
 // Separate component for comments to ensure proper query scoping per item
@@ -190,8 +196,15 @@ export default function KnowledgeBasePage() {
     type: "faq",
     teamIds: [],
     scope: "company",
-    ownerId: ""
+    ownerId: "",
+    coverImagePath: ""
   });
+  const [coverImageFile, setCoverImageFile] = useState<File | null>(null);
+  const [coverImagePreview, setCoverImagePreview] = useState<string>("");
+  const [uploadingCoverImage, setUploadingCoverImage] = useState(false);
+  const [createTodoDialogOpen, setCreateTodoDialogOpen] = useState(false);
+  const [createIssueDialogOpen, setCreateIssueDialogOpen] = useState(false);
+  const [selectedItemForAction, setSelectedItemForAction] = useState<AIKnowledgeItemWithTeams | null>(null);
   
   // Extended type for items with team associations and analytics
   interface AIKnowledgeItemWithTeams extends AIKnowledgeItem {
@@ -322,6 +335,118 @@ export default function KnowledgeBasePage() {
     },
   });
   
+  // Upload cover image mutation
+  const uploadCoverImageMutation = useMutation({
+    mutationFn: async ({ itemId, file }: { itemId: string; file: File }) => {
+      // Get upload URL
+      const urlRes = await apiRequest("POST", `/api/ai/knowledge/${itemId}/cover-image/upload-url`);
+      const { uploadURL } = await urlRes.json();
+      
+      // Upload the file
+      await fetch(uploadURL, {
+        method: "PUT",
+        body: file,
+        headers: { "Content-Type": file.type },
+      });
+      
+      // Save the cover image path
+      const saveRes = await apiRequest("POST", `/api/ai/knowledge/${itemId}/cover-image`, {
+        coverImagePath: uploadURL.split("?")[0],
+      });
+      return await saveRes.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/ai/knowledge"] });
+      setCoverImageFile(null);
+      setCoverImagePreview("");
+      toast({
+        title: "Cover image uploaded",
+        description: "The cover image has been saved.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to upload cover image.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Create todo from knowledge item mutation
+  const createTodoMutation = useMutation({
+    mutationFn: async (data: { knowledgeItemId: string; teamId: string; title?: string; description?: string; assigneeId?: string; priority?: string }) => {
+      const res = await apiRequest("POST", `/api/ai/knowledge/${data.knowledgeItemId}/create-todo`, data);
+      return await res.json();
+    },
+    onSuccess: () => {
+      setCreateTodoDialogOpen(false);
+      setSelectedItemForAction(null);
+      toast({
+        title: "Todo created",
+        description: "A new todo has been created from this knowledge item.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to create todo.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Create issue from knowledge item mutation
+  const createIssueMutation = useMutation({
+    mutationFn: async (data: { knowledgeItemId: string; teamId: string; title?: string; description?: string; assigneeId?: string; priority?: string }) => {
+      const res = await apiRequest("POST", `/api/ai/knowledge/${data.knowledgeItemId}/create-issue`, data);
+      return await res.json();
+    },
+    onSuccess: () => {
+      setCreateIssueDialogOpen(false);
+      setSelectedItemForAction(null);
+      toast({
+        title: "Issue created",
+        description: "A new issue has been created from this knowledge item.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to create issue.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Handle cover image selection
+  const handleCoverImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      if (!file.type.startsWith("image/")) {
+        toast({
+          title: "Invalid file type",
+          description: "Please select an image file.",
+          variant: "destructive",
+        });
+        return;
+      }
+      setCoverImageFile(file);
+      setCoverImagePreview(URL.createObjectURL(file));
+    }
+  };
+
+  // Handle cover image upload
+  const handleUploadCoverImage = async (itemId: string) => {
+    if (!coverImageFile) return;
+    setUploadingCoverImage(true);
+    try {
+      await uploadCoverImageMutation.mutateAsync({ itemId, file: coverImageFile });
+    } finally {
+      setUploadingCoverImage(false);
+    }
+  };
+
   const handleViewHistory = (item: AIKnowledgeItemWithTeams) => {
     setSelectedItemForHistory(item);
     setHistoryDialogOpen(true);
@@ -374,8 +499,21 @@ export default function KnowledgeBasePage() {
       teamIds: item.teamIds || [],
       scope: item.scope as "company" | "team" | "private",
       ownerId: item.ownerId || "",
+      coverImagePath: item.coverImagePath || "",
     });
+    setCoverImageFile(null);
+    setCoverImagePreview(item.coverImagePath ? `/objects/${item.coverImagePath.replace('/objects/', '')}` : "");
     setIsAddDialogOpen(true);
+  };
+  
+  const handleOpenCreateTodo = (item: AIKnowledgeItemWithTeams) => {
+    setSelectedItemForAction(item);
+    setCreateTodoDialogOpen(true);
+  };
+  
+  const handleOpenCreateIssue = (item: AIKnowledgeItemWithTeams) => {
+    setSelectedItemForAction(item);
+    setCreateIssueDialogOpen(true);
   };
   
   const handleDeleteItem = (id: string) => {
@@ -471,8 +609,25 @@ export default function KnowledgeBasePage() {
       <div className="space-y-2">
         {filteredItems.map((item: AIKnowledgeItemWithTeams) => (
           <Card key={item.id} className="p-4" data-testid={`card-knowledge-${item.id}`}>
-            <div className="flex items-start justify-between">
-              <div className="flex-1">
+            <div className="flex items-start gap-4">
+              {/* Cover Image */}
+              {item.coverImagePath && (
+                <div className="flex-shrink-0">
+                  <img
+                    src={`/objects/${item.coverImagePath.replace('/objects/', '')}`}
+                    alt={item.title}
+                    className="w-24 h-24 object-cover rounded-lg border"
+                    data-testid={`img-cover-${item.id}`}
+                  />
+                </div>
+              )}
+              {!item.coverImagePath && (
+                <div className="flex-shrink-0 w-24 h-24 bg-muted rounded-lg border flex items-center justify-center">
+                  <Image className="h-8 w-8 text-muted-foreground opacity-50" />
+                </div>
+              )}
+              
+              <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 mb-1 flex-wrap">
                   {item.type === "faq" ? (
                     <HelpCircle className="h-4 w-4 text-muted-foreground" />
