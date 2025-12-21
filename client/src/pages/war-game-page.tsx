@@ -383,46 +383,151 @@ export default function WarGamePage() {
                           </CardDescription>
                         </CardHeader>
                         <CardContent>
-                          <div className="relative w-full aspect-[16/10] bg-gradient-to-b from-blue-100 to-blue-200 dark:from-blue-950 dark:to-blue-900 rounded-lg overflow-hidden border">
-                            <svg viewBox="0 0 100 100" className="w-full h-full">
+                          <div className="relative w-full aspect-[16/10] rounded-lg overflow-hidden border-4 border-amber-900/60 shadow-xl" style={{ background: 'linear-gradient(135deg, #d4c4a8 0%, #e8dcc4 50%, #c9b896 100%)' }}>
+                            <div className="absolute inset-0 opacity-20" style={{ backgroundImage: 'url("data:image/svg+xml,%3Csvg width=\'100\' height=\'100\' xmlns=\'http://www.w3.org/2000/svg\'%3E%3Cpath d=\'M0 0h100v100H0z\' fill=\'none\'/%3E%3Cpath d=\'M0 50h100M50 0v100\' stroke=\'%23000\' stroke-width=\'.5\' opacity=\'.1\'/%3E%3C/svg%3E")', backgroundSize: '20px 20px' }} />
+                            <svg viewBox="0 0 800 500" className="w-full h-full" style={{ filter: 'drop-shadow(2px 2px 4px rgba(0,0,0,0.3))' }}>
+                              <defs>
+                                <filter id="glow">
+                                  <feGaussianBlur stdDeviation="2" result="coloredBlur"/>
+                                  <feMerge>
+                                    <feMergeNode in="coloredBlur"/>
+                                    <feMergeNode in="SourceGraphic"/>
+                                  </feMerge>
+                                </filter>
+                                <pattern id="water" patternUnits="userSpaceOnUse" width="60" height="60">
+                                  <rect width="60" height="60" fill="#4a90a4"/>
+                                  <path d="M0 30 Q15 25 30 30 Q45 35 60 30" stroke="#5da3b8" strokeWidth="2" fill="none" opacity="0.5"/>
+                                  <path d="M0 45 Q15 40 30 45 Q45 50 60 45" stroke="#5da3b8" strokeWidth="2" fill="none" opacity="0.3"/>
+                                </pattern>
+                                <linearGradient id="landGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+                                  <stop offset="0%" stopColor="#8B7355"/>
+                                  <stop offset="100%" stopColor="#6B5344"/>
+                                </linearGradient>
+                              </defs>
+                              
+                              <rect x="0" y="0" width="800" height="500" fill="url(#water)" />
+                              
                               {mapData?.territories.map((territory) => {
+                                const adj = territory.adjacentTerritoryIds || [];
+                                return adj.map(adjId => {
+                                  const adjTerritory = mapData.territories.find(t => t.id === adjId);
+                                  if (!adjTerritory || territory.id > adjId) return null;
+                                  const x1 = territory.mapX * 8;
+                                  const y1 = territory.mapY * 5;
+                                  const x2 = adjTerritory.mapX * 8;
+                                  const y2 = adjTerritory.mapY * 5;
+                                  return (
+                                    <line
+                                      key={`${territory.id}-${adjId}`}
+                                      x1={x1}
+                                      y1={y1}
+                                      x2={x2}
+                                      y2={y2}
+                                      stroke="#5C4033"
+                                      strokeWidth="3"
+                                      strokeDasharray="8,4"
+                                      opacity="0.6"
+                                    />
+                                  );
+                                });
+                              })}
+                              
+                              {mapData?.territories.map((territory, index) => {
                                 const ownerColor = territory.ownerId 
                                   ? playerColorMap.get(territory.ownerId) || "#6B7280"
-                                  : "#9CA3AF";
+                                  : "#A3BE8C";
+                                const isSelected = selectedTerritory?.id === territory.id;
+                                const x = territory.mapX * 8;
+                                const y = territory.mapY * 5;
+                                const size = 35 + territory.baseValue * 8;
+                                
+                                const shapes = [
+                                  `M${x-size*0.8} ${y-size*0.3} L${x-size*0.5} ${y-size*0.8} L${x+size*0.3} ${y-size*0.7} L${x+size*0.8} ${y-size*0.2} L${x+size*0.6} ${y+size*0.5} L${x+size*0.1} ${y+size*0.8} L${x-size*0.6} ${y+size*0.6} Z`,
+                                  `M${x-size*0.7} ${y} L${x-size*0.4} ${y-size*0.7} L${x+size*0.5} ${y-size*0.6} L${x+size*0.7} ${y+size*0.1} L${x+size*0.3} ${y+size*0.7} L${x-size*0.5} ${y+size*0.5} Z`,
+                                  `M${x} ${y-size*0.8} L${x+size*0.7} ${y-size*0.3} L${x+size*0.6} ${y+size*0.4} L${x} ${y+size*0.7} L${x-size*0.7} ${y+size*0.3} L${x-size*0.6} ${y-size*0.4} Z`,
+                                  `M${x-size*0.6} ${y-size*0.5} L${x+size*0.2} ${y-size*0.8} L${x+size*0.8} ${y-size*0.1} L${x+size*0.5} ${y+size*0.6} L${x-size*0.3} ${y+size*0.7} L${x-size*0.8} ${y+size*0.2} Z`,
+                                  `M${x-size*0.5} ${y-size*0.6} L${x+size*0.4} ${y-size*0.7} L${x+size*0.7} ${y} L${x+size*0.4} ${y+size*0.6} L${x-size*0.4} ${y+size*0.7} L${x-size*0.7} ${y} Z`,
+                                ];
+                                const shapePath = shapes[index % shapes.length];
                                 
                                 return (
-                                  <g key={territory.id}>
-                                    <circle
-                                      cx={territory.mapX}
-                                      cy={territory.mapY}
-                                      r={territory.baseValue * 3 + 4}
+                                  <g key={territory.id} filter={isSelected ? "url(#glow)" : undefined}>
+                                    <path
+                                      d={shapePath}
                                       fill={ownerColor}
-                                      stroke={selectedTerritory?.id === territory.id ? "#FBBF24" : "#1F2937"}
-                                      strokeWidth={selectedTerritory?.id === territory.id ? 1.5 : 0.5}
-                                      className="cursor-pointer transition-all hover:stroke-yellow-400 hover:stroke-2"
+                                      stroke={isSelected ? "#FFD700" : "#3D2817"}
+                                      strokeWidth={isSelected ? 4 : 2}
+                                      className="cursor-pointer transition-all duration-200 hover:brightness-110"
+                                      style={{ filter: 'drop-shadow(2px 2px 2px rgba(0,0,0,0.4))' }}
                                       onClick={() => setSelectedTerritory(territory)}
                                       data-testid={`territory-${territory.id}`}
                                     />
+                                    
+                                    <circle
+                                      cx={x}
+                                      cy={y}
+                                      r="18"
+                                      fill="#2D1F14"
+                                      stroke="#8B7355"
+                                      strokeWidth="2"
+                                      className="pointer-events-none"
+                                    />
                                     <text
-                                      x={territory.mapX}
-                                      y={territory.mapY + 1}
+                                      x={x}
+                                      y={y + 1}
                                       textAnchor="middle"
                                       dominantBaseline="middle"
-                                      className="text-[3px] font-bold fill-white pointer-events-none"
+                                      className="font-bold pointer-events-none"
+                                      style={{ fontSize: '14px', fill: '#FFD700' }}
                                     >
-                                      {territory.defenseStrength || "?"}
+                                      {territory.defenseStrength || "0"}
                                     </text>
+                                    
+                                    <rect
+                                      x={x - 40}
+                                      y={y + size * 0.5 + 5}
+                                      width="80"
+                                      height="18"
+                                      rx="3"
+                                      fill="rgba(45, 31, 20, 0.85)"
+                                      className="pointer-events-none"
+                                    />
                                     <text
-                                      x={territory.mapX}
-                                      y={territory.mapY + territory.baseValue * 3 + 7}
+                                      x={x}
+                                      y={y + size * 0.5 + 16}
                                       textAnchor="middle"
-                                      className="text-[2.5px] fill-gray-700 dark:fill-gray-300 pointer-events-none"
+                                      dominantBaseline="middle"
+                                      className="pointer-events-none font-semibold"
+                                      style={{ fontSize: '10px', fill: '#E8DCC4' }}
                                     >
-                                      {territory.name.length > 12 ? territory.name.slice(0, 10) + ".." : territory.name}
+                                      {territory.name.length > 12 ? territory.name.slice(0, 11) + "…" : territory.name}
                                     </text>
+                                    
+                                    {territory.ownerId && (
+                                      <g className="pointer-events-none">
+                                        <circle cx={x + size * 0.5} cy={y - size * 0.4} r="10" fill="#2D1F14" stroke={ownerColor} strokeWidth="2"/>
+                                        <path 
+                                          d={`M${x + size * 0.5 - 3} ${y - size * 0.4 - 6} L${x + size * 0.5 + 5} ${y - size * 0.4 - 3} L${x + size * 0.5 - 3} ${y - size * 0.4} L${x + size * 0.5 - 3} ${y - size * 0.4 + 6}`}
+                                          fill={ownerColor}
+                                          stroke="#2D1F14"
+                                          strokeWidth="1"
+                                        />
+                                      </g>
+                                    )}
                                   </g>
                                 );
                               })}
+                              
+                              <text x="400" y="30" textAnchor="middle" style={{ fontSize: '20px', fill: '#3D2817', fontWeight: 'bold', fontFamily: 'serif' }}>
+                                ⚔ WORLD AT WORK ⚔
+                              </text>
+                              
+                              <g transform="translate(720, 450)">
+                                <rect x="0" y="0" width="70" height="40" rx="3" fill="rgba(45, 31, 20, 0.9)" stroke="#8B7355" strokeWidth="1"/>
+                                <text x="35" y="15" textAnchor="middle" style={{ fontSize: '8px', fill: '#E8DCC4' }}>LEGEND</text>
+                                <circle cx="15" cy="30" r="5" fill="#A3BE8C"/>
+                                <text x="25" y="33" style={{ fontSize: '7px', fill: '#E8DCC4' }}>Unclaimed</text>
+                              </g>
                             </svg>
                           </div>
                         </CardContent>
