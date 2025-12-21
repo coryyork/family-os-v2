@@ -3329,3 +3329,327 @@ export const insertDraftUserShareSchema = createInsertSchema(draftUserShares).om
 // Draft User Shares Types
 export type DraftUserShare = typeof draftUserShares.$inferSelect;
 export type InsertDraftUserShare = z.infer<typeof insertDraftUserShareSchema>;
+
+// =============================================
+// WORLD AT WORK - WAR GAME SYSTEM
+// =============================================
+
+// War game enums
+export const warGameOrderTypeEnum = pgEnum("war_game_order_type", ["reinforce", "attack", "support"]);
+export const warGameSeasonStatusEnum = pgEnum("war_game_season_status", ["upcoming", "active", "completed"]);
+
+// War game seasons (quarterly)
+export const warGameSeasons = pgTable("war_game_seasons", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  companyId: varchar("company_id").references(() => companies.id, { onDelete: "cascade" }).notNull(),
+  year: integer("year").notNull(), // e.g., 2025
+  quarter: integer("quarter").notNull(), // 1-4 for Q1-Q4
+  status: warGameSeasonStatusEnum("status").default("upcoming").notNull(),
+  startDate: timestamp("start_date").notNull(),
+  endDate: timestamp("end_date").notNull(),
+  // Final scores computed at season end
+  finalScores: jsonb("final_scores").default({}), // { [userId]: totalScore }
+  createdAt: timestamp("created_at").defaultNow(),
+  completedAt: timestamp("completed_at"),
+});
+
+// Fixed world map territories
+export const warGameTerritories = pgTable("war_game_territories", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  companyId: varchar("company_id").references(() => companies.id, { onDelete: "cascade" }).notNull(),
+  name: text("name").notNull(),
+  // Adjacency: list of territory IDs this territory borders
+  adjacentTerritoryIds: text("adjacent_territory_ids").array().default([]),
+  // Visual position for map rendering (x, y as percentages 0-100)
+  mapX: integer("map_x").default(50),
+  mapY: integer("map_y").default(50),
+  // Base troop production bonus for controlling this territory
+  baseValue: integer("base_value").default(1),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Player countries - links users to territories in a season
+export const warGamePlayerCountries = pgTable("war_game_player_countries", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  seasonId: varchar("season_id").references(() => warGameSeasons.id, { onDelete: "cascade" }).notNull(),
+  userId: varchar("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+  countryName: text("country_name"), // Custom name for their "country"
+  // Resources
+  troops: integer("troops").default(0).notNull(),
+  orders: integer("orders").default(0).notNull(),
+  influence: integer("influence").default(0).notNull(),
+  // Daily tracking for caps
+  troopsEarnedToday: integer("troops_earned_today").default(0),
+  ordersEarnedToday: integer("orders_earned_today").default(0),
+  lastDailyReset: timestamp("last_daily_reset"),
+  // Stats
+  totalTroopsEarned: integer("total_troops_earned").default(0),
+  totalOrdersSpent: integer("total_orders_spent").default(0),
+  territoriesConquered: integer("territories_conquered").default(0),
+  battlesWon: integer("battles_won").default(0),
+  battlesLost: integer("battles_lost").default(0),
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => ({
+  uniqueSeasonUser: unique().on(table.seasonId, table.userId),
+}));
+
+// Territory ownership per season
+export const warGameTerritoryOwnership = pgTable("war_game_territory_ownership", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  seasonId: varchar("season_id").references(() => warGameSeasons.id, { onDelete: "cascade" }).notNull(),
+  territoryId: varchar("territory_id").references(() => warGameTerritories.id, { onDelete: "cascade" }).notNull(),
+  ownerId: varchar("owner_id").references(() => users.id, { onDelete: "set null" }), // null = unclaimed
+  defenseStrength: integer("defense_strength").default(0), // Troops reinforcing this territory
+  claimedAt: timestamp("claimed_at"),
+  updatedAt: timestamp("updated_at").defaultNow(),
+}, (table) => ({
+  uniqueSeasonTerritory: unique().on(table.seasonId, table.territoryId),
+}));
+
+// War game orders (player actions)
+export const warGameOrders = pgTable("war_game_orders", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  seasonId: varchar("season_id").references(() => warGameSeasons.id, { onDelete: "cascade" }).notNull(),
+  userId: varchar("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+  orderType: warGameOrderTypeEnum("order_type").notNull(),
+  // For reinforce/attack/support - source territory
+  sourceTerritoryId: varchar("source_territory_id").references(() => warGameTerritories.id),
+  // For attack/support - target territory
+  targetTerritoryId: varchar("target_territory_id").references(() => warGameTerritories.id),
+  // For support - target ally user
+  targetUserId: varchar("target_user_id").references(() => users.id),
+  // Troops committed to this order
+  troopsCommitted: integer("troops_committed").default(0),
+  // Result after processing
+  processed: boolean("processed").default(false),
+  success: boolean("success"),
+  resultMessage: text("result_message"),
+  createdAt: timestamp("created_at").defaultNow(),
+  processedAt: timestamp("processed_at"),
+});
+
+// Battle results for historical record
+export const warGameBattleResults = pgTable("war_game_battle_results", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  seasonId: varchar("season_id").references(() => warGameSeasons.id, { onDelete: "cascade" }).notNull(),
+  orderId: varchar("order_id").references(() => warGameOrders.id, { onDelete: "cascade" }).notNull(),
+  attackerId: varchar("attacker_id").references(() => users.id).notNull(),
+  defenderId: varchar("defender_id").references(() => users.id),
+  territoryId: varchar("territory_id").references(() => warGameTerritories.id).notNull(),
+  // Combat details
+  attackerTroops: integer("attacker_troops").notNull(),
+  defenderTroops: integer("defender_troops").notNull(),
+  attackerLosses: integer("attacker_losses").notNull(),
+  defenderLosses: integer("defender_losses").notNull(),
+  attackerWon: boolean("attacker_won").notNull(),
+  // Dice rolls for transparency
+  attackerRolls: integer("attacker_rolls").array().default([]),
+  defenderRolls: integer("defender_rolls").array().default([]),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Resource awards log - tracks how resources were earned
+export const warGameResourceAwards = pgTable("war_game_resource_awards", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  seasonId: varchar("season_id").references(() => warGameSeasons.id, { onDelete: "cascade" }).notNull(),
+  userId: varchar("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+  // Source of resources
+  sourceType: text("source_type").notNull(), // "time_tracking", "goal_completion", "daily_bonus", "territory_bonus"
+  sourceId: varchar("source_id"), // Reference to timeEntry, goal, etc.
+  goalLevel: text("goal_level"), // "company", "team", "personal"
+  // Resources awarded
+  troopsAwarded: integer("troops_awarded").default(0),
+  ordersAwarded: integer("orders_awarded").default(0),
+  influenceAwarded: integer("influence_awarded").default(0),
+  // Time tracked (for time_tracking source)
+  hoursTracked: integer("hours_tracked"), // In minutes for precision
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Annual meta-season tracking
+export const warGameAnnualSeasons = pgTable("war_game_annual_seasons", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  companyId: varchar("company_id").references(() => companies.id, { onDelete: "cascade" }).notNull(),
+  year: integer("year").notNull(),
+  status: warGameSeasonStatusEnum("status").default("active").notNull(),
+  // Aggregated scores from all 4 quarters
+  aggregatedScores: jsonb("aggregated_scores").default({}), // { [userId]: { q1: score, q2: score, q3: score, q4: score, total: score } }
+  championUserId: varchar("champion_user_id").references(() => users.id),
+  createdAt: timestamp("created_at").defaultNow(),
+  completedAt: timestamp("completed_at"),
+}, (table) => ({
+  uniqueCompanyYear: unique().on(table.companyId, table.year),
+}));
+
+// War Game Relations
+export const warGameSeasonsRelations = relations(warGameSeasons, ({ one, many }) => ({
+  company: one(companies, {
+    fields: [warGameSeasons.companyId],
+    references: [companies.id],
+  }),
+  playerCountries: many(warGamePlayerCountries),
+  territoryOwnerships: many(warGameTerritoryOwnership),
+  orders: many(warGameOrders),
+  battleResults: many(warGameBattleResults),
+  resourceAwards: many(warGameResourceAwards),
+}));
+
+export const warGameTerritoriesRelations = relations(warGameTerritories, ({ one, many }) => ({
+  company: one(companies, {
+    fields: [warGameTerritories.companyId],
+    references: [companies.id],
+  }),
+  ownerships: many(warGameTerritoryOwnership),
+}));
+
+export const warGamePlayerCountriesRelations = relations(warGamePlayerCountries, ({ one }) => ({
+  season: one(warGameSeasons, {
+    fields: [warGamePlayerCountries.seasonId],
+    references: [warGameSeasons.id],
+  }),
+  user: one(users, {
+    fields: [warGamePlayerCountries.userId],
+    references: [users.id],
+  }),
+}));
+
+export const warGameTerritoryOwnershipRelations = relations(warGameTerritoryOwnership, ({ one }) => ({
+  season: one(warGameSeasons, {
+    fields: [warGameTerritoryOwnership.seasonId],
+    references: [warGameSeasons.id],
+  }),
+  territory: one(warGameTerritories, {
+    fields: [warGameTerritoryOwnership.territoryId],
+    references: [warGameTerritories.id],
+  }),
+  owner: one(users, {
+    fields: [warGameTerritoryOwnership.ownerId],
+    references: [users.id],
+  }),
+}));
+
+export const warGameOrdersRelations = relations(warGameOrders, ({ one }) => ({
+  season: one(warGameSeasons, {
+    fields: [warGameOrders.seasonId],
+    references: [warGameSeasons.id],
+  }),
+  user: one(users, {
+    fields: [warGameOrders.userId],
+    references: [users.id],
+  }),
+  sourceTerritory: one(warGameTerritories, {
+    fields: [warGameOrders.sourceTerritoryId],
+    references: [warGameTerritories.id],
+  }),
+  targetTerritory: one(warGameTerritories, {
+    fields: [warGameOrders.targetTerritoryId],
+    references: [warGameTerritories.id],
+  }),
+  targetUser: one(users, {
+    fields: [warGameOrders.targetUserId],
+    references: [users.id],
+  }),
+}));
+
+export const warGameBattleResultsRelations = relations(warGameBattleResults, ({ one }) => ({
+  season: one(warGameSeasons, {
+    fields: [warGameBattleResults.seasonId],
+    references: [warGameSeasons.id],
+  }),
+  order: one(warGameOrders, {
+    fields: [warGameBattleResults.orderId],
+    references: [warGameOrders.id],
+  }),
+  attacker: one(users, {
+    fields: [warGameBattleResults.attackerId],
+    references: [users.id],
+  }),
+  territory: one(warGameTerritories, {
+    fields: [warGameBattleResults.territoryId],
+    references: [warGameTerritories.id],
+  }),
+}));
+
+export const warGameResourceAwardsRelations = relations(warGameResourceAwards, ({ one }) => ({
+  season: one(warGameSeasons, {
+    fields: [warGameResourceAwards.seasonId],
+    references: [warGameSeasons.id],
+  }),
+  user: one(users, {
+    fields: [warGameResourceAwards.userId],
+    references: [users.id],
+  }),
+}));
+
+export const warGameAnnualSeasonsRelations = relations(warGameAnnualSeasons, ({ one }) => ({
+  company: one(companies, {
+    fields: [warGameAnnualSeasons.companyId],
+    references: [companies.id],
+  }),
+  champion: one(users, {
+    fields: [warGameAnnualSeasons.championUserId],
+    references: [users.id],
+  }),
+}));
+
+// War Game Insert Schemas
+export const insertWarGameSeasonSchema = createInsertSchema(warGameSeasons).omit({
+  id: true,
+  createdAt: true,
+  completedAt: true,
+});
+
+export const insertWarGameTerritorySchema = createInsertSchema(warGameTerritories).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertWarGamePlayerCountrySchema = createInsertSchema(warGamePlayerCountries).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertWarGameTerritoryOwnershipSchema = createInsertSchema(warGameTerritoryOwnership).omit({
+  id: true,
+  updatedAt: true,
+});
+
+export const insertWarGameOrderSchema = createInsertSchema(warGameOrders).omit({
+  id: true,
+  createdAt: true,
+  processedAt: true,
+});
+
+export const insertWarGameBattleResultSchema = createInsertSchema(warGameBattleResults).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertWarGameResourceAwardSchema = createInsertSchema(warGameResourceAwards).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertWarGameAnnualSeasonSchema = createInsertSchema(warGameAnnualSeasons).omit({
+  id: true,
+  createdAt: true,
+  completedAt: true,
+});
+
+// War Game Types
+export type WarGameSeason = typeof warGameSeasons.$inferSelect;
+export type InsertWarGameSeason = z.infer<typeof insertWarGameSeasonSchema>;
+export type WarGameTerritory = typeof warGameTerritories.$inferSelect;
+export type InsertWarGameTerritory = z.infer<typeof insertWarGameTerritorySchema>;
+export type WarGamePlayerCountry = typeof warGamePlayerCountries.$inferSelect;
+export type InsertWarGamePlayerCountry = z.infer<typeof insertWarGamePlayerCountrySchema>;
+export type WarGameTerritoryOwnership = typeof warGameTerritoryOwnership.$inferSelect;
+export type InsertWarGameTerritoryOwnership = z.infer<typeof insertWarGameTerritoryOwnershipSchema>;
+export type WarGameOrder = typeof warGameOrders.$inferSelect;
+export type InsertWarGameOrder = z.infer<typeof insertWarGameOrderSchema>;
+export type WarGameBattleResult = typeof warGameBattleResults.$inferSelect;
+export type InsertWarGameBattleResult = z.infer<typeof insertWarGameBattleResultSchema>;
+export type WarGameResourceAward = typeof warGameResourceAwards.$inferSelect;
+export type InsertWarGameResourceAward = z.infer<typeof insertWarGameResourceAwardSchema>;
+export type WarGameAnnualSeason = typeof warGameAnnualSeasons.$inferSelect;
+export type InsertWarGameAnnualSeason = z.infer<typeof insertWarGameAnnualSeasonSchema>;
