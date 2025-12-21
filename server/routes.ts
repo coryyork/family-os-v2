@@ -4579,6 +4579,24 @@ export function registerRoutes(app: Express): Server {
             console.error('Failed to create trophy badge for completed rock:', badgeError);
             // Don't fail the goal update if badge creation fails
           }
+          
+          // Award war game bonus for completing goal
+          try {
+            const goalLevel: "company" | "team" | "personal" = 
+              (goal.priority === "company" || goal.priority === "team" || goal.priority === "personal") 
+                ? goal.priority 
+                : "personal";
+            await warGameEngine.applyGoalCompletionBonus(
+              goal.id,
+              goal.assigneeId,
+              companyId,
+              goalLevel
+            );
+            console.log(`War game bonus awarded to ${goal.assigneeId} for completing goal: ${goal.title} (${goalLevel})`);
+          } catch (warGameError) {
+            console.error('Failed to award war game bonus for completed goal:', warGameError);
+            // Don't fail the goal update if war game bonus fails
+          }
         }
       }
       
@@ -5959,8 +5977,42 @@ export function registerRoutes(app: Express): Server {
         userId: req.user!.id,
         action: "time_tracked",
         changes: `logged ${durationDisplay} of work`,
-        // Remove metadata as it doesn't exist in TodoActivity schema
       });
+      
+      // Award war game resources for time tracked
+      try {
+        const todo = await storage.getTodo(todoId);
+        if (todo) {
+          const team = await storage.getTeam(todo.teamId);
+          if (team?.companyId) {
+            // Determine goal level based on todo's associated goal
+            let goalLevel: "company" | "team" | "personal" = "personal";
+            if (todo.goalId) {
+              const goal = await storage.getGoal(todo.goalId);
+              if (goal?.priority === "company") {
+                goalLevel = "company";
+              } else if (goal?.priority === "team") {
+                goalLevel = "team";
+              }
+            }
+            
+            // Award resources (duration is in seconds, convert to minutes)
+            const durationMins = Math.floor(duration / 60);
+            if (durationMins > 0) {
+              await warGameEngine.awardResourcesFromTimeEntry(
+                timeEntry.id,
+                req.user!.id,
+                team.companyId,
+                durationMins,
+                goalLevel
+              );
+            }
+          }
+        }
+      } catch (warGameError) {
+        console.error("Failed to award war game resources:", warGameError);
+        // Don't fail the time entry if war game award fails
+      }
       
       res.json(timeEntry);
     } catch (error) {

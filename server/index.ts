@@ -9,6 +9,7 @@ import { dailyPulseReminderScheduler } from "./daily-pulse-reminder-scheduler";
 import { initLimitlessProcessor } from "./limitless-processor";
 import { initRecordingProcessor, startRecordingProcessor } from "./recording-processor";
 import { seedTodoTemplates, seedQuizTemplates, seedDefaultMeetingAgendasForAllTeams } from "./seed-templates";
+import { initializeWarGameScheduler, runCatchUpSeasonCheck } from "./war-game-scheduler";
 
 // Validate required environment variables before starting
 function validateEnvironment() {
@@ -125,6 +126,25 @@ async function initializeSchedulersAsync() {
   } catch (error) {
     console.error('❌ Failed to initialize recording processor:', error);
     // Don't fail the server startup for processor issues
+  }
+
+  // Initialize War Game scheduler for season transitions
+  try {
+    await new Promise(resolve => setTimeout(resolve, 100)); // Small delay between initializations
+    initializeWarGameScheduler();
+    log('🎮 War Game scheduler initialized and started successfully');
+    
+    // Run catch-up season check to process any missed transitions
+    setTimeout(async () => {
+      try {
+        await runCatchUpSeasonCheck();
+      } catch (err) {
+        console.error('❌ Catch-up War Game season check failed:', err);
+      }
+    }, 8000); // Wait 8 seconds after startup
+  } catch (error) {
+    console.error('❌ Failed to initialize War Game scheduler:', error);
+    // Don't fail the server startup for scheduler issues
   }
   
   log('✅ All schedulers initialized successfully');
