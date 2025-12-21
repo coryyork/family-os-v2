@@ -168,6 +168,14 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
       await callObjectRef.current.startRecording();
       console.log("🎬 startRecording() called successfully");
       
+      // Also start transcription for the recording
+      try {
+        await callObjectRef.current.startTranscription();
+        console.log("📝 startTranscription() called successfully");
+      } catch (transcriptionError) {
+        console.warn("⚠️ Could not start transcription:", transcriptionError);
+      }
+      
       // Create recording record immediately as a fallback
       // in case recording-started event doesn't fire
       setTimeout(async () => {
@@ -209,6 +217,14 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
     
     setIsStoppingRecording(true);
     try {
+      // Stop transcription first
+      try {
+        await callObjectRef.current.stopTranscription();
+        console.log("📝 stopTranscription() called successfully");
+      } catch (transcriptionError) {
+        console.warn("⚠️ Could not stop transcription:", transcriptionError);
+      }
+      
       await callObjectRef.current.stopRecording();
     } catch (error) {
       console.error("Error stopping recording:", error);

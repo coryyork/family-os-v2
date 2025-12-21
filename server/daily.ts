@@ -491,3 +491,68 @@ export async function getRecordingAccessLink(recordingId: string): Promise<strin
     return null;
   }
 }
+
+/**
+ * Get transcripts for a room from Daily.co
+ * Note: Daily.co transcripts are associated with rooms/sessions, not recordings
+ */
+export async function getTranscriptsForRoom(roomName: string): Promise<any[]> {
+  const apiKey = getDailyApiKey();
+  if (!apiKey) {
+    return [];
+  }
+
+  try {
+    // Daily.co transcript API uses /transcript endpoint (not /transcripts)
+    const response = await fetch(`${DAILY_API_BASE_URL}/transcript?room_name=${roomName}`, {
+      method: 'GET',
+      headers: {
+        'Authorization': `Bearer ${apiKey}`,
+      },
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json();
+      console.error('❌ Failed to get transcripts:', errorData);
+      return [];
+    }
+
+    const data = await response.json();
+    console.log(`📝 Found ${data.data?.length || 0} transcripts for room ${roomName}`);
+    return data.data || [];
+  } catch (error) {
+    console.error('❌ Error getting transcripts:', error);
+    return [];
+  }
+}
+
+/**
+ * Get access link for a transcript
+ */
+export async function getTranscriptAccessLink(transcriptId: string): Promise<string | null> {
+  const apiKey = getDailyApiKey();
+  if (!apiKey) {
+    return null;
+  }
+
+  try {
+    const response = await fetch(`${DAILY_API_BASE_URL}/transcripts/${transcriptId}/access-link`, {
+      method: 'GET',
+      headers: {
+        'Authorization': `Bearer ${apiKey}`,
+      },
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json();
+      console.error('❌ Failed to get transcript access link:', errorData);
+      return null;
+    }
+
+    const data = await response.json();
+    return data.link || null;
+  } catch (error) {
+    console.error('❌ Error getting transcript access link:', error);
+    return null;
+  }
+}
