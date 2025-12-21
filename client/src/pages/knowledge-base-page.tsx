@@ -807,6 +807,11 @@ export default function KnowledgeBasePage() {
                 <div className="flex items-center gap-3 mt-2 flex-wrap">
                   <p className="text-xs text-muted-foreground">
                     Added {item.createdAt ? new Date(item.createdAt).toLocaleDateString() : 'Unknown'}
+                    {item.updatedAt && item.updatedAt !== item.createdAt && (
+                      <span className="ml-2">
+                        · Updated {new Date(item.updatedAt).toLocaleDateString()}
+                      </span>
+                    )}
                   </p>
                   
                   {/* Analytics badges */}
