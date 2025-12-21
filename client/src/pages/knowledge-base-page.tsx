@@ -79,7 +79,7 @@ export default function KnowledgeBasePage() {
   }
   
   // Fetch company users for owner selection
-  const { data: companyUsers = [] } = useQuery<Array<{ id: string; name: string; username: string }>>({
+  const { data: companyUsers = [] } = useQuery<Array<{ id: string; name: string; email: string }>>({
     queryKey: ["/api/company-users"],
     queryFn: async () => {
       const res = await apiRequest("GET", "/api/company-users");
@@ -681,7 +681,7 @@ export default function KnowledgeBasePage() {
                         <SelectValue placeholder="Select an owner..." />
                       </SelectTrigger>
                       <SelectContent>
-                        {companyUsers.map((u: User) => (
+                        {companyUsers.map((u) => (
                           <SelectItem key={u.id} value={u.id}>
                             <div className="flex items-center gap-2">
                               <UserIcon className="h-4 w-4" />

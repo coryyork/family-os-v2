@@ -1616,6 +1616,17 @@ export const aiKnowledgeItemVersions = pgTable("ai_knowledge_item_versions", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+// AI Knowledge Item Comments table (for discussions on knowledge items)
+export const aiKnowledgeItemComments = pgTable("ai_knowledge_item_comments", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  knowledgeItemId: varchar("knowledge_item_id").references(() => aiKnowledgeItems.id, { onDelete: 'cascade' }).notNull(),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  content: text("content").notNull(),
+  mentionedUserIds: text("mentioned_user_ids").array().default([]),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
 // AI Knowledge Files table
 export const aiKnowledgeFiles = pgTable("ai_knowledge_files", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -1791,6 +1802,15 @@ export const insertAIKnowledgeItemVersionSchema = createInsertSchema(aiKnowledge
 });
 export type AIKnowledgeItemVersion = typeof aiKnowledgeItemVersions.$inferSelect;
 export type InsertAIKnowledgeItemVersion = z.infer<typeof insertAIKnowledgeItemVersionSchema>;
+
+// AI Knowledge Item Comments schema and types
+export const insertAIKnowledgeItemCommentSchema = createInsertSchema(aiKnowledgeItemComments).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+export type AIKnowledgeItemComment = typeof aiKnowledgeItemComments.$inferSelect;
+export type InsertAIKnowledgeItemComment = z.infer<typeof insertAIKnowledgeItemCommentSchema>;
 
 // AI Knowledge Files schema and types
 export const insertAIKnowledgeFileSchema = createInsertSchema(aiKnowledgeFiles).omit({

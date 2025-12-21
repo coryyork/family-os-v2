@@ -2,7 +2,7 @@ import {
   companies, teams, teamMembers, userCompanies, goals, goalTeams, goalPublicVisitors, todos, issues, users, dashboardPreferences, notifications, followers,
   goalComments, goalTodos, goalIssues, goalMilestones, goalFiles, issueFiles, todoFiles, teamActivities, activityLikes, activityComments, userWorldClocks,
   todoActivities, todoComments, issueActivities, issueComments, timeEntries, scorecards, scorecardLineItems, scorecardLineItemAssignments, scorecardEntries, headlines,
-  orgChartSeats, orgChartRoles, aiKnowledgeItems, aiKnowledgeItemTeams, aiKnowledgeItemVersions, aiKnowledgeFiles, aiSettings, aiConversations, googleCalendarConnections,
+  orgChartSeats, orgChartRoles, aiKnowledgeItems, aiKnowledgeItemTeams, aiKnowledgeItemVersions, aiKnowledgeItemComments, aiKnowledgeFiles, aiSettings, aiConversations, googleCalendarConnections,
   inboundEmailEvents, meetingTypes, meetings, meetingSessions, meetingAttendees, meetingAgendas, meetingAgendaSections, meetingAttendeeFeedback,
   visionMaps, visionAnnuals, visionAnnualGoalSlots, visionQuarterlies, visionQuarterlyGoalSlots, dailyPulseReports,
   processMaps, processStages, processMapTeams, walletPassRegistrations,
@@ -6934,6 +6934,44 @@ export class DatabaseStorage implements IStorage {
     );
     
     return restored;
+  }
+
+  // AI Knowledge Item Comments methods
+  async createKnowledgeItemComment(comment: InsertAIKnowledgeItemComment): Promise<AIKnowledgeItemComment> {
+    const [newComment] = await db
+      .insert(aiKnowledgeItemComments)
+      .values(comment)
+      .returning();
+    return newComment;
+  }
+
+  async getKnowledgeItemComments(knowledgeItemId: string): Promise<(AIKnowledgeItemComment & { user: User })[]> {
+    const results = await db
+      .select({
+        comment: aiKnowledgeItemComments,
+        user: users
+      })
+      .from(aiKnowledgeItemComments)
+      .innerJoin(users, eq(aiKnowledgeItemComments.userId, users.id))
+      .where(eq(aiKnowledgeItemComments.knowledgeItemId, knowledgeItemId))
+      .orderBy(desc(aiKnowledgeItemComments.createdAt));
+    
+    return results.map(r => ({
+      ...r.comment,
+      user: r.user
+    }));
+  }
+
+  async deleteKnowledgeItemComment(commentId: string): Promise<void> {
+    await db.delete(aiKnowledgeItemComments).where(eq(aiKnowledgeItemComments.id, commentId));
+  }
+
+  async getKnowledgeItemComment(commentId: string): Promise<AIKnowledgeItemComment | undefined> {
+    const [comment] = await db
+      .select()
+      .from(aiKnowledgeItemComments)
+      .where(eq(aiKnowledgeItemComments.id, commentId));
+    return comment;
   }
 
   async searchKnowledge(query: string, filters: { companyId?: string; teamId?: string; userId?: string; }): Promise<AIKnowledgeItem[]> {
