@@ -6393,6 +6393,29 @@ export class DatabaseStorage implements IStorage {
     const draft = await this.getAccountabilityChartDraft(draftId);
     if (!draft) throw new Error('Draft not found');
 
+    // Get existing seats that will be deleted
+    const existingSeats = await db
+      .select({ id: orgChartSeats.id })
+      .from(orgChartSeats)
+      .where(eq(orgChartSeats.companyId, companyId));
+    
+    const existingSeatIds = existingSeats.map(s => s.id);
+    
+    // Clear foreign key references before deleting seats
+    if (existingSeatIds.length > 0) {
+      // Clear seatId in process_stages that reference these seats
+      await db
+        .update(processStages)
+        .set({ seatId: null })
+        .where(inArray(processStages.seatId, existingSeatIds));
+      
+      // Clear owningSeatId in process_maps that reference these seats
+      await db
+        .update(processMaps)
+        .set({ owningSeatId: null })
+        .where(inArray(processMaps.owningSeatId, existingSeatIds));
+    }
+
     // Delete existing live seats for this company
     await db.delete(orgChartSeats).where(eq(orgChartSeats.companyId, companyId));
 
