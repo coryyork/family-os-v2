@@ -56,12 +56,8 @@ export default function Header({ teams = [], selectedTeamId, onTeamChange, user,
     holdTimerRef.current = setTimeout(async () => {
       isHoldingRef.current = true;
       await startRecording();
-      toast({
-        title: "Recording...",
-        description: "Speak your item. Release to process.",
-      });
     }, HOLD_THRESHOLD);
-  }, [startRecording, toast]);
+  }, [startRecording]);
 
   const handleNewItemMouseUp = useCallback(async () => {
     if (holdTimerRef.current) {
@@ -125,13 +121,9 @@ export default function Header({ teams = [], selectedTeamId, onTeamChange, user,
     }
     if (voiceState.isRecording) {
       cancelRecording();
-      toast({
-        title: "Recording cancelled",
-        description: "Move back to button to continue",
-      });
     }
     isHoldingRef.current = false;
-  }, [voiceState.isRecording, cancelRecording, toast]);
+  }, [voiceState.isRecording, cancelRecording]);
 
   const handleDialogClose = useCallback(() => {
     setShowNewItemDialog(false);
