@@ -59,6 +59,14 @@ import {
 // Component types
 type ItemType = "todo" | "issue" | "headline" | "goal";
 
+interface VoiceParsedData {
+  type: ItemType;
+  title: string;
+  description: string;
+  priority: string;
+  dueDate: string | null;
+}
+
 interface UniversalNewItemDialogProps {
   isOpen: boolean;
   onClose: () => void;
@@ -66,6 +74,7 @@ interface UniversalNewItemDialogProps {
   defaultType?: ItemType;
   selectedTeamId?: string;
   defaultAssigneeId?: string;
+  voiceParsedData?: VoiceParsedData | null;
 }
 
 // Form schemas for each type
@@ -112,6 +121,7 @@ const UniversalNewItemDialog = memo(({
   defaultType = "todo",
   selectedTeamId,
   defaultAssigneeId,
+  voiceParsedData,
 }: UniversalNewItemDialogProps) => {
   const { user } = useAuth();
   const { toast } = useToast();
@@ -119,6 +129,7 @@ const UniversalNewItemDialog = memo(({
   const [selectedTeams, setSelectedTeams] = useState<string[]>([]);
   const [selectedTime, setSelectedTime] = useState({ hours: "5", minutes: "00", period: "PM" });
   const [makeRecurring, setMakeRecurring] = useState(false);
+  const [isVoicePreFilled, setIsVoicePreFilled] = useState(false);
   
   // Recurring configuration state
   const [recurringType, setRecurringType] = useState<"minute" | "hour" | "day" | "week" | "month" | "quarter" | "year">("day");
@@ -209,7 +220,14 @@ const UniversalNewItemDialog = memo(({
   // Reset form when type changes or dialog opens/closes
   useEffect(() => {
     if (isOpen) {
-      setItemType(defaultType);
+      // If we have voice parsed data, use it to set the type and pre-fill form
+      if (voiceParsedData) {
+        setItemType(voiceParsedData.type);
+        setIsVoicePreFilled(true);
+      } else {
+        setItemType(defaultType);
+        setIsVoicePreFilled(false);
+      }
       form.reset(getDefaultValues());
       // Only pre-select team if it's not the "ALL" option
       if ((itemType === "headline" || itemType === "goal") && selectedTeamId && selectedTeamId !== "ALL") {
@@ -218,8 +236,38 @@ const UniversalNewItemDialog = memo(({
     } else {
       form.reset();
       setSelectedTeams([]);
+      setIsVoicePreFilled(false);
     }
-  }, [isOpen, defaultType, selectedTeamId]);
+  }, [isOpen, defaultType, selectedTeamId, voiceParsedData]);
+
+  // Pre-fill form when voice data is provided
+  useEffect(() => {
+    if (isOpen && voiceParsedData && isVoicePreFilled) {
+      // Set item type from voice data
+      setItemType(voiceParsedData.type);
+      
+      // Pre-fill form fields after a small delay to ensure form is initialized
+      setTimeout(() => {
+        form.setValue("title", voiceParsedData.title);
+        if (voiceParsedData.description) {
+          form.setValue("description", voiceParsedData.description);
+        }
+        if (voiceParsedData.priority && (voiceParsedData.type === "todo" || voiceParsedData.type === "issue")) {
+          form.setValue("priority", voiceParsedData.priority);
+        }
+        if (voiceParsedData.dueDate) {
+          try {
+            const parsedDate = new Date(voiceParsedData.dueDate);
+            if (!isNaN(parsedDate.getTime())) {
+              form.setValue("dueDate", parsedDate);
+            }
+          } catch (e) {
+            console.error("Failed to parse due date:", e);
+          }
+        }
+      }, 100);
+    }
+  }, [isOpen, voiceParsedData, isVoicePreFilled, form]);
 
   useEffect(() => {
     form.reset(getDefaultValues());
