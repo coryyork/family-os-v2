@@ -26,7 +26,8 @@ import {
   type InsertWarGameBattleResult,
   type InsertWarGameResourceAward,
 } from "@shared/schema";
-import { eq, and, desc, asc, isNull, sql } from "drizzle-orm";
+import { eq, and, desc, asc, isNull, sql, inArray } from "drizzle-orm";
+import { TERRITORIES, CONTINENTS } from "@shared/war-game-map-config";
 
 // =============================================
 // CONFIGURATION CONSTANTS
@@ -73,19 +74,6 @@ export const WAR_GAME_CONFIG = {
     4: { start: { month: 9, day: 1 }, end: { month: 11, day: 31 } },  // Q4: Oct 1 - Dec 31
   },
   
-  // Territory values for fixed world map
-  defaultTerritories: [
-    { name: "Northlands", mapX: 50, mapY: 10, baseValue: 2 },
-    { name: "Eastern Shores", mapX: 85, mapY: 30, baseValue: 1 },
-    { name: "Southern Plains", mapX: 50, mapY: 85, baseValue: 2 },
-    { name: "Western Mountains", mapX: 15, mapY: 30, baseValue: 1 },
-    { name: "Central Kingdom", mapX: 50, mapY: 50, baseValue: 3 },
-    { name: "Iron Coast", mapX: 75, mapY: 60, baseValue: 1 },
-    { name: "Jade Forest", mapX: 25, mapY: 60, baseValue: 1 },
-    { name: "Dragon Peaks", mapX: 70, mapY: 15, baseValue: 2 },
-    { name: "Mystic Isles", mapX: 30, mapY: 15, baseValue: 1 },
-    { name: "Golden Valley", mapX: 50, mapY: 35, baseValue: 2 },
-  ],
 };
 
 // =============================================
@@ -213,15 +201,31 @@ export async function initializeTerritoriesForCompany(companyId: string): Promis
     .from(warGameTerritories)
     .where(eq(warGameTerritories.companyId, companyId));
   
-  if (existing.length > 0) {
+  // If we have the old 10-territory setup, migrate to 150 territories
+  const expectedTerritoryCount = TERRITORIES.length;
+  if (existing.length > 0 && existing.length < expectedTerritoryCount) {
+    console.log(`🔄 Migrating territories from ${existing.length} to ${expectedTerritoryCount}...`);
+    
+    // Get territory IDs for batch delete
+    const territoryIds = existing.map(t => t.id);
+    
+    // Batch delete ownership records for these territories
+    if (territoryIds.length > 0) {
+      await db.delete(warGameTerritoryOwnership).where(inArray(warGameTerritoryOwnership.territoryId, territoryIds));
+    }
+    
+    // Delete old territories
+    await db.delete(warGameTerritories).where(eq(warGameTerritories.companyId, companyId));
+    
+    console.log(`🗑️ Cleared old territories, creating new 150-territory map...`);
+  } else if (existing.length >= expectedTerritoryCount) {
     return existing;
   }
   
-  // Create default territories with adjacency
+  // Create territories from config (150 territories across 6 continents)
   const territories: WarGameTerritory[] = [];
-  const defaultTerritories = WAR_GAME_CONFIG.defaultTerritories;
   
-  for (const t of defaultTerritories) {
+  for (const t of TERRITORIES) {
     const [newTerritory] = await db
       .insert(warGameTerritories)
       .values({
@@ -236,23 +240,12 @@ export async function initializeTerritoriesForCompany(companyId: string): Promis
     territories.push(newTerritory);
   }
   
-  // Define adjacency based on positions (simplified grid-like adjacency)
-  const adjacencyMap: Record<string, string[]> = {
-    "Northlands": ["Dragon Peaks", "Mystic Isles", "Central Kingdom", "Golden Valley"],
-    "Eastern Shores": ["Dragon Peaks", "Iron Coast", "Central Kingdom"],
-    "Southern Plains": ["Iron Coast", "Jade Forest", "Central Kingdom"],
-    "Western Mountains": ["Mystic Isles", "Jade Forest", "Central Kingdom"],
-    "Central Kingdom": ["Northlands", "Eastern Shores", "Southern Plains", "Western Mountains", "Golden Valley", "Iron Coast", "Jade Forest"],
-    "Iron Coast": ["Eastern Shores", "Southern Plains", "Central Kingdom"],
-    "Jade Forest": ["Western Mountains", "Southern Plains", "Central Kingdom"],
-    "Dragon Peaks": ["Northlands", "Eastern Shores", "Golden Valley"],
-    "Mystic Isles": ["Northlands", "Western Mountains", "Golden Valley"],
-    "Golden Valley": ["Northlands", "Dragon Peaks", "Mystic Isles", "Central Kingdom"],
-  };
-  
-  // Update adjacencies
+  // Update adjacencies using the config
   for (const territory of territories) {
-    const adjacentNames = adjacencyMap[territory.name] || [];
+    const configTerritory = TERRITORIES.find(t => t.name === territory.name);
+    if (!configTerritory) continue;
+    
+    const adjacentNames = configTerritory.adjacentTo || [];
     const adjacentIds = territories
       .filter(t => adjacentNames.includes(t.name))
       .map(t => t.id);
@@ -263,6 +256,7 @@ export async function initializeTerritoriesForCompany(companyId: string): Promis
       .where(eq(warGameTerritories.id, territory.id));
   }
   
+  console.log(`✅ Created ${territories.length} territories for war game`);
   return territories;
 }
 
