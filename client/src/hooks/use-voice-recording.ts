@@ -89,6 +89,9 @@ export function useVoiceRecording(): UseVoiceRecordingResult {
         audioChunksRef.current = [];
         mediaRecorderRef.current = null;
         
+        // Reset processing state after blob is created
+        setState({ isRecording: false, isProcessing: false, error: null });
+        
         resolve(audioBlob);
       };
       

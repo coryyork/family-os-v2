@@ -217,20 +217,22 @@ const UniversalNewItemDialog = memo(({
     enabled: isOpen && !!currentTeamId,
   });
 
-  // Reset form when type changes or dialog opens/closes
+  // Reset form when dialog opens/closes
   useEffect(() => {
     if (isOpen) {
-      // If we have voice parsed data, use it to set the type and pre-fill form
+      // If we have voice parsed data, use it to set the type
       if (voiceParsedData) {
         setItemType(voiceParsedData.type);
         setIsVoicePreFilled(true);
+        // Don't reset form here - it will be handled by the voice pre-fill effect
       } else {
         setItemType(defaultType);
         setIsVoicePreFilled(false);
+        form.reset(getDefaultValues());
       }
-      form.reset(getDefaultValues());
       // Only pre-select team if it's not the "ALL" option
-      if ((itemType === "headline" || itemType === "goal") && selectedTeamId && selectedTeamId !== "ALL") {
+      const currentType = voiceParsedData?.type || defaultType;
+      if ((currentType === "headline" || currentType === "goal") && selectedTeamId && selectedTeamId !== "ALL") {
         setSelectedTeams([selectedTeamId]);
       }
     } else {
@@ -243,39 +245,52 @@ const UniversalNewItemDialog = memo(({
   // Pre-fill form when voice data is provided
   useEffect(() => {
     if (isOpen && voiceParsedData && isVoicePreFilled) {
-      // Set item type from voice data
-      setItemType(voiceParsedData.type);
-      
-      // Pre-fill form fields after a small delay to ensure form is initialized
-      setTimeout(() => {
-        form.setValue("title", voiceParsedData.title);
-        if (voiceParsedData.description) {
-          form.setValue("description", voiceParsedData.description);
-        }
-        if (voiceParsedData.priority && (voiceParsedData.type === "todo" || voiceParsedData.type === "issue")) {
-          form.setValue("priority", voiceParsedData.priority);
-        }
+      // Pre-fill form fields after a small delay to ensure form resolver has updated for the new type
+      const timer = setTimeout(() => {
+        // Build default values for the voice-specified type, then overlay voice data
+        const baseDefaults = getDefaultValues();
+        
+        // Safely parse due date with validation
+        let parsedDueDate: Date | null = null;
         if (voiceParsedData.dueDate) {
           try {
-            const parsedDate = new Date(voiceParsedData.dueDate);
-            if (!isNaN(parsedDate.getTime())) {
-              form.setValue("dueDate", parsedDate);
+            const dateObj = new Date(voiceParsedData.dueDate);
+            if (!isNaN(dateObj.getTime())) {
+              parsedDueDate = dateObj;
             }
           } catch (e) {
-            console.error("Failed to parse due date:", e);
+            console.error("Failed to parse voice due date:", e);
           }
         }
-      }, 100);
+        
+        form.reset({
+          ...baseDefaults,
+          title: voiceParsedData.title || "",
+          description: voiceParsedData.description || "",
+          ...(voiceParsedData.priority && (voiceParsedData.type === "todo" || voiceParsedData.type === "issue") 
+            ? { priority: voiceParsedData.priority } 
+            : {}),
+          ...(parsedDueDate 
+            ? { dueDate: parsedDueDate } 
+            : {}),
+        } as any);
+      }, 150);
+      
+      return () => clearTimeout(timer);
     }
-  }, [isOpen, voiceParsedData, isVoicePreFilled, form]);
+  }, [isOpen, voiceParsedData, isVoicePreFilled, itemType]);
 
   useEffect(() => {
+    // Skip form reset if we have voice pre-filled data (it will be handled separately)
+    if (isVoicePreFilled) {
+      return;
+    }
     form.reset(getDefaultValues());
     if (itemType === "headline" || itemType === "goal") {
       // Only pre-select team if it's not the "ALL" option
       setSelectedTeams(selectedTeamId && selectedTeamId !== "ALL" ? [selectedTeamId] : []);
     }
-  }, [itemType]);
+  }, [itemType, isVoicePreFilled]);
 
   // Update assignee when team changes and ensure current user is selected if they're a team member
   useEffect(() => {
