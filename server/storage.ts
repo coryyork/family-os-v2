@@ -2,7 +2,7 @@ import {
   companies, teams, teamMembers, userCompanies, goals, goalTeams, goalPublicVisitors, todos, issues, users, dashboardPreferences, notifications, followers,
   goalComments, goalTodos, goalIssues, goalMilestones, goalFiles, issueFiles, todoFiles, teamActivities, activityLikes, activityComments, userWorldClocks,
   todoActivities, todoComments, issueActivities, issueComments, timeEntries, scorecards, scorecardLineItems, scorecardLineItemAssignments, scorecardEntries, headlines,
-  orgChartSeats, orgChartRoles, aiKnowledgeItems, aiKnowledgeItemTeams, aiKnowledgeFiles, aiSettings, aiConversations, googleCalendarConnections,
+  orgChartSeats, orgChartRoles, aiKnowledgeItems, aiKnowledgeItemTeams, aiKnowledgeItemVersions, aiKnowledgeFiles, aiSettings, aiConversations, googleCalendarConnections,
   inboundEmailEvents, meetingTypes, meetings, meetingSessions, meetingAttendees, meetingAgendas, meetingAgendaSections, meetingAttendeeFeedback,
   visionMaps, visionAnnuals, visionAnnualGoalSlots, visionQuarterlies, visionQuarterlyGoalSlots, dailyPulseReports,
   processMaps, processStages, processMapTeams, walletPassRegistrations,
@@ -49,6 +49,7 @@ import {
   type AIKnowledgeItem, type InsertAIKnowledgeItem,
   type AIKnowledgeItemTeam, type InsertAIKnowledgeItemTeam,
   type AIKnowledgeItemWithTeams,
+  type AIKnowledgeItemVersion, type InsertAIKnowledgeItemVersion,
   type AIKnowledgeFile, type InsertAIKnowledgeFile,
   type AISettings, type InsertAISettings,
   type AIConversation, type InsertAIConversation,
@@ -6849,6 +6850,90 @@ export class DatabaseStorage implements IStorage {
         updateCount: sql`${aiKnowledgeItems.updateCount} + 1`
       })
       .where(eq(aiKnowledgeItems.id, id));
+  }
+
+  // Knowledge Item Version History methods
+  async createKnowledgeItemVersion(knowledgeItemId: string, createdById: string): Promise<AIKnowledgeItemVersion> {
+    // Get the current state of the knowledge item
+    const item = await this.getKnowledgeItemWithTeams(knowledgeItemId);
+    if (!item) {
+      throw new Error("Knowledge item not found");
+    }
+    
+    // Get the next version number
+    const existingVersions = await db
+      .select({ versionNumber: aiKnowledgeItemVersions.versionNumber })
+      .from(aiKnowledgeItemVersions)
+      .where(eq(aiKnowledgeItemVersions.knowledgeItemId, knowledgeItemId))
+      .orderBy(desc(aiKnowledgeItemVersions.versionNumber))
+      .limit(1);
+    
+    const nextVersionNumber = existingVersions.length > 0 ? existingVersions[0].versionNumber + 1 : 1;
+    
+    // Create the version snapshot
+    const [version] = await db
+      .insert(aiKnowledgeItemVersions)
+      .values({
+        knowledgeItemId,
+        title: item.title,
+        content: item.content,
+        scope: item.scope,
+        type: item.type,
+        teamIds: item.teamIds,
+        versionNumber: nextVersionNumber,
+        createdById,
+      })
+      .returning();
+    
+    return version;
+  }
+
+  async getKnowledgeItemVersions(knowledgeItemId: string): Promise<AIKnowledgeItemVersion[]> {
+    return await db
+      .select()
+      .from(aiKnowledgeItemVersions)
+      .where(eq(aiKnowledgeItemVersions.knowledgeItemId, knowledgeItemId))
+      .orderBy(desc(aiKnowledgeItemVersions.versionNumber));
+  }
+
+  async getKnowledgeItemVersion(versionId: string): Promise<AIKnowledgeItemVersion | undefined> {
+    const [version] = await db
+      .select()
+      .from(aiKnowledgeItemVersions)
+      .where(eq(aiKnowledgeItemVersions.id, versionId));
+    return version;
+  }
+
+  async restoreKnowledgeItemVersion(versionId: string, restoredById: string): Promise<AIKnowledgeItemWithTeams> {
+    // Get the version to restore
+    const version = await this.getKnowledgeItemVersion(versionId);
+    if (!version) {
+      throw new Error("Version not found");
+    }
+    
+    // First, save the current state as a new version before restoring
+    await this.createKnowledgeItemVersion(version.knowledgeItemId, restoredById);
+    
+    // Handle team IDs properly - null/undefined means keep current, empty array means clear
+    // For scope "team", restore the team associations from the version
+    // For other scopes, clear team associations
+    const teamIdsToRestore = version.scope === "team" 
+      ? (Array.isArray(version.teamIds) ? version.teamIds : [])
+      : [];
+    
+    // Restore the item to the version's state
+    const restored = await this.updateKnowledgeItem(
+      version.knowledgeItemId,
+      {
+        title: version.title,
+        content: version.content,
+        scope: version.scope,
+        type: version.type,
+      },
+      teamIdsToRestore
+    );
+    
+    return restored;
   }
 
   async searchKnowledge(query: string, filters: { companyId?: string; teamId?: string; userId?: string; }): Promise<AIKnowledgeItem[]> {

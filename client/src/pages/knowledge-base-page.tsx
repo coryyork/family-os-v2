@@ -30,9 +30,12 @@ import {
   Brain,
   Search,
   Eye,
-  RefreshCw
+  RefreshCw,
+  History,
+  RotateCcw
 } from "lucide-react";
-import type { AIKnowledgeItem } from "@shared/schema";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import type { AIKnowledgeItem, AIKnowledgeItemVersion } from "@shared/schema";
 
 interface KnowledgeFormData {
   title: string;
@@ -52,6 +55,8 @@ export default function KnowledgeBasePage() {
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<AIKnowledgeItem | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>("");
+  const [historyDialogOpen, setHistoryDialogOpen] = useState(false);
+  const [selectedItemForHistory, setSelectedItemForHistory] = useState<AIKnowledgeItemWithTeams | null>(null);
   const [formData, setFormData] = useState<KnowledgeFormData>({
     title: "",
     content: "",
@@ -137,6 +142,53 @@ export default function KnowledgeBasePage() {
       queryClient.invalidateQueries({ queryKey: ["/api/ai/knowledge"] });
     },
   });
+  
+  // Fetch version history for selected item
+  const { data: versions, isLoading: versionsLoading } = useQuery<AIKnowledgeItemVersion[]>({
+    queryKey: ["/api/ai/knowledge", selectedItemForHistory?.id, "versions"],
+    queryFn: async () => {
+      if (!selectedItemForHistory?.id) return [];
+      const res = await fetch(`/api/ai/knowledge/${selectedItemForHistory.id}/versions`);
+      if (!res.ok) throw new Error("Failed to fetch versions");
+      return await res.json();
+    },
+    enabled: !!selectedItemForHistory?.id && historyDialogOpen,
+  });
+  
+  // Restore version mutation
+  const restoreVersionMutation = useMutation({
+    mutationFn: async (versionId: string) => {
+      const res = await apiRequest("POST", `/api/ai/knowledge/versions/${versionId}/restore`);
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/ai/knowledge"] });
+      setHistoryDialogOpen(false);
+      setSelectedItemForHistory(null);
+      toast({
+        title: "Version restored",
+        description: "Knowledge item has been restored to the selected version.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to restore version. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+  
+  const handleViewHistory = (item: AIKnowledgeItemWithTeams) => {
+    setSelectedItemForHistory(item);
+    setHistoryDialogOpen(true);
+  };
+  
+  const handleRestoreVersion = (versionId: string) => {
+    if (confirm("Are you sure you want to restore this version? The current content will be saved as a new version.")) {
+      restoreVersionMutation.mutate(versionId);
+    }
+  };
   
   const handleSaveKnowledgeItem = () => {
     // Use formData.scope for both create and edit
@@ -327,6 +379,15 @@ export default function KnowledgeBasePage() {
                 </div>
               </div>
               <div className="flex items-center gap-1">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => handleViewHistory(item)}
+                  title="View version history"
+                  data-testid={`button-history-${item.id}`}
+                >
+                  <History className="h-4 w-4" />
+                </Button>
                 <Button
                   variant="ghost"
                   size="icon"
@@ -573,6 +634,84 @@ export default function KnowledgeBasePage() {
                     data-testid="button-save-knowledge"
                   >
                     {saveKnowledgeItemMutation.isPending ? "Saving..." : (editingItem ? "Update" : "Add")}
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
+            
+            {/* Version History Dialog */}
+            <Dialog open={historyDialogOpen} onOpenChange={setHistoryDialogOpen}>
+              <DialogContent className="max-w-2xl max-h-[80vh] overflow-hidden flex flex-col">
+                <DialogHeader>
+                  <DialogTitle className="flex items-center gap-2">
+                    <History className="h-5 w-5" />
+                    Version History
+                  </DialogTitle>
+                  <DialogDescription>
+                    {selectedItemForHistory?.title} - View and restore previous versions
+                  </DialogDescription>
+                </DialogHeader>
+                
+                <ScrollArea className="flex-1 pr-4">
+                  {versionsLoading ? (
+                    <div className="space-y-3">
+                      {[1, 2, 3].map((i) => (
+                        <Skeleton key={i} className="h-24 w-full" />
+                      ))}
+                    </div>
+                  ) : !versions || versions.length === 0 ? (
+                    <div className="text-center py-8 text-muted-foreground">
+                      <History className="h-12 w-12 mx-auto mb-4 opacity-50" />
+                      <p>No version history available</p>
+                      <p className="text-sm mt-2">
+                        Versions are created when you update the content or title
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {versions.map((version, index) => (
+                        <Card key={version.id} className="p-4" data-testid={`card-version-${version.id}`}>
+                          <div className="flex items-start justify-between gap-4">
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center gap-2 mb-2">
+                                <Badge variant="secondary" className="text-xs">
+                                  Version {version.versionNumber}
+                                </Badge>
+                                {index === 0 && (
+                                  <Badge variant="outline" className="text-xs">
+                                    Previous
+                                  </Badge>
+                                )}
+                              </div>
+                              <h4 className="font-medium text-sm truncate">{version.title}</h4>
+                              <div 
+                                className="text-xs text-muted-foreground line-clamp-2 mt-1 prose prose-sm prose-invert max-w-none"
+                                dangerouslySetInnerHTML={{ __html: sanitizeHTML(version.content) }}
+                              />
+                              <p className="text-xs text-muted-foreground mt-2">
+                                Saved {version.createdAt ? new Date(version.createdAt).toLocaleString() : 'Unknown'}
+                              </p>
+                            </div>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => handleRestoreVersion(version.id)}
+                              disabled={restoreVersionMutation.isPending}
+                              data-testid={`button-restore-${version.id}`}
+                            >
+                              <RotateCcw className="h-3 w-3 mr-1" />
+                              Restore
+                            </Button>
+                          </div>
+                        </Card>
+                      ))}
+                    </div>
+                  )}
+                </ScrollArea>
+                
+                <DialogFooter>
+                  <Button variant="outline" onClick={() => setHistoryDialogOpen(false)}>
+                    Close
                   </Button>
                 </DialogFooter>
               </DialogContent>

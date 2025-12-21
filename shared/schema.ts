@@ -1601,6 +1601,20 @@ export const aiKnowledgeItemTeams = pgTable("ai_knowledge_item_teams", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+// AI Knowledge Item Versions table (for version history like Google Docs)
+export const aiKnowledgeItemVersions = pgTable("ai_knowledge_item_versions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  knowledgeItemId: varchar("knowledge_item_id").references(() => aiKnowledgeItems.id, { onDelete: 'cascade' }).notNull(),
+  title: text("title").notNull(),
+  content: text("content").notNull(),
+  scope: knowledgeScopeEnum("scope").notNull(),
+  type: knowledgeTypeEnum("type").notNull(),
+  teamIds: text("team_ids").array(), // Store team IDs at time of version
+  versionNumber: integer("version_number").notNull(),
+  createdById: varchar("created_by_id").references(() => users.id),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 // AI Knowledge Files table
 export const aiKnowledgeFiles = pgTable("ai_knowledge_files", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -1768,6 +1782,14 @@ export type InsertAIKnowledgeItemTeam = z.infer<typeof insertAIKnowledgeItemTeam
 export type AIKnowledgeItemWithTeams = AIKnowledgeItem & {
   teamIds: string[];
 };
+
+// AI Knowledge Item Versions schema and types
+export const insertAIKnowledgeItemVersionSchema = createInsertSchema(aiKnowledgeItemVersions).omit({
+  id: true,
+  createdAt: true,
+});
+export type AIKnowledgeItemVersion = typeof aiKnowledgeItemVersions.$inferSelect;
+export type InsertAIKnowledgeItemVersion = z.infer<typeof insertAIKnowledgeItemVersionSchema>;
 
 // AI Knowledge Files schema and types
 export const insertAIKnowledgeFileSchema = createInsertSchema(aiKnowledgeFiles).omit({

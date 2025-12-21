@@ -10219,6 +10219,11 @@ Keep the tone professional but conversational. Be specific about which metrics y
         ? (teamIds !== undefined ? (Array.isArray(teamIds) ? teamIds : [teamIds]) : undefined)
         : (updates.scope ? [] : undefined); // Clear teams if changing away from team scope
       
+      // Create a version snapshot before updating (for version history like Google Docs)
+      if (updates.content || updates.title) {
+        await storage.createKnowledgeItemVersion(id, userId);
+      }
+      
       const updated = await storage.updateKnowledgeItem(id, updates, teamIdsArray);
       
       // Increment update count when content or title is changed
@@ -10241,6 +10246,30 @@ Keep the tone professional but conversational. Be specific about which metrics y
         return res.status(404).json({ message: "Knowledge item not found" });
       }
       res.json({ success: true, viewCount: item.viewCount });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Get version history for a knowledge item
+  app.get("/api/ai/knowledge/:id/versions", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const versions = await storage.getKnowledgeItemVersions(id);
+      res.json(versions);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Restore a knowledge item to a previous version
+  app.post("/api/ai/knowledge/versions/:versionId/restore", requireAuth, async (req, res, next) => {
+    try {
+      const { versionId } = req.params;
+      const userId = req.user!.id;
+      
+      const restored = await storage.restoreKnowledgeItemVersion(versionId, userId);
+      res.json(restored);
     } catch (error) {
       next(error);
     }
