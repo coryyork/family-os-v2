@@ -14,7 +14,7 @@ import { z } from "zod";
 import { scrypt, randomBytes, timingSafeEqual, createHmac } from "crypto";
 import { promisify } from "util";
 import * as QRCode from "qrcode";
-import { sendInvitationEmail, sendRingChallengeEmail, sendTeamAddedEmail, sendGoalVisitorActionEmail } from "./email";
+import { sendInvitationEmail, sendRingChallengeEmail, sendTeamAddedEmail, sendGoalVisitorActionEmail, sendBadgeNotificationEmail } from "./email";
 import { notifyFollowers } from "./follower-notifications";
 import { milestoneReminderScheduler } from "./milestone-reminder-scheduler";
 import { metricReminderScheduler } from "./metric-reminder-scheduler";
@@ -4534,6 +4534,45 @@ export function registerRoutes(app: Express): Server {
               });
               
               console.log(`Trophy badge awarded to ${goal.assigneeId} for completing rock: ${goal.title}`);
+              
+              // Get recipient user details for notification
+              const badgeRecipient = await storage.getUser(goal.assigneeId);
+              if (badgeRecipient) {
+                // Create in-app notification
+                try {
+                  await storage.createNotification({
+                    userId: badgeRecipient.id,
+                    type: 'badge_awarded',
+                    title: 'You earned a trophy!',
+                    message: `Congratulations! You completed the rock "${goal.title}" and earned a trophy badge.`,
+                    relatedEntityId: trophyBadge.id,
+                    relatedEntityType: 'badge',
+                  });
+                } catch (notifyError) {
+                  console.error('Failed to create badge notification:', notifyError);
+                }
+                
+                // Send email notification
+                if (badgeRecipient.email && badgeRecipient.emailNotificationsEnabled !== false) {
+                  try {
+                    const baseUrl = process.env.REPLIT_DOMAINS 
+                      ? `https://${process.env.REPLIT_DOMAINS.split(',')[0]}`
+                      : 'https://dayzero.team';
+                    const trophyCaseUrl = `${baseUrl}/?tab=trophy-case`;
+                    
+                    await sendBadgeNotificationEmail({
+                      recipientEmail: badgeRecipient.email,
+                      recipientName: badgeRecipient.name || 'Team Member',
+                      badgeName: goal.title,
+                      badgeDescription: `Rock completed - Q${quarter} ${year}`,
+                      badgeType: 'trophy',
+                      trophyCaseUrl,
+                    });
+                  } catch (emailError) {
+                    console.error('Failed to send badge email:', emailError);
+                  }
+                }
+              }
             }
           } catch (badgeError) {
             console.error('Failed to create trophy badge for completed rock:', badgeError);
@@ -16636,6 +16675,46 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
         awardedBy: user.id,
         note: note || null,
       });
+      
+      // Send notification to badge recipient
+      const badgeRecipient = await storage.getUser(userId);
+      if (badgeRecipient && badgeRecipient.id !== user.id) {
+        // Create in-app notification
+        try {
+          await storage.createNotification({
+            userId: badgeRecipient.id,
+            type: 'badge_awarded',
+            title: `${user.name} awarded you a badge!`,
+            message: `You received the "${badge.name}" badge${note ? `: ${note}` : ''}.`,
+            relatedEntityId: badge.id,
+            relatedEntityType: 'badge',
+          });
+        } catch (notifyError) {
+          console.error('Failed to create badge notification:', notifyError);
+        }
+        
+        // Send email notification
+        if (badgeRecipient.email && badgeRecipient.emailNotificationsEnabled !== false) {
+          try {
+            const baseUrl = process.env.REPLIT_DOMAINS 
+              ? `https://${process.env.REPLIT_DOMAINS.split(',')[0]}`
+              : 'https://dayzero.team';
+            const trophyCaseUrl = `${baseUrl}/?tab=trophy-case`;
+            
+            await sendBadgeNotificationEmail({
+              recipientEmail: badgeRecipient.email,
+              recipientName: badgeRecipient.name || 'Team Member',
+              badgeName: badge.name,
+              badgeDescription: badge.description || note || undefined,
+              awardedByName: user.name,
+              badgeType: 'badge',
+              trophyCaseUrl,
+            });
+          } catch (emailError) {
+            console.error('Failed to send badge email:', emailError);
+          }
+        }
+      }
       
       res.status(201).json(userBadge);
     } catch (error: any) {

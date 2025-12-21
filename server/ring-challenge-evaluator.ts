@@ -4,6 +4,7 @@ import { eq, and, sql, gte, lte } from "drizzle-orm";
 import { timeEntries, todos, goals, goalTodos, companies, activityRingChallenges } from "@shared/schema";
 import { format, parseISO, startOfDay, endOfDay } from "date-fns";
 import { toZonedTime, fromZonedTime, formatInTimeZone } from "date-fns-tz";
+import { sendBadgeNotificationEmail } from "./email";
 
 const TOTAL_GOAL_SECONDS = 8 * 3600; // 8 hours
 const COMPANY_GOAL_SECONDS = 4 * 3600; // 4 hours
@@ -362,6 +363,42 @@ export async function evaluateAndCompleteChallenge(challengeId: string): Promise
         link: "/trophy-case",
         isRead: false
       });
+      
+      // Send email notifications for shared victory
+      const baseUrl = process.env.REPLIT_DOMAINS 
+        ? `https://${process.env.REPLIT_DOMAINS.split(',')[0]}`
+        : 'https://dayzero.team';
+      const trophyCaseUrl = `${baseUrl}/?tab=trophy-case`;
+      
+      if (challenger.email && challenger.emailNotificationsEnabled !== false) {
+        try {
+          await sendBadgeNotificationEmail({
+            recipientEmail: challenger.email,
+            recipientName: challenger.name || 'Team Member',
+            badgeName: 'Shared Victory Trophy',
+            badgeDescription: `Both you and ${challengee.name} completed all rings every day!`,
+            badgeType: 'trophy',
+            trophyCaseUrl,
+          });
+        } catch (emailError) {
+          console.error('Failed to send trophy email to challenger:', emailError);
+        }
+      }
+      
+      if (challengee.email && challengee.emailNotificationsEnabled !== false) {
+        try {
+          await sendBadgeNotificationEmail({
+            recipientEmail: challengee.email,
+            recipientName: challengee.name || 'Team Member',
+            badgeName: 'Shared Victory Trophy',
+            badgeDescription: `Both you and ${challenger.name} completed all rings every day!`,
+            badgeType: 'trophy',
+            trophyCaseUrl,
+          });
+        } catch (emailError) {
+          console.error('Failed to send trophy email to challengee:', emailError);
+        }
+      }
     }
   } else if (completed.winnerUserId) {
     // Single winner
@@ -399,6 +436,27 @@ export async function evaluateAndCompleteChallenge(challengeId: string): Promise
         link: "/my-day-zero",
         isRead: false
       });
+      
+      // Send email notification to winner
+      if (winner.email && winner.emailNotificationsEnabled !== false) {
+        try {
+          const baseUrl = process.env.REPLIT_DOMAINS 
+            ? `https://${process.env.REPLIT_DOMAINS.split(',')[0]}`
+            : 'https://dayzero.team';
+          const trophyCaseUrl = `${baseUrl}/?tab=trophy-case`;
+          
+          await sendBadgeNotificationEmail({
+            recipientEmail: winner.email,
+            recipientName: winner.name || 'Team Member',
+            badgeName: 'Challenge Victory Trophy',
+            badgeDescription: `You won the Activity Ring Challenge against ${loser.name}!`,
+            badgeType: 'trophy',
+            trophyCaseUrl,
+          });
+        } catch (emailError) {
+          console.error('Failed to send trophy email to winner:', emailError);
+        }
+      }
     }
   }
 
