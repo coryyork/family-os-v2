@@ -86,6 +86,11 @@ export default function KnowledgeBasePage() {
     },
   });
   
+  // Fetch process maps for @ mentions
+  const { data: processMaps } = useQuery<Array<{ id: string; name: string }>>({
+    queryKey: ["/api/process-maps"],
+  });
+  
   // Create/Update knowledge item mutation
   const saveKnowledgeItemMutation = useMutation({
     mutationFn: async (data: { id?: string; item: any }) => {
@@ -575,11 +580,12 @@ export default function KnowledgeBasePage() {
                     <RichTextEditor
                       content={formData.content}
                       onChange={(content) => setFormData({ ...formData, content })}
-                      placeholder="Enter the information or document content... Use @ to mention other knowledge items."
+                      placeholder="Enter the information or document content... Use @ to mention knowledge items or process maps."
                       knowledgeItems={knowledgeItems?.map((item: AIKnowledgeItem) => ({
                         id: item.id,
                         title: item.title,
                       })) || []}
+                      processMaps={processMaps || []}
                     />
                   </div>
                   

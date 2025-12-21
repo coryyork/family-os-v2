@@ -10164,6 +10164,9 @@ Keep the tone professional but conversational. Be specific about which metrics y
         validatedItem.companyId = companyId;
       }
       
+      // Set ownerId - use provided ownerId or default to creating user
+      validatedItem.ownerId = validatedItem.ownerId || userId;
+      
       // Pass teamIds for multi-team association
       const teamIdsArray = Array.isArray(teamIds) ? teamIds : (teamIds ? [teamIds] : undefined);
       const item = await storage.createKnowledgeItem(validatedItem, teamIdsArray);
