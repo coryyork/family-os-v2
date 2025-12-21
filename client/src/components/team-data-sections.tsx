@@ -1351,7 +1351,7 @@ function HeadlinesSection({ headlines, teamId }: { headlines: Headline[]; teamId
       const res = await apiRequest("POST", "/api/headlines", {
         title: data.title,
         description: data.description || "",
-        teamId: teamId,
+        teamIds: [teamId], // Backend expects teamIds as an array
       });
       return await res.json();
     },
