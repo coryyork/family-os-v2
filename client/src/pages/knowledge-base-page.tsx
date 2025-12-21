@@ -48,6 +48,8 @@ import {
   Check
 } from "lucide-react";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { TrendingUp, Clock } from "lucide-react";
 import type { AIKnowledgeItem, AIKnowledgeItemVersion, AIKnowledgeItemComment, User } from "@shared/schema";
 import { Textarea } from "@/components/ui/textarea";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -182,6 +184,101 @@ function KnowledgeItemComments({ knowledgeItemId, currentUserId }: { knowledgeIt
   );
 }
 
+// Component for clickable views badge with popover showing view history
+function ViewsBadge({ itemId, viewCount }: { itemId: string; viewCount: number }) {
+  const [isOpen, setIsOpen] = useState(false);
+  
+  // Fetch view history when popover is opened
+  const { data: views = [], isLoading } = useQuery<Array<{ id: string; userId: string; userName: string; userEmail: string; viewedAt: string }>>({
+    queryKey: ["/api/ai/knowledge", itemId, "views"],
+    queryFn: async () => {
+      const res = await apiRequest("GET", `/api/ai/knowledge/${itemId}/views`);
+      return await res.json();
+    },
+    enabled: isOpen,
+  });
+
+  // Group views by user and get most recent view time
+  const groupedViews = views.reduce((acc, view) => {
+    if (!acc[view.userId]) {
+      acc[view.userId] = {
+        userName: view.userName,
+        userEmail: view.userEmail,
+        viewCount: 0,
+        lastViewed: view.viewedAt,
+      };
+    }
+    acc[view.userId].viewCount++;
+    if (new Date(view.viewedAt) > new Date(acc[view.userId].lastViewed)) {
+      acc[view.userId].lastViewed = view.viewedAt;
+    }
+    return acc;
+  }, {} as Record<string, { userName: string; userEmail: string; viewCount: number; lastViewed: string }>);
+
+  const sortedViewers = Object.entries(groupedViews)
+    .sort(([, a], [, b]) => new Date(b.lastViewed).getTime() - new Date(a.lastViewed).getTime());
+
+  return (
+    <Popover open={isOpen} onOpenChange={setIsOpen}>
+      <PopoverTrigger asChild>
+        <Badge 
+          variant="outline" 
+          className="text-xs bg-emerald-50 dark:bg-emerald-900/20 border-emerald-200 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300 cursor-pointer hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition-colors"
+          data-testid={`badge-views-clickable-${itemId}`}
+        >
+          <Eye className="h-3 w-3 mr-1" />
+          {viewCount || 0} views
+        </Badge>
+      </PopoverTrigger>
+      <PopoverContent className="w-80 p-0" align="start">
+        <div className="p-3 border-b">
+          <h4 className="font-semibold text-sm flex items-center gap-2">
+            <Eye className="h-4 w-4" />
+            View History
+          </h4>
+          <p className="text-xs text-muted-foreground mt-1">
+            {viewCount} total {viewCount === 1 ? 'view' : 'views'}
+          </p>
+        </div>
+        <ScrollArea className="max-h-64">
+          {isLoading ? (
+            <div className="p-3 space-y-2">
+              <Skeleton className="h-10 w-full" />
+              <Skeleton className="h-10 w-full" />
+            </div>
+          ) : sortedViewers.length === 0 ? (
+            <div className="p-3 text-center text-sm text-muted-foreground">
+              No views recorded yet
+            </div>
+          ) : (
+            <div className="p-2 space-y-1">
+              {sortedViewers.map(([userId, data]) => (
+                <div key={userId} className="flex items-center gap-2 p-2 rounded-md hover:bg-muted/50">
+                  <Avatar className="h-7 w-7">
+                    <AvatarFallback className="text-xs">
+                      {data.userName?.split(' ').map(n => n[0]).join('').toUpperCase() || '?'}
+                    </AvatarFallback>
+                  </Avatar>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium truncate">{data.userName}</p>
+                    <p className="text-xs text-muted-foreground flex items-center gap-1">
+                      <Clock className="h-3 w-3" />
+                      {new Date(data.lastViewed).toLocaleString()}
+                      {data.viewCount > 1 && (
+                        <span className="ml-1">({data.viewCount}x)</span>
+                      )}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </ScrollArea>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 // Extended type for items with team associations and analytics
 interface AIKnowledgeItemWithTeams extends AIKnowledgeItem {
   teamIds?: string[];
@@ -251,6 +348,15 @@ export default function KnowledgeBasePage() {
   // Fetch process maps for @ mentions
   const { data: processMaps } = useQuery<Array<{ id: string; name: string }>>({
     queryKey: ["/api/process-maps"],
+  });
+  
+  // Fetch trending knowledge items
+  const { data: trendingItems = [] } = useQuery<Array<{ id: string; title: string; viewCount: number; type: string }>>({
+    queryKey: ["/api/ai/knowledge-trending"],
+    queryFn: async () => {
+      const res = await apiRequest("GET", "/api/ai/knowledge-trending?limit=5");
+      return await res.json();
+    },
   });
   
   // Create/Update knowledge item mutation
@@ -704,15 +810,8 @@ export default function KnowledgeBasePage() {
                   </p>
                   
                   {/* Analytics badges */}
-                  <div className="flex items-center gap-2">
-                    <Badge 
-                      variant="outline" 
-                      className="text-xs bg-emerald-50 dark:bg-emerald-900/20 border-emerald-200 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300"
-                      data-testid={`badge-views-${item.id}`}
-                    >
-                      <Eye className="h-3 w-3 mr-1" />
-                      {item.viewCount || 0} views
-                    </Badge>
+                  <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                    <ViewsBadge itemId={item.id} viewCount={item.viewCount || 0} />
                     <Badge 
                       variant="outline" 
                       className="text-xs bg-purple-50 dark:bg-purple-900/20 border-purple-200 dark:border-purple-700 text-purple-700 dark:text-purple-300"
@@ -860,6 +959,44 @@ export default function KnowledgeBasePage() {
                 Teach your AI assistant about your company, teams, and personal preferences.
               </p>
             </div>
+            
+            {/* Trending Knowledge Section */}
+            {trendingItems.length > 0 && (
+              <Card className="mb-6">
+                <CardHeader className="py-3">
+                  <CardTitle className="text-sm flex items-center gap-2 text-muted-foreground">
+                    <TrendingUp className="h-4 w-4" />
+                    Trending Knowledge
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="py-0 pb-3">
+                  <div className="flex flex-wrap gap-2">
+                    {trendingItems.map((item) => (
+                      <Badge
+                        key={item.id}
+                        variant="outline"
+                        className="cursor-pointer hover:bg-muted transition-colors py-1.5 px-3"
+                        onClick={() => {
+                          const fullItem = knowledgeItems?.find(k => k.id === item.id);
+                          if (fullItem) {
+                            handleViewItem(fullItem);
+                          } else {
+                            setLocation(`/knowledge-base/${item.id}`);
+                          }
+                        }}
+                        data-testid={`trending-item-${item.id}`}
+                      >
+                        <Eye className="h-3 w-3 mr-1.5 text-emerald-600" />
+                        <span className="font-medium">{item.title}</span>
+                        <span className="ml-1.5 text-muted-foreground text-xs">
+                          ({item.viewCount})
+                        </span>
+                      </Badge>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+            )}
       
       {/* Knowledge Base Card */}
       <Card>
