@@ -698,7 +698,25 @@ export default function KnowledgeBasePage() {
                   </Badge>
                 </div>
               </div>
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-1 flex-shrink-0">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => handleOpenCreateTodo(item)}
+                  title="Create todo from this item"
+                  data-testid={`button-create-todo-${item.id}`}
+                >
+                  <CheckSquare className="h-4 w-4" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => handleOpenCreateIssue(item)}
+                  title="Create issue from this item"
+                  data-testid={`button-create-issue-${item.id}`}
+                >
+                  <AlertCircle className="h-4 w-4" />
+                </Button>
                 <Button
                   variant="ghost"
                   size="icon"
@@ -723,6 +741,7 @@ export default function KnowledgeBasePage() {
                   variant="ghost"
                   size="icon"
                   onClick={() => handleEditItem(item)}
+                  title="Edit this item"
                   data-testid={`button-edit-${item.id}`}
                 >
                   <Edit className="h-4 w-4" />
@@ -731,6 +750,7 @@ export default function KnowledgeBasePage() {
                   variant="ghost"
                   size="icon"
                   onClick={() => handleDeleteItem(item.id)}
+                  title="Delete this item"
                   data-testid={`button-delete-${item.id}`}
                 >
                   <Trash2 className="h-4 w-4" />
@@ -990,6 +1010,14 @@ export default function KnowledgeBasePage() {
                       </SelectContent>
                     </Select>
                   </div>
+                  
+                  {/* Comments Section - only show when editing */}
+                  {editingItem && user?.id && (
+                    <KnowledgeItemComments 
+                      knowledgeItemId={editingItem.id} 
+                      currentUserId={user.id} 
+                    />
+                  )}
                 </div>
                 <DialogFooter>
                   <Button
