@@ -3,6 +3,7 @@ import StarterKit from '@tiptap/starter-kit';
 import Placeholder from '@tiptap/extension-placeholder';
 import Link from '@tiptap/extension-link';
 import Mention from '@tiptap/extension-mention';
+import { Node, mergeAttributes } from '@tiptap/core';
 import { Button } from '@/components/ui/button';
 import {
   Bold,
@@ -12,11 +13,107 @@ import {
   Heading2,
   Link as LinkIcon,
   AtSign,
+  Video,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useEffect } from 'react';
 import tippy, { Instance as TippyInstance } from 'tippy.js';
 import 'tippy.js/dist/tippy.css';
+
+// Custom Video extension for TipTap
+const VideoEmbed = Node.create({
+  name: 'videoEmbed',
+  group: 'block',
+  atom: true,
+
+  addAttributes() {
+    return {
+      src: {
+        default: null,
+      },
+      type: {
+        default: 'iframe', // 'iframe' for YouTube/Vimeo, 'video' for direct URLs
+      },
+    };
+  },
+
+  parseHTML() {
+    return [
+      {
+        tag: 'div[data-video-embed]',
+      },
+    ];
+  },
+
+  renderHTML({ HTMLAttributes }) {
+    const { src, type } = HTMLAttributes;
+    
+    if (type === 'video') {
+      return ['div', { 'data-video-embed': '', class: 'video-embed-wrapper my-4' },
+        ['video', mergeAttributes({ 
+          src, 
+          controls: true, 
+          class: 'w-full max-w-2xl rounded-lg',
+          style: 'max-height: 400px;'
+        })]
+      ];
+    }
+    
+    return ['div', { 'data-video-embed': '', class: 'video-embed-wrapper my-4' },
+      ['iframe', mergeAttributes({
+        src,
+        frameborder: '0',
+        allowfullscreen: 'true',
+        allow: 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture',
+        class: 'w-full aspect-video max-w-2xl rounded-lg',
+      })]
+    ];
+  },
+
+  addCommands() {
+    return {
+      setVideoEmbed: (options: { src: string; type?: string }) => ({ commands }: any) => {
+        return commands.insertContent({
+          type: this.name,
+          attrs: options,
+        });
+      },
+    };
+  },
+});
+
+// Helper function to convert video URLs to embed URLs
+function getEmbedUrl(url: string): { src: string; type: 'iframe' | 'video' } | null {
+  // YouTube
+  const youtubeMatch = url.match(/(?:youtube\.com\/(?:watch\?v=|embed\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
+  if (youtubeMatch) {
+    return { src: `https://www.youtube.com/embed/${youtubeMatch[1]}`, type: 'iframe' };
+  }
+
+  // Vimeo
+  const vimeoMatch = url.match(/vimeo\.com\/(\d+)/);
+  if (vimeoMatch) {
+    return { src: `https://player.vimeo.com/video/${vimeoMatch[1]}`, type: 'iframe' };
+  }
+
+  // Loom
+  const loomMatch = url.match(/loom\.com\/share\/([a-zA-Z0-9]+)/);
+  if (loomMatch) {
+    return { src: `https://www.loom.com/embed/${loomMatch[1]}`, type: 'iframe' };
+  }
+
+  // Direct video file URLs
+  if (url.match(/\.(mp4|webm|ogg)(\?.*)?$/i)) {
+    return { src: url, type: 'video' };
+  }
+
+  // Generic iframe embed (for other video services)
+  if (url.startsWith('http')) {
+    return { src: url, type: 'iframe' };
+  }
+
+  return null;
+}
 
 interface RichTextEditorProps {
   content: string;
@@ -109,6 +206,27 @@ const MenuBar = ({ editor }: { editor: Editor | null }) => {
       >
         <LinkIcon className="h-4 w-4" />
       </Button>
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        onClick={() => {
+          const url = window.prompt('Enter video URL (YouTube, Vimeo, Loom, or direct video link)');
+          if (url) {
+            const embedData = getEmbedUrl(url);
+            if (embedData) {
+              (editor.commands as any).setVideoEmbed(embedData);
+            } else {
+              alert('Invalid video URL. Please enter a valid YouTube, Vimeo, Loom, or direct video URL.');
+            }
+          }
+        }}
+        className={buttonBaseClass}
+        data-testid="button-video"
+        title="Add Video"
+      >
+        <Video className="h-4 w-4" />
+      </Button>
       <div className="flex-1" />
       <div className="flex items-center gap-1 text-xs text-gray-400">
         <AtSign className="h-3 w-3" />
@@ -134,6 +252,7 @@ export function RichTextEditor({
       Link.configure({
         openOnClick: false,
       }),
+      VideoEmbed,
       Mention.configure({
         HTMLAttributes: {
           class: 'mention',
