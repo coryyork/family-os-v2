@@ -10123,6 +10123,124 @@ Keep the tone professional but conversational. Be specific about which metrics y
     }
   });
 
+  // Knowledge Collections API routes
+  app.get("/api/knowledge/collections", requireAuth, async (req, res, next) => {
+    try {
+      const companyId = req.user!.companyId;
+      const includeDeleted = req.query.includeDeleted === "true";
+      const collections = await storage.listKnowledgeCollections(companyId, includeDeleted);
+      res.json(collections);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/knowledge/collections/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const collection = await storage.getKnowledgeCollection(id);
+      if (!collection) {
+        return res.status(404).json({ message: "Collection not found" });
+      }
+      res.json(collection);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/knowledge/collections/:id/items", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const items = await storage.getCollectionItems(id);
+      res.json(items);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/knowledge/collections", requireAuth, async (req, res, next) => {
+    try {
+      const { name, description, coverImage } = req.body;
+      if (!name) {
+        return res.status(400).json({ message: "Collection name is required" });
+      }
+      
+      const collection = await storage.createKnowledgeCollection({
+        name,
+        description: description || null,
+        coverImage: coverImage || null,
+        companyId: req.user!.companyId,
+        createdBy: req.user!.id,
+      });
+      
+      res.status(201).json(collection);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.patch("/api/knowledge/collections/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const { name, description, coverImage } = req.body;
+      
+      const updated = await storage.updateKnowledgeCollection(id, {
+        name,
+        description,
+        coverImage,
+      });
+      
+      res.json(updated);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.delete("/api/knowledge/collections/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const permanent = req.query.permanent === "true";
+      await storage.deleteKnowledgeCollection(id, permanent);
+      res.json({ success: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/knowledge/collections/:id/restore", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const restored = await storage.restoreKnowledgeCollection(id);
+      res.json(restored);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/knowledge/collections/:id/items", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const { itemId } = req.body;
+      if (!itemId) {
+        return res.status(400).json({ message: "Item ID is required" });
+      }
+      await storage.addItemToCollection(itemId, id);
+      res.json({ success: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.delete("/api/knowledge/collections/:id/items/:itemId", requireAuth, async (req, res, next) => {
+    try {
+      const { itemId } = req.params;
+      await storage.removeItemFromCollection(itemId);
+      res.json({ success: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // List knowledge items with scope filtering
   app.get("/api/ai/knowledge", requireAuth, async (req, res, next) => {
     try {

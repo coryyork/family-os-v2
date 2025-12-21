@@ -2,7 +2,7 @@ import {
   companies, teams, teamMembers, userCompanies, goals, goalTeams, goalPublicVisitors, todos, issues, users, dashboardPreferences, notifications, followers,
   goalComments, goalTodos, goalIssues, goalMilestones, goalFiles, issueFiles, todoFiles, teamActivities, activityLikes, activityComments, userWorldClocks,
   todoActivities, todoComments, issueActivities, issueComments, timeEntries, scorecards, scorecardLineItems, scorecardLineItemAssignments, scorecardEntries, headlines,
-  orgChartSeats, orgChartRoles, aiKnowledgeItems, aiKnowledgeItemTeams, aiKnowledgeFiles, aiSettings, aiConversations, googleCalendarConnections,
+  orgChartSeats, orgChartRoles, knowledgeCollections, aiKnowledgeItems, aiKnowledgeItemTeams, aiKnowledgeFiles, aiSettings, aiConversations, googleCalendarConnections,
   inboundEmailEvents, meetingTypes, meetings, meetingSessions, meetingAttendees, meetingAgendas, meetingAgendaSections, meetingAttendeeFeedback,
   visionMaps, visionAnnuals, visionAnnualGoalSlots, visionQuarterlies, visionQuarterlyGoalSlots, dailyPulseReports,
   processMaps, processStages, processMapTeams, walletPassRegistrations,
@@ -46,6 +46,7 @@ import {
   type TodoFile, type InsertTodoFile,
   type OrgChartSeat, type InsertOrgChartSeat,
   type OrgChartRole, type InsertOrgChartRole,
+  type KnowledgeCollection, type InsertKnowledgeCollection, type KnowledgeCollectionWithCount,
   type AIKnowledgeItem, type InsertAIKnowledgeItem,
   type AIKnowledgeItemTeam, type InsertAIKnowledgeItemTeam,
   type AIKnowledgeItemWithTeams,
@@ -6916,6 +6917,137 @@ export class DatabaseStorage implements IStorage {
 
   async deleteKnowledgeFile(id: string): Promise<void> {
     await db.delete(aiKnowledgeFiles).where(eq(aiKnowledgeFiles.id, id));
+  }
+
+  // Knowledge Collections methods
+  async createKnowledgeCollection(collection: InsertKnowledgeCollection): Promise<KnowledgeCollection> {
+    const [result] = await db
+      .insert(knowledgeCollections)
+      .values(collection)
+      .returning();
+    return result;
+  }
+
+  async getKnowledgeCollection(id: string): Promise<KnowledgeCollection | undefined> {
+    const [result] = await db
+      .select()
+      .from(knowledgeCollections)
+      .where(eq(knowledgeCollections.id, id));
+    return result || undefined;
+  }
+
+  async listKnowledgeCollections(companyId: string, includeDeleted: boolean = false): Promise<KnowledgeCollectionWithCount[]> {
+    const conditions = [eq(knowledgeCollections.companyId, companyId)];
+    if (!includeDeleted) {
+      conditions.push(eq(knowledgeCollections.isDeleted, false));
+    }
+
+    const collections = await db
+      .select()
+      .from(knowledgeCollections)
+      .where(and(...conditions))
+      .orderBy(desc(knowledgeCollections.createdAt));
+
+    // Get item counts for each collection
+    const collectionIds = collections.map(c => c.id);
+    if (collectionIds.length === 0) {
+      return [];
+    }
+
+    const itemCounts = await db
+      .select({
+        collectionId: aiKnowledgeItems.collectionId,
+        count: sql<number>`count(*)::int`
+      })
+      .from(aiKnowledgeItems)
+      .where(inArray(aiKnowledgeItems.collectionId, collectionIds))
+      .groupBy(aiKnowledgeItems.collectionId);
+
+    const countMap = new Map(itemCounts.map(ic => [ic.collectionId, ic.count]));
+
+    return collections.map(c => ({
+      ...c,
+      itemCount: countMap.get(c.id) || 0
+    }));
+  }
+
+  async updateKnowledgeCollection(id: string, data: Partial<KnowledgeCollection>): Promise<KnowledgeCollection> {
+    const [result] = await db
+      .update(knowledgeCollections)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(knowledgeCollections.id, id))
+      .returning();
+    return result;
+  }
+
+  async deleteKnowledgeCollection(id: string, permanent: boolean = false): Promise<void> {
+    if (permanent) {
+      // Move all items out of this collection first
+      await db
+        .update(aiKnowledgeItems)
+        .set({ collectionId: null })
+        .where(eq(aiKnowledgeItems.collectionId, id));
+      
+      await db.delete(knowledgeCollections).where(eq(knowledgeCollections.id, id));
+    } else {
+      // Soft delete
+      await db
+        .update(knowledgeCollections)
+        .set({ isDeleted: true, updatedAt: new Date() })
+        .where(eq(knowledgeCollections.id, id));
+    }
+  }
+
+  async restoreKnowledgeCollection(id: string): Promise<KnowledgeCollection> {
+    const [result] = await db
+      .update(knowledgeCollections)
+      .set({ isDeleted: false, updatedAt: new Date() })
+      .where(eq(knowledgeCollections.id, id))
+      .returning();
+    return result;
+  }
+
+  async addItemToCollection(itemId: string, collectionId: string): Promise<void> {
+    await db
+      .update(aiKnowledgeItems)
+      .set({ collectionId, updatedAt: new Date() })
+      .where(eq(aiKnowledgeItems.id, itemId));
+  }
+
+  async removeItemFromCollection(itemId: string): Promise<void> {
+    await db
+      .update(aiKnowledgeItems)
+      .set({ collectionId: null, updatedAt: new Date() })
+      .where(eq(aiKnowledgeItems.id, itemId));
+  }
+
+  async getCollectionItems(collectionId: string): Promise<AIKnowledgeItemWithTeams[]> {
+    const items = await db
+      .select()
+      .from(aiKnowledgeItems)
+      .where(eq(aiKnowledgeItems.collectionId, collectionId))
+      .orderBy(desc(aiKnowledgeItems.createdAt));
+
+    // Fetch team associations for all items
+    const itemIds = items.map(item => item.id);
+    if (itemIds.length === 0) return [];
+    
+    const allTeamAssociations = await db
+      .select()
+      .from(aiKnowledgeItemTeams)
+      .where(inArray(aiKnowledgeItemTeams.knowledgeItemId, itemIds));
+    
+    const teamsByItem = new Map<string, string[]>();
+    for (const association of allTeamAssociations) {
+      const existing = teamsByItem.get(association.knowledgeItemId) || [];
+      existing.push(association.teamId);
+      teamsByItem.set(association.knowledgeItemId, existing);
+    }
+    
+    return items.map(item => ({
+      ...item,
+      teamIds: teamsByItem.get(item.id) || []
+    }));
   }
 
   // AI Settings methods
