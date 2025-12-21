@@ -10289,6 +10289,85 @@ Keep the tone professional but conversational. Be specific about which metrics y
     }
   });
 
+  // Get comments for a knowledge item
+  app.get("/api/ai/knowledge/:id/comments", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const comments = await storage.getKnowledgeItemComments(id);
+      res.json(sanitizeWithUsers(comments));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Create a comment on a knowledge item
+  app.post("/api/ai/knowledge/:id/comments", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const { content, mentionedUserIds = [] } = req.body;
+      
+      if (!content || content.trim() === '') {
+        return res.status(400).json({ error: "Comment content is required" });
+      }
+      
+      const comment = await storage.createKnowledgeItemComment({
+        knowledgeItemId: id,
+        userId: req.user!.id,
+        content,
+        mentionedUserIds
+      });
+      
+      // Send notifications to mentioned users
+      if (mentionedUserIds.length > 0) {
+        const knowledgeItem = await storage.getKnowledgeItem(id);
+        const commenter = req.user!;
+        
+        for (const mentionedUserId of mentionedUserIds) {
+          if (mentionedUserId !== req.user!.id) {
+            try {
+              await storage.createNotification({
+                userId: mentionedUserId,
+                type: 'mention',
+                title: 'You were mentioned in a knowledge item comment',
+                message: `${commenter.name} mentioned you in a comment on "${knowledgeItem?.title}"`,
+                relatedEntityId: id,
+                relatedEntityType: 'knowledge'
+              });
+            } catch (notificationError) {
+              console.error('Failed to create notification:', notificationError);
+            }
+          }
+        }
+      }
+      
+      res.status(201).json(comment);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Delete a knowledge item comment
+  app.delete("/api/ai/knowledge/comments/:commentId", requireAuth, async (req, res, next) => {
+    try {
+      const { commentId } = req.params;
+      const userId = req.user!.id;
+      
+      const comment = await storage.getKnowledgeItemComment(commentId);
+      if (!comment) {
+        return res.status(404).json({ message: "Comment not found" });
+      }
+      
+      if (comment.userId !== userId) {
+        return res.status(403).json({ message: "You can only delete your own comments" });
+      }
+      
+      await storage.deleteKnowledgeItemComment(commentId);
+      res.json({ success: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Delete knowledge item
   app.delete("/api/ai/knowledge/:id", requireAuth, async (req, res, next) => {
     try {

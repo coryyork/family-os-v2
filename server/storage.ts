@@ -50,6 +50,7 @@ import {
   type AIKnowledgeItemTeam, type InsertAIKnowledgeItemTeam,
   type AIKnowledgeItemWithTeams,
   type AIKnowledgeItemVersion, type InsertAIKnowledgeItemVersion,
+  type AIKnowledgeItemComment, type InsertAIKnowledgeItemComment,
   type AIKnowledgeFile, type InsertAIKnowledgeFile,
   type AISettings, type InsertAISettings,
   type AIConversation, type InsertAIConversation,
