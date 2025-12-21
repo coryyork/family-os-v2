@@ -3013,6 +3013,9 @@ export type InsertQuizTemplate = z.infer<typeof insertQuizTemplateSchema>;
 // Badges System (Trophy Case)
 // ==========================================
 
+// Badge category enum for different badge types
+export const badgeCategoryEnum = pgEnum("badge_category", ["custom", "rock_completion"]);
+
 // Badges table - defines available badges
 export const badges = pgTable("badges", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -3024,6 +3027,11 @@ export const badges = pgTable("badges", {
   companyId: varchar("company_id").references(() => companies.id, { onDelete: "cascade" }).notNull(),
   createdBy: varchar("created_by").references(() => users.id),
   createdAt: timestamp("created_at").defaultNow(),
+  // Rock completion trophy fields
+  category: badgeCategoryEnum("category").default("custom"),
+  goalId: varchar("goal_id").references(() => goals.id, { onDelete: "set null" }), // Link to completed rock
+  quarter: integer("quarter"), // 1-4 for Q1-Q4
+  year: integer("year"), // e.g., 2024
 });
 
 // User badges junction table - badges assigned to users
