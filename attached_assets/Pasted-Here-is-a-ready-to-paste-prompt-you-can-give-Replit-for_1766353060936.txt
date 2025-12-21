@@ -1,0 +1,131 @@
+Here is a ready‑to‑paste prompt you can give Replit for **day0**:
+
+***
+
+You are helping design and implement a lightweight, asynchronous, turn‑based “WAR” meta‑game inside a productivity app called **day0**.
+
+### Context about day0
+
+- day0 is a goal and time‑tracking app for companies.  
+- Users track time against todos and projects that are linked to goals at three levels: **COMPANY**, **TEAM**, and **PERSONAL**.  
+- day0 already has:  
+  - A time tracker (TimeEntry objects).  
+  - Goal objects with a level field (COMPANY | TEAM | PERSONAL).  
+  - A built‑in badge/achievements system that can attach badges to users and teams.  
+
+### High‑level game concept
+
+Design a simple “World at Work” war game:
+
+- Each user in a company controls a “country” on a shared world map.  
+- The game runs on **calendar quarters**:  
+  - Q1: Jan 1–Mar 31  
+  - Q2: Apr 1–Jun 30  
+  - Q3: Jul 1–Sep 30  
+  - Q4: Oct 1–Dec 31  
+- Each quarter is a **season** with its own map, scores, and winners.  
+- The full calendar year is an **annual meta‑season** composed of those 4 quarterly seasons.  
+- Users earn in‑game resources by doing real work in day0.
+
+### Resources and rewards
+
+Define three main resource concepts:
+
+- **Troops**: used to reinforce territories and resolve attacks.  
+- **Orders**: discrete actions a player can spend (attack, reinforce, support ally).  
+- (Optional) **Influence/Prestige**: used mainly for ranking and achievements.
+
+Map day0 activity to resources:
+
+- Time tracked on todos linked to **COMPANY** goals should give the highest rewards.  
+- Time tracked on **TEAM** goals gives medium rewards.  
+- Time tracked on **PERSONAL** goals gives the lowest rewards.
+
+Make the rewards configurable with constants, for example:
+
+- Company‑level work:  
+  - 1 tracked hour → 10 troops + 2 orders  
+- Team‑level work:  
+  - 1 tracked hour → 6 troops + 1 order  
+- Personal‑level work:  
+  - 1 tracked hour → 3 troops + 0.5 orders (define a rounding strategy)
+
+Goal completion bonuses:
+
+- Completing a **COMPANY** goal grants a large one‑time troop + order bonus and may unlock a special order (e.g., “shield all borders for 1 turn”).  
+- Completing a **TEAM** goal grants a medium bonus.  
+- Completing a **PERSONAL** goal grants a small bonus.
+
+Add guardrails:
+
+- Daily caps on troops/orders from time tracking (e.g., rewards taper after 8 hours per day).  
+- Diminishing returns for unhealthy time logs.  
+- A minimum daily base of troops so low‑activity users are not completely out of the game.
+
+### Turn and season structure
+
+Turn model:
+
+- A **turn** is defined as spending 1 order on one of a few actions:  
+  - **Reinforce**: convert troops into defense for one of your territories.  
+  - **Attack**: choose one of your territories and a neighboring enemy territory; resolve combat with a simple probabilistic/dice‑style rule (Risk‑inspired but easy to compute).  
+  - **Support**: send troops to an ally’s territory.
+
+Async behavior:
+
+- Turns are asynchronous: a player can take a turn whenever they have orders; no one blocks anyone else.  
+- The engine must process orders one‑by‑one or in small batches and update state idempotently (safe to retry).
+
+Seasons:
+
+- For each quarter (Q1–Q4):  
+  - Maintain its own map state, resource balances, and leaderboards.  
+  - At season end, lock that season, compute final scores, award badges, then reset the map for the next quarter.  
+- For the **annual meta‑season**:  
+  - Aggregate results across all four quarters for each user and team.  
+  - Use this for annual “champion” badges.
+
+### Badge system integration
+
+Use day0’s built‑in badge system to reward:
+
+- **Quarterly badges**, for example:  
+  - “Q1 Conqueror” – top overall individual by company‑weighted score.  
+  - “Q1 Team of Titans” – top team by company‑weighted score.  
+  - “Q1 Company Champion” – highest company‑level contribution.  
+- **Annual badges**, for example:  
+  - “Annual Champion” – top individual across all four quarters.  
+  - “Alliance Builder” – most successful support/alliances.  
+  - “Most Company Impact” – highest total score from COMPANY‑level work.
+
+Badges should be:
+
+- Persistent on the user profile.  
+- Visible on leaderboards and in team views.  
+- Time‑scoped (e.g., “Q1 2026 Conqueror”) so they feel collectible and seasonal.
+
+### What to output
+
+Produce:
+
+1. A concise description of the player experience and game loop inside day0 (1–2 short paragraphs).  
+2. A clear list of configuration constants (reward multipliers, daily caps, season dates, combat parameters).  
+3. A TypeScript‑friendly data model for:  
+   - User (player)  
+   - Territory / Country  
+   - Goal (with level: COMPANY | TEAM | PERSONAL)  
+   - TimeEntry  
+   - Season (quarterly) and AnnualMetaSeason  
+   - Resources (troops, orders, influence)  
+   - Order (reinforce, attack, support)  
+   - BattleResult  
+4. TypeScript functions or detailed pseudocode for:  
+   - `awardResourcesFromTimeEntry(timeEntry, goal, currentSeasonState)`  
+   - `applyGoalCompletionBonus(goal, user, currentSeasonState)`  
+   - `processOrder(order, currentSeasonState)` – including combat resolution.  
+   - `finalizeQuarterSeason(seasonId)` – compute scores, assign quarterly badges, reset for next quarter.  
+   - `finalizeAnnualSeason(year)` – compute annual champions and assign annual badges.
+
+Focus on keeping the design simple, extensible, and appropriate for a work environment. Avoid dark patterns or anything that incentivizes unhealthy over‑work.
+
+[1](comet://newtab/)
