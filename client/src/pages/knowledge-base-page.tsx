@@ -548,12 +548,7 @@ export default function KnowledgeBasePage() {
                   variant="ghost"
                   size="icon"
                   onClick={() => {
-                    if (expandedCommentsId === item.id) {
-                      setExpandedCommentsId(null);
-                    } else {
-                      setExpandedCommentsId(item.id);
-                      setNewComment("");
-                    }
+                    setExpandedCommentsId(expandedCommentsId === item.id ? null : item.id);
                   }}
                   title="View comments"
                   data-testid={`button-comments-${item.id}`}
@@ -590,72 +585,10 @@ export default function KnowledgeBasePage() {
             
             {/* Collapsible Comments Section */}
             {expandedCommentsId === item.id && (
-              <div className="border-t mt-4 pt-4" data-testid={`comments-section-${item.id}`}>
-                <h4 className="text-sm font-medium mb-3 flex items-center gap-2">
-                  <MessageSquare className="h-4 w-4" />
-                  Comments
-                </h4>
-                
-                {/* Comment input */}
-                <div className="flex gap-2 mb-4">
-                  <Textarea
-                    placeholder="Add a comment..."
-                    value={newComment}
-                    onChange={(e) => setNewComment(e.target.value)}
-                    className="min-h-[60px] resize-none"
-                    data-testid={`input-comment-${item.id}`}
-                  />
-                  <Button
-                    onClick={() => handleAddComment(item.id)}
-                    disabled={!newComment.trim() || addCommentMutation.isPending}
-                    size="icon"
-                    data-testid={`button-submit-comment-${item.id}`}
-                  >
-                    <Send className="h-4 w-4" />
-                  </Button>
-                </div>
-                
-                {/* Comments list */}
-                {commentsLoading ? (
-                  <p className="text-sm text-muted-foreground">Loading comments...</p>
-                ) : comments.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">No comments yet. Be the first to comment!</p>
-                ) : (
-                  <div className="space-y-3 max-h-64 overflow-y-auto">
-                    {comments.map((comment) => (
-                      <div key={comment.id} className="flex gap-3 p-3 rounded-lg bg-muted/50" data-testid={`comment-${comment.id}`}>
-                        <Avatar className="h-8 w-8">
-                          <AvatarFallback className="text-xs">
-                            {comment.user?.name?.split(' ').map(n => n[0]).join('').toUpperCase() || '?'}
-                          </AvatarFallback>
-                        </Avatar>
-                        <div className="flex-1">
-                          <div className="flex items-center justify-between">
-                            <span className="text-sm font-medium">{comment.user?.name || 'Unknown'}</span>
-                            <div className="flex items-center gap-2">
-                              <span className="text-xs text-muted-foreground">
-                                {comment.createdAt ? new Date(comment.createdAt).toLocaleDateString() : ''}
-                              </span>
-                              {comment.userId === user?.id && (
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  className="h-6 w-6"
-                                  onClick={() => deleteCommentMutation.mutate(comment.id)}
-                                  data-testid={`button-delete-comment-${comment.id}`}
-                                >
-                                  <Trash2 className="h-3 w-3" />
-                                </Button>
-                              )}
-                            </div>
-                          </div>
-                          <p className="text-sm mt-1">{comment.content}</p>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
+              <KnowledgeItemComments 
+                knowledgeItemId={item.id} 
+                currentUserId={user?.id || ""} 
+              />
             )}
           </Card>
         ))}
