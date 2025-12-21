@@ -33,10 +33,15 @@ import {
   RefreshCw,
   History,
   RotateCcw,
-  GraduationCap
+  GraduationCap,
+  MessageSquare,
+  Send
 } from "lucide-react";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import type { AIKnowledgeItem, AIKnowledgeItemVersion, User } from "@shared/schema";
+import type { AIKnowledgeItem, AIKnowledgeItemVersion, AIKnowledgeItemComment, User } from "@shared/schema";
+import { Textarea } from "@/components/ui/textarea";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { User as UserIcon } from "lucide-react";
 
 interface KnowledgeFormData {
@@ -60,6 +65,8 @@ export default function KnowledgeBasePage() {
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [historyDialogOpen, setHistoryDialogOpen] = useState(false);
   const [selectedItemForHistory, setSelectedItemForHistory] = useState<AIKnowledgeItemWithTeams | null>(null);
+  const [expandedCommentsId, setExpandedCommentsId] = useState<string | null>(null);
+  const [newComment, setNewComment] = useState("");
   const [formData, setFormData] = useState<KnowledgeFormData>({
     title: "",
     content: "",
@@ -201,6 +208,61 @@ export default function KnowledgeBasePage() {
   const handleViewHistory = (item: AIKnowledgeItemWithTeams) => {
     setSelectedItemForHistory(item);
     setHistoryDialogOpen(true);
+  };
+  
+  // Fetch comments for expanded item
+  const { data: comments = [], isLoading: commentsLoading } = useQuery<(AIKnowledgeItemComment & { user: User })[]>({
+    queryKey: ["/api/ai/knowledge", expandedCommentsId, "comments"],
+    queryFn: async () => {
+      if (!expandedCommentsId) return [];
+      const res = await apiRequest("GET", `/api/ai/knowledge/${expandedCommentsId}/comments`);
+      return await res.json();
+    },
+    enabled: !!expandedCommentsId,
+  });
+  
+  // Add comment mutation
+  const addCommentMutation = useMutation({
+    mutationFn: async ({ knowledgeItemId, content }: { knowledgeItemId: string; content: string }) => {
+      const res = await apiRequest("POST", `/api/ai/knowledge/${knowledgeItemId}/comments`, { content });
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/ai/knowledge", expandedCommentsId, "comments"] });
+      setNewComment("");
+      toast({
+        title: "Comment added",
+        description: "Your comment has been posted.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to add comment. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+  
+  // Delete comment mutation
+  const deleteCommentMutation = useMutation({
+    mutationFn: async (commentId: string) => {
+      const res = await apiRequest("DELETE", `/api/ai/knowledge/comments/${commentId}`);
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/ai/knowledge", expandedCommentsId, "comments"] });
+      toast({
+        title: "Comment deleted",
+        description: "Your comment has been removed.",
+      });
+    },
+  });
+  
+  const handleAddComment = (knowledgeItemId: string) => {
+    if (newComment.trim()) {
+      addCommentMutation.mutate({ knowledgeItemId, content: newComment });
+    }
   };
   
   const handleRestoreVersion = (versionId: string) => {
@@ -423,6 +485,22 @@ export default function KnowledgeBasePage() {
                 <Button
                   variant="ghost"
                   size="icon"
+                  onClick={() => {
+                    if (expandedCommentsId === item.id) {
+                      setExpandedCommentsId(null);
+                    } else {
+                      setExpandedCommentsId(item.id);
+                      setNewComment("");
+                    }
+                  }}
+                  title="View comments"
+                  data-testid={`button-comments-${item.id}`}
+                >
+                  <MessageSquare className="h-4 w-4" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
                   onClick={() => handleViewHistory(item)}
                   title="View version history"
                   data-testid={`button-history-${item.id}`}
@@ -447,6 +525,76 @@ export default function KnowledgeBasePage() {
                 </Button>
               </div>
             </div>
+            
+            {/* Collapsible Comments Section */}
+            {expandedCommentsId === item.id && (
+              <div className="border-t mt-4 pt-4" data-testid={`comments-section-${item.id}`}>
+                <h4 className="text-sm font-medium mb-3 flex items-center gap-2">
+                  <MessageSquare className="h-4 w-4" />
+                  Comments
+                </h4>
+                
+                {/* Comment input */}
+                <div className="flex gap-2 mb-4">
+                  <Textarea
+                    placeholder="Add a comment..."
+                    value={newComment}
+                    onChange={(e) => setNewComment(e.target.value)}
+                    className="min-h-[60px] resize-none"
+                    data-testid={`input-comment-${item.id}`}
+                  />
+                  <Button
+                    onClick={() => handleAddComment(item.id)}
+                    disabled={!newComment.trim() || addCommentMutation.isPending}
+                    size="icon"
+                    data-testid={`button-submit-comment-${item.id}`}
+                  >
+                    <Send className="h-4 w-4" />
+                  </Button>
+                </div>
+                
+                {/* Comments list */}
+                {commentsLoading ? (
+                  <p className="text-sm text-muted-foreground">Loading comments...</p>
+                ) : comments.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">No comments yet. Be the first to comment!</p>
+                ) : (
+                  <div className="space-y-3 max-h-64 overflow-y-auto">
+                    {comments.map((comment) => (
+                      <div key={comment.id} className="flex gap-3 p-3 rounded-lg bg-muted/50" data-testid={`comment-${comment.id}`}>
+                        <Avatar className="h-8 w-8">
+                          <AvatarFallback className="text-xs">
+                            {comment.user?.name?.split(' ').map(n => n[0]).join('').toUpperCase() || '?'}
+                          </AvatarFallback>
+                        </Avatar>
+                        <div className="flex-1">
+                          <div className="flex items-center justify-between">
+                            <span className="text-sm font-medium">{comment.user?.name || 'Unknown'}</span>
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs text-muted-foreground">
+                                {comment.createdAt ? new Date(comment.createdAt).toLocaleDateString() : ''}
+                              </span>
+                              {comment.userId === user?.id && (
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-6 w-6"
+                                  onClick={() => deleteCommentMutation.mutate(comment.id)}
+                                  data-testid={`button-delete-comment-${comment.id}`}
+                                >
+                                  <Trash2 className="h-3 w-3" />
+                                </Button>
+                              )}
+                            </div>
+                          </div>
+                          <p className="text-sm mt-1">{comment.content}</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </Card>
         ))}
       </div>
