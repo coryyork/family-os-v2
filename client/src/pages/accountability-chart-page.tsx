@@ -3,7 +3,7 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
 import { useTeam } from "@/contexts/team-context";
 import { queryClient, apiRequest } from "@/lib/queryClient";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -13,13 +13,37 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
-import { Edit, Plus, Trash2, Users, Eye, Save, X, UserPlus, MoreHorizontal, ZoomIn, ZoomOut, RotateCcw, Move, ChevronDown, ChevronUp, AlertTriangle } from "lucide-react";
+import { Edit, Plus, Trash2, Users, Eye, Save, X, UserPlus, MoreHorizontal, ZoomIn, ZoomOut, RotateCcw, Move, ChevronDown, ChevronUp, AlertTriangle, GitBranch, Upload, Share2, Copy, FileEdit, Clock } from "lucide-react";
 import UniversalNewItemDialog from "@/components/forms/universal-new-item-dialog";
+import { useLocation } from "wouter";
+import { format } from "date-fns";
 import type { OrgChartSeat, OrgChartRole, User, Company, InsertOrgChartSeat, InsertOrgChartRole } from "@shared/schema";
+
+// Draft interface
+interface Draft {
+  id: string;
+  companyId: string;
+  name: string;
+  description?: string;
+  status: string;
+  isPublished: boolean;
+  shareToken?: string;
+  sharePermission?: string;
+  createdById: string;
+  createdBy?: { id: string; name: string };
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface SharedDraft extends Draft {
+  sharePermission: string;
+}
 
 // Extended seat interface with relations
 interface SeatWithDetails extends OrgChartSeat {
@@ -32,6 +56,8 @@ export default function AccountabilityChartPage() {
   const { user } = useAuth();
   const { selectedTeamId, teams, teamsLoading, handleTeamChange } = useTeam();
   const { toast } = useToast();
+  const [, navigate] = useLocation();
+  const [activeTab, setActiveTab] = useState("primary-chart");
   const [isEditMode, setIsEditMode] = useState(false);
   const [editingSeat, setEditingSeat] = useState<SeatWithDetails | null>(null);
   const [isAddingSeat, setIsAddingSeat] = useState(false);
@@ -49,6 +75,12 @@ export default function AccountabilityChartPage() {
   // Issue creation state
   const [isCreatingIssue, setIsCreatingIssue] = useState(false);
   const [issueCreationSeat, setIssueCreationSeat] = useState<SeatWithDetails | null>(null);
+  
+  // Draft state
+  const [isCreateDraftOpen, setIsCreateDraftOpen] = useState(false);
+  const [newDraftName, setNewDraftName] = useState("");
+  const [newDraftDescription, setNewDraftDescription] = useState("");
+  const [copyFromLive, setCopyFromLive] = useState(false);
 
   // Fetch org chart data for current user's company
   const { data: orgChart, isLoading } = useQuery<SeatWithDetails[]>({
@@ -60,6 +92,52 @@ export default function AccountabilityChartPage() {
   const { data: companyUsers } = useQuery<User[]>({
     queryKey: ["/api/companies", user?.companyId, "users"],
     enabled: !!user?.companyId,
+  });
+  
+  // Fetch drafts for current user
+  const { data: drafts, isLoading: draftsLoading } = useQuery<Draft[]>({
+    queryKey: ["/api/accountability-drafts"],
+    enabled: activeTab === "drafts",
+  });
+  
+  // Fetch drafts shared with current user
+  const { data: sharedWithMe, isLoading: sharedLoading } = useQuery<SharedDraft[]>({
+    queryKey: ["/api/accountability-drafts/shared-with-me"],
+    enabled: activeTab === "drafts",
+  });
+  
+  // Create draft mutation
+  const createDraftMutation = useMutation({
+    mutationFn: async (data: { name: string; description?: string; copyFromLive?: boolean }) => {
+      const res = await apiRequest("POST", "/api/accountability-drafts", data);
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/accountability-drafts"] });
+      setIsCreateDraftOpen(false);
+      setNewDraftName("");
+      setNewDraftDescription("");
+      setCopyFromLive(false);
+      toast({ title: "Draft created successfully" });
+    },
+    onError: () => {
+      toast({ title: "Failed to create draft", variant: "destructive" });
+    },
+  });
+  
+  // Delete draft mutation
+  const deleteDraftMutation = useMutation({
+    mutationFn: async (id: string) => {
+      const res = await apiRequest("DELETE", `/api/accountability-drafts/${id}`);
+      return res.status === 204 ? { success: true } : await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/accountability-drafts"] });
+      toast({ title: "Draft deleted successfully" });
+    },
+    onError: () => {
+      toast({ title: "Failed to delete draft", variant: "destructive" });
+    },
   });
 
   // Create seat mutation
@@ -600,68 +678,149 @@ export default function AccountabilityChartPage() {
         <Header />
         
         <div className="px-6 py-4 border-b border-border">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between mb-4">
             <h1 className="text-2xl font-bold tracking-tight" data-testid="text-page-title">
               Accountability Chart
             </h1>
-            <div className="flex items-center space-x-3">
-              {/* Zoom Controls */}
-              <div className="flex items-center space-x-1 border rounded-md p-1">
+            {activeTab === "primary-chart" && (
+              <div className="flex items-center space-x-3">
+                {/* Zoom Controls */}
+                <div className="flex items-center space-x-1 border rounded-md p-1">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={handleZoomOut}
+                    disabled={zoomLevel <= 0.4}
+                    data-testid="button-zoom-out"
+                    className="h-8 w-8 p-0"
+                  >
+                    <ZoomOut className="h-4 w-4" />
+                  </Button>
+                  <span className="text-xs font-medium px-2 min-w-[3rem] text-center">
+                    {Math.round(zoomLevel * 100)}%
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={handleZoomReset}
+                    data-testid="button-zoom-reset"
+                    className="h-8 w-8 p-0"
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={handleZoomIn}
+                    disabled={zoomLevel >= 2}
+                    data-testid="button-zoom-in"
+                    className="h-8 w-8 p-0"
+                  >
+                    <ZoomIn className="h-4 w-4" />
+                  </Button>
+                </div>
+                
                 <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={handleZoomOut}
-                  disabled={zoomLevel <= 0.4}
-                  data-testid="button-zoom-out"
-                  className="h-8 w-8 p-0"
+                  variant={isEditMode ? "default" : "outline"}
+                  onClick={() => setIsEditMode(!isEditMode)}
+                  data-testid="button-toggle-edit-mode"
                 >
-                  <ZoomOut className="h-4 w-4" />
-                </Button>
-                <span className="text-xs font-medium px-2 min-w-[3rem] text-center">
-                  {Math.round(zoomLevel * 100)}%
-                </span>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={handleZoomReset}
-                  data-testid="button-zoom-reset"
-                  className="h-8 w-8 p-0"
-                >
-                  <RotateCcw className="h-3 w-3" />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={handleZoomIn}
-                  disabled={zoomLevel >= 2}
-                  data-testid="button-zoom-in"
-                  className="h-8 w-8 p-0"
-                >
-                  <ZoomIn className="h-4 w-4" />
+                  {isEditMode ? (
+                    <>
+                      <Eye className="h-4 w-4 mr-2" />
+                      View Mode
+                    </>
+                  ) : (
+                    <>
+                      <Edit className="h-4 w-4 mr-2" />
+                      Edit Mode
+                    </>
+                  )}
                 </Button>
               </div>
-              
-              <Button
-                variant={isEditMode ? "default" : "outline"}
-                onClick={() => setIsEditMode(!isEditMode)}
-                data-testid="button-toggle-edit-mode"
-              >
-                {isEditMode ? (
-                  <>
-                    <Eye className="h-4 w-4 mr-2" />
-                    View Mode
-                  </>
-                ) : (
-                  <>
-                    <Edit className="h-4 w-4 mr-2" />
-                    Edit Mode
-                  </>
-                )}
-              </Button>
-            </div>
+            )}
+            {activeTab === "drafts" && (
+              <Dialog open={isCreateDraftOpen} onOpenChange={setIsCreateDraftOpen}>
+                <DialogTrigger asChild>
+                  <Button data-testid="button-create-new-draft" className="bg-orange-500 hover:bg-orange-600">
+                    Create new
+                  </Button>
+                </DialogTrigger>
+                <DialogContent>
+                  <DialogHeader>
+                    <DialogTitle>Create New Draft</DialogTitle>
+                    <DialogDescription>
+                      Create a new draft to experiment with your accountability chart structure
+                    </DialogDescription>
+                  </DialogHeader>
+                  <div className="space-y-4">
+                    <div>
+                      <Label htmlFor="draft-name">Draft Name</Label>
+                      <Input
+                        id="draft-name"
+                        value={newDraftName}
+                        onChange={(e) => setNewDraftName(e.target.value)}
+                        placeholder="e.g., Q2 Restructure"
+                        data-testid="input-draft-name"
+                      />
+                    </div>
+                    <div>
+                      <Label htmlFor="draft-description">Description (optional)</Label>
+                      <Textarea
+                        id="draft-description"
+                        value={newDraftDescription}
+                        onChange={(e) => setNewDraftDescription(e.target.value)}
+                        placeholder="Describe the purpose of this draft..."
+                        data-testid="input-draft-description"
+                      />
+                    </div>
+                    <div className="flex items-center space-x-2">
+                      <Switch
+                        id="copy-from-live"
+                        checked={copyFromLive}
+                        onCheckedChange={setCopyFromLive}
+                        data-testid="switch-copy-from-live"
+                      />
+                      <Label htmlFor="copy-from-live" className="cursor-pointer">
+                        Copy from current live chart
+                      </Label>
+                    </div>
+                  </div>
+                  <DialogFooter>
+                    <Button variant="outline" onClick={() => setIsCreateDraftOpen(false)}>
+                      Cancel
+                    </Button>
+                    <Button 
+                      onClick={() => createDraftMutation.mutate({
+                        name: newDraftName.trim(),
+                        description: newDraftDescription.trim() || undefined,
+                        copyFromLive
+                      })} 
+                      disabled={!newDraftName.trim() || createDraftMutation.isPending}
+                      data-testid="button-create-draft-submit"
+                    >
+                      {createDraftMutation.isPending ? "Creating..." : "Create Draft"}
+                    </Button>
+                  </DialogFooter>
+                </DialogContent>
+              </Dialog>
+            )}
           </div>
+          
+          {/* Tabs */}
+          <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+            <TabsList>
+              <TabsTrigger value="primary-chart" data-testid="tab-primary-chart">
+                Primary Chart
+              </TabsTrigger>
+              <TabsTrigger value="drafts" data-testid="tab-drafts">
+                Drafts
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
         </div>
         
+        {activeTab === "primary-chart" && (
         <main className="flex-1 overflow-auto p-6">
           {hierarchicalSeats.length === 0 ? (
             <div className="flex flex-col items-center justify-center min-h-[50vh] text-center">
@@ -684,6 +843,179 @@ export default function AccountabilityChartPage() {
             </div>
           )}
         </main>
+        )}
+        
+        {/* Drafts Tab Content */}
+        {activeTab === "drafts" && (
+          <main className="flex-1 overflow-auto p-6 bg-gray-50 dark:bg-gray-900">
+            <div className="max-w-5xl mx-auto space-y-8">
+              {/* My Charts Section */}
+              <Card>
+                <CardHeader>
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <CardTitle className="flex items-center gap-2">
+                        My Charts
+                        {drafts && drafts.length > 0 && (
+                          <Badge variant="secondary">{drafts.length}</Badge>
+                        )}
+                      </CardTitle>
+                      <CardDescription>Charts that you've created</CardDescription>
+                    </div>
+                  </div>
+                </CardHeader>
+                <CardContent>
+                  {draftsLoading ? (
+                    <div className="text-center py-8 text-muted-foreground">Loading...</div>
+                  ) : drafts?.length === 0 ? (
+                    <div className="text-center py-8 text-muted-foreground">
+                      <GitBranch className="w-12 h-12 mx-auto mb-2 opacity-50" />
+                      <p>No drafts yet. Create your first draft to get started.</p>
+                    </div>
+                  ) : (
+                    <div className="divide-y">
+                      <div className="grid grid-cols-[1fr_auto_auto] gap-4 pb-2 text-sm text-muted-foreground">
+                        <span>Title</span>
+                        <span>Created</span>
+                        <span className="w-8"></span>
+                      </div>
+                      {drafts?.map((draft) => (
+                        <div 
+                          key={draft.id} 
+                          className="grid grid-cols-[1fr_auto_auto] gap-4 py-3 items-center hover:bg-muted/50 rounded cursor-pointer"
+                          onClick={() => navigate(`/accountability-chart/draft/${draft.id}`)}
+                          data-testid={`draft-row-${draft.id}`}
+                        >
+                          <span className="font-medium">{draft.name}</span>
+                          <div className="text-sm text-muted-foreground text-right">
+                            <div>{format(new Date(draft.createdAt), 'MMM d')}</div>
+                            <div className="text-xs">{format(new Date(draft.createdAt), 'yyyy')}</div>
+                          </div>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
+                              <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
+                                <MoreHorizontal className="h-4 w-4" />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              <DropdownMenuItem onClick={(e) => {
+                                e.stopPropagation();
+                                navigate(`/accountability-chart/draft/${draft.id}`);
+                              }}>
+                                <Edit className="w-4 h-4 mr-2" />
+                                Edit Chart
+                              </DropdownMenuItem>
+                              <DropdownMenuSeparator />
+                              <AlertDialog>
+                                <AlertDialogTrigger asChild>
+                                  <DropdownMenuItem 
+                                    onSelect={(e) => e.preventDefault()}
+                                    className="text-red-600"
+                                  >
+                                    <Trash2 className="w-4 h-4 mr-2" />
+                                    Delete
+                                  </DropdownMenuItem>
+                                </AlertDialogTrigger>
+                                <AlertDialogContent>
+                                  <AlertDialogHeader>
+                                    <AlertDialogTitle>Delete Draft?</AlertDialogTitle>
+                                    <AlertDialogDescription>
+                                      This will permanently delete "{draft.name}". This action cannot be undone.
+                                    </AlertDialogDescription>
+                                  </AlertDialogHeader>
+                                  <AlertDialogFooter>
+                                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                    <AlertDialogAction
+                                      onClick={() => deleteDraftMutation.mutate(draft.id)}
+                                      className="bg-red-600 hover:bg-red-700"
+                                    >
+                                      Delete
+                                    </AlertDialogAction>
+                                  </AlertDialogFooter>
+                                </AlertDialogContent>
+                              </AlertDialog>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+              
+              {/* Shared With Me Section */}
+              <Card>
+                <CardHeader>
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <CardTitle className="flex items-center gap-2">
+                        Shared With Me
+                        {sharedWithMe && sharedWithMe.length > 0 && (
+                          <Badge variant="secondary">{sharedWithMe.length}</Badge>
+                        )}
+                      </CardTitle>
+                      <CardDescription>Charts that have been shared with you</CardDescription>
+                    </div>
+                  </div>
+                </CardHeader>
+                <CardContent>
+                  {sharedLoading ? (
+                    <div className="text-center py-8 text-muted-foreground">Loading...</div>
+                  ) : sharedWithMe?.length === 0 ? (
+                    <div className="text-center py-8 text-muted-foreground">
+                      <Users className="w-12 h-12 mx-auto mb-2 opacity-50" />
+                      <p>No charts have been shared with you yet.</p>
+                    </div>
+                  ) : (
+                    <div className="divide-y">
+                      <div className="grid grid-cols-[1fr_auto_auto_auto] gap-4 pb-2 text-sm text-muted-foreground">
+                        <span>Title</span>
+                        <span>Owner</span>
+                        <span>Created</span>
+                        <span className="w-8"></span>
+                      </div>
+                      {sharedWithMe?.map((draft) => (
+                        <div 
+                          key={draft.id} 
+                          className="grid grid-cols-[1fr_auto_auto_auto] gap-4 py-3 items-center hover:bg-muted/50 rounded cursor-pointer"
+                          onClick={() => navigate(`/accountability-chart/draft/${draft.id}`)}
+                          data-testid={`shared-draft-row-${draft.id}`}
+                        >
+                          <span className="font-medium">{draft.name}</span>
+                          <div className="flex items-center gap-2">
+                            <Avatar className="h-6 w-6">
+                              <AvatarFallback className="text-xs">
+                                {draft.createdBy?.name?.charAt(0) || '?'}
+                              </AvatarFallback>
+                            </Avatar>
+                            <span className="text-sm text-muted-foreground">
+                              {draft.createdBy?.name || 'Unassigned'}
+                            </span>
+                          </div>
+                          <div className="text-sm text-muted-foreground text-right">
+                            <div>{format(new Date(draft.createdAt), 'MMM d')}</div>
+                            <div className="text-xs">{format(new Date(draft.createdAt), 'yyyy')}</div>
+                          </div>
+                          <Button 
+                            variant="ghost" 
+                            size="sm" 
+                            className="h-8 w-8 p-0"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              navigate(`/accountability-chart/draft/${draft.id}`);
+                            }}
+                          >
+                            <MoreHorizontal className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
+          </main>
+        )}
       </div>
       
       {/* Edit Seat Dialog */}
