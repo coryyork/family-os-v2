@@ -1,5 +1,5 @@
 import { Button } from "@/components/ui/button";
-import { Plus, Download, Mic, MicOff, RefreshCw, Pause, Play, Calendar, Home, Bot, Loader2 } from "lucide-react";
+import { Plus, Download, Mic, MicOff, RefreshCw, Pause, Play, Calendar, Home, Bot } from "lucide-react";
 import { NotificationsCenter } from "@/components/notifications/notifications-center";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -9,19 +9,10 @@ import { SuperSearch } from "@/components/search/super-search";
 import { useAI } from "@/contexts/ai-context";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
-import { useState, useRef, useCallback } from "react";
+import { useState } from "react";
 import UniversalNewItemDialog from "@/components/forms/universal-new-item-dialog";
 import CalendarDrawer from "@/components/layout/calendar-drawer";
-import { useVoiceRecording } from "@/hooks/use-voice-recording";
 import type { User, Team } from "@shared/schema";
-
-export interface VoiceParsedData {
-  type: "todo" | "issue" | "goal" | "headline";
-  title: string;
-  description: string;
-  priority: string;
-  dueDate: string | null;
-}
 
 interface HeaderProps {
   teams?: Team[];
@@ -42,93 +33,6 @@ export default function Header({ teams = [], selectedTeamId, onTeamChange, user,
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [showNewItemDialog, setShowNewItemDialog] = useState(false);
   const [showCalendarDrawer, setShowCalendarDrawer] = useState(false);
-  const [voiceParsedData, setVoiceParsedData] = useState<VoiceParsedData | null>(null);
-  const [isProcessingVoice, setIsProcessingVoice] = useState(false);
-  
-  // Voice recording for New Item button
-  const { state: voiceState, startRecording, stopRecording, cancelRecording } = useVoiceRecording();
-  const holdTimerRef = useRef<NodeJS.Timeout | null>(null);
-  const isHoldingRef = useRef(false);
-  const HOLD_THRESHOLD = 300; // 300ms to trigger recording
-
-  const handleNewItemMouseDown = useCallback(() => {
-    isHoldingRef.current = false;
-    holdTimerRef.current = setTimeout(async () => {
-      isHoldingRef.current = true;
-      await startRecording();
-    }, HOLD_THRESHOLD);
-  }, [startRecording]);
-
-  const handleNewItemMouseUp = useCallback(async () => {
-    if (holdTimerRef.current) {
-      clearTimeout(holdTimerRef.current);
-      holdTimerRef.current = null;
-    }
-
-    if (isHoldingRef.current && voiceState.isRecording) {
-      // Was holding and recording - stop and process
-      setIsProcessingVoice(true);
-      const audioBlob = await stopRecording();
-      
-      if (audioBlob && audioBlob.size > 0) {
-        try {
-          const formData = new FormData();
-          formData.append('audio', audioBlob, 'recording.webm');
-          
-          const response = await fetch('/api/voice/transcribe-and-parse', {
-            method: 'POST',
-            body: formData,
-            credentials: 'include',
-          });
-          
-          if (!response.ok) {
-            const error = await response.json();
-            throw new Error(error.message || 'Failed to process voice');
-          }
-          
-          const result = await response.json();
-          
-          toast({
-            title: "Voice processed",
-            description: `"${result.transcription}"`,
-          });
-          
-          // Set the parsed data and open the dialog
-          setVoiceParsedData(result.parsedData);
-          setShowNewItemDialog(true);
-        } catch (error) {
-          console.error('Voice processing error:', error);
-          toast({
-            title: "Voice processing failed",
-            description: error instanceof Error ? error.message : "Please try again",
-            variant: "destructive",
-          });
-        }
-      }
-      setIsProcessingVoice(false);
-    } else if (!isHoldingRef.current) {
-      // Was a quick click - just open dialog normally
-      setShowNewItemDialog(true);
-    }
-    
-    isHoldingRef.current = false;
-  }, [voiceState.isRecording, stopRecording, toast]);
-
-  const handleNewItemMouseLeave = useCallback(() => {
-    if (holdTimerRef.current) {
-      clearTimeout(holdTimerRef.current);
-      holdTimerRef.current = null;
-    }
-    if (voiceState.isRecording) {
-      cancelRecording();
-    }
-    isHoldingRef.current = false;
-  }, [voiceState.isRecording, cancelRecording]);
-
-  const handleDialogClose = useCallback(() => {
-    setShowNewItemDialog(false);
-    setVoiceParsedData(null);
-  }, []);
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
@@ -271,29 +175,13 @@ export default function Header({ teams = [], selectedTeamId, onTeamChange, user,
             </Button>
           )}
           <Button 
-            onMouseDown={handleNewItemMouseDown}
-            onMouseUp={handleNewItemMouseUp}
-            onMouseLeave={handleNewItemMouseLeave}
-            onTouchStart={handleNewItemMouseDown}
-            onTouchEnd={handleNewItemMouseUp}
-            className={`bg-primary text-primary-foreground hover:opacity-90 transition-all select-none ${
-              voiceState.isRecording ? 'animate-pulse ring-2 ring-red-500 ring-offset-2' : ''
-            } ${isProcessingVoice ? 'opacity-70' : ''}`}
+            onClick={() => setShowNewItemDialog(true)}
+            className="bg-primary text-primary-foreground hover:opacity-90"
             size="sm"
-            disabled={isProcessingVoice}
             data-testid="button-new-item"
-            title="Click to add item, or hold to record voice note"
           >
-            {isProcessingVoice ? (
-              <Loader2 className="w-4 h-4 sm:mr-2 animate-spin" />
-            ) : voiceState.isRecording ? (
-              <Mic className="w-4 h-4 sm:mr-2 text-red-200" />
-            ) : (
-              <Plus className="w-4 h-4 sm:mr-2" />
-            )}
-            <span className="hidden sm:inline">
-              {isProcessingVoice ? 'Processing...' : voiceState.isRecording ? 'Recording...' : 'New Item'}
-            </span>
+            <Plus className="w-4 h-4 sm:mr-2" />
+            <span className="hidden sm:inline">New Item</span>
           </Button>
           <NotificationsCenter />
         </div>
@@ -302,9 +190,8 @@ export default function Header({ teams = [], selectedTeamId, onTeamChange, user,
       {/* Universal New Item Dialog - Always the same across all pages */}
       <UniversalNewItemDialog
         isOpen={showNewItemDialog}
-        onClose={handleDialogClose}
+        onClose={() => setShowNewItemDialog(false)}
         selectedTeamId={selectedTeamId !== "ALL" ? selectedTeamId : undefined}
-        voiceParsedData={voiceParsedData}
       />
       
       {/* Calendar Drawer */}
