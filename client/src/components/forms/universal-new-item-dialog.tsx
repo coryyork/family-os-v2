@@ -149,14 +149,39 @@ const UniversalNewItemDialog = memo(({
   const [shownTeamMismatch, setShownTeamMismatch] = useState(false);
   const [shownAssigneeMismatch, setShownAssigneeMismatch] = useState(false);
 
-  // Resolve team name to ID from voice input
+  // Tokenized fuzzy matching helper - extracts words and compares them
+  const fuzzyMatchName = (searchName: string, targetName: string): boolean => {
+    if (!searchName || !targetName) return false;
+    
+    // Normalize: lowercase, remove punctuation, split into words
+    const normalize = (str: string) => 
+      str.toLowerCase()
+        .replace(/[^\w\s]/g, '') // Remove punctuation
+        .split(/\s+/)
+        .filter(word => word.length > 0);
+    
+    const searchTokens = normalize(searchName);
+    const targetTokens = normalize(targetName);
+    
+    // Check if any search token matches any target token
+    for (const searchWord of searchTokens) {
+      for (const targetWord of targetTokens) {
+        // Exact match or one contains the other (for partial names)
+        if (searchWord === targetWord || 
+            targetWord.includes(searchWord) || 
+            searchWord.includes(targetWord)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  };
+
+  // Resolve team name to ID from voice input using fuzzy matching
   const { resolvedTeamId, teamMismatch } = (() => {
     if (initialFormData?.teamName && teams.length > 0) {
-      const normalizedTeamName = initialFormData.teamName.toLowerCase().trim();
-      const matchedTeam = teams.find(t => 
-        t.name.toLowerCase().includes(normalizedTeamName) ||
-        normalizedTeamName.includes(t.name.toLowerCase())
-      );
+      // Try fuzzy token matching
+      const matchedTeam = teams.find(t => fuzzyMatchName(initialFormData.teamName!, t.name));
       if (matchedTeam) return { resolvedTeamId: matchedTeam.id, teamMismatch: false };
       // Team name was provided but no match found
       return { resolvedTeamId: selectedTeamId || "", teamMismatch: true };
@@ -297,7 +322,7 @@ const UniversalNewItemDialog = memo(({
   }, [isOpen]);
 
   // Update assignee when team changes and ensure current user is selected if they're a team member
-  // Also resolve assignee name from voice input
+  // Also resolve assignee name from voice input using fuzzy matching
   useEffect(() => {
     if (currentTeamId && teamMembers.length > 0 && (itemType === "todo" || itemType === "issue" || itemType === "goal")) {
       const currentAssignee = form.getValues("assigneeId");
@@ -305,11 +330,10 @@ const UniversalNewItemDialog = memo(({
       
       // First check if there's a voice-provided assignee name to resolve
       if (initialFormData?.assigneeName) {
-        const normalizedName = initialFormData.assigneeName.toLowerCase().trim();
-        const matchedMember = teamMembers.find(member => {
-          const memberName = member.name?.toLowerCase() || "";
-          return memberName.includes(normalizedName) || normalizedName.includes(memberName);
-        });
+        // Use fuzzy token matching for assignee name
+        const matchedMember = teamMembers.find(member => 
+          member.name && fuzzyMatchName(initialFormData.assigneeName!, member.name)
+        );
         if (matchedMember) {
           form.setValue("assigneeId", matchedMember.id);
           return; // Exit early if voice assignee was resolved
