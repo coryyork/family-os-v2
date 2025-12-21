@@ -115,11 +115,18 @@ function getEmbedUrl(url: string): { src: string; type: 'iframe' | 'video' } | n
   return null;
 }
 
+interface MentionItem {
+  id: string;
+  title: string;
+  type: 'knowledge' | 'process';
+}
+
 interface RichTextEditorProps {
   content: string;
   onChange: (content: string) => void;
   placeholder?: string;
   knowledgeItems?: Array<{ id: string; title: string }>;
+  processMaps?: Array<{ id: string; name: string }>;
   className?: string;
 }
 
@@ -241,8 +248,15 @@ export function RichTextEditor({
   onChange,
   placeholder = 'Start typing...',
   knowledgeItems = [],
+  processMaps = [],
   className,
 }: RichTextEditorProps) {
+  // Combine knowledge items and process maps into a single list for mentions
+  const allMentionItems: MentionItem[] = [
+    ...knowledgeItems.map(item => ({ id: item.id, title: item.title, type: 'knowledge' as const })),
+    ...processMaps.map(pm => ({ id: pm.id, title: pm.name, type: 'process' as const })),
+  ];
+
   const editor = useEditor({
     extensions: [
       StarterKit,
@@ -259,35 +273,65 @@ export function RichTextEditor({
         },
         suggestion: {
           items: ({ query }) => {
-            return knowledgeItems
+            return allMentionItems
               .filter((item) =>
                 item.title.toLowerCase().includes(query.toLowerCase())
               )
-              .slice(0, 5);
+              .slice(0, 8);
           },
           render: () => {
             let popup: TippyInstance[];
             let component: HTMLElement;
 
+            const renderItems = (items: MentionItem[], command: (item: { id: string; label: string; type: string }) => void) => {
+              // Group items by type
+              const knowledgeItems = items.filter(i => i.type === 'knowledge');
+              const processItems = items.filter(i => i.type === 'process');
+              
+              if (knowledgeItems.length > 0) {
+                const header = document.createElement('div');
+                header.className = 'px-3 py-1 text-xs text-gray-500 bg-gray-800 border-b border-gray-700';
+                header.textContent = 'Knowledge Items';
+                component.appendChild(header);
+                
+                knowledgeItems.forEach((item) => {
+                  const div = document.createElement('div');
+                  div.className = 'px-3 py-2 cursor-pointer hover:bg-gray-700 dark:hover:bg-gray-700 text-sm text-white dark:text-white flex items-center gap-2';
+                  div.innerHTML = `<span class="text-blue-400">📄</span> ${item.title}`;
+                  div.onclick = () => command({ id: item.id, label: item.title, type: item.type });
+                  component.appendChild(div);
+                });
+              }
+              
+              if (processItems.length > 0) {
+                const header = document.createElement('div');
+                header.className = 'px-3 py-1 text-xs text-gray-500 bg-gray-800 border-b border-gray-700';
+                header.textContent = 'Process Maps';
+                component.appendChild(header);
+                
+                processItems.forEach((item) => {
+                  const div = document.createElement('div');
+                  div.className = 'px-3 py-2 cursor-pointer hover:bg-gray-700 dark:hover:bg-gray-700 text-sm text-white dark:text-white flex items-center gap-2';
+                  div.innerHTML = `<span class="text-green-400">🗺️</span> ${item.title}`;
+                  div.onclick = () => command({ id: item.id, label: item.title, type: item.type });
+                  component.appendChild(div);
+                });
+              }
+              
+              if (items.length === 0) {
+                const div = document.createElement('div');
+                div.className = 'px-3 py-2 text-sm text-gray-400 dark:text-gray-400';
+                div.textContent = 'No items found';
+                component.appendChild(div);
+              }
+            };
+
             return {
               onStart: (props: any) => {
                 component = document.createElement('div');
-                component.className = 'bg-[#272727] dark:bg-[#272727] border border-gray-700 dark:border-gray-700 rounded-md shadow-lg overflow-hidden';
+                component.className = 'bg-[#272727] dark:bg-[#272727] border border-gray-700 dark:border-gray-700 rounded-md shadow-lg overflow-hidden max-h-64 overflow-y-auto';
 
-                props.items.forEach((item: any) => {
-                  const div = document.createElement('div');
-                  div.className = 'px-3 py-2 cursor-pointer hover:bg-gray-700 dark:hover:bg-gray-700 text-sm text-white dark:text-white';
-                  div.textContent = item.title;
-                  div.onclick = () => props.command({ id: item.id, label: item.title });
-                  component.appendChild(div);
-                });
-
-                if (props.items.length === 0) {
-                  const div = document.createElement('div');
-                  div.className = 'px-3 py-2 text-sm text-gray-400 dark:text-gray-400';
-                  div.textContent = 'No knowledge items found';
-                  component.appendChild(div);
-                }
+                renderItems(props.items, props.command);
 
                 popup = tippy('body', {
                   getReferenceClientRect: props.clientRect,
@@ -303,21 +347,7 @@ export function RichTextEditor({
                 if (!component) return;
 
                 component.innerHTML = '';
-
-                props.items.forEach((item: any) => {
-                  const div = document.createElement('div');
-                  div.className = 'px-3 py-2 cursor-pointer hover:bg-gray-700 dark:hover:bg-gray-700 text-sm text-white dark:text-white';
-                  div.textContent = item.title;
-                  div.onclick = () => props.command({ id: item.id, label: item.title });
-                  component.appendChild(div);
-                });
-
-                if (props.items.length === 0) {
-                  const div = document.createElement('div');
-                  div.className = 'px-3 py-2 text-sm text-gray-400 dark:text-gray-400';
-                  div.textContent = 'No knowledge items found';
-                  component.appendChild(div);
-                }
+                renderItems(props.items, props.command);
 
                 popup[0].setProps({
                   getReferenceClientRect: props.clientRect,
