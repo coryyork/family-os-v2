@@ -92,7 +92,7 @@ import {
   type DraftUserShare, type InsertDraftUserShare, draftUserShares
 } from "@shared/schema";
 import { db, pool } from "./db";
-import { eq, and, or, desc, count, isNull, isNotNull, inArray, ne, sql, lt, asc, gte, lte } from "drizzle-orm";
+import { eq, and, or, desc, count, isNull, isNotNull, inArray, ne, sql, lt, gt, asc, gte, lte } from "drizzle-orm";
 import session from "express-session";
 import connectPg from "connect-pg-simple";
 import { encryptToken, decryptToken } from "./token-encryption";
