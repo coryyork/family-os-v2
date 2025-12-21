@@ -49,6 +49,7 @@ import RoomsPage from "@/pages/rooms-page";
 import RecordingsPage from "@/pages/recordings-page";
 import AISettingsPage from "@/pages/ai-settings-page";
 import KnowledgeBasePage from "@/pages/knowledge-base-page";
+import KnowledgeItemDetailPage from "@/pages/knowledge-item-detail-page";
 import InstallPage from "@/pages/install-page";
 import DailyPulsePage from "@/pages/daily-pulse-page";
 import InsightsPage from "@/pages/insights-page";
@@ -107,6 +108,7 @@ function Router() {
         <ProtectedRoute path="/rooms" component={RoomsPage} />
         <ProtectedRoute path="/recordings" component={RecordingsPage} />
         <ProtectedRoute path="/knowledge-base" component={KnowledgeBasePage} />
+        <ProtectedRoute path="/knowledge-base/:id" component={KnowledgeItemDetailPage} />
         <ProtectedRoute path="/timesheets" component={TimesheetsPage} />
         <ProtectedRoute path="/daily-pulse" component={DailyPulsePage} />
         <ProtectedRoute path="/insights" component={InsightsPage} />

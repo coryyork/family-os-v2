@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useLocation } from "wouter";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -40,7 +41,11 @@ import {
   Upload,
   CheckSquare,
   AlertCircle,
-  X
+  X,
+  Maximize2,
+  Share2,
+  Copy,
+  Check
 } from "lucide-react";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import type { AIKnowledgeItem, AIKnowledgeItemVersion, AIKnowledgeItemComment, User } from "@shared/schema";
@@ -190,8 +195,10 @@ export default function KnowledgeBasePage() {
   const { user } = useAuth();
   const { selectedTeamId, teams, handleTeamChange } = useTeam();
   const { toast } = useToast();
+  const [, setLocation] = useLocation();
   
   const [activeTab, setActiveTab] = useState<"company" | "team" | "private">("company");
+  const [linkCopied, setLinkCopied] = useState(false);
   const [knowledgeTeamId, setKnowledgeTeamId] = useState<string>("");
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<AIKnowledgeItem | null>(null);
@@ -1196,15 +1203,55 @@ export default function KnowledgeBasePage() {
                         </Badge>
                       </DialogDescription>
                     </div>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={handleSwitchToEdit}
-                      data-testid="button-switch-to-edit"
-                    >
-                      <Edit className="h-4 w-4 mr-2" />
-                      Edit
-                    </Button>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={async () => {
+                          const url = `${window.location.origin}/knowledge-base/${viewingItem?.id}`;
+                          try {
+                            await navigator.clipboard.writeText(url);
+                            setLinkCopied(true);
+                            toast({
+                              title: "Link copied!",
+                              description: "The shareable link has been copied to your clipboard.",
+                            });
+                            setTimeout(() => setLinkCopied(false), 2000);
+                          } catch (err) {
+                            toast({
+                              title: "Failed to copy",
+                              description: "Could not copy link to clipboard.",
+                              variant: "destructive",
+                            });
+                          }
+                        }}
+                        data-testid="button-share-view"
+                      >
+                        {linkCopied ? <Check className="h-4 w-4 mr-2" /> : <Share2 className="h-4 w-4 mr-2" />}
+                        {linkCopied ? "Copied!" : "Share"}
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setIsViewDialogOpen(false);
+                          setLocation(`/knowledge-base/${viewingItem?.id}`);
+                        }}
+                        data-testid="button-fullscreen-view"
+                      >
+                        <Maximize2 className="h-4 w-4 mr-2" />
+                        Full Screen
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={handleSwitchToEdit}
+                        data-testid="button-switch-to-edit"
+                      >
+                        <Edit className="h-4 w-4 mr-2" />
+                        Edit
+                      </Button>
+                    </div>
                   </div>
                 </DialogHeader>
                 
