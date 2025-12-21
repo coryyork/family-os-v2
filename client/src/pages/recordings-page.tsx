@@ -203,6 +203,38 @@ function RecordingPlaybackDialog({
   const [transcript, setTranscript] = useState<TranscriptSegment[] | null>(null);
   const [currentTime, setCurrentTime] = useState(0);
   const [isLoadingTranscript, setIsLoadingTranscript] = useState(false);
+  const [freshVideoUrl, setFreshVideoUrl] = useState<string | null>(null);
+  const [isLoadingVideo, setIsLoadingVideo] = useState(false);
+  const [videoError, setVideoError] = useState<string | null>(null);
+
+  // Fetch a fresh video URL when dialog opens (Daily.co links expire after ~24 hours)
+  useEffect(() => {
+    if (open && recording?.id) {
+      setIsLoadingVideo(true);
+      setVideoError(null);
+      setFreshVideoUrl(null);
+      
+      fetch(`/api/recordings/${recording.id}/video-url`)
+        .then(res => {
+          if (!res.ok) {
+            throw new Error(`Failed to get video URL: ${res.status}`);
+          }
+          return res.json();
+        })
+        .then(data => {
+          setFreshVideoUrl(data.videoUrl);
+          setIsLoadingVideo(false);
+        })
+        .catch(err => {
+          console.error('Failed to get fresh video URL:', err);
+          setVideoError('Could not load video. The recording may no longer be available.');
+          setIsLoadingVideo(false);
+        });
+    } else {
+      setFreshVideoUrl(null);
+      setVideoError(null);
+    }
+  }, [open, recording?.id]);
 
   // Parse VTT format transcript
   const parseVTT = (vttText: string): TranscriptSegment[] => {
@@ -402,15 +434,34 @@ function RecordingPlaybackDialog({
         <div className="flex flex-col lg:flex-row gap-4 h-full overflow-hidden">
           {/* Video Player */}
           <div className="lg:w-2/3 flex-shrink-0">
-            <video
-              ref={videoRef}
-              src={recording.videoUrl || undefined}
-              controls
-              className="w-full h-auto max-h-[60vh] rounded-lg bg-black"
-              data-testid="video-player"
-            >
-              Your browser does not support the video tag.
-            </video>
+            {isLoadingVideo && (
+              <div className="w-full h-[60vh] rounded-lg bg-black flex items-center justify-center">
+                <div className="text-center text-white">
+                  <RefreshCw className="h-8 w-8 animate-spin mx-auto mb-2" />
+                  <p>Loading video...</p>
+                </div>
+              </div>
+            )}
+            {videoError && (
+              <div className="w-full h-[60vh] rounded-lg bg-black flex items-center justify-center">
+                <div className="text-center text-white">
+                  <Video className="h-8 w-8 mx-auto mb-2 text-muted-foreground" />
+                  <p className="text-red-400">{videoError}</p>
+                </div>
+              </div>
+            )}
+            {!isLoadingVideo && !videoError && freshVideoUrl && (
+              <video
+                ref={videoRef}
+                src={freshVideoUrl}
+                controls
+                autoPlay
+                className="w-full h-auto max-h-[60vh] rounded-lg bg-black"
+                data-testid="video-player"
+              >
+                Your browser does not support the video tag.
+              </video>
+            )}
           </div>
 
           {/* Transcript Panel */}

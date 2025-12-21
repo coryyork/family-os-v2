@@ -3496,6 +3496,72 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Recordings - Get fresh video URL (Daily.co access links expire after ~24 hours)
+  app.get("/api/recordings/:id/video-url", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const userId = req.user!.id;
+
+      // Get the recording
+      const [result] = await db
+        .select({
+          recording: recordings,
+          room: rooms,
+        })
+        .from(recordings)
+        .leftJoin(rooms, eq(recordings.roomId, rooms.id))
+        .where(eq(recordings.id, id))
+        .limit(1);
+
+      if (!result) {
+        return res.status(404).json({ message: "Recording not found" });
+      }
+
+      // Verify access (owner or team member for team rooms)
+      if (result.recording.ownerId !== userId) {
+        if (result.room && result.room.teamId) {
+          const userTeams = await storage.getUserTeams(userId);
+          const hasAccess = userTeams.some(team => team.id === result.room!.teamId);
+          if (!hasAccess) {
+            return res.status(403).json({ message: "Access denied" });
+          }
+        } else {
+          return res.status(403).json({ message: "Access denied" });
+        }
+      }
+
+      // Check if recording is ready
+      if (result.recording.status !== 'ready') {
+        return res.status(400).json({ message: "Recording is not ready yet" });
+      }
+
+      // Get the Daily recording ID
+      const dailyRecordingId = result.recording.dailyRecordingId;
+      if (!dailyRecordingId) {
+        return res.status(400).json({ message: "No Daily recording ID found" });
+      }
+
+      // Get a fresh access link from Daily.co
+      console.log(`🔄 Getting fresh access link for recording ${id} (Daily ID: ${dailyRecordingId})`);
+      const freshVideoUrl = await getRecordingAccessLink(dailyRecordingId);
+
+      if (!freshVideoUrl) {
+        return res.status(500).json({ message: "Failed to get video URL from Daily.co" });
+      }
+
+      // Update the stored URL for future reference
+      await db
+        .update(recordings)
+        .set({ videoUrl: freshVideoUrl })
+        .where(eq(recordings.id, id));
+
+      console.log(`✅ Fresh video URL obtained for recording ${id}`);
+      res.json({ videoUrl: freshVideoUrl });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Daily.co Webhook Handler
   // This endpoint receives webhooks from Daily.co when recordings and transcripts are ready
   // HMAC verification middleware: use raw body for signature verification
