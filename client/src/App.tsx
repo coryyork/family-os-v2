@@ -41,6 +41,7 @@ import ScorecardEditPage from "@/pages/scorecard-edit-page";
 import HeadlinesPage from "@/pages/headlines-page";
 import AccountabilityChartPage from "@/pages/accountability-chart-page";
 import AccountabilityChartDraftsPage from "@/pages/accountability-chart-drafts-page";
+import AccountabilityChartDraftPage from "@/pages/accountability-chart-draft-page";
 import SharedAccountabilityDraftPage from "@/pages/shared-accountability-draft-page";
 import CalendarPage from "@/pages/calendar-page";
 import MeetingsPage from "@/pages/meetings-page";
@@ -96,6 +97,7 @@ function Router() {
         <ProtectedRoute path="/headlines" component={HeadlinesPage} />
         <ProtectedRoute path="/accountability-chart" component={AccountabilityChartPage} />
         <ProtectedRoute path="/accountability-chart/drafts" component={AccountabilityChartDraftsPage} />
+        <ProtectedRoute path="/accountability-chart/draft/:draftId" component={AccountabilityChartDraftPage} />
         <ProtectedRoute path="/mission-vision-values" component={MissionVisionValuesPage} />
         <ProtectedRoute path="/people-analyzer" component={PeopleAnalyzerPage} />
         <ProtectedRoute path="/quarterly-discussion/:discussionId" component={QuarterlyDiscussionPage} />
