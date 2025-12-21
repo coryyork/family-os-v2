@@ -59,16 +59,6 @@ import {
 // Component types
 type ItemType = "todo" | "issue" | "headline" | "goal";
 
-export interface VoiceFormData {
-  itemType?: ItemType;
-  title?: string;
-  description?: string;
-  priority?: string;
-  dueDate?: string | null;
-  teamName?: string | null;
-  assigneeName?: string | null;
-}
-
 interface UniversalNewItemDialogProps {
   isOpen: boolean;
   onClose: () => void;
@@ -76,7 +66,6 @@ interface UniversalNewItemDialogProps {
   defaultType?: ItemType;
   selectedTeamId?: string;
   defaultAssigneeId?: string;
-  initialFormData?: VoiceFormData;
 }
 
 // Form schemas for each type
@@ -123,11 +112,10 @@ const UniversalNewItemDialog = memo(({
   defaultType = "todo",
   selectedTeamId,
   defaultAssigneeId,
-  initialFormData,
 }: UniversalNewItemDialogProps) => {
   const { user } = useAuth();
   const { toast } = useToast();
-  const [itemType, setItemType] = useState<ItemType>(initialFormData?.itemType || defaultType);
+  const [itemType, setItemType] = useState<ItemType>(defaultType);
   const [selectedTeams, setSelectedTeams] = useState<string[]>([]);
   const [selectedTime, setSelectedTime] = useState({ hours: "5", minutes: "00", period: "PM" });
   const [makeRecurring, setMakeRecurring] = useState(false);
@@ -145,59 +133,12 @@ const UniversalNewItemDialog = memo(({
     enabled: isOpen,
   });
 
-  // State to track if we've shown mismatch notifications
-  const [shownTeamMismatch, setShownTeamMismatch] = useState(false);
-  const [shownAssigneeMismatch, setShownAssigneeMismatch] = useState(false);
-
-  // Tokenized fuzzy matching helper - extracts words and compares them
-  const fuzzyMatchName = (searchName: string, targetName: string): boolean => {
-    if (!searchName || !targetName) return false;
-    
-    // Normalize: lowercase, remove punctuation, split into words
-    const normalize = (str: string) => 
-      str.toLowerCase()
-        .replace(/[^\w\s]/g, '') // Remove punctuation
-        .split(/\s+/)
-        .filter(word => word.length > 0);
-    
-    const searchTokens = normalize(searchName);
-    const targetTokens = normalize(targetName);
-    
-    // Check if any search token matches any target token
-    for (const searchWord of searchTokens) {
-      for (const targetWord of targetTokens) {
-        // Exact match or one contains the other (for partial names)
-        if (searchWord === targetWord || 
-            targetWord.includes(searchWord) || 
-            searchWord.includes(targetWord)) {
-          return true;
-        }
-      }
-    }
-    return false;
-  };
-
-  // Resolve team name to ID from voice input using fuzzy matching
-  const { resolvedTeamId, teamMismatch } = (() => {
-    if (initialFormData?.teamName && teams.length > 0) {
-      // Try fuzzy token matching
-      const matchedTeam = teams.find(t => fuzzyMatchName(initialFormData.teamName!, t.name));
-      if (matchedTeam) return { resolvedTeamId: matchedTeam.id, teamMismatch: false };
-      // Team name was provided but no match found
-      return { resolvedTeamId: selectedTeamId || "", teamMismatch: true };
-    }
-    return { resolvedTeamId: selectedTeamId || "", teamMismatch: false };
-  })();
-
   // Form setup based on current type
   const getDefaultValues = (): FormDataMap[ItemType] => {
-    // Parse due date from initialFormData if provided
-    const parsedDueDate = initialFormData?.dueDate ? new Date(initialFormData.dueDate) : null;
-    
     const commonDefaults = {
-      title: initialFormData?.title || "",
-      description: initialFormData?.description || "",
-      teamId: resolvedTeamId,
+      title: "",
+      description: "",
+      teamId: selectedTeamId || "",
     };
 
     switch (itemType) {
@@ -206,9 +147,9 @@ const UniversalNewItemDialog = memo(({
           ...commonDefaults,
           assigneeId: defaultAssigneeId || user?.id || "",
           createdBy: user?.id || "",
-          priority: initialFormData?.priority || "3",
+          priority: "3",
           status: "not_started",
-          dueDate: parsedDueDate,
+          dueDate: null,
         } as TodoFormData;
       case "issue":
         return {
@@ -216,28 +157,28 @@ const UniversalNewItemDialog = memo(({
           assigneeId: defaultAssigneeId || user?.id || "",
           reporterId: user?.id || "",
           createdBy: user?.id || "",
-          priority: initialFormData?.priority || "3",
+          priority: "3",
           status: "open",
-          dueDate: parsedDueDate,
+          dueDate: null,
           issueType: "short_term",
         } as IssueFormData;
       case "headline":
         return {
-          title: initialFormData?.title || "",
-          description: initialFormData?.description || "",
+          title: "",
+          description: "",
           teamIds: selectedTeamId ? [selectedTeamId] : [],
           createdBy: user?.id || "",
           status: "active",
         } as HeadlineFormData;
       case "goal":
         return {
-          title: initialFormData?.title || "",
-          description: initialFormData?.description || "",
+          title: "",
+          description: "",
           teamIds: selectedTeamId ? [selectedTeamId] : [],
           assigneeId: defaultAssigneeId || user?.id || "",
           status: "on_track",
           priority: "personal",
-          dueDate: parsedDueDate,
+          dueDate: null,
         } as GoalFormData;
     }
   };
@@ -268,87 +209,31 @@ const UniversalNewItemDialog = memo(({
   // Reset form when type changes or dialog opens/closes
   useEffect(() => {
     if (isOpen) {
-      // Use initialFormData type if provided, otherwise use defaultType
-      const typeToUse = initialFormData?.itemType || defaultType;
-      setItemType(typeToUse);
+      setItemType(defaultType);
       form.reset(getDefaultValues());
       // Only pre-select team if it's not the "ALL" option
-      if ((typeToUse === "headline" || typeToUse === "goal") && selectedTeamId && selectedTeamId !== "ALL") {
+      if ((itemType === "headline" || itemType === "goal") && selectedTeamId && selectedTeamId !== "ALL") {
         setSelectedTeams([selectedTeamId]);
       }
     } else {
       form.reset();
       setSelectedTeams([]);
     }
-  }, [isOpen, defaultType, selectedTeamId, initialFormData]);
+  }, [isOpen, defaultType, selectedTeamId]);
 
   useEffect(() => {
     form.reset(getDefaultValues());
     if (itemType === "headline" || itemType === "goal") {
-      // Only pre-select team if it's not the "ALL" option or if resolved from voice
-      const teamIdToUse = resolvedTeamId || selectedTeamId;
-      setSelectedTeams(teamIdToUse && teamIdToUse !== "ALL" ? [teamIdToUse] : []);
+      // Only pre-select team if it's not the "ALL" option
+      setSelectedTeams(selectedTeamId && selectedTeamId !== "ALL" ? [selectedTeamId] : []);
     }
-  }, [itemType, resolvedTeamId]);
-
-  // Re-resolve team when teams are loaded and we have voice data
-  useEffect(() => {
-    if (isOpen && initialFormData?.teamName && teams.length > 0 && resolvedTeamId) {
-      form.setValue("teamId", resolvedTeamId);
-      // Reset assignee mismatch flag so we can retry matching with correct team members
-      setShownAssigneeMismatch(false);
-      if (itemType === "headline" || itemType === "goal") {
-        setSelectedTeams([resolvedTeamId]);
-      }
-    }
-  }, [isOpen, teams.length, resolvedTeamId, initialFormData?.teamName]);
-
-  // Show toast when voice-specified team could not be matched
-  useEffect(() => {
-    if (isOpen && teamMismatch && !shownTeamMismatch && initialFormData?.teamName) {
-      toast({
-        title: "Team not found",
-        description: `Couldn't find team "${initialFormData.teamName}". Using current team instead.`,
-        variant: "default",
-      });
-      setShownTeamMismatch(true);
-    }
-  }, [isOpen, teamMismatch, shownTeamMismatch, initialFormData?.teamName]);
-
-  // Reset mismatch flags when dialog closes
-  useEffect(() => {
-    if (!isOpen) {
-      setShownTeamMismatch(false);
-      setShownAssigneeMismatch(false);
-    }
-  }, [isOpen]);
+  }, [itemType]);
 
   // Update assignee when team changes and ensure current user is selected if they're a team member
-  // Also resolve assignee name from voice input using fuzzy matching
   useEffect(() => {
     if (currentTeamId && teamMembers.length > 0 && (itemType === "todo" || itemType === "issue" || itemType === "goal")) {
       const currentAssignee = form.getValues("assigneeId");
       const isCurrentAssigneeInTeam = teamMembers.some(member => member.id === currentAssignee);
-      
-      // First check if there's a voice-provided assignee name to resolve
-      if (initialFormData?.assigneeName) {
-        // Use fuzzy token matching for assignee name
-        const matchedMember = teamMembers.find(member => 
-          member.name && fuzzyMatchName(initialFormData.assigneeName!, member.name)
-        );
-        if (matchedMember) {
-          form.setValue("assigneeId", matchedMember.id);
-          return; // Exit early if voice assignee was resolved
-        } else if (!shownAssigneeMismatch) {
-          // Assignee name was provided but no match found
-          toast({
-            title: "Person not found",
-            description: `Couldn't find "${initialFormData.assigneeName}" on this team. Using default assignee.`,
-            variant: "default",
-          });
-          setShownAssigneeMismatch(true);
-        }
-      }
       
       if (!isCurrentAssigneeInTeam) {
         // Priority: defaultAssigneeId > current user > first team member
@@ -366,7 +251,7 @@ const UniversalNewItemDialog = memo(({
         }
       }
     }
-  }, [currentTeamId, teamMembers, itemType, user?.id, defaultAssigneeId, initialFormData?.assigneeName, shownAssigneeMismatch]);
+  }, [currentTeamId, teamMembers, itemType, user?.id, defaultAssigneeId]);
 
   // Create mutations
   const createTodoMutation = useMutation({

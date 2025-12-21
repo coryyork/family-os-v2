@@ -65,68 +65,6 @@ function PromptBadges({ onSelectPrompt, disabled }: { onSelectPrompt: (prompt: s
   );
 }
 
-// Parse text with URLs and markdown links into clickable elements
-function renderTextWithLinks(text: string): (string | JSX.Element)[] {
-  const parts: (string | JSX.Element)[] = [];
-  
-  // Match markdown links [text](url) or raw URLs
-  const linkRegex = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<>\[\]]+)/g;
-  
-  let lastIndex = 0;
-  let match;
-  let keyIndex = 0;
-  
-  while ((match = linkRegex.exec(text)) !== null) {
-    // Add text before the link
-    if (match.index > lastIndex) {
-      parts.push(text.slice(lastIndex, match.index));
-    }
-    
-    // Determine if it's a markdown link or raw URL
-    const isMarkdownLink = match[1] && match[2];
-    let linkText = match[1] || match[3]; // markdown text or raw URL
-    let url = match[2] || match[3]; // markdown URL or raw URL
-    let trailingPunctuation = "";
-    
-    // Strip trailing punctuation from raw URLs (not markdown links)
-    if (!isMarkdownLink && url) {
-      const punctMatch = url.match(/[.,!?:;)]+$/);
-      if (punctMatch) {
-        trailingPunctuation = punctMatch[0];
-        url = url.slice(0, -trailingPunctuation.length);
-        linkText = url; // Update link text to match cleaned URL
-      }
-    }
-    
-    parts.push(
-      <a
-        key={`link-${keyIndex++}`}
-        href={url}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="text-blue-500 hover:text-blue-600 underline break-all"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {linkText}
-      </a>
-    );
-    
-    // Add any trailing punctuation that was stripped
-    if (trailingPunctuation) {
-      parts.push(trailingPunctuation);
-    }
-    
-    lastIndex = match.index + match[0].length;
-  }
-  
-  // Add remaining text
-  if (lastIndex < text.length) {
-    parts.push(text.slice(lastIndex));
-  }
-  
-  return parts.length > 0 ? parts : [text];
-}
-
 // Clean up AI response formatting by removing excessive markdown symbols
 function cleanAIResponse(content: string): string {
   if (!content) return content;
@@ -345,9 +283,7 @@ export function AIChatWidget() {
                         )}
                       >
                         <p className="text-sm whitespace-pre-wrap break-words overflow-wrap-anywhere" style={{ wordBreak: 'break-word', overflowWrap: 'anywhere' }}>
-                          {msg.role === "assistant" 
-                            ? renderTextWithLinks(cleanAIResponse(msg.content))
-                            : msg.content}
+                          {msg.role === "assistant" ? cleanAIResponse(msg.content) : msg.content}
                         </p>
                         {msg.timestamp && (
                           <p className="text-xs opacity-50 mt-1">
