@@ -177,6 +177,15 @@ function KnowledgeItemComments({ knowledgeItemId, currentUserId }: { knowledgeIt
   );
 }
 
+// Extended type for items with team associations and analytics
+interface AIKnowledgeItemWithTeams extends AIKnowledgeItem {
+  teamIds?: string[];
+  viewCount?: number;
+  updateCount?: number;
+  lastViewedAt?: string | Date | null;
+  ownerId?: string | null;
+}
+
 export default function KnowledgeBasePage() {
   const { user } = useAuth();
   const { selectedTeamId, teams, handleTeamChange } = useTeam();
@@ -186,6 +195,8 @@ export default function KnowledgeBasePage() {
   const [knowledgeTeamId, setKnowledgeTeamId] = useState<string>("");
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<AIKnowledgeItem | null>(null);
+  const [viewingItem, setViewingItem] = useState<AIKnowledgeItemWithTeams | null>(null);
+  const [isViewDialogOpen, setIsViewDialogOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [historyDialogOpen, setHistoryDialogOpen] = useState(false);
   const [selectedItemForHistory, setSelectedItemForHistory] = useState<AIKnowledgeItemWithTeams | null>(null);
@@ -205,15 +216,8 @@ export default function KnowledgeBasePage() {
   const [createTodoDialogOpen, setCreateTodoDialogOpen] = useState(false);
   const [createIssueDialogOpen, setCreateIssueDialogOpen] = useState(false);
   const [selectedItemForAction, setSelectedItemForAction] = useState<AIKnowledgeItemWithTeams | null>(null);
-  
-  // Extended type for items with team associations and analytics
-  interface AIKnowledgeItemWithTeams extends AIKnowledgeItem {
-    teamIds?: string[];
-    viewCount?: number;
-    updateCount?: number;
-    lastViewedAt?: string | Date | null;
-    ownerId?: string | null;
-  }
+  const [selectedTeamIdForTodo, setSelectedTeamIdForTodo] = useState("");
+  const [selectedTeamIdForIssue, setSelectedTeamIdForIssue] = useState("");
   
   // Fetch company users for owner selection
   const { data: companyUsers = [] } = useQuery<Array<{ id: string; name: string; email: string }>>({
@@ -357,10 +361,13 @@ export default function KnowledgeBasePage() {
       });
       return await saveRes.json();
     },
-    onSuccess: () => {
+    onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ["/api/ai/knowledge"] });
       setCoverImageFile(null);
-      setCoverImagePreview("");
+      if (data?.coverImagePath) {
+        setFormData(prev => ({ ...prev, coverImagePath: data.coverImagePath }));
+        setCoverImagePreview(""); // Clear preview so it uses formData with resolveObjectPath
+      }
       toast({
         title: "Cover image uploaded",
         description: "The cover image has been saved.",
@@ -384,6 +391,7 @@ export default function KnowledgeBasePage() {
     onSuccess: () => {
       setCreateTodoDialogOpen(false);
       setSelectedItemForAction(null);
+      setSelectedTeamIdForTodo("");
       toast({
         title: "Todo created",
         description: "A new todo has been created from this knowledge item.",
@@ -407,6 +415,7 @@ export default function KnowledgeBasePage() {
     onSuccess: () => {
       setCreateIssueDialogOpen(false);
       setSelectedItemForAction(null);
+      setSelectedTeamIdForIssue("");
       toast({
         title: "Issue created",
         description: "A new issue has been created from this knowledge item.",
@@ -489,10 +498,20 @@ export default function KnowledgeBasePage() {
     });
   };
   
-  const handleEditItem = (item: AIKnowledgeItemWithTeams) => {
-    // Track view when user opens the item for viewing/editing
+  const handleViewItem = (item: AIKnowledgeItemWithTeams) => {
+    // Track view only when viewing (not editing)
     trackViewMutation.mutate(item.id);
-    
+    // Set viewingItem with optimistically incremented viewCount
+    setViewingItem({
+      ...item,
+      viewCount: (item.viewCount || 0) + 1,
+      lastViewedAt: new Date().toISOString()
+    });
+    setIsViewDialogOpen(true);
+  };
+  
+  const handleEditItem = (item: AIKnowledgeItemWithTeams) => {
+    // Don't track view when editing - only track when saving
     setEditingItem(item);
     setFormData({
       title: item.title,
@@ -504,18 +523,37 @@ export default function KnowledgeBasePage() {
       coverImagePath: item.coverImagePath || "",
     });
     setCoverImageFile(null);
-    setCoverImagePreview(item.coverImagePath ? `/objects/${item.coverImagePath.replace('/objects/', '')}` : "");
+    setCoverImagePreview(resolveObjectPath(item.coverImagePath));
     setIsAddDialogOpen(true);
+  };
+  
+  const handleSwitchToEdit = () => {
+    if (viewingItem) {
+      // Get fresh item data from the cache to ensure we have latest state
+      const cachedItems = queryClient.getQueryData<AIKnowledgeItemWithTeams[]>(["/api/ai/knowledge", { scope: activeTab, teamId: knowledgeTeamId, withTeams: "true" }]);
+      const freshItem = cachedItems?.find(item => item.id === viewingItem.id) || viewingItem;
+      
+      setIsViewDialogOpen(false);
+      handleEditItem(freshItem);
+    }
   };
   
   const handleOpenCreateTodo = (item: AIKnowledgeItemWithTeams) => {
     setSelectedItemForAction(item);
+    setSelectedTeamIdForTodo("");
     setCreateTodoDialogOpen(true);
   };
   
   const handleOpenCreateIssue = (item: AIKnowledgeItemWithTeams) => {
     setSelectedItemForAction(item);
+    setSelectedTeamIdForIssue("");
     setCreateIssueDialogOpen(true);
+  };
+  
+  // Helper to resolve object storage path consistently
+  const resolveObjectPath = (path: string | null | undefined): string => {
+    if (!path) return "";
+    return path.startsWith('/objects/') ? path : `/objects/${path.replace(/^objects\//, '')}`;
   };
   
   const handleDeleteItem = (id: string) => {
@@ -616,7 +654,7 @@ export default function KnowledgeBasePage() {
               {item.coverImagePath && (
                 <div className="flex-shrink-0">
                   <img
-                    src={`/objects/${item.coverImagePath.replace('/objects/', '')}`}
+                    src={resolveObjectPath(item.coverImagePath)}
                     alt={item.title}
                     className="w-24 h-24 object-cover rounded-lg border"
                     data-testid={`img-cover-${item.id}`}
@@ -738,6 +776,15 @@ export default function KnowledgeBasePage() {
                   data-testid={`button-history-${item.id}`}
                 >
                   <History className="h-4 w-4" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => handleViewItem(item)}
+                  title="View this item"
+                  data-testid={`button-view-${item.id}`}
+                >
+                  <Eye className="h-4 w-4" />
                 </Button>
                 <Button
                   variant="ghost"
@@ -1023,7 +1070,7 @@ export default function KnowledgeBasePage() {
                           {(coverImagePreview || formData.coverImagePath) ? (
                             <div className="relative">
                               <img
-                                src={coverImagePreview || `/objects/${formData.coverImagePath?.replace('/objects/', '')}`}
+                                src={coverImagePreview || resolveObjectPath(formData.coverImagePath)}
                                 alt="Cover preview"
                                 className="w-24 h-24 object-cover rounded-lg border"
                               />
@@ -1110,6 +1157,132 @@ export default function KnowledgeBasePage() {
               </DialogContent>
             </Dialog>
             
+            {/* VIEW Mode Dialog */}
+            <Dialog open={isViewDialogOpen} onOpenChange={(open) => {
+              setIsViewDialogOpen(open);
+              if (!open) setViewingItem(null);
+            }}>
+              <DialogContent className="max-w-4xl max-h-[90vh] overflow-hidden flex flex-col">
+                <DialogHeader>
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <DialogTitle className="flex items-center gap-2">
+                        {viewingItem?.type === "faq" ? (
+                          <HelpCircle className="h-5 w-5" />
+                        ) : viewingItem?.type === "training" ? (
+                          <GraduationCap className="h-5 w-5" />
+                        ) : (
+                          <FileText className="h-5 w-5" />
+                        )}
+                        {viewingItem?.title}
+                      </DialogTitle>
+                      <DialogDescription className="flex items-center gap-2 mt-1">
+                        <Badge variant="secondary" className="text-xs">
+                          {viewingItem?.type?.toUpperCase()}
+                        </Badge>
+                        <Badge variant="outline" className="text-xs">
+                          {viewingItem?.scope === "company" ? (
+                            <><Building2 className="h-3 w-3 mr-1" />Company</>
+                          ) : viewingItem?.scope === "team" ? (
+                            <><Users className="h-3 w-3 mr-1" />Team</>
+                          ) : (
+                            <><Lock className="h-3 w-3 mr-1" />Private</>
+                          )}
+                        </Badge>
+                      </DialogDescription>
+                    </div>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={handleSwitchToEdit}
+                      data-testid="button-switch-to-edit"
+                    >
+                      <Edit className="h-4 w-4 mr-2" />
+                      Edit
+                    </Button>
+                  </div>
+                </DialogHeader>
+                
+                <ScrollArea className="flex-1 pr-4">
+                  <div className="space-y-4">
+                    {/* Cover Image */}
+                    {viewingItem?.coverImagePath && (
+                      <div className="flex justify-center">
+                        <img
+                          src={resolveObjectPath(viewingItem.coverImagePath)}
+                          alt={viewingItem.title}
+                          className="max-w-md max-h-64 object-cover rounded-lg border"
+                          data-testid="img-view-cover"
+                        />
+                      </div>
+                    )}
+                    
+                    {/* Content */}
+                    <div 
+                      className="prose prose-sm dark:prose-invert max-w-none p-4 bg-muted/30 rounded-lg"
+                      dangerouslySetInnerHTML={{ __html: sanitizeHTML(viewingItem?.content || "") }}
+                      onClick={handleMentionClick}
+                      data-testid="view-content"
+                    />
+                    
+                    {/* Metadata */}
+                    <div className="flex flex-wrap gap-3 pt-4 border-t">
+                      <Badge 
+                        variant="outline" 
+                        className="text-xs bg-emerald-50 dark:bg-emerald-900/20 border-emerald-200 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300"
+                      >
+                        <Eye className="h-3 w-3 mr-1" />
+                        {viewingItem?.viewCount || 0} views
+                      </Badge>
+                      <Badge 
+                        variant="outline" 
+                        className="text-xs bg-purple-50 dark:bg-purple-900/20 border-purple-200 dark:border-purple-700 text-purple-700 dark:text-purple-300"
+                      >
+                        <RefreshCw className="h-3 w-3 mr-1" />
+                        {viewingItem?.updateCount || 0} updates
+                      </Badge>
+                      {viewingItem?.teamIds && viewingItem.teamIds.length > 0 && (
+                        viewingItem.teamIds.map((teamId: string) => (
+                          <Badge 
+                            key={teamId}
+                            variant="outline" 
+                            className="text-xs bg-blue-50 dark:bg-blue-900/20 border-blue-200 dark:border-blue-700 text-blue-700 dark:text-blue-300"
+                          >
+                            <Users className="h-3 w-3 mr-1" />
+                            {getTeamName(teamId)}
+                          </Badge>
+                        ))
+                      )}
+                      <Badge 
+                        variant="outline" 
+                        className="text-xs bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-700 text-amber-700 dark:text-amber-300"
+                      >
+                        <UserIcon className="h-3 w-3 mr-1" />
+                        Owner: {getOwnerName(viewingItem?.ownerId)}
+                      </Badge>
+                      <span className="text-xs text-muted-foreground">
+                        Added {viewingItem?.createdAt ? new Date(viewingItem.createdAt).toLocaleDateString() : 'Unknown'}
+                      </span>
+                    </div>
+                    
+                    {/* Comments Section */}
+                    {viewingItem && user?.id && (
+                      <KnowledgeItemComments 
+                        knowledgeItemId={viewingItem.id} 
+                        currentUserId={user.id} 
+                      />
+                    )}
+                  </div>
+                </ScrollArea>
+                
+                <DialogFooter>
+                  <Button variant="outline" onClick={() => setIsViewDialogOpen(false)}>
+                    Close
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
+            
             {/* Version History Dialog */}
             <Dialog open={historyDialogOpen} onOpenChange={setHistoryDialogOpen}>
               <DialogContent className="max-w-2xl max-h-[80vh] overflow-hidden flex flex-col">
@@ -1191,7 +1364,10 @@ export default function KnowledgeBasePage() {
             {/* Create Todo Dialog */}
             <Dialog open={createTodoDialogOpen} onOpenChange={(open) => {
               setCreateTodoDialogOpen(open);
-              if (!open) setSelectedItemForAction(null);
+              if (!open) {
+                setSelectedItemForAction(null);
+                setSelectedTeamIdForTodo("");
+              }
             }}>
               <DialogContent>
                 <DialogHeader>
@@ -1207,14 +1383,8 @@ export default function KnowledgeBasePage() {
                   <div className="grid gap-2">
                     <Label htmlFor="todo-team">Team *</Label>
                     <Select
-                      onValueChange={(value) => {
-                        if (selectedItemForAction) {
-                          createTodoMutation.mutate({
-                            knowledgeItemId: selectedItemForAction.id,
-                            teamId: value,
-                          });
-                        }
-                      }}
+                      value={selectedTeamIdForTodo}
+                      onValueChange={setSelectedTeamIdForTodo}
                     >
                       <SelectTrigger id="todo-team" data-testid="select-todo-team">
                         <SelectValue placeholder="Select a team..." />
@@ -1236,6 +1406,20 @@ export default function KnowledgeBasePage() {
                   <Button variant="outline" onClick={() => setCreateTodoDialogOpen(false)}>
                     Cancel
                   </Button>
+                  <Button
+                    onClick={() => {
+                      if (selectedItemForAction && selectedTeamIdForTodo) {
+                        createTodoMutation.mutate({
+                          knowledgeItemId: selectedItemForAction.id,
+                          teamId: selectedTeamIdForTodo,
+                        });
+                      }
+                    }}
+                    disabled={!selectedTeamIdForTodo || createTodoMutation.isPending}
+                    data-testid="button-confirm-create-todo"
+                  >
+                    {createTodoMutation.isPending ? "Creating..." : "Create Todo"}
+                  </Button>
                 </DialogFooter>
               </DialogContent>
             </Dialog>
@@ -1243,7 +1427,10 @@ export default function KnowledgeBasePage() {
             {/* Create Issue Dialog */}
             <Dialog open={createIssueDialogOpen} onOpenChange={(open) => {
               setCreateIssueDialogOpen(open);
-              if (!open) setSelectedItemForAction(null);
+              if (!open) {
+                setSelectedItemForAction(null);
+                setSelectedTeamIdForIssue("");
+              }
             }}>
               <DialogContent>
                 <DialogHeader>
@@ -1259,14 +1446,8 @@ export default function KnowledgeBasePage() {
                   <div className="grid gap-2">
                     <Label htmlFor="issue-team">Team *</Label>
                     <Select
-                      onValueChange={(value) => {
-                        if (selectedItemForAction) {
-                          createIssueMutation.mutate({
-                            knowledgeItemId: selectedItemForAction.id,
-                            teamId: value,
-                          });
-                        }
-                      }}
+                      value={selectedTeamIdForIssue}
+                      onValueChange={setSelectedTeamIdForIssue}
                     >
                       <SelectTrigger id="issue-team" data-testid="select-issue-team">
                         <SelectValue placeholder="Select a team..." />
@@ -1287,6 +1468,20 @@ export default function KnowledgeBasePage() {
                 <DialogFooter>
                   <Button variant="outline" onClick={() => setCreateIssueDialogOpen(false)}>
                     Cancel
+                  </Button>
+                  <Button
+                    onClick={() => {
+                      if (selectedItemForAction && selectedTeamIdForIssue) {
+                        createIssueMutation.mutate({
+                          knowledgeItemId: selectedItemForAction.id,
+                          teamId: selectedTeamIdForIssue,
+                        });
+                      }
+                    }}
+                    disabled={!selectedTeamIdForIssue || createIssueMutation.isPending}
+                    data-testid="button-confirm-create-issue"
+                  >
+                    {createIssueMutation.isPending ? "Creating..." : "Create Issue"}
                   </Button>
                 </DialogFooter>
               </DialogContent>
