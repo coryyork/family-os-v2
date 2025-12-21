@@ -1583,6 +1583,8 @@ export const knowledgeCollections = pgTable("knowledge_collections", {
   coverImage: text("cover_image"), // URL or path to cover image
   companyId: varchar("company_id").references(() => companies.id).notNull(),
   createdBy: varchar("created_by").references(() => users.id).notNull(),
+  scope: knowledgeScopeEnum("scope").default("company").notNull(), // company, team, or private
+  teamId: varchar("team_id").references(() => teams.id), // required when scope is "team"
   isDeleted: boolean("is_deleted").default(false), // soft delete for trash
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
