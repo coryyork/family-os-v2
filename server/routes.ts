@@ -10210,6 +10210,11 @@ Keep the tone professional but conversational. Be specific about which metrics y
       
       const { teamIds, ...updates } = req.body;
       
+      // Sanitize ownerId - convert empty string to null (DB requires valid UUID or null)
+      if (updates.ownerId !== undefined && updates.ownerId === '') {
+        updates.ownerId = null;
+      }
+      
       // Handle scope changes - set appropriate IDs based on new scope
       if (updates.scope) {
         // Always set companyId for multi-org isolation
