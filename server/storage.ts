@@ -2,7 +2,7 @@ import {
   companies, teams, teamMembers, userCompanies, goals, goalTeams, goalPublicVisitors, todos, issues, users, dashboardPreferences, notifications, followers,
   goalComments, goalTodos, goalIssues, goalMilestones, goalFiles, issueFiles, todoFiles, teamActivities, activityLikes, activityComments, userWorldClocks,
   todoActivities, todoComments, issueActivities, issueComments, timeEntries, scorecards, scorecardLineItems, scorecardLineItemAssignments, scorecardEntries, headlines,
-  orgChartSeats, orgChartRoles, aiKnowledgeItems, aiKnowledgeItemTeams, aiKnowledgeItemVersions, aiKnowledgeItemComments, aiKnowledgeFiles, aiSettings, aiConversations, googleCalendarConnections,
+  orgChartSeats, orgChartRoles, aiKnowledgeItems, aiKnowledgeItemTeams, aiKnowledgeItemVersions, aiKnowledgeItemComments, aiKnowledgeFiles, aiKnowledgeItemViews, aiSettings, aiConversations, googleCalendarConnections,
   inboundEmailEvents, meetingTypes, meetings, meetingSessions, meetingAttendees, meetingAgendas, meetingAgendaSections, meetingAttendeeFeedback,
   visionMaps, visionAnnuals, visionAnnualGoalSlots, visionQuarterlies, visionQuarterlyGoalSlots, dailyPulseReports,
   processMaps, processStages, processMapTeams, walletPassRegistrations,
@@ -504,6 +504,11 @@ export interface IStorage {
   addKnowledgeFile(file: InsertAIKnowledgeFile): Promise<AIKnowledgeFile>;
   getKnowledgeFiles(knowledgeItemId: string): Promise<AIKnowledgeFile[]>;
   deleteKnowledgeFile(id: string): Promise<void>;
+  
+  // AI Knowledge Item Views methods
+  recordKnowledgeItemView(knowledgeItemId: string, userId: string): Promise<void>;
+  getKnowledgeItemViews(knowledgeItemId: string): Promise<Array<{ id: string; userId: string; userName: string; userEmail: string; viewedAt: Date }>>;
+  getTrendingKnowledgeItems(companyId: string, limit?: number): Promise<Array<{ id: string; title: string; viewCount: number; type: string }>>;
   
   // AI Settings methods
   getAISettings(userId: string): Promise<AISettings | undefined>;
@@ -6935,6 +6940,56 @@ export class DatabaseStorage implements IStorage {
     );
     
     return restored;
+  }
+
+  // Knowledge Item View Tracking methods
+  async recordKnowledgeItemView(knowledgeItemId: string, userId: string): Promise<void> {
+    // Record the individual view
+    await db.insert(aiKnowledgeItemViews).values({
+      knowledgeItemId,
+      userId,
+    });
+    
+    // Also increment the view count on the item
+    await this.trackKnowledgeItemView(knowledgeItemId);
+  }
+
+  async getKnowledgeItemViews(knowledgeItemId: string): Promise<Array<{ id: string; userId: string; userName: string; userEmail: string; viewedAt: Date }>> {
+    const views = await db
+      .select({
+        id: aiKnowledgeItemViews.id,
+        userId: aiKnowledgeItemViews.userId,
+        userName: users.name,
+        userEmail: users.email,
+        viewedAt: aiKnowledgeItemViews.viewedAt,
+      })
+      .from(aiKnowledgeItemViews)
+      .innerJoin(users, eq(aiKnowledgeItemViews.userId, users.id))
+      .where(eq(aiKnowledgeItemViews.knowledgeItemId, knowledgeItemId))
+      .orderBy(desc(aiKnowledgeItemViews.viewedAt));
+    
+    return views;
+  }
+
+  async getTrendingKnowledgeItems(companyId: string, limit: number = 10): Promise<Array<{ id: string; title: string; viewCount: number; type: string }>> {
+    const items = await db
+      .select({
+        id: aiKnowledgeItems.id,
+        title: aiKnowledgeItems.title,
+        viewCount: aiKnowledgeItems.viewCount,
+        type: aiKnowledgeItems.type,
+      })
+      .from(aiKnowledgeItems)
+      .where(
+        and(
+          eq(aiKnowledgeItems.companyId, companyId),
+          gt(aiKnowledgeItems.viewCount, 0)
+        )
+      )
+      .orderBy(desc(aiKnowledgeItems.viewCount))
+      .limit(limit);
+    
+    return items;
   }
 
   // AI Knowledge Item Comments methods

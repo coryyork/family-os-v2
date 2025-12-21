@@ -1639,6 +1639,14 @@ export const aiKnowledgeFiles = pgTable("ai_knowledge_files", {
   uploadedAt: timestamp("uploaded_at").defaultNow(),
 });
 
+// AI Knowledge Item Views table (for tracking who viewed each item and when)
+export const aiKnowledgeItemViews = pgTable("ai_knowledge_item_views", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  knowledgeItemId: varchar("knowledge_item_id").references(() => aiKnowledgeItems.id, { onDelete: 'cascade' }).notNull(),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  viewedAt: timestamp("viewed_at").defaultNow().notNull(),
+});
+
 // AI voice enum for voice assistant
 export const aiVoiceEnum = pgEnum("ai_voice", ["alloy", "ash", "ballad", "coral", "echo", "sage", "shimmer", "verse", "marin", "cedar"]);
 
@@ -1821,6 +1829,19 @@ export const insertAIKnowledgeFileSchema = createInsertSchema(aiKnowledgeFiles).
 
 export type AIKnowledgeFile = typeof aiKnowledgeFiles.$inferSelect;
 export type InsertAIKnowledgeFile = z.infer<typeof insertAIKnowledgeFileSchema>;
+
+// AI Knowledge Item Views schema and types
+export const insertAIKnowledgeItemViewSchema = createInsertSchema(aiKnowledgeItemViews).omit({
+  id: true,
+  viewedAt: true,
+});
+export type AIKnowledgeItemView = typeof aiKnowledgeItemViews.$inferSelect;
+export type InsertAIKnowledgeItemView = z.infer<typeof insertAIKnowledgeItemViewSchema>;
+
+// Extended type for view with user info
+export type AIKnowledgeItemViewWithUser = AIKnowledgeItemView & {
+  user: { id: string; name: string; email: string };
+};
 
 // AI Settings schema and types
 export const insertAISettingsSchema = createInsertSchema(aiSettings).omit({
