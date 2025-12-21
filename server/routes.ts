@@ -4581,21 +4581,24 @@ export function registerRoutes(app: Express): Server {
           }
           
           // Award war game bonus for completing goal
-          try {
-            const goalLevel: "company" | "team" | "personal" = 
-              (goal.priority === "company" || goal.priority === "team" || goal.priority === "personal") 
-                ? goal.priority 
-                : "personal";
-            await warGameEngine.applyGoalCompletionBonus(
-              goal.id,
-              goal.assigneeId,
-              companyId,
-              goalLevel
-            );
-            console.log(`War game bonus awarded to ${goal.assigneeId} for completing goal: ${goal.title} (${goalLevel})`);
-          } catch (warGameError) {
-            console.error('Failed to award war game bonus for completed goal:', warGameError);
-            // Don't fail the goal update if war game bonus fails
+          const warGameCompanyId = companyId || req.user!.companyId;
+          if (warGameCompanyId) {
+            try {
+              const goalLevel: "company" | "team" | "personal" = 
+                (goal.priority === "company" || goal.priority === "team" || goal.priority === "personal") 
+                  ? goal.priority 
+                  : "personal";
+              await warGameEngine.applyGoalCompletionBonus(
+                goal.id,
+                goal.assigneeId,
+                warGameCompanyId,
+                goalLevel
+              );
+              console.log(`War game bonus awarded to ${goal.assigneeId} for completing goal: ${goal.title} (${goalLevel})`);
+            } catch (warGameError) {
+              console.error('Failed to award war game bonus for completed goal:', warGameError);
+              // Don't fail the goal update if war game bonus fails
+            }
           }
         }
       }
@@ -5984,7 +5987,8 @@ export function registerRoutes(app: Express): Server {
         const todo = await storage.getTodo(todoId);
         if (todo) {
           const team = await storage.getTeam(todo.teamId);
-          if (team?.companyId) {
+          const companyId = team?.companyId || req.user!.companyId;
+          if (companyId) {
             // Determine goal level based on todo's associated goal
             let goalLevel: "company" | "team" | "personal" = "personal";
             if (todo.goalId) {
@@ -5996,17 +6000,15 @@ export function registerRoutes(app: Express): Server {
               }
             }
             
-            // Award resources (duration is in seconds, convert to minutes)
-            const durationMins = Math.floor(duration / 60);
-            if (durationMins > 0) {
-              await warGameEngine.awardResourcesFromTimeEntry(
-                timeEntry.id,
-                req.user!.id,
-                team.companyId,
-                durationMins,
-                goalLevel
-              );
-            }
+            // Award resources (duration is in seconds, convert to minutes with minimum of 1)
+            const durationMins = Math.max(1, Math.ceil(duration / 60));
+            await warGameEngine.awardResourcesFromTimeEntry(
+              timeEntry.id,
+              req.user!.id,
+              companyId,
+              durationMins,
+              goalLevel
+            );
           }
         }
       } catch (warGameError) {

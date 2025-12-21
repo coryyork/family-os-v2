@@ -15,7 +15,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Progress } from "@/components/ui/progress";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { Sword, Shield, Users, Map, Trophy, Swords, Crown, Target, Flag, Globe, ChevronRight, Loader2, Info, Star, Zap } from "lucide-react";
+import { Sword, Shield, Users, Map as MapIcon, Trophy, Swords, Crown, Target, Flag, Globe, ChevronRight, Loader2, Info, Star, Zap } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
@@ -347,7 +347,7 @@ export default function WarGamePage() {
               <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
                 <TabsList>
                   <TabsTrigger value="overview" data-testid="tab-overview">
-                    <Map className="h-4 w-4 mr-2" />
+                    <MapIcon className="h-4 w-4 mr-2" />
                     World Map
                   </TabsTrigger>
                   <TabsTrigger value="leaderboard" data-testid="tab-leaderboard">
@@ -521,7 +521,7 @@ export default function WarGamePage() {
                       ) : (
                         <Card>
                           <CardContent className="pt-6 text-center text-muted-foreground">
-                            <Map className="h-12 w-12 mx-auto mb-4 opacity-50" />
+                            <MapIcon className="h-12 w-12 mx-auto mb-4 opacity-50" />
                             <p>Select a territory on the map to view details and take actions</p>
                           </CardContent>
                         </Card>
