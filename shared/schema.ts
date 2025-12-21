@@ -1569,7 +1569,7 @@ export type InsertMeetingAttendeeFeedback = z.infer<typeof insertMeetingAttendee
 
 // AI Assistant Enums
 export const knowledgeScopeEnum = pgEnum("knowledge_scope", ["company", "team", "private"]);
-export const knowledgeTypeEnum = pgEnum("knowledge_type", ["faq", "document"]);
+export const knowledgeTypeEnum = pgEnum("knowledge_type", ["faq", "document", "training"]);
 
 // Vision Map Enums
 export const visionPeriodLabelEnum = pgEnum("vision_period_label", ["today", "y1", "y2", "y3"]);

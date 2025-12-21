@@ -6030,6 +6030,17 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Get all users in the current user's company (for owner selection dropdowns)
+  app.get("/api/company-users", requireAuth, async (req, res, next) => {
+    try {
+      const companyId = req.user!.companyId;
+      const users = await storage.getCompanyUsers(companyId);
+      res.json(users);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   app.get("/api/teams/:teamId/milestones", requireAuth, async (req, res, next) => {
     try {
       const { teamId } = req.params;

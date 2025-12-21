@@ -32,17 +32,20 @@ import {
   Eye,
   RefreshCw,
   History,
-  RotateCcw
+  RotateCcw,
+  GraduationCap
 } from "lucide-react";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import type { AIKnowledgeItem, AIKnowledgeItemVersion } from "@shared/schema";
+import type { AIKnowledgeItem, AIKnowledgeItemVersion, User } from "@shared/schema";
+import { User as UserIcon } from "lucide-react";
 
 interface KnowledgeFormData {
   title: string;
   content: string;
-  type: "faq" | "document";
+  type: "faq" | "document" | "training";
   teamIds: string[];
   scope: "company" | "team" | "private";
+  ownerId: string;
 }
 
 export default function KnowledgeBasePage() {
@@ -62,7 +65,8 @@ export default function KnowledgeBasePage() {
     content: "",
     type: "faq",
     teamIds: [],
-    scope: "company"
+    scope: "company",
+    ownerId: ""
   });
   
   // Extended type for items with team associations and analytics
@@ -71,7 +75,17 @@ export default function KnowledgeBasePage() {
     viewCount?: number;
     updateCount?: number;
     lastViewedAt?: string | Date | null;
+    ownerId?: string | null;
   }
+  
+  // Fetch company users for owner selection
+  const { data: companyUsers = [] } = useQuery<Array<{ id: string; name: string; username: string }>>({
+    queryKey: ["/api/company-users"],
+    queryFn: async () => {
+      const res = await apiRequest("GET", "/api/company-users");
+      return await res.json();
+    },
+  });
   
   // Fetch knowledge items based on scope (with team associations)
   const { data: knowledgeItems, isLoading: itemsLoading } = useQuery<AIKnowledgeItemWithTeams[]>({
@@ -106,7 +120,7 @@ export default function KnowledgeBasePage() {
       queryClient.invalidateQueries({ queryKey: ["/api/ai/knowledge"] });
       setIsAddDialogOpen(false);
       setEditingItem(null);
-      setFormData({ title: "", content: "", type: "faq", teamIds: [], scope: "company" });
+      setFormData({ title: "", content: "", type: "faq", teamIds: [], scope: "company", ownerId: user?.id || "" });
       toast({
         title: editingItem ? "Item updated" : "Item created",
         description: editingItem ? "Knowledge item has been updated." : "New knowledge item has been added.",
@@ -199,21 +213,23 @@ export default function KnowledgeBasePage() {
     // Use formData.scope for both create and edit
     const scope = editingItem ? formData.scope : activeTab;
     
-    // Prepare the item data with teamIds
+    // Prepare the item data with teamIds and ownerId
     const item = {
       title: formData.title,
       content: formData.content,
       type: formData.type,
       scope: scope,
       teamIds: scope === "team" ? formData.teamIds : undefined,
+      ownerId: formData.ownerId || user?.id,
     };
     
-    // When editing, include scope and teamIds in updates
+    // When editing, include scope, teamIds, and ownerId in updates
     const updateData = editingItem ? {
       title: formData.title,
       content: formData.content,
       scope: formData.scope,
       teamIds: formData.scope === "team" ? formData.teamIds : undefined,
+      ownerId: formData.ownerId,
     } : item;
     
     saveKnowledgeItemMutation.mutate({
@@ -230,9 +246,10 @@ export default function KnowledgeBasePage() {
     setFormData({
       title: item.title,
       content: item.content,
-      type: item.type as "faq" | "document",
+      type: item.type as "faq" | "document" | "training",
       teamIds: item.teamIds || [],
       scope: item.scope as "company" | "team" | "private",
+      ownerId: item.ownerId || "",
     });
     setIsAddDialogOpen(true);
   };
@@ -273,6 +290,13 @@ export default function KnowledgeBasePage() {
   const getTeamName = (teamId: string): string => {
     const team = teams?.find((t: any) => t.id === teamId);
     return team?.name || 'Unknown Team';
+  };
+  
+  // Helper function to get owner name from owner ID
+  const getOwnerName = (ownerId: string | null | undefined): string => {
+    if (!ownerId) return 'Unassigned';
+    const owner = companyUsers.find((u) => u.id === ownerId);
+    return owner?.name || 'Unknown User';
   };
   
   function renderKnowledgeItems(scope: string): JSX.Element {
@@ -328,6 +352,8 @@ export default function KnowledgeBasePage() {
                 <div className="flex items-center gap-2 mb-1 flex-wrap">
                   {item.type === "faq" ? (
                     <HelpCircle className="h-4 w-4 text-muted-foreground" />
+                  ) : item.type === "training" ? (
+                    <GraduationCap className="h-4 w-4 text-muted-foreground" />
                   ) : (
                     <FileText className="h-4 w-4 text-muted-foreground" />
                   )}
@@ -381,6 +407,16 @@ export default function KnowledgeBasePage() {
                       ))}
                     </div>
                   )}
+                  
+                  {/* Owner badge */}
+                  <Badge 
+                    variant="outline" 
+                    className="text-xs bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-700 text-amber-700 dark:text-amber-300"
+                    data-testid={`badge-owner-${item.id}`}
+                  >
+                    <UserIcon className="h-3 w-3 mr-1" />
+                    Owner: {getOwnerName(item.ownerId)}
+                  </Badge>
                 </div>
               </div>
               <div className="flex items-center gap-1">
@@ -475,7 +511,7 @@ export default function KnowledgeBasePage() {
                 <Button
                   onClick={() => {
                     setEditingItem(null);
-                    setFormData({ title: "", content: "", type: "faq", teamIds: knowledgeTeamId ? [knowledgeTeamId] : [], scope: activeTab });
+                    setFormData({ title: "", content: "", type: "faq", teamIds: knowledgeTeamId ? [knowledgeTeamId] : [], scope: activeTab, ownerId: user?.id || "" });
                   }}
                   data-testid="button-add-knowledge"
                 >
@@ -498,7 +534,7 @@ export default function KnowledgeBasePage() {
                       <Label htmlFor="type">Type</Label>
                       <Select
                         value={formData.type}
-                        onValueChange={(value: "faq" | "document") =>
+                        onValueChange={(value: "faq" | "document" | "training") =>
                           setFormData({ ...formData, type: value })
                         }
                         disabled={!!editingItem}
@@ -517,6 +553,12 @@ export default function KnowledgeBasePage() {
                             <div className="flex items-center gap-2">
                               <FileText className="h-4 w-4" />
                               Document
+                            </div>
+                          </SelectItem>
+                          <SelectItem value="training">
+                            <div className="flex items-center gap-2">
+                              <GraduationCap className="h-4 w-4" />
+                              Training
                             </div>
                           </SelectItem>
                         </SelectContent>
@@ -627,6 +669,29 @@ export default function KnowledgeBasePage() {
                       )}
                     </div>
                   )}
+                  
+                  {/* Owner Selection */}
+                  <div className="grid gap-2">
+                    <Label htmlFor="owner">Owner</Label>
+                    <Select
+                      value={formData.ownerId}
+                      onValueChange={(value) => setFormData({ ...formData, ownerId: value })}
+                    >
+                      <SelectTrigger id="owner" data-testid="select-knowledge-owner">
+                        <SelectValue placeholder="Select an owner..." />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {companyUsers.map((u: User) => (
+                          <SelectItem key={u.id} value={u.id}>
+                            <div className="flex items-center gap-2">
+                              <UserIcon className="h-4 w-4" />
+                              {u.name}
+                            </div>
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
                 </div>
                 <DialogFooter>
                   <Button
