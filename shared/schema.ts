@@ -1574,6 +1574,19 @@ export const knowledgeTypeEnum = pgEnum("knowledge_type", ["faq", "document"]);
 // Vision Map Enums
 export const visionPeriodLabelEnum = pgEnum("vision_period_label", ["today", "y1", "y2", "y3"]);
 
+// Knowledge Collections table
+export const knowledgeCollections = pgTable("knowledge_collections", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  name: text("name").notNull(),
+  description: text("description"),
+  coverImage: text("cover_image"), // URL or path to cover image
+  companyId: varchar("company_id").references(() => companies.id).notNull(),
+  createdBy: varchar("created_by").references(() => users.id).notNull(),
+  isDeleted: boolean("is_deleted").default(false), // soft delete for trash
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
 // AI Knowledge Items table
 export const aiKnowledgeItems = pgTable("ai_knowledge_items", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -1584,6 +1597,7 @@ export const aiKnowledgeItems = pgTable("ai_knowledge_items", {
   companyId: varchar("company_id").references(() => companies.id),
   teamId: varchar("team_id").references(() => teams.id), // nullable
   userId: varchar("user_id").references(() => users.id), // for private items
+  collectionId: varchar("collection_id").references(() => knowledgeCollections.id, { onDelete: 'set null' }), // optional collection
   embedding: text("embedding"), // for vector search later
   metadata: json("metadata"), // for additional data
   createdAt: timestamp("created_at").defaultNow(),
@@ -1742,6 +1756,22 @@ export const walletPassRegistrations = pgTable("wallet_pass_registrations", {
 }, (table) => ({
   uniqueDevicePass: unique().on(table.deviceLibraryIdentifier, table.passTypeIdentifier, table.serialNumber),
 }));
+
+// Knowledge Collections schema and types
+export const insertKnowledgeCollectionSchema = createInsertSchema(knowledgeCollections).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+  isDeleted: true,
+});
+
+export type KnowledgeCollection = typeof knowledgeCollections.$inferSelect;
+export type InsertKnowledgeCollection = z.infer<typeof insertKnowledgeCollectionSchema>;
+
+// Extended type for collection with item count
+export type KnowledgeCollectionWithCount = KnowledgeCollection & {
+  itemCount: number;
+};
 
 // AI Knowledge Items schema and types
 export const insertAIKnowledgeItemSchema = createInsertSchema(aiKnowledgeItems).omit({
