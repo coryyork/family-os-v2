@@ -111,6 +111,182 @@ function getPlayerColor(index: number): string {
   return PLAYER_COLORS[index % PLAYER_COLORS.length];
 }
 
+const TERRITORY_LAYOUT: Record<string, { x: number; y: number; region: string }> = {
+  "northlands": { x: 400, y: 60, region: "north" },
+  "dragon-peaks": { x: 580, y: 100, region: "north" },
+  "mystic-isles": { x: 220, y: 100, region: "north" },
+  "eastern-shores": { x: 680, y: 220, region: "east" },
+  "western-mountains": { x: 120, y: 220, region: "west" },
+  "golden-valley": { x: 400, y: 200, region: "central" },
+  "central-kingdom": { x: 400, y: 340, region: "central" },
+  "jade-forest": { x: 180, y: 380, region: "west" },
+  "iron-coast": { x: 620, y: 380, region: "east" },
+  "southern-plains": { x: 400, y: 480, region: "south" },
+};
+
+const REGION_COLORS: Record<string, string> = {
+  north: "#4299E1",
+  east: "#48BB78",
+  west: "#ED8936",
+  central: "#9F7AEA",
+  south: "#F56565",
+};
+
+interface TerritoryMapProps {
+  territories: Territory[];
+  selectedTerritory: Territory | null;
+  onSelectTerritory: (territory: Territory) => void;
+  playerColorMap: Map<string, string>;
+}
+
+function TerritoryMap({ territories, selectedTerritory, onSelectTerritory, playerColorMap }: TerritoryMapProps) {
+  const getLayoutPosition = (territory: Territory, index: number) => {
+    const key = territory.name.toLowerCase().replace(/\s+/g, "-");
+    if (TERRITORY_LAYOUT[key]) {
+      return TERRITORY_LAYOUT[key];
+    }
+    const cols = 5;
+    const row = Math.floor(index / cols);
+    const col = index % cols;
+    const offsetX = row % 2 === 1 ? 80 : 0;
+    return { 
+      x: 100 + col * 160 + offsetX, 
+      y: 80 + row * 120,
+      region: "central"
+    };
+  };
+
+  return (
+    <div className="relative w-full aspect-[16/10] rounded-lg overflow-hidden border-2 border-slate-300 dark:border-slate-600 shadow-lg">
+      <svg viewBox="0 0 800 540" className="w-full h-full bg-gradient-to-b from-sky-200 via-sky-300 to-sky-400 dark:from-slate-800 dark:via-slate-700 dark:to-slate-600">
+        <defs>
+          <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+            <feDropShadow dx="2" dy="2" stdDeviation="3" floodOpacity="0.3"/>
+          </filter>
+          <filter id="glow-select">
+            <feGaussianBlur stdDeviation="4" result="blur"/>
+            <feMerge>
+              <feMergeNode in="blur"/>
+              <feMergeNode in="SourceGraphic"/>
+            </feMerge>
+          </filter>
+          <linearGradient id="oceanGradient" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stopColor="#7dd3fc"/>
+            <stop offset="100%" stopColor="#0ea5e9"/>
+          </linearGradient>
+        </defs>
+        
+        <rect x="0" y="0" width="800" height="540" fill="url(#oceanGradient)" className="dark:hidden"/>
+        <rect x="0" y="0" width="800" height="540" fill="#334155" className="hidden dark:block"/>
+        
+        {territories.map((territory, index) => {
+          const adj = territory.adjacentTerritoryIds || [];
+          const pos = getLayoutPosition(territory, index);
+          return adj.map(adjId => {
+            const adjIndex = territories.findIndex(t => t.id === adjId);
+            const adjTerritory = territories.find(t => t.id === adjId);
+            if (!adjTerritory || territory.id > adjId) return null;
+            const adjPos = getLayoutPosition(adjTerritory, adjIndex);
+            return (
+              <line
+                key={`line-${territory.id}-${adjId}`}
+                x1={pos.x}
+                y1={pos.y}
+                x2={adjPos.x}
+                y2={adjPos.y}
+                stroke="#475569"
+                strokeWidth="3"
+                strokeDasharray="6,6"
+                opacity="0.5"
+                className="dark:stroke-slate-500"
+              />
+            );
+          });
+        })}
+        
+        {territories.map((territory, index) => {
+          const pos = getLayoutPosition(territory, index);
+          const isSelected = selectedTerritory?.id === territory.id;
+          const ownerColor = territory.ownerId 
+            ? playerColorMap.get(territory.ownerId) || "#6B7280"
+            : REGION_COLORS[pos.region] || "#9CA3AF";
+          const hexSize = 55;
+          const hexPoints = Array.from({ length: 6 }, (_, i) => {
+            const angle = (Math.PI / 3) * i - Math.PI / 6;
+            return `${pos.x + hexSize * Math.cos(angle)},${pos.y + hexSize * Math.sin(angle)}`;
+          }).join(" ");
+          
+          return (
+            <g 
+              key={territory.id} 
+              filter={isSelected ? "url(#glow-select)" : "url(#shadow)"}
+              className="cursor-pointer"
+              onClick={() => onSelectTerritory(territory)}
+              data-testid={`territory-${territory.id}`}
+            >
+              <polygon
+                points={hexPoints}
+                fill={ownerColor}
+                stroke={isSelected ? "#FBBF24" : "#1e293b"}
+                strokeWidth={isSelected ? 4 : 2}
+                className="transition-all duration-200 hover:brightness-110"
+              />
+              
+              <circle
+                cx={pos.x}
+                cy={pos.y - 5}
+                r="20"
+                fill="#1e293b"
+                stroke="#fbbf24"
+                strokeWidth="2"
+              />
+              <text
+                x={pos.x}
+                y={pos.y - 2}
+                textAnchor="middle"
+                dominantBaseline="middle"
+                className="font-bold pointer-events-none select-none"
+                style={{ fontSize: '16px', fill: '#fbbf24' }}
+              >
+                {territory.defenseStrength || 0}
+              </text>
+              
+              <text
+                x={pos.x}
+                y={pos.y + 35}
+                textAnchor="middle"
+                dominantBaseline="middle"
+                className="font-semibold pointer-events-none select-none"
+                style={{ fontSize: '11px', fill: '#1e293b' }}
+              >
+                {territory.name.length > 14 ? territory.name.slice(0, 12) + "…" : territory.name}
+              </text>
+              
+              {territory.ownerId && (
+                <g>
+                  <circle cx={pos.x + 35} cy={pos.y - 30} r="8" fill="#1e293b" stroke={ownerColor} strokeWidth="2"/>
+                  <text x={pos.x + 35} y={pos.y - 28} textAnchor="middle" dominantBaseline="middle" style={{ fontSize: '10px', fill: '#fff' }}>⚑</text>
+                </g>
+              )}
+            </g>
+          );
+        })}
+        
+        <text x="400" y="25" textAnchor="middle" className="font-bold pointer-events-none select-none" style={{ fontSize: '18px', fill: '#1e293b' }}>
+          ⚔ WORLD AT WORK ⚔
+        </text>
+        
+        <g transform="translate(700, 490)">
+          <rect x="0" y="0" width="90" height="45" rx="4" fill="rgba(30,41,59,0.9)" stroke="#64748b"/>
+          <text x="45" y="14" textAnchor="middle" style={{ fontSize: '10px', fill: '#e2e8f0', fontWeight: 'bold' }}>LEGEND</text>
+          <circle cx="15" cy="32" r="6" fill="#9CA3AF"/>
+          <text x="28" y="35" style={{ fontSize: '9px', fill: '#e2e8f0' }}>Unclaimed</text>
+        </g>
+      </svg>
+    </div>
+  );
+}
+
 export default function WarGamePage() {
   const { user } = useAuth();
   const { toast } = useToast();
@@ -383,153 +559,12 @@ export default function WarGamePage() {
                           </CardDescription>
                         </CardHeader>
                         <CardContent>
-                          <div className="relative w-full aspect-[16/10] rounded-lg overflow-hidden border-4 border-amber-900/60 shadow-xl" style={{ background: 'linear-gradient(135deg, #d4c4a8 0%, #e8dcc4 50%, #c9b896 100%)' }}>
-                            <div className="absolute inset-0 opacity-20" style={{ backgroundImage: 'url("data:image/svg+xml,%3Csvg width=\'100\' height=\'100\' xmlns=\'http://www.w3.org/2000/svg\'%3E%3Cpath d=\'M0 0h100v100H0z\' fill=\'none\'/%3E%3Cpath d=\'M0 50h100M50 0v100\' stroke=\'%23000\' stroke-width=\'.5\' opacity=\'.1\'/%3E%3C/svg%3E")', backgroundSize: '20px 20px' }} />
-                            <svg viewBox="0 0 800 500" className="w-full h-full" style={{ filter: 'drop-shadow(2px 2px 4px rgba(0,0,0,0.3))' }}>
-                              <defs>
-                                <filter id="glow">
-                                  <feGaussianBlur stdDeviation="2" result="coloredBlur"/>
-                                  <feMerge>
-                                    <feMergeNode in="coloredBlur"/>
-                                    <feMergeNode in="SourceGraphic"/>
-                                  </feMerge>
-                                </filter>
-                                <pattern id="water" patternUnits="userSpaceOnUse" width="60" height="60">
-                                  <rect width="60" height="60" fill="#4a90a4"/>
-                                  <path d="M0 30 Q15 25 30 30 Q45 35 60 30" stroke="#5da3b8" strokeWidth="2" fill="none" opacity="0.5"/>
-                                  <path d="M0 45 Q15 40 30 45 Q45 50 60 45" stroke="#5da3b8" strokeWidth="2" fill="none" opacity="0.3"/>
-                                </pattern>
-                                <linearGradient id="landGradient" x1="0%" y1="0%" x2="100%" y2="100%">
-                                  <stop offset="0%" stopColor="#8B7355"/>
-                                  <stop offset="100%" stopColor="#6B5344"/>
-                                </linearGradient>
-                              </defs>
-                              
-                              <rect x="0" y="0" width="800" height="500" fill="url(#water)" />
-                              
-                              {mapData?.territories.map((territory) => {
-                                const adj = territory.adjacentTerritoryIds || [];
-                                return adj.map(adjId => {
-                                  const adjTerritory = mapData.territories.find(t => t.id === adjId);
-                                  if (!adjTerritory || territory.id > adjId) return null;
-                                  const x1 = territory.mapX * 8;
-                                  const y1 = territory.mapY * 5;
-                                  const x2 = adjTerritory.mapX * 8;
-                                  const y2 = adjTerritory.mapY * 5;
-                                  return (
-                                    <line
-                                      key={`${territory.id}-${adjId}`}
-                                      x1={x1}
-                                      y1={y1}
-                                      x2={x2}
-                                      y2={y2}
-                                      stroke="#5C4033"
-                                      strokeWidth="3"
-                                      strokeDasharray="8,4"
-                                      opacity="0.6"
-                                    />
-                                  );
-                                });
-                              })}
-                              
-                              {mapData?.territories.map((territory, index) => {
-                                const ownerColor = territory.ownerId 
-                                  ? playerColorMap.get(territory.ownerId) || "#6B7280"
-                                  : "#A3BE8C";
-                                const isSelected = selectedTerritory?.id === territory.id;
-                                const x = territory.mapX * 8;
-                                const y = territory.mapY * 5;
-                                const size = 35 + territory.baseValue * 8;
-                                
-                                const shapes = [
-                                  `M${x-size*0.8} ${y-size*0.3} L${x-size*0.5} ${y-size*0.8} L${x+size*0.3} ${y-size*0.7} L${x+size*0.8} ${y-size*0.2} L${x+size*0.6} ${y+size*0.5} L${x+size*0.1} ${y+size*0.8} L${x-size*0.6} ${y+size*0.6} Z`,
-                                  `M${x-size*0.7} ${y} L${x-size*0.4} ${y-size*0.7} L${x+size*0.5} ${y-size*0.6} L${x+size*0.7} ${y+size*0.1} L${x+size*0.3} ${y+size*0.7} L${x-size*0.5} ${y+size*0.5} Z`,
-                                  `M${x} ${y-size*0.8} L${x+size*0.7} ${y-size*0.3} L${x+size*0.6} ${y+size*0.4} L${x} ${y+size*0.7} L${x-size*0.7} ${y+size*0.3} L${x-size*0.6} ${y-size*0.4} Z`,
-                                  `M${x-size*0.6} ${y-size*0.5} L${x+size*0.2} ${y-size*0.8} L${x+size*0.8} ${y-size*0.1} L${x+size*0.5} ${y+size*0.6} L${x-size*0.3} ${y+size*0.7} L${x-size*0.8} ${y+size*0.2} Z`,
-                                  `M${x-size*0.5} ${y-size*0.6} L${x+size*0.4} ${y-size*0.7} L${x+size*0.7} ${y} L${x+size*0.4} ${y+size*0.6} L${x-size*0.4} ${y+size*0.7} L${x-size*0.7} ${y} Z`,
-                                ];
-                                const shapePath = shapes[index % shapes.length];
-                                
-                                return (
-                                  <g key={territory.id} filter={isSelected ? "url(#glow)" : undefined}>
-                                    <path
-                                      d={shapePath}
-                                      fill={ownerColor}
-                                      stroke={isSelected ? "#FFD700" : "#3D2817"}
-                                      strokeWidth={isSelected ? 4 : 2}
-                                      className="cursor-pointer transition-all duration-200 hover:brightness-110"
-                                      style={{ filter: 'drop-shadow(2px 2px 2px rgba(0,0,0,0.4))' }}
-                                      onClick={() => setSelectedTerritory(territory)}
-                                      data-testid={`territory-${territory.id}`}
-                                    />
-                                    
-                                    <circle
-                                      cx={x}
-                                      cy={y}
-                                      r="18"
-                                      fill="#2D1F14"
-                                      stroke="#8B7355"
-                                      strokeWidth="2"
-                                      className="pointer-events-none"
-                                    />
-                                    <text
-                                      x={x}
-                                      y={y + 1}
-                                      textAnchor="middle"
-                                      dominantBaseline="middle"
-                                      className="font-bold pointer-events-none"
-                                      style={{ fontSize: '14px', fill: '#FFD700' }}
-                                    >
-                                      {territory.defenseStrength || "0"}
-                                    </text>
-                                    
-                                    <rect
-                                      x={x - 40}
-                                      y={y + size * 0.5 + 5}
-                                      width="80"
-                                      height="18"
-                                      rx="3"
-                                      fill="rgba(45, 31, 20, 0.85)"
-                                      className="pointer-events-none"
-                                    />
-                                    <text
-                                      x={x}
-                                      y={y + size * 0.5 + 16}
-                                      textAnchor="middle"
-                                      dominantBaseline="middle"
-                                      className="pointer-events-none font-semibold"
-                                      style={{ fontSize: '10px', fill: '#E8DCC4' }}
-                                    >
-                                      {territory.name.length > 12 ? territory.name.slice(0, 11) + "…" : territory.name}
-                                    </text>
-                                    
-                                    {territory.ownerId && (
-                                      <g className="pointer-events-none">
-                                        <circle cx={x + size * 0.5} cy={y - size * 0.4} r="10" fill="#2D1F14" stroke={ownerColor} strokeWidth="2"/>
-                                        <path 
-                                          d={`M${x + size * 0.5 - 3} ${y - size * 0.4 - 6} L${x + size * 0.5 + 5} ${y - size * 0.4 - 3} L${x + size * 0.5 - 3} ${y - size * 0.4} L${x + size * 0.5 - 3} ${y - size * 0.4 + 6}`}
-                                          fill={ownerColor}
-                                          stroke="#2D1F14"
-                                          strokeWidth="1"
-                                        />
-                                      </g>
-                                    )}
-                                  </g>
-                                );
-                              })}
-                              
-                              <text x="400" y="30" textAnchor="middle" style={{ fontSize: '20px', fill: '#3D2817', fontWeight: 'bold', fontFamily: 'serif' }}>
-                                ⚔ WORLD AT WORK ⚔
-                              </text>
-                              
-                              <g transform="translate(720, 450)">
-                                <rect x="0" y="0" width="70" height="40" rx="3" fill="rgba(45, 31, 20, 0.9)" stroke="#8B7355" strokeWidth="1"/>
-                                <text x="35" y="15" textAnchor="middle" style={{ fontSize: '8px', fill: '#E8DCC4' }}>LEGEND</text>
-                                <circle cx="15" cy="30" r="5" fill="#A3BE8C"/>
-                                <text x="25" y="33" style={{ fontSize: '7px', fill: '#E8DCC4' }}>Unclaimed</text>
-                              </g>
-                            </svg>
-                          </div>
+                          <TerritoryMap 
+                            territories={mapData?.territories || []}
+                            selectedTerritory={selectedTerritory}
+                            onSelectTerritory={setSelectedTerritory}
+                            playerColorMap={playerColorMap}
+                          />
                         </CardContent>
                       </Card>
                     </div>
