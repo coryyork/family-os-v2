@@ -27,7 +27,7 @@ import {
   type InsertWarGameResourceAward,
 } from "@shared/schema";
 import { eq, and, desc, asc, isNull, sql, inArray } from "drizzle-orm";
-import { getOrGenerateTerritories } from "./war-game-land-generator";
+import { TERRITORIES, CONTINENTS } from "@shared/war-game-map-config";
 
 // =============================================
 // CONFIGURATION CONSTANTS
@@ -191,84 +191,73 @@ export async function getOrCreateAnnualSeason(companyId: string, year: number) {
 }
 
 // =============================================
-// TERRITORY INITIALIZATION (Dynamic Generation)
+// TERRITORY INITIALIZATION
 // =============================================
 
-export async function initializeTerritoriesForCompany(
-  companyId: string,
-  userCount: number = 10
-): Promise<WarGameTerritory[]> {
-  // Use the dynamic territory generator that scales with user count
-  // Minimum 10 territories, adds more as users join
-  const territories = await getOrGenerateTerritories(companyId, userCount);
-  
-  // Sync ownership records for current season if it exists
-  await syncTerritoryOwnerships(companyId, territories);
-  
-  return territories;
-}
-
-// Ensure all territories have ownership records for the current season
-async function syncTerritoryOwnerships(companyId: string, territories: WarGameTerritory[]) {
-  const { year, quarter } = getCurrentQuarter();
-  
-  // Check if season exists
-  const [existingSeason] = await db
+export async function initializeTerritoriesForCompany(companyId: string): Promise<WarGameTerritory[]> {
+  // Check if territories already exist
+  const existing = await db
     .select()
-    .from(warGameSeasons)
-    .where(
-      and(
-        eq(warGameSeasons.companyId, companyId),
-        eq(warGameSeasons.year, year),
-        eq(warGameSeasons.quarter, quarter)
-      )
-    );
+    .from(warGameTerritories)
+    .where(eq(warGameTerritories.companyId, companyId));
   
-  if (!existingSeason) {
-    // No season yet, ownerships will be created when season is created
-    return;
-  }
-  
-  // Get existing ownership records for this season
-  const existingOwnerships = await db
-    .select({ territoryId: warGameTerritoryOwnership.territoryId })
-    .from(warGameTerritoryOwnership)
-    .where(eq(warGameTerritoryOwnership.seasonId, existingSeason.id));
-  
-  const existingTerritoryIds = new Set(existingOwnerships.map(o => o.territoryId));
-  
-  // Create ownership records for any territories that don't have them
-  for (const territory of territories) {
-    if (!existingTerritoryIds.has(territory.id)) {
-      await db
-        .insert(warGameTerritoryOwnership)
-        .values({
-          seasonId: existingSeason.id,
-          territoryId: territory.id,
-          ownerId: null,
-          defenseStrength: 0,
-        })
-        .onConflictDoNothing();
+  // If we have the old 10-territory setup, migrate to 150 territories
+  const expectedTerritoryCount = TERRITORIES.length;
+  if (existing.length > 0 && existing.length < expectedTerritoryCount) {
+    console.log(`🔄 Migrating territories from ${existing.length} to ${expectedTerritoryCount}...`);
+    
+    // Get territory IDs for batch delete
+    const territoryIds = existing.map(t => t.id);
+    
+    // Batch delete ownership records for these territories
+    if (territoryIds.length > 0) {
+      await db.delete(warGameTerritoryOwnership).where(inArray(warGameTerritoryOwnership.territoryId, territoryIds));
     }
+    
+    // Delete old territories
+    await db.delete(warGameTerritories).where(eq(warGameTerritories.companyId, companyId));
+    
+    console.log(`🗑️ Cleared old territories, creating new 150-territory map...`);
+  } else if (existing.length >= expectedTerritoryCount) {
+    return existing;
   }
   
-  // Clean up orphaned ownership records (territories that no longer exist)
-  const currentTerritoryIds = territories.map(t => t.id);
-  const orphanedOwnerships = existingOwnerships.filter(
-    o => !currentTerritoryIds.includes(o.territoryId)
-  );
+  // Create territories from config (150 territories across 6 continents)
+  const territories: WarGameTerritory[] = [];
   
-  if (orphanedOwnerships.length > 0) {
-    const orphanedIds = orphanedOwnerships.map(o => o.territoryId);
+  for (const t of TERRITORIES) {
+    const [newTerritory] = await db
+      .insert(warGameTerritories)
+      .values({
+        companyId,
+        name: t.name,
+        mapX: t.mapX,
+        mapY: t.mapY,
+        baseValue: t.baseValue,
+        adjacentTerritoryIds: [], // Will update after all created
+      })
+      .returning();
+    territories.push(newTerritory);
+  }
+  
+  // Update adjacencies using the config
+  for (const territory of territories) {
+    const configTerritory = TERRITORIES.find(t => t.name === territory.name);
+    if (!configTerritory) continue;
+    
+    const adjacentNames = configTerritory.adjacentTo || [];
+    const adjacentIds = territories
+      .filter(t => adjacentNames.includes(t.name))
+      .map(t => t.id);
+    
     await db
-      .delete(warGameTerritoryOwnership)
-      .where(
-        and(
-          eq(warGameTerritoryOwnership.seasonId, existingSeason.id),
-          inArray(warGameTerritoryOwnership.territoryId, orphanedIds)
-        )
-      );
+      .update(warGameTerritories)
+      .set({ adjacentTerritoryIds: adjacentIds })
+      .where(eq(warGameTerritories.id, territory.id));
   }
+  
+  console.log(`✅ Created ${territories.length} territories for war game`);
+  return territories;
 }
 
 // =============================================

@@ -3353,29 +3353,18 @@ export const warGameSeasons = pgTable("war_game_seasons", {
   completedAt: timestamp("completed_at"),
 });
 
-// Dynamic world map territories with polygon geometry
+// Fixed world map territories
 export const warGameTerritories = pgTable("war_game_territories", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   companyId: varchar("company_id").references(() => companies.id, { onDelete: "cascade" }).notNull(),
-  name: text("name").notNull(), // Default territory name (can be renamed when claimed)
-  // Adjacency: list of territory IDs this territory borders (shared borders)
+  name: text("name").notNull(),
+  // Adjacency: list of territory IDs this territory borders
   adjacentTerritoryIds: text("adjacent_territory_ids").array().default([]),
-  // SVG polygon path for rendering territory shape with shared borders
-  polygonPath: text("polygon_path"), // SVG path like "M10,20 L30,40 L50,20 Z"
-  // Polygon vertices as JSON array for calculations [{x, y}, ...]
-  polygonVertices: jsonb("polygon_vertices").$type<{x: number, y: number}[]>(),
-  // Center point of the territory for labels and UI
-  centerX: integer("center_x").default(50),
-  centerY: integer("center_y").default(50),
-  // Legacy position fields (for backwards compatibility)
+  // Visual position for map rendering (x, y as percentages 0-100)
   mapX: integer("map_x").default(50),
   mapY: integer("map_y").default(50),
   // Base troop production bonus for controlling this territory
   baseValue: integer("base_value").default(1),
-  // Is this territory currently revealed on the map?
-  isRevealed: boolean("is_revealed").default(true),
-  // Generation order for dynamic expansion (0 = initial, higher = added later)
-  generationOrder: integer("generation_order").default(0),
   createdAt: timestamp("created_at").defaultNow(),
 });
 

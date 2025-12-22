@@ -58,12 +58,6 @@ interface Territory {
   ownerId: string | null;
   ownerName: string | null;
   defenseStrength: number;
-  polygonPath?: string | null;
-  polygonVertices?: { x: number; y: number }[] | null;
-  centerX?: number | null;
-  centerY?: number | null;
-  generationOrder?: number | null;
-  isRevealed?: boolean;
 }
 
 interface LeaderboardEntry {
@@ -117,22 +111,56 @@ function getPlayerColor(index: number): string {
   return PLAYER_COLORS[index % PLAYER_COLORS.length];
 }
 
-// Dynamic territory colors based on generation order (creates visual clustering)
-function getTerritorySeedColor(index: number): string {
-  const colors = [
-    "#7FA87F", // Green
-    "#D4A574", // Gold
-    "#6B8CAE", // Blue
-    "#C97B84", // Pink
-    "#A67C52", // Brown
-    "#8B7BB8", // Purple
-    "#5DADE2", // Light Blue
-    "#F5B041", // Orange
-    "#58D68D", // Light Green
-    "#AF7AC5", // Lavender
-  ];
-  return colors[index % colors.length];
-}
+// Continent colors matching the Risk-style map
+const CONTINENT_COLORS: Record<string, string> = {
+  "Schataria": "#D4A574",  // Golden/Yellow
+  "Glacia": "#C97B84",     // Red/Pink
+  "Urza": "#6B8CAE",       // Blue
+  "Arillia": "#7FA87F",    // Green
+  "Arlas": "#A67C52",      // Brown
+  "Algos": "#8B7BB8",      // Purple
+};
+
+// Territory to continent mapping (shared with backend config)
+const TERRITORY_CONTINENTS: Record<string, string> = {
+  "Shalathra": "Schataria", "Northern Schataria": "Schataria", "Azealon": "Schataria", "Travaria": "Schataria",
+  "North Valoran": "Schataria", "South Valoran": "Schataria", "Wraithiles": "Schataria", "Terrafen": "Schataria",
+  "Kingdom of Sun": "Schataria", "Valdris": "Schataria", "Stormhold": "Schataria", "Goldmere": "Schataria",
+  "Brightwood": "Schataria", "Sunspire": "Schataria", "Harrowgate": "Schataria", "Emberfall": "Schataria",
+  "Dawnhaven": "Schataria", "Thornwich": "Schataria", "Mistral": "Schataria", "Irondale": "Schataria",
+  "Cresthaven": "Schataria", "Willowmere": "Schataria", "Ravencrest": "Schataria", "Shadowfen": "Schataria", "Oakshire": "Schataria",
+  
+  "White Tundra": "Glacia", "Glice": "Glacia", "Fridigia": "Glacia", "Drakeland": "Glacia", "Azissa": "Glacia",
+  "Ssizara": "Glacia", "Shajera": "Glacia", "Frostheim": "Glacia", "Coldreach": "Glacia", "Icewind": "Glacia",
+  "Snowpeak": "Glacia", "Winterholt": "Glacia", "Glacierfall": "Glacia", "Blizzardkeep": "Glacia", "Rimeheart": "Glacia",
+  "Frostmourne": "Glacia", "Northwatch": "Glacia", "Icecrown": "Glacia", "Permafrost": "Glacia", "Avalanche": "Glacia",
+  "Crystalvale": "Glacia", "Tundraheim": "Glacia", "Sleethollow": "Glacia", "Chillfang": "Glacia", "Borealon": "Glacia",
+  
+  "Uria": "Urza", "Lunador": "Urza", "Veylor": "Urza", "Central Urza": "Urza", "Eastern Urza": "Urza",
+  "Solador": "Urza", "Glendara": "Urza", "Starveil": "Urza", "Moonhaven": "Urza", "Twilight": "Urza",
+  "Duskhollow": "Urza", "Nightfall": "Urza", "Starfall": "Urza", "Eclipsia": "Urza", "Celestia": "Urza",
+  "Nebulith": "Urza", "Astralis": "Urza", "Cosmora": "Urza", "Voidreach": "Urza", "Stellarion": "Urza",
+  "Lunafall": "Urza", "Skyreach": "Urza", "Northstar": "Urza", "Horizon": "Urza", "Dawnbreak": "Urza",
+  
+  "Myridia": "Arillia", "Dreadmarch": "Arillia", "Inghal": "Arillia", "Western Arillia": "Arillia",
+  "Southern Arillia": "Arillia", "Druhm": "Arillia", "Aroya": "Arillia", "Azure Kingdom": "Arillia",
+  "Verdantia": "Arillia", "Emeraldale": "Arillia", "Fernhollow": "Arillia", "Mosswick": "Arillia",
+  "Ivywood": "Arillia", "Leafshade": "Arillia", "Bramblewood": "Arillia", "Vineridge": "Arillia",
+  "Thorngate": "Arillia", "Willowdale": "Arillia", "Greenholm": "Arillia", "Sylvana": "Arillia",
+  "Groveheart": "Arillia", "Timberland": "Arillia", "Fernwick": "Arillia", "Deeproot": "Arillia", "Canopyreach": "Arillia",
+  
+  "Northern Arlas": "Arlas", "Hagros": "Arlas", "Arlas Barrens": "Arlas", "Agashar": "Arlas", "Zeish": "Arlas",
+  "Southern Arlas": "Arlas", "Dustholm": "Arlas", "Sandriff": "Arlas", "Dunewatch": "Arlas", "Scorchland": "Arlas",
+  "Emberstone": "Arlas", "Sunscorch": "Arlas", "Oasisdale": "Arlas", "Drymouth": "Arlas", "Sandstorm": "Arlas",
+  "Mirage": "Arlas", "Wasteland": "Arlas", "Ashfall": "Arlas", "Cragmoor": "Arlas", "Thornbarren": "Arlas",
+  "Sunhaven": "Arlas", "Ridgefall": "Arlas", "Dustwind": "Arlas", "Barrensgate": "Arlas", "Copperhold": "Arlas",
+  
+  "Boria": "Algos", "Eastern Algos": "Algos", "Western Algos": "Algos", "Voidheart": "Algos", "Shadowmere": "Algos",
+  "Darkhollow": "Algos", "Netherstorm": "Algos", "Grimreach": "Algos", "Duskland": "Algos", "Obsidian": "Algos",
+  "Nightmare": "Algos", "Abyssal": "Algos", "Phantom": "Algos", "Wraithland": "Algos", "Spectra": "Algos",
+  "Gloomhaven": "Algos", "Torment": "Algos", "Despair": "Algos", "Ashenmoor": "Algos", "Soulrend": "Algos",
+  "Hexwood": "Algos", "Cursefall": "Algos", "Blightmoor": "Algos", "Witchwood": "Algos", "Malefic": "Algos",
+};
 
 interface TerritoryMapProps {
   territories: Territory[];
@@ -144,36 +172,30 @@ interface TerritoryMapProps {
 function TerritoryMap({ territories, selectedTerritory, onSelectTerritory, playerColorMap }: TerritoryMapProps) {
   const [hoveredTerritory, setHoveredTerritory] = useState<string | null>(null);
   
-  const getTerritorColor = (territory: Territory): string => {
-    if (territory.ownerId) {
-      return playerColorMap.get(territory.ownerId) || "#6B7280";
-    }
-    const order = territory.generationOrder || 0;
-    return getTerritorySeedColor(order);
+  const getContinentColor = (territoryName: string): string => {
+    const continent = TERRITORY_CONTINENTS[territoryName];
+    return continent ? CONTINENT_COLORS[continent] : "#9CA3AF";
   };
 
   return (
     <div className="relative w-full rounded-lg overflow-hidden shadow-xl" style={{ aspectRatio: '16/10' }}>
-      {/* Parchment background */}
       <div 
         className="absolute inset-0"
         style={{ 
           background: 'linear-gradient(135deg, #d4c4a8 0%, #e8dcc4 25%, #c9b896 50%, #d4c4a8 75%, #c0ad8a 100%)',
         }}
       />
-      {/* Subtle texture overlay */}
       <div 
-        className="absolute inset-0 opacity-20"
+        className="absolute inset-0 opacity-30"
         style={{
           backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='100'%3E%3Crect fill='none' width='100' height='100'/%3E%3Cpath d='M0 50 Q25 45 50 50 Q75 55 100 50' stroke='%23b8a07a' fill='none' opacity='0.3'/%3E%3C/svg%3E")`,
           backgroundSize: '150px 150px'
         }}
       />
-      
       <svg viewBox="0 0 1000 625" className="w-full h-full relative z-10">
         <defs>
           <filter id="territoryGlow" x="-50%" y="-50%" width="200%" height="200%">
-            <feGaussianBlur stdDeviation="2" result="blur"/>
+            <feGaussianBlur stdDeviation="3" result="blur"/>
             <feComposite in="SourceGraphic" in2="blur" operator="over"/>
           </filter>
           <filter id="selectedGlow">
@@ -186,137 +208,128 @@ function TerritoryMap({ territories, selectedTerritory, onSelectTerritory, playe
               <feMergeNode in="SourceGraphic"/>
             </feMerge>
           </filter>
-          <filter id="landShadow">
-            <feDropShadow dx="2" dy="2" stdDeviation="3" floodOpacity="0.3"/>
-          </filter>
         </defs>
         
-        {/* Ocean background */}
-        <rect x="0" y="0" width="1000" height="625" fill="#5b8da8" opacity="0.7"/>
+        <rect x="0" y="0" width="1000" height="625" fill="#6b9db8" opacity="0.6"/>
         
-        {/* Ocean labels */}
-        <text x="120" y="80" style={{ fontSize: '12px', fill: '#3d5a6e', fontStyle: 'italic', opacity: 0.7 }}>Northern Sea</text>
-        <text x="800" y="100" style={{ fontSize: '12px', fill: '#3d5a6e', fontStyle: 'italic', opacity: 0.7 }}>Eastern Waters</text>
-        <text x="100" y="550" style={{ fontSize: '12px', fill: '#3d5a6e', fontStyle: 'italic', opacity: 0.7 }}>Southern Ocean</text>
-        <text x="500" y="600" style={{ fontSize: '11px', fill: '#3d5a6e', fontStyle: 'italic', opacity: 0.7 }}>The Great Deep</text>
+        <text x="150" y="50" style={{ fontSize: '14px', fill: '#5c4a3a', fontStyle: 'italic', opacity: 0.6 }}>Sea of Winter</text>
+        <text x="500" y="320" style={{ fontSize: '14px', fill: '#5c4a3a', fontStyle: 'italic', opacity: 0.6 }}>Arynn Ocean</text>
+        <text x="850" y="150" style={{ fontSize: '12px', fill: '#5c4a3a', fontStyle: 'italic', opacity: 0.6 }}>Sizarian Sea</text>
+        <text x="880" y="400" style={{ fontSize: '12px', fill: '#5c4a3a', fontStyle: 'italic', opacity: 0.6 }}>Arilean Sea</text>
         
-        {/* Render territories with polygon paths */}
         {territories.map((territory) => {
+          const adj = territory.adjacentTerritoryIds || [];
+          const x1 = territory.mapX * 10;
+          const y1 = territory.mapY * 6.25;
+          return adj.map(adjId => {
+            const adjTerritory = territories.find(t => t.id === adjId);
+            if (!adjTerritory || territory.id > adjId) return null;
+            const x2 = adjTerritory.mapX * 10;
+            const y2 = adjTerritory.mapY * 6.25;
+            const isCrossContinentConnection = 
+              TERRITORY_CONTINENTS[territory.name] !== TERRITORY_CONTINENTS[adjTerritory.name];
+            if (!isCrossContinentConnection) return null;
+            return (
+              <line
+                key={`conn-${territory.id}-${adjId}`}
+                x1={x1} y1={y1} x2={x2} y2={y2}
+                stroke="#5c4a3a"
+                strokeWidth="2"
+                strokeDasharray="6,4"
+                opacity="0.5"
+              />
+            );
+          });
+        })}
+        
+        {territories.map((territory) => {
+          const x = territory.mapX * 10;
+          const y = territory.mapY * 6.25;
           const isSelected = selectedTerritory?.id === territory.id;
           const isHovered = hoveredTerritory === territory.id;
-          const baseColor = getTerritorColor(territory);
-          const centerX = territory.centerX || territory.mapX * 10;
-          const centerY = territory.centerY || territory.mapY * 6.25;
-          const polygonPath = territory.polygonPath;
+          const baseColor = territory.ownerId 
+            ? playerColorMap.get(territory.ownerId) || "#6B7280"
+            : getContinentColor(territory.name);
+          
+          const size = 28 + (territory.baseValue || 1) * 4;
+          const points: string[] = [];
+          const numSides = 6 + Math.floor(Math.random() * 3);
+          for (let i = 0; i < numSides; i++) {
+            const angle = (2 * Math.PI * i) / numSides + (territory.mapX % 10) * 0.1;
+            const variance = 0.8 + ((territory.mapY + i) % 5) * 0.08;
+            const px = x + size * variance * Math.cos(angle);
+            const py = y + size * variance * Math.sin(angle);
+            points.push(`${px},${py}`);
+          }
           
           return (
             <g 
               key={territory.id}
-              filter={isSelected ? "url(#selectedGlow)" : "url(#landShadow)"}
+              filter={isSelected ? "url(#selectedGlow)" : undefined}
               className="cursor-pointer"
               onClick={() => onSelectTerritory(territory)}
               onMouseEnter={() => setHoveredTerritory(territory.id)}
               onMouseLeave={() => setHoveredTerritory(null)}
               data-testid={`territory-${territory.id}`}
             >
-              {/* Territory shape - use stored polygon path or fallback */}
-              {polygonPath ? (
-                <path
-                  d={polygonPath}
-                  fill={baseColor}
-                  stroke={isSelected ? "#FFD700" : "#2a1f14"}
-                  strokeWidth={isSelected ? 3 : 1.5}
-                  opacity={isHovered ? 1 : 0.9}
-                  style={{ 
-                    transition: 'all 0.15s ease',
-                    filter: isHovered ? 'brightness(1.1)' : 'none'
-                  }}
-                />
-              ) : (
-                <circle
-                  cx={centerX}
-                  cy={centerY}
-                  r={30}
-                  fill={baseColor}
-                  stroke={isSelected ? "#FFD700" : "#2a1f14"}
-                  strokeWidth={isSelected ? 3 : 1.5}
-                  opacity={isHovered ? 1 : 0.9}
-                />
-              )}
+              <polygon
+                points={points.join(" ")}
+                fill={baseColor}
+                stroke={isSelected ? "#FFD700" : "#3d2a1a"}
+                strokeWidth={isSelected ? 3 : 1.5}
+                opacity={isHovered ? 1 : 0.9}
+                style={{ 
+                  transition: 'all 0.15s ease',
+                  filter: isHovered ? 'brightness(1.15)' : 'none'
+                }}
+              />
               
-              {/* Troop count badge */}
               {(territory.defenseStrength || 0) > 0 && (
                 <>
-                  <circle cx={centerX} cy={centerY} r="14" fill="#1a1510" stroke="#d4af37" strokeWidth="2"/>
-                  <text x={centerX} y={centerY + 1} textAnchor="middle" dominantBaseline="middle" 
-                    style={{ fontSize: '11px', fill: '#ffd700', fontWeight: 'bold' }}>
+                  <circle cx={x} cy={y} r="12" fill="#2a1f14" stroke="#d4af37" strokeWidth="1.5"/>
+                  <text x={x} y={y + 1} textAnchor="middle" dominantBaseline="middle" 
+                    style={{ fontSize: '10px', fill: '#ffd700', fontWeight: 'bold' }}>
                     {territory.defenseStrength}
                   </text>
                 </>
               )}
               
-              {/* Territory name */}
-              <text 
-                x={centerX} 
-                y={centerY + ((territory.defenseStrength || 0) > 0 ? 22 : 5)} 
-                textAnchor="middle" 
-                dominantBaseline="middle"
-                style={{ 
-                  fontSize: '8px', 
-                  fill: '#1a1510', 
-                  fontWeight: '600',
-                  textShadow: '0 0 3px rgba(255,255,255,0.8)'
-                }}
-              >
-                {territory.name.length > 14 ? territory.name.slice(0, 12) + ".." : territory.name}
+              <text x={x} y={y + size * 0.7} textAnchor="middle" dominantBaseline="middle"
+                style={{ fontSize: '7px', fill: '#2a1f14', fontWeight: '600' }}>
+                {territory.name.length > 12 ? territory.name.slice(0, 10) + ".." : territory.name}
               </text>
-              
-              {/* Owner flag indicator */}
-              {territory.ownerId && (
-                <g transform={`translate(${centerX + 20}, ${centerY - 20})`}>
-                  <circle r="8" fill="#1a1510" stroke={baseColor} strokeWidth="2"/>
-                  <text x="0" y="1" textAnchor="middle" dominantBaseline="middle" 
-                    style={{ fontSize: '8px', fill: '#fff' }}>⚑</text>
-                </g>
-              )}
             </g>
           );
         })}
         
-        {/* Compass rose */}
-        <g transform="translate(920, 550)">
-          <circle cx="30" cy="30" r="28" fill="rgba(42, 31, 20, 0.8)" stroke="#8b7355" strokeWidth="2"/>
-          <path d="M30 8 L30 52 M8 30 L52 30" stroke="#c9b896" strokeWidth="1.5"/>
-          <path d="M30 8 L34 20 L30 14 L26 20 Z" fill="#d4af37"/> {/* North arrow */}
-          <text x="30" y="6" textAnchor="middle" style={{ fontSize: '9px', fill: '#d4af37', fontWeight: 'bold' }}>N</text>
-          <text x="30" y="60" textAnchor="middle" style={{ fontSize: '8px', fill: '#c9b896' }}>S</text>
-          <text x="58" y="33" style={{ fontSize: '8px', fill: '#c9b896' }}>E</text>
-          <text x="4" y="33" style={{ fontSize: '8px', fill: '#c9b896' }}>W</text>
+        <g transform="translate(20, 520)">
+          <rect x="0" y="0" width="180" height="95" rx="4" fill="rgba(42, 31, 20, 0.9)" stroke="#8b7355"/>
+          <text x="90" y="18" textAnchor="middle" style={{ fontSize: '11px', fill: '#e8dcc4', fontWeight: 'bold' }}>CONTINENTS</text>
+          {Object.entries(CONTINENT_COLORS).map(([name, color], i) => (
+            <g key={name} transform={`translate(${(i % 2) * 85 + 10}, ${Math.floor(i / 2) * 22 + 30})`}>
+              <rect x="0" y="0" width="75" height="18" rx="2" fill={color} stroke="#3d2a1a"/>
+              <text x="37" y="12" textAnchor="middle" style={{ fontSize: '8px', fill: '#2a1f14', fontWeight: 'bold' }}>
+                {name}
+              </text>
+            </g>
+          ))}
         </g>
         
-        {/* Title */}
-        <text x="500" y="28" textAnchor="middle" style={{ fontSize: '24px', fill: '#2a1f14', fontWeight: 'bold', fontFamily: 'serif' }}>
+        <g transform="translate(920, 550)">
+          <circle cx="30" cy="30" r="28" fill="none" stroke="#8b7355" strokeWidth="2"/>
+          <path d="M30 5 L30 55 M5 30 L55 30" stroke="#8b7355" strokeWidth="1.5"/>
+          <text x="30" y="2" textAnchor="middle" style={{ fontSize: '8px', fill: '#5c4a3a' }}>N</text>
+          <text x="30" y="64" textAnchor="middle" style={{ fontSize: '8px', fill: '#5c4a3a' }}>S</text>
+          <text x="60" y="33" style={{ fontSize: '8px', fill: '#5c4a3a' }}>E</text>
+          <text x="2" y="33" style={{ fontSize: '8px', fill: '#5c4a3a' }}>W</text>
+        </g>
+        
+        <text x="500" y="25" textAnchor="middle" style={{ fontSize: '22px', fill: '#3d2a1a', fontWeight: 'bold', fontFamily: 'serif' }}>
           ⚔ WORLD AT WORK ⚔
         </text>
-        
-        {/* Territory count */}
-        <text x="500" y="615" textAnchor="middle" style={{ fontSize: '11px', fill: '#3d5a6e', fontStyle: 'italic' }}>
-          {territories.length} Territories • Dynamic World
+        <text x="500" y="615" textAnchor="middle" style={{ fontSize: '10px', fill: '#5c4a3a', fontStyle: 'italic' }}>
+          {territories.length} Territories • 6 Continents
         </text>
-        
-        {/* Legend */}
-        <g transform="translate(20, 520)">
-          <rect x="0" y="0" width="130" height="70" rx="4" fill="rgba(42, 31, 20, 0.9)" stroke="#8b7355"/>
-          <text x="65" y="16" textAnchor="middle" style={{ fontSize: '10px', fill: '#e8dcc4', fontWeight: 'bold' }}>MAP LEGEND</text>
-          <g transform="translate(10, 28)">
-            <circle r="6" fill="#7FA87F" stroke="#2a1f14"/>
-            <text x="14" y="3" style={{ fontSize: '8px', fill: '#e8dcc4' }}>Unclaimed Land</text>
-          </g>
-          <g transform="translate(10, 48)">
-            <circle r="6" fill="#E74C3C" stroke="#2a1f14"/>
-            <text x="14" y="3" style={{ fontSize: '8px', fill: '#e8dcc4' }}>Player Territory</text>
-          </g>
-        </g>
       </svg>
     </div>
   );
