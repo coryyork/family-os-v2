@@ -162,6 +162,25 @@ export async function getOrCreateCurrentSeason(companyId: string): Promise<WarGa
   // Ensure annual season exists
   await getOrCreateAnnualSeason(companyId, year);
   
+  // Notify all company users about the new season
+  try {
+    const companyUsers = await storage.getCompanyUsers(companyId);
+    const quarterName = `Q${quarter} ${year}`;
+    
+    for (const user of companyUsers) {
+      await storage.createNotification({
+        userId: user.id,
+        type: "war_game_season_start",
+        title: "New War Game Season!",
+        message: `The ${quarterName} War Game season has begun! Claim territories and conquer the map.`,
+        relatedEntityId: newSeason.id,
+        relatedEntityType: "war_game_season",
+      });
+    }
+  } catch (e) {
+    console.error("Failed to create season start notifications:", e);
+  }
+  
   return newSeason;
 }
 
@@ -615,6 +634,26 @@ export async function awardResourcesFromTimeEntry(
     })
     .returning();
   
+  // Notify user of resource rewards (only if significant)
+  if (troopsToAward >= 5 || ordersToAward >= 1) {
+    try {
+      const rewardParts: string[] = [];
+      if (troopsToAward > 0) rewardParts.push(`+${troopsToAward} troops`);
+      if (ordersToAward > 0) rewardParts.push(`+${ordersToAward} orders`);
+      
+      await storage.createNotification({
+        userId,
+        type: "war_game_resources",
+        title: "War Game Resources Earned!",
+        message: `You earned ${rewardParts.join(" and ")} from your ${goalLevel}-level work.`,
+        relatedEntityId: award.id,
+        relatedEntityType: "war_game_award",
+      });
+    } catch (e) {
+      console.error("Failed to create resource notification:", e);
+    }
+  }
+  
   return award;
 }
 
@@ -849,7 +888,8 @@ async function processAttackOrder(
     order,
     sourceOwnership,
     targetOwnership,
-    attackingTroops
+    attackingTroops,
+    targetTerritory?.name || "Unknown Territory"
   );
   
   return { success: battleResult.attackerWon, message: battleResult.attackerWon ? "Victory!" : "Defeat", battleResult };
@@ -927,7 +967,8 @@ async function resolveCombat(
   order: WarGameOrder,
   sourceOwnership: WarGameTerritoryOwnership,
   targetOwnership: WarGameTerritoryOwnership,
-  attackingTroops: number
+  attackingTroops: number,
+  territoryName: string
 ): Promise<WarGameBattleResult> {
   const config = WAR_GAME_CONFIG.combat;
   let defenderTroops = targetOwnership.defenseStrength || 0;
@@ -1079,6 +1120,40 @@ async function resolveCombat(
       ? `Victory! Conquered territory with ${remainingAttackers} troops remaining`
       : `Defeat. Lost ${attackerLosses} troops, defender lost ${defenderLosses}`
   );
+  
+  // Notify attacker of battle result
+  try {
+    await storage.createNotification({
+      userId: order.userId,
+      type: "war_game_battle",
+      title: attackerWon ? "Victory in War Game!" : "Defeat in War Game",
+      message: attackerWon 
+        ? `You conquered ${territoryName}! Lost ${attackerLosses} troops, ${remainingAttackers} remain.`
+        : `Your attack on ${territoryName} failed. Lost ${attackerLosses} troops.`,
+      relatedEntityId: battleResult.id,
+      relatedEntityType: "war_game_battle",
+    });
+  } catch (e) {
+    console.error("Failed to create attacker battle notification:", e);
+  }
+  
+  // Notify defender of being attacked (if there was a defender)
+  if (targetOwnership.ownerId) {
+    try {
+      await storage.createNotification({
+        userId: targetOwnership.ownerId,
+        type: attackerWon ? "war_game_territory_lost" : "war_game_defended",
+        title: attackerWon ? "Territory Lost!" : "Defended Successfully!",
+        message: attackerWon
+          ? `Your territory ${territoryName} was conquered! You lost ${defenderLosses} troops.`
+          : `You defended ${territoryName}! Lost ${defenderLosses} troops, enemy lost ${attackerLosses}.`,
+        relatedEntityId: battleResult.id,
+        relatedEntityType: "war_game_battle",
+      });
+    } catch (e) {
+      console.error("Failed to create defender battle notification:", e);
+    }
+  }
   
   return battleResult;
 }
