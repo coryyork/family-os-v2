@@ -5939,6 +5939,41 @@ export function registerRoutes(app: Express): Server {
       });
       
       const timeEntry = await storage.createTimeEntry(validatedData);
+      
+      // Award war game resources for manual time entry
+      try {
+        const todo = await storage.getTodo(todoId);
+        if (todo) {
+          const team = await storage.getTeam(todo.teamId);
+          const companyId = team?.companyId || req.user!.companyId;
+          if (companyId) {
+            // Determine goal level based on todo's associated goal
+            let goalLevel: "company" | "team" | "personal" = "personal";
+            if (todo.goalId) {
+              const goal = await storage.getGoal(todo.goalId);
+              if (goal?.priority === "company") {
+                goalLevel = "company";
+              } else if (goal?.priority === "team") {
+                goalLevel = "team";
+              }
+            }
+            
+            // Award resources (durationSeconds converted to minutes)
+            const durationMins = Math.max(1, Math.ceil(durationSeconds / 60));
+            await warGameEngine.awardResourcesFromTimeEntry(
+              timeEntry.id,
+              req.user!.id,
+              companyId,
+              durationMins,
+              goalLevel
+            );
+          }
+        }
+      } catch (warGameError) {
+        console.error("Failed to award war game resources for manual entry:", warGameError);
+        // Don't fail the time entry if war game award fails
+      }
+      
       res.status(201).json(timeEntry);
     } catch (error) {
       next(error);
