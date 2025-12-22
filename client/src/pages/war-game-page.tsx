@@ -1379,8 +1379,9 @@ export default function WarGamePage() {
                 max={orderType === "reinforce" ? playerCountry?.troops : 
                      orderType === "move" ? Math.max(0, (selectedTerritory?.defenseStrength || 1) - 1) :
                      myTerritories.find(t => t.adjacentTerritoryIds?.includes(selectedTerritory?.id || "") || selectedTerritory?.adjacentTerritoryIds?.includes(t.id))?.defenseStrength || 1}
-                value={troopsCommitted}
-                onChange={(e) => setTroopsCommitted(parseInt(e.target.value) || 1)}
+                value={troopsCommitted === 0 ? "" : troopsCommitted}
+                onChange={(e) => setTroopsCommitted(e.target.value === "" ? 0 : parseInt(e.target.value) || 0)}
+                onBlur={(e) => { if (!e.target.value || parseInt(e.target.value) < 1) setTroopsCommitted(1); }}
                 data-testid="input-troops"
               />
               <p className="text-xs text-muted-foreground">
