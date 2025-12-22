@@ -410,7 +410,13 @@ export default function WarGamePage() {
       if (data.result?.success) {
         toast({ title: "Order Executed!", description: data.result.message });
       } else {
-        toast({ title: "Order Failed", description: data.result?.message || "Unknown error", variant: "destructive" });
+        const errorMsg = data.result?.message || "Unknown error";
+        const helpText = errorMsg.includes("Insufficient orders") 
+          ? " Track time on your work goals to earn more orders."
+          : errorMsg.includes("Insufficient troops")
+          ? " Earn more troops by tracking time on goals."
+          : "";
+        toast({ title: "Order Failed", description: errorMsg + helpText, variant: "destructive" });
       }
       queryClient.invalidateQueries({ queryKey: ["/api/war-game/map"] });
       queryClient.invalidateQueries({ queryKey: ["/api/war-game/player"] });
@@ -1099,12 +1105,15 @@ export default function WarGamePage() {
               </p>
             </div>
             
-            <div className="p-3 rounded-lg bg-muted">
+            <div className={`p-3 rounded-lg ${(playerCountry?.orders || 0) < 1 ? 'bg-red-100 dark:bg-red-900/30 border border-red-300 dark:border-red-700' : 'bg-muted'}`}>
               <p className="text-sm">
                 <span className="font-medium">Cost:</span> 1 Order
               </p>
-              <p className="text-xs text-muted-foreground">
-                You have {playerCountry?.orders || 0} orders available
+              <p className={`text-xs ${(playerCountry?.orders || 0) < 1 ? 'text-red-600 dark:text-red-400 font-medium' : 'text-muted-foreground'}`}>
+                {(playerCountry?.orders || 0) < 1 
+                  ? "⚠️ No orders available! Track time on goals to earn more."
+                  : `You have ${playerCountry?.orders || 0} orders available`
+                }
               </p>
             </div>
           </div>
