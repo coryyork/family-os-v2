@@ -250,6 +250,88 @@ const CoreIssueInput = memo(({
 
 CoreIssueInput.displayName = 'CoreIssueInput';
 
+// Custom comparison for DescriptionEditor - similar to other memoized inputs
+const areDescriptionEditorPropsEqual = (prevProps: any, nextProps: any) => {
+  return prevProps.issueId === nextProps.issueId &&
+    prevProps.onSave === nextProps.onSave &&
+    prevProps.onCancel === nextProps.onCancel &&
+    prevProps.isSaving === nextProps.isSaving;
+};
+
+// Memoized DescriptionEditor component to prevent focus loss while typing
+const DescriptionEditor = memo(({ 
+  issueId,
+  initialValue,
+  onSave, 
+  onCancel,
+  isSaving 
+}: {
+  issueId: string;
+  initialValue: string;
+  onSave: (value: string) => void;
+  onCancel: () => void;
+  isSaving: boolean;
+}) => {
+  const [value, setValue] = useState(initialValue);
+  const prevIssueIdRef = useRef(issueId);
+  
+  // Only update local state when switching to a different issue
+  useEffect(() => {
+    if (prevIssueIdRef.current !== issueId) {
+      setValue(initialValue);
+      prevIssueIdRef.current = issueId;
+    }
+  }, [issueId, initialValue]);
+  
+  const handleSave = useCallback(() => {
+    const trimmed = value.trim();
+    if (trimmed.length > 0 || initialValue.trim().length === 0) {
+      onSave(trimmed);
+    }
+  }, [value, initialValue, onSave]);
+  
+  return (
+    <div className="space-y-3">
+      <Textarea
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        placeholder="Add a description..."
+        className="w-full min-h-[100px] text-lg"
+        rows={3}
+        autoFocus
+        data-testid="textarea-issue-description"
+      />
+      <div className="flex gap-2">
+        <Button
+          size="sm"
+          onClick={handleSave}
+          disabled={isSaving}
+          data-testid="button-save-description"
+        >
+          {isSaving ? (
+            <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
+          ) : (
+            <Save className="h-4 w-4 mr-2" />
+          )}
+          Save
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={onCancel}
+          disabled={isSaving}
+          data-testid="button-cancel-description"
+        >
+          <X className="h-4 w-4 mr-2" />
+          Cancel
+        </Button>
+      </div>
+    </div>
+  );
+}, areDescriptionEditorPropsEqual);
+
+DescriptionEditor.displayName = 'DescriptionEditor';
+
 // Custom comparison for ProposedSolutionInput - ignore initialValue like WHY fields do
 const areProposedSolutionPropsEqual = (prevProps: any, nextProps: any) => {
   return prevProps.issueId === nextProps.issueId &&
@@ -1373,64 +1455,31 @@ export default function IssueDetailsPage() {
                 </div>
                 <div className="ml-11">
                   {isEditingDescription ? (
-                    <div className="space-y-3">
-                      <Textarea
-                        value={editedDescription}
-                        onChange={(e) => setEditedDescription(e.target.value)}
-                        placeholder="Add a description..."
-                        className="w-full min-h-[100px] text-lg"
-                        rows={3}
-                        autoFocus
-                        data-testid="textarea-issue-description"
-                      />
-                      <div className="flex gap-2">
-                        <Button
-                          size="sm"
-                          onClick={() => {
-                            const trimmedDescription = editedDescription.trim();
-                            const existingDescription = (issue.description || "").trim();
-                            
-                            if (trimmedDescription === existingDescription) {
-                              setIsEditingDescription(false);
-                              return;
-                            }
-                            
-                            if (trimmedDescription.length === 0 && existingDescription.length > 0) {
-                              toast({
-                                title: "Cannot save empty description",
-                                description: "Please provide a description or cancel to keep the existing one.",
-                                variant: "destructive",
-                              });
-                              return;
-                            }
-                            
-                            updateIssueDescriptionMutation.mutate({ description: trimmedDescription });
-                          }}
-                          disabled={updateIssueDescriptionMutation.isPending}
-                          data-testid="button-save-description"
-                        >
-                          {updateIssueDescriptionMutation.isPending ? (
-                            <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
-                          ) : (
-                            <Save className="h-4 w-4 mr-2" />
-                          )}
-                          Save
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => {
-                            setIsEditingDescription(false);
-                            setEditedDescription(issue.description || "");
-                          }}
-                          disabled={updateIssueDescriptionMutation.isPending}
-                          data-testid="button-cancel-description"
-                        >
-                          <X className="h-4 w-4 mr-2" />
-                          Cancel
-                        </Button>
-                      </div>
-                    </div>
+                    <DescriptionEditor
+                      issueId={issueId!}
+                      initialValue={issue.description || ""}
+                      onSave={(description) => {
+                        const existingDescription = (issue.description || "").trim();
+                        
+                        if (description === existingDescription) {
+                          setIsEditingDescription(false);
+                          return;
+                        }
+                        
+                        if (description.length === 0 && existingDescription.length > 0) {
+                          toast({
+                            title: "Cannot save empty description",
+                            description: "Please provide a description or cancel to keep the existing one.",
+                            variant: "destructive",
+                          });
+                          return;
+                        }
+                        
+                        updateIssueDescriptionMutation.mutate({ description });
+                      }}
+                      onCancel={() => setIsEditingDescription(false)}
+                      isSaving={updateIssueDescriptionMutation.isPending}
+                    />
                   ) : (
                     <div 
                       className="group flex items-start gap-2 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800 rounded-lg p-2 -ml-2 transition-colors"
