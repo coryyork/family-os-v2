@@ -3376,6 +3376,40 @@ export const insertTeamTalkRecordingSchema = createInsertSchema(teamTalkRecordin
 export type TeamTalkRecording = typeof teamTalkRecordings.$inferSelect;
 export type InsertTeamTalkRecording = z.infer<typeof insertTeamTalkRecordingSchema>;
 
+// Team Talk Comments (timestamped comments on recordings)
+export const teamTalkCommentTypeEnum = pgEnum("team_talk_comment_type", ["text", "video"]);
+
+export const teamTalkComments = pgTable("team_talk_comments", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  recordingId: varchar("recording_id").references(() => teamTalkRecordings.id, { onDelete: "cascade" }).notNull(),
+  userId: varchar("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+  commentType: teamTalkCommentTypeEnum("comment_type").default("text").notNull(),
+  content: text("content"), // For text comments
+  videoUrl: text("video_url"), // For video replies
+  videoDurationSeconds: integer("video_duration_seconds"), // For video replies
+  timestampSeconds: integer("timestamp_seconds").notNull(), // When in the video this comment was made
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const teamTalkCommentsRelations = relations(teamTalkComments, ({ one }) => ({
+  recording: one(teamTalkRecordings, {
+    fields: [teamTalkComments.recordingId],
+    references: [teamTalkRecordings.id],
+  }),
+  user: one(users, {
+    fields: [teamTalkComments.userId],
+    references: [users.id],
+  }),
+}));
+
+export const insertTeamTalkCommentSchema = createInsertSchema(teamTalkComments).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type TeamTalkComment = typeof teamTalkComments.$inferSelect;
+export type InsertTeamTalkComment = z.infer<typeof insertTeamTalkCommentSchema>;
+
 // =============================================
 // WORLD AT WORK - WAR GAME SYSTEM
 // =============================================
