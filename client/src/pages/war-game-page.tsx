@@ -681,19 +681,30 @@ export default function WarGamePage() {
                               )}
                               
                               {selectedTerritory.ownerId && selectedTerritory.ownerId !== user?.id && myTerritories.length > 0 && (
-                                <Button 
-                                  className="w-full" 
-                                  variant="destructive"
-                                  onClick={() => {
-                                    setOrderType("attack");
-                                    setTargetTerritoryId(selectedTerritory.id);
-                                    setOrderDialogOpen(true);
-                                  }}
-                                  data-testid="btn-attack"
-                                >
-                                  <Sword className="h-4 w-4 mr-2" />
-                                  Attack
-                                </Button>
+                                (() => {
+                                  const adjacentOwnedTerritories = myTerritories.filter(t => 
+                                    t.adjacentTerritoryIds?.includes(selectedTerritory.id)
+                                  );
+                                  return adjacentOwnedTerritories.length > 0 ? (
+                                    <Button 
+                                      className="w-full" 
+                                      variant="destructive"
+                                      onClick={() => {
+                                        setOrderType("attack");
+                                        setTargetTerritoryId(selectedTerritory.id);
+                                        setOrderDialogOpen(true);
+                                      }}
+                                      data-testid="btn-attack"
+                                    >
+                                      <Sword className="h-4 w-4 mr-2" />
+                                      Attack
+                                    </Button>
+                                  ) : (
+                                    <p className="text-xs text-muted-foreground text-center py-2">
+                                      You need an adjacent territory to attack from
+                                    </p>
+                                  );
+                                })()
                               )}
                             </div>
 
@@ -1065,29 +1076,37 @@ export default function WarGamePage() {
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">
-            {orderType === "attack" && (
-              <div className="space-y-2">
-                <Label>Attack From</Label>
-                <Select 
-                  value={myTerritories.find(t => t.adjacentTerritoryIds?.includes(selectedTerritory?.id || ""))?.id || ""}
-                  onValueChange={(v) => {}}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select source territory" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {myTerritories
-                      .filter(t => t.adjacentTerritoryIds?.includes(selectedTerritory?.id || ""))
-                      .map(t => (
-                        <SelectItem key={t.id} value={t.id}>
-                          {t.name} ({t.defenseStrength} troops)
-                        </SelectItem>
-                      ))
-                    }
-                  </SelectContent>
-                </Select>
-              </div>
-            )}
+            {orderType === "attack" && (() => {
+              const validSourceTerritories = myTerritories.filter(t => t.adjacentTerritoryIds?.includes(selectedTerritory?.id || ""));
+              return (
+                <div className="space-y-2">
+                  <Label>Attack From</Label>
+                  {validSourceTerritories.length > 0 ? (
+                    <Select 
+                      value={validSourceTerritories[0]?.id || ""}
+                      onValueChange={(v) => {}}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select source territory" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {validSourceTerritories.map(t => (
+                          <SelectItem key={t.id} value={t.id}>
+                            {t.name} ({t.defenseStrength} troops)
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  ) : (
+                    <div className="p-3 rounded-lg bg-red-100 dark:bg-red-900/30 border border-red-300 dark:border-red-700">
+                      <p className="text-sm text-red-600 dark:text-red-400">
+                        No adjacent territories available to attack from. You need to own a territory next to this one.
+                      </p>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
             
             <div className="space-y-2">
               <Label>Troops to Commit</Label>
@@ -1119,25 +1138,30 @@ export default function WarGamePage() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setOrderDialogOpen(false)}>Cancel</Button>
-            <Button 
-              onClick={() => {
-                const sourceTerritory = orderType === "attack" 
-                  ? myTerritories.find(t => t.adjacentTerritoryIds?.includes(selectedTerritory?.id || ""))
-                  : selectedTerritory;
-                
-                createOrderMutation.mutate({
-                  orderType,
-                  sourceTerritoryId: sourceTerritory?.id,
-                  targetTerritoryId: orderType === "attack" ? selectedTerritory?.id : undefined,
-                  troopsCommitted,
-                });
-              }}
-              disabled={createOrderMutation.isPending || (playerCountry?.orders || 0) < 1}
-              data-testid="btn-execute-order"
-            >
-              {createOrderMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-              Execute Order
-            </Button>
+            {(() => {
+              const sourceTerritory = orderType === "attack" 
+                ? myTerritories.find(t => t.adjacentTerritoryIds?.includes(selectedTerritory?.id || ""))
+                : selectedTerritory;
+              const hasNoSourceTerritory = orderType === "attack" && !sourceTerritory;
+              
+              return (
+                <Button 
+                  onClick={() => {
+                    createOrderMutation.mutate({
+                      orderType,
+                      sourceTerritoryId: sourceTerritory?.id,
+                      targetTerritoryId: orderType === "attack" ? selectedTerritory?.id : undefined,
+                      troopsCommitted,
+                    });
+                  }}
+                  disabled={createOrderMutation.isPending || (playerCountry?.orders || 0) < 1 || hasNoSourceTerritory}
+                  data-testid="btn-execute-order"
+                >
+                  {createOrderMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+                  Execute Order
+                </Button>
+              );
+            })()}
           </DialogFooter>
         </DialogContent>
       </Dialog>
