@@ -504,8 +504,8 @@ export default function WarGamePage() {
         <Sidebar user={user} teams={teams} selectedTeamId="" onTeamChange={() => {}} />
         <div className="flex-1 flex flex-col overflow-hidden">
           <Header />
-          <main className="flex-1 overflow-auto p-6">
-            <div className="max-w-7xl mx-auto space-y-6">
+          <main className="flex-1 overflow-auto p-4 md:p-6">
+            <div className="max-w-7xl mx-auto space-y-4 md:space-y-6 overflow-hidden">
               <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
                 <div>
                   <h1 className="text-3xl font-bold flex items-center gap-2">
@@ -604,22 +604,25 @@ export default function WarGamePage() {
               </div>
 
               <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-                <TabsList>
-                  <TabsTrigger value="overview" data-testid="tab-overview">
+                <TabsList className="w-full justify-start overflow-x-auto flex-nowrap">
+                  <TabsTrigger value="overview" data-testid="tab-overview" className="shrink-0">
                     <MapIcon className="h-4 w-4 mr-2" />
-                    World Map
+                    <span className="hidden sm:inline">World Map</span>
+                    <span className="sm:hidden">Map</span>
                   </TabsTrigger>
-                  <TabsTrigger value="leaderboard" data-testid="tab-leaderboard">
+                  <TabsTrigger value="leaderboard" data-testid="tab-leaderboard" className="shrink-0">
                     <Trophy className="h-4 w-4 mr-2" />
                     Leaderboard
                   </TabsTrigger>
-                  <TabsTrigger value="battles" data-testid="tab-battles">
+                  <TabsTrigger value="battles" data-testid="tab-battles" className="shrink-0">
                     <Swords className="h-4 w-4 mr-2" />
-                    Battle History
+                    <span className="hidden sm:inline">Battle History</span>
+                    <span className="sm:hidden">Battles</span>
                   </TabsTrigger>
-                  <TabsTrigger value="how-to-play" data-testid="tab-how-to-play">
+                  <TabsTrigger value="how-to-play" data-testid="tab-how-to-play" className="shrink-0">
                     <Info className="h-4 w-4 mr-2" />
-                    How to Play
+                    <span className="hidden sm:inline">How to Play</span>
+                    <span className="sm:hidden">Help</span>
                   </TabsTrigger>
                 </TabsList>
 
