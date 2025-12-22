@@ -23,7 +23,10 @@ import {
   Upload, 
   Trash2,
   Square,
-  Circle
+  Circle,
+  Link2,
+  Send,
+  Loader2
 } from "lucide-react";
 import { format } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
@@ -189,16 +192,22 @@ function RecordingModal({
   const [cameraEnabled, setCameraEnabled] = useState(false);
   const [micEnabled, setMicEnabled] = useState(true);
   const [title, setTitle] = useState("");
+  const [message, setMessage] = useState("");
   const [videoDevices, setVideoDevices] = useState<MediaDeviceInfo[]>([]);
   const [audioDevices, setAudioDevices] = useState<MediaDeviceInfo[]>([]);
   const [selectedVideoDevice, setSelectedVideoDevice] = useState<string>("");
   const [selectedAudioDevice, setSelectedAudioDevice] = useState<string>("");
   const [previewStream, setPreviewStream] = useState<MediaStream | null>(null);
+  const [recordedBlob, setRecordedBlob] = useState<Blob | null>(null);
+  const [recordedBlobUrl, setRecordedBlobUrl] = useState<string | null>(null);
+  const [isSending, setIsSending] = useState(false);
+  const [finalRecordingDuration, setFinalRecordingDuration] = useState(0);
   
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
   const videoPreviewRef = useRef<HTMLVideoElement>(null);
+  const recordedVideoRef = useRef<HTMLVideoElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -251,15 +260,33 @@ function RecordingModal({
   const resetState = () => {
     setIsRecording(false);
     setRecordingTime(0);
+    setFinalRecordingDuration(0);
     setTitle("");
+    setMessage("");
     setCameraEnabled(false);
     setMicEnabled(true);
+    setRecordedBlob(null);
+    if (recordedBlobUrl) {
+      URL.revokeObjectURL(recordedBlobUrl);
+    }
+    setRecordedBlobUrl(null);
+    setIsSending(false);
     chunksRef.current = [];
     if (timerRef.current) {
       clearInterval(timerRef.current);
     }
     stopPreview();
     onOpenChange(false);
+  };
+  
+  const discardRecording = () => {
+    setRecordedBlob(null);
+    if (recordedBlobUrl) {
+      URL.revokeObjectURL(recordedBlobUrl);
+    }
+    setRecordedBlobUrl(null);
+    setFinalRecordingDuration(0);
+    setRecordingTime(0);
   };
 
   const startRecording = async () => {
@@ -312,7 +339,10 @@ function RecordingModal({
 
       mediaRecorder.onstop = async () => {
         const blob = new Blob(chunksRef.current, { type: 'video/webm' });
-        await uploadRecording(blob);
+        const blobUrl = URL.createObjectURL(blob);
+        setRecordedBlob(blob);
+        setRecordedBlobUrl(blobUrl);
+        setFinalRecordingDuration(recordingTime);
         stream.getTracks().forEach(track => track.stop());
       };
 
@@ -343,7 +373,10 @@ function RecordingModal({
     setIsRecording(false);
   };
 
-  const uploadRecording = async (blob: Blob) => {
+  const sendRecording = async () => {
+    if (!recordedBlob) return;
+    
+    setIsSending(true);
     try {
       // Step 1: Create the recording record first (with processing status)
       const createResponse = await fetch("/api/team-talk-recordings", {
@@ -352,10 +385,11 @@ function RecordingModal({
         credentials: "include",
         body: JSON.stringify({
           title: title || `Recording ${new Date().toLocaleDateString()}`,
+          description: message || undefined,
           recordingType: activeTab,
           status: "processing",
-          durationSeconds: recordingTime,
-          fileSize: blob.size
+          durationSeconds: finalRecordingDuration,
+          fileSize: recordedBlob.size
         })
       });
       
@@ -380,7 +414,7 @@ function RecordingModal({
       // Step 3: Upload the blob to the pre-signed URL
       const uploadResponse = await fetch(uploadURL, {
         method: "PUT",
-        body: blob,
+        body: recordedBlob,
         headers: {
           "Content-Type": "video/webm"
         }
@@ -400,8 +434,8 @@ function RecordingModal({
         credentials: "include",
         body: JSON.stringify({
           fileUrl,
-          durationSeconds: recordingTime,
-          fileSize: blob.size
+          durationSeconds: finalRecordingDuration,
+          fileSize: recordedBlob.size
         })
       });
       
@@ -409,13 +443,14 @@ function RecordingModal({
         throw new Error("Failed to finalize recording");
       }
       
-      toast({ title: "Recording saved successfully!" });
+      toast({ title: "Recording sent successfully!" });
       queryClient.invalidateQueries({ queryKey: ["/api/team-talk-recordings"] });
       onRecordingCreated();
       resetState();
     } catch (error) {
-      console.error("Failed to upload recording:", error);
-      toast({ title: "Failed to upload recording", variant: "destructive" });
+      console.error("Failed to send recording:", error);
+      toast({ title: "Failed to send recording", variant: "destructive" });
+      setIsSending(false);
     }
   };
 
@@ -438,18 +473,38 @@ function RecordingModal({
       };
       
       const duration = await getDuration();
+      const blobUrl = URL.createObjectURL(file);
       
+      // Set the file as a blob for preview
+      setRecordedBlob(file);
+      setRecordedBlobUrl(blobUrl);
+      setFinalRecordingDuration(duration);
+      if (!title) {
+        setTitle(file.name.replace(/\.[^/.]+$/, ""));
+      }
+    } catch (error) {
+      console.error("Failed to process file:", error);
+      toast({ title: "Failed to process file", variant: "destructive" });
+    }
+  };
+  
+  const sendUploadedFile = async () => {
+    if (!recordedBlob) return;
+    
+    setIsSending(true);
+    try {
       // Step 1: Create the recording record first (with processing status)
       const createResponse = await fetch("/api/team-talk-recordings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
         body: JSON.stringify({
-          title: title || file.name.replace(/\.[^/.]+$/, ""),
+          title: title || `Recording ${new Date().toLocaleDateString()}`,
+          description: message || undefined,
           recordingType: "upload",
           status: "processing",
-          durationSeconds: duration,
-          fileSize: file.size
+          durationSeconds: finalRecordingDuration,
+          fileSize: recordedBlob.size
         })
       });
       
@@ -474,9 +529,9 @@ function RecordingModal({
       // Step 3: Upload the file to the pre-signed URL
       const uploadResponse = await fetch(uploadURL, {
         method: "PUT",
-        body: file,
+        body: recordedBlob,
         headers: {
-          "Content-Type": file.type || "video/mp4"
+          "Content-Type": (recordedBlob as File).type || "video/mp4"
         }
       });
       
@@ -494,8 +549,8 @@ function RecordingModal({
         credentials: "include",
         body: JSON.stringify({
           fileUrl,
-          durationSeconds: duration,
-          fileSize: file.size
+          durationSeconds: finalRecordingDuration,
+          fileSize: recordedBlob.size
         })
       });
       
@@ -503,13 +558,14 @@ function RecordingModal({
         throw new Error("Failed to finalize recording");
       }
       
-      toast({ title: "Recording saved successfully!" });
+      toast({ title: "Recording sent successfully!" });
       queryClient.invalidateQueries({ queryKey: ["/api/team-talk-recordings"] });
       onRecordingCreated();
       resetState();
     } catch (error) {
-      console.error("Failed to upload file:", error);
-      toast({ title: "Failed to upload file", variant: "destructive" });
+      console.error("Failed to send file:", error);
+      toast({ title: "Failed to send file", variant: "destructive" });
+      setIsSending(false);
     }
   };
 
@@ -531,223 +587,319 @@ function RecordingModal({
       }
     }}>
       <DialogContent className="sm:max-w-[600px]" data-testid="dialog-create-recording">
-        <DialogHeader>
-          <DialogTitle className="text-xl font-semibold">Create a recording</DialogTitle>
-          <p className="text-sm text-muted-foreground">
-            Record an update for your team using your screen or camera
-          </p>
-        </DialogHeader>
-        
-        <div className="space-y-4">
-          <div>
-            <Label htmlFor="recording-title">Title (optional)</Label>
-            <Input
-              id="recording-title"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Enter a title for your recording"
-              data-testid="input-recording-title"
-            />
-          </div>
-
-          <div className="bg-gray-800 dark:bg-gray-900 rounded-xl p-6">
-            <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as "screen" | "camera" | "upload")}>
-              <TabsList className="grid w-full grid-cols-3 bg-gray-700/50">
-                <TabsTrigger 
-                  value="screen" 
-                  className="data-[state=active]:bg-blue-500 data-[state=active]:text-white"
-                  data-testid="tab-screen"
-                  disabled={isRecording}
-                >
-                  <Monitor className="h-4 w-4 mr-2" />
-                  Screen
-                </TabsTrigger>
-                <TabsTrigger 
-                  value="camera"
-                  className="data-[state=active]:bg-blue-500 data-[state=active]:text-white"
-                  data-testid="tab-camera"
-                  disabled={isRecording}
-                >
-                  <Camera className="h-4 w-4 mr-2" />
-                  Camera
-                </TabsTrigger>
-                <TabsTrigger 
-                  value="upload"
-                  className="data-[state=active]:bg-blue-500 data-[state=active]:text-white"
-                  data-testid="tab-upload"
-                  disabled={isRecording}
-                >
-                  <Upload className="h-4 w-4 mr-2" />
-                  Upload
-                </TabsTrigger>
-              </TabsList>
-
-              <TabsContent value="screen" className="mt-6 space-y-4">
-                {isRecording && (
-                  <div className="flex items-center justify-center py-8">
-                    <div className="text-center">
-                      <div className="flex items-center justify-center gap-2 text-red-500 mb-2">
-                        <Circle className="h-3 w-3 fill-current animate-pulse" />
-                        <span className="font-mono text-2xl">{formatTime(recordingTime)}</span>
-                      </div>
-                      <p className="text-sm text-gray-400">Recording screen...</p>
-                    </div>
-                  </div>
-                )}
-                
-                {!isRecording && (
-                  <div className="flex flex-col items-center justify-center py-8 text-gray-400">
-                    <Monitor className="h-16 w-16 mb-4 opacity-50" />
-                    <p>Click "Start recording" to share your screen</p>
-                  </div>
-                )}
-              </TabsContent>
-
-              <TabsContent value="camera" className="mt-6 space-y-4">
-                <div className="aspect-video bg-gray-900 rounded-lg overflow-hidden flex items-center justify-center">
-                  <video 
-                    ref={videoPreviewRef} 
-                    autoPlay 
-                    muted 
-                    playsInline
-                    className="w-full h-full object-cover"
-                  />
-                  {!previewStream && !isRecording && (
-                    <div className="absolute text-gray-400 flex flex-col items-center">
-                      <Camera className="h-16 w-16 mb-4 opacity-50" />
-                      <p>Camera preview will appear here</p>
-                    </div>
-                  )}
-                  {isRecording && (
-                    <div className="absolute top-4 right-4 flex items-center gap-2 bg-red-500 text-white px-3 py-1 rounded-full">
-                      <Circle className="h-3 w-3 fill-current animate-pulse" />
-                      <span className="font-mono">{formatTime(recordingTime)}</span>
-                    </div>
-                  )}
-                </div>
-              </TabsContent>
-
-              <TabsContent value="upload" className="mt-6">
-                <div 
-                  className="border-2 border-dashed border-gray-600 rounded-lg p-12 text-center cursor-pointer hover:border-blue-500 transition-colors"
-                  onClick={() => fileInputRef.current?.click()}
-                >
-                  <Upload className="h-12 w-12 mx-auto mb-4 text-gray-400" />
-                  <p className="text-gray-400 mb-2">Click to upload a video</p>
-                  <p className="text-sm text-gray-500">MP4, WebM, MOV up to 100MB</p>
-                </div>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="video/*"
-                  onChange={handleFileUpload}
-                  className="hidden"
-                  data-testid="input-file-upload"
+        {recordedBlobUrl ? (
+          <>
+            <DialogHeader>
+              <div className="flex items-center justify-between">
+                <DialogTitle className="text-xl font-semibold">Review your recording</DialogTitle>
+              </div>
+            </DialogHeader>
+            
+            <div className="space-y-4">
+              <div>
+                <Input
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="Untitled recording"
+                  className="text-lg font-medium border-0 border-b rounded-none px-0 focus-visible:ring-0"
+                  data-testid="input-recording-title-preview"
                 />
-              </TabsContent>
-            </Tabs>
+              </div>
+              
+              <div>
+                <Input
+                  value={message}
+                  onChange={(e) => setMessage(e.target.value)}
+                  placeholder="Type a message..."
+                  className="border-0 border-b rounded-none px-0 focus-visible:ring-0 text-muted-foreground"
+                  data-testid="input-recording-message"
+                />
+              </div>
 
-            {activeTab !== "upload" && (
-              <div className="mt-6 space-y-4">
-                <div className="flex items-center gap-4">
-                  <div className="flex items-center gap-2 flex-1">
-                    {cameraEnabled ? (
-                      <Camera className="h-5 w-5 text-blue-400" />
-                    ) : (
-                      <VideoOff className="h-5 w-5 text-gray-400" />
-                    )}
-                    <Select 
-                      value={cameraEnabled ? (selectedVideoDevice || "default") : "off"}
-                      onValueChange={(v) => {
-                        if (v === "off") {
-                          setCameraEnabled(false);
-                        } else {
-                          setCameraEnabled(true);
-                          setSelectedVideoDevice(v === "default" ? "" : v);
-                        }
-                      }}
-                      disabled={isRecording}
-                    >
-                      <SelectTrigger className="bg-gray-700 border-gray-600" data-testid="select-camera">
-                        <SelectValue placeholder="Camera off" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="off">Camera off</SelectItem>
-                        <SelectItem value="default">Default camera</SelectItem>
-                        {videoDevices.map(device => (
-                          <SelectItem key={device.deviceId} value={device.deviceId}>
-                            {device.label || `Camera ${device.deviceId.slice(0, 8)}`}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-4">
-                  <div className="flex items-center gap-2 flex-1">
-                    {micEnabled ? (
-                      <Mic className="h-5 w-5 text-blue-400" />
-                    ) : (
-                      <MicOff className="h-5 w-5 text-gray-400" />
-                    )}
-                    <Select 
-                      value={micEnabled ? (selectedAudioDevice || "default") : "off"}
-                      onValueChange={(v) => {
-                        if (v === "off") {
-                          setMicEnabled(false);
-                        } else {
-                          setMicEnabled(true);
-                          setSelectedAudioDevice(v === "default" ? "" : v);
-                        }
-                      }}
-                      disabled={isRecording}
-                    >
-                      <SelectTrigger className="bg-gray-700 border-gray-600" data-testid="select-microphone">
-                        <SelectValue placeholder="Microphone off" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="off">Microphone off</SelectItem>
-                        <SelectItem value="default">Default microphone</SelectItem>
-                        {audioDevices.map(device => (
-                          <SelectItem key={device.deviceId} value={device.deviceId}>
-                            {device.label || `Microphone ${device.deviceId.slice(0, 8)}`}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
+              <div className="relative aspect-video bg-black rounded-lg overflow-hidden">
+                <video 
+                  ref={recordedVideoRef}
+                  src={recordedBlobUrl}
+                  controls
+                  className="w-full h-full"
+                  data-testid="video-preview"
+                />
+                <div className="absolute bottom-2 left-2 flex items-center gap-2 bg-black/70 text-white px-2 py-1 rounded text-sm">
+                  <Play className="h-3 w-3" />
+                  <span>{formatTime(finalRecordingDuration)}</span>
                 </div>
               </div>
-            )}
 
-            {activeTab !== "upload" && (
-              <div className="mt-6">
-                {isRecording ? (
-                  <Button 
-                    onClick={stopRecording}
-                    className="w-full bg-red-500 hover:bg-red-600 text-white"
-                    size="lg"
-                    data-testid="button-stop-recording"
-                  >
-                    <Square className="h-4 w-4 mr-2 fill-current" />
-                    Stop recording
-                  </Button>
-                ) : (
-                  <Button 
-                    onClick={startRecording}
-                    className="w-full bg-red-500 hover:bg-red-600 text-white"
-                    size="lg"
-                    data-testid="button-start-recording"
-                  >
-                    <Circle className="h-4 w-4 mr-2" />
-                    Start recording
-                  </Button>
+              <div className="flex gap-3 pt-2">
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    if (recordedBlobUrl) {
+                      navigator.clipboard.writeText(window.location.origin + "/team-talk");
+                      toast({ title: "Link copied!" });
+                    }
+                  }}
+                  className="flex-1"
+                  data-testid="button-copy-link"
+                >
+                  <Link2 className="h-4 w-4 mr-2" />
+                  Copy link
+                </Button>
+                <Button
+                  onClick={activeTab === "upload" ? sendUploadedFile : sendRecording}
+                  disabled={isSending}
+                  className="flex-1 bg-violet-600 hover:bg-violet-700 text-white"
+                  data-testid="button-send-recording"
+                >
+                  {isSending ? (
+                    <>
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                      Sending...
+                    </>
+                  ) : (
+                    <>
+                      <Send className="h-4 w-4 mr-2" />
+                      Send
+                    </>
+                  )}
+                </Button>
+              </div>
+              
+              <div className="flex justify-center">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={discardRecording}
+                  className="text-muted-foreground hover:text-destructive"
+                  data-testid="button-discard-recording"
+                >
+                  <Trash2 className="h-4 w-4 mr-2" />
+                  Discard and re-record
+                </Button>
+              </div>
+            </div>
+          </>
+        ) : (
+          <>
+            <DialogHeader>
+              <DialogTitle className="text-xl font-semibold">Create a recording</DialogTitle>
+              <p className="text-sm text-muted-foreground">
+                Record an update for your team using your screen or camera
+              </p>
+            </DialogHeader>
+            
+            <div className="space-y-4">
+              <div>
+                <Label htmlFor="recording-title">Title (optional)</Label>
+                <Input
+                  id="recording-title"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="Enter a title for your recording"
+                  data-testid="input-recording-title"
+                />
+              </div>
+
+              <div className="bg-gray-800 dark:bg-gray-900 rounded-xl p-6">
+                <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as "screen" | "camera" | "upload")}>
+                  <TabsList className="grid w-full grid-cols-3 bg-gray-700/50">
+                    <TabsTrigger 
+                      value="screen" 
+                      className="data-[state=active]:bg-blue-500 data-[state=active]:text-white"
+                      data-testid="tab-screen"
+                      disabled={isRecording}
+                    >
+                      <Monitor className="h-4 w-4 mr-2" />
+                      Screen
+                    </TabsTrigger>
+                    <TabsTrigger 
+                      value="camera"
+                      className="data-[state=active]:bg-blue-500 data-[state=active]:text-white"
+                      data-testid="tab-camera"
+                      disabled={isRecording}
+                    >
+                      <Camera className="h-4 w-4 mr-2" />
+                      Camera
+                    </TabsTrigger>
+                    <TabsTrigger 
+                      value="upload"
+                      className="data-[state=active]:bg-blue-500 data-[state=active]:text-white"
+                      data-testid="tab-upload"
+                      disabled={isRecording}
+                    >
+                      <Upload className="h-4 w-4 mr-2" />
+                      Upload
+                    </TabsTrigger>
+                  </TabsList>
+
+                  <TabsContent value="screen" className="mt-6 space-y-4">
+                    {isRecording && (
+                      <div className="flex items-center justify-center py-8">
+                        <div className="text-center">
+                          <div className="flex items-center justify-center gap-2 text-red-500 mb-2">
+                            <Circle className="h-3 w-3 fill-current animate-pulse" />
+                            <span className="font-mono text-2xl">{formatTime(recordingTime)}</span>
+                          </div>
+                          <p className="text-sm text-gray-400">Recording screen...</p>
+                        </div>
+                      </div>
+                    )}
+                    
+                    {!isRecording && (
+                      <div className="flex flex-col items-center justify-center py-8 text-gray-400">
+                        <Monitor className="h-16 w-16 mb-4 opacity-50" />
+                        <p>Click "Start recording" to share your screen</p>
+                      </div>
+                    )}
+                  </TabsContent>
+
+                  <TabsContent value="camera" className="mt-6 space-y-4">
+                    <div className="aspect-video bg-gray-900 rounded-lg overflow-hidden flex items-center justify-center relative">
+                      <video 
+                        ref={videoPreviewRef} 
+                        autoPlay 
+                        muted 
+                        playsInline
+                        className="w-full h-full object-cover"
+                      />
+                      {!previewStream && !isRecording && (
+                        <div className="absolute text-gray-400 flex flex-col items-center">
+                          <Camera className="h-16 w-16 mb-4 opacity-50" />
+                          <p>Camera preview will appear here</p>
+                        </div>
+                      )}
+                      {isRecording && (
+                        <div className="absolute top-4 right-4 flex items-center gap-2 bg-red-500 text-white px-3 py-1 rounded-full">
+                          <Circle className="h-3 w-3 fill-current animate-pulse" />
+                          <span className="font-mono">{formatTime(recordingTime)}</span>
+                        </div>
+                      )}
+                    </div>
+                  </TabsContent>
+
+                  <TabsContent value="upload" className="mt-6">
+                    <div 
+                      className="border-2 border-dashed border-gray-600 rounded-lg p-12 text-center cursor-pointer hover:border-blue-500 transition-colors"
+                      onClick={() => fileInputRef.current?.click()}
+                    >
+                      <Upload className="h-12 w-12 mx-auto mb-4 text-gray-400" />
+                      <p className="text-gray-400 mb-2">Click to upload a video</p>
+                      <p className="text-sm text-gray-500">MP4, WebM, MOV up to 100MB</p>
+                    </div>
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="video/*"
+                      onChange={handleFileUpload}
+                      className="hidden"
+                      data-testid="input-file-upload"
+                    />
+                  </TabsContent>
+                </Tabs>
+
+                {activeTab !== "upload" && (
+                  <div className="mt-6 space-y-4">
+                    <div className="flex items-center gap-4">
+                      <div className="flex items-center gap-2 flex-1">
+                        {cameraEnabled ? (
+                          <Camera className="h-5 w-5 text-blue-400" />
+                        ) : (
+                          <VideoOff className="h-5 w-5 text-gray-400" />
+                        )}
+                        <Select 
+                          value={cameraEnabled ? (selectedVideoDevice || "default") : "off"}
+                          onValueChange={(v) => {
+                            if (v === "off") {
+                              setCameraEnabled(false);
+                            } else {
+                              setCameraEnabled(true);
+                              setSelectedVideoDevice(v === "default" ? "" : v);
+                            }
+                          }}
+                          disabled={isRecording}
+                        >
+                          <SelectTrigger className="bg-gray-700 border-gray-600" data-testid="select-camera">
+                            <SelectValue placeholder="Camera off" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="off">Camera off</SelectItem>
+                            <SelectItem value="default">Default camera</SelectItem>
+                            {videoDevices.map(device => (
+                              <SelectItem key={device.deviceId} value={device.deviceId}>
+                                {device.label || `Camera ${device.deviceId.slice(0, 8)}`}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-4">
+                      <div className="flex items-center gap-2 flex-1">
+                        {micEnabled ? (
+                          <Mic className="h-5 w-5 text-blue-400" />
+                        ) : (
+                          <MicOff className="h-5 w-5 text-gray-400" />
+                        )}
+                        <Select 
+                          value={micEnabled ? (selectedAudioDevice || "default") : "off"}
+                          onValueChange={(v) => {
+                            if (v === "off") {
+                              setMicEnabled(false);
+                            } else {
+                              setMicEnabled(true);
+                              setSelectedAudioDevice(v === "default" ? "" : v);
+                            }
+                          }}
+                          disabled={isRecording}
+                        >
+                          <SelectTrigger className="bg-gray-700 border-gray-600" data-testid="select-microphone">
+                            <SelectValue placeholder="Microphone off" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="off">Microphone off</SelectItem>
+                            <SelectItem value="default">Default microphone</SelectItem>
+                            {audioDevices.map(device => (
+                              <SelectItem key={device.deviceId} value={device.deviceId}>
+                                {device.label || `Microphone ${device.deviceId.slice(0, 8)}`}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {activeTab !== "upload" && (
+                  <div className="mt-6">
+                    {isRecording ? (
+                      <Button 
+                        onClick={stopRecording}
+                        className="w-full bg-red-500 hover:bg-red-600 text-white"
+                        size="lg"
+                        data-testid="button-stop-recording"
+                      >
+                        <Square className="h-4 w-4 mr-2 fill-current" />
+                        Stop recording
+                      </Button>
+                    ) : (
+                      <Button 
+                        onClick={startRecording}
+                        className="w-full bg-red-500 hover:bg-red-600 text-white"
+                        size="lg"
+                        data-testid="button-start-recording"
+                      >
+                        <Circle className="h-4 w-4 mr-2" />
+                        Start recording
+                      </Button>
+                    )}
+                  </div>
                 )}
               </div>
-            )}
-          </div>
-        </div>
+            </div>
+          </>
+        )}
       </DialogContent>
     </Dialog>
   );

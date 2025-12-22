@@ -37,7 +37,7 @@ import {
   LineChart as LineChartIcon,
   Award,
   Globe,
-  MessageSquareVideo
+  Radio
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -83,7 +83,7 @@ const getNavigation = (overdueTodosCount: number = 0, openIssuesCount: number = 
   { name: "Meetings", icon: Video, href: "/meetings", count: null },
   { name: "Rooms", icon: Video, href: "/rooms", count: null },
   { name: "Recordings", icon: Film, href: "/recordings", count: null },
-  { name: "Team Talk", icon: MessageSquareVideo, href: "/team-talk", count: null },
+  { name: "Team Talk", icon: Radio, href: "/team-talk", count: null },
   { name: "Process Mapper", icon: GitBranch, href: "/process-maps", count: null },
   { name: "World at Work", icon: Globe, href: "/war-game", count: null },
 ];
