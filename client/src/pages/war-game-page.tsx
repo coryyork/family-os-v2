@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
+import { Delaunay } from "d3-delaunay";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -172,16 +173,17 @@ interface TerritoryMapProps {
 function TerritoryMap({ territories, selectedTerritory, onSelectTerritory, playerColorMap }: TerritoryMapProps) {
   const [hoveredTerritory, setHoveredTerritory] = useState<string | null>(null);
   
+  const MAP_WIDTH = 1000;
+  const MAP_HEIGHT = 625;
+  
   const getContinentColor = (territoryName: string): string => {
     const continent = TERRITORY_CONTINENTS[territoryName];
     return continent ? CONTINENT_COLORS[continent] : "#9CA3AF";
   };
 
-  // Get all adjacent territory IDs (checking both directions)
   const getAdjacentIds = (territory: Territory | null) => {
     if (!territory) return [];
     const ids: string[] = [...(territory.adjacentTerritoryIds || [])];
-    // Also include territories that list this one as adjacent
     territories.forEach(t => {
       if (t.adjacentTerritoryIds?.includes(territory.id) && !ids.includes(t.id)) {
         ids.push(t.id);
@@ -194,27 +196,41 @@ function TerritoryMap({ territories, selectedTerritory, onSelectTerritory, playe
   const hoveredTerritoryData = territories.find(t => t.id === hoveredTerritory);
   const hoveredAdjacentIds = getAdjacentIds(hoveredTerritoryData || null);
 
+  const voronoiPolygons = useMemo(() => {
+    if (territories.length === 0) return new Map<string, string>();
+    
+    const points: [number, number][] = territories.map(t => [
+      t.mapX * 10,
+      t.mapY * 6.25
+    ]);
+    
+    const delaunay = Delaunay.from(points);
+    const voronoi = delaunay.voronoi([0, 0, MAP_WIDTH, MAP_HEIGHT]);
+    
+    const polygonMap = new Map<string, string>();
+    territories.forEach((territory, index) => {
+      const cell = voronoi.cellPolygon(index);
+      if (cell) {
+        const pathData = cell.map((pt, i) => 
+          (i === 0 ? 'M' : 'L') + pt[0].toFixed(1) + ',' + pt[1].toFixed(1)
+        ).join(' ') + ' Z';
+        polygonMap.set(territory.id, pathData);
+      }
+    });
+    
+    return polygonMap;
+  }, [territories]);
+
   return (
     <div className="relative w-full rounded-lg overflow-hidden shadow-xl" style={{ aspectRatio: '16/10' }}>
       <div 
         className="absolute inset-0"
         style={{ 
-          background: 'linear-gradient(135deg, #d4c4a8 0%, #e8dcc4 25%, #c9b896 50%, #d4c4a8 75%, #c0ad8a 100%)',
+          background: 'linear-gradient(135deg, #2a3f5f 0%, #1a2a45 50%, #152238 100%)',
         }}
       />
-      <div 
-        className="absolute inset-0 opacity-30"
-        style={{
-          backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='100'%3E%3Crect fill='none' width='100' height='100'/%3E%3Cpath d='M0 50 Q25 45 50 50 Q75 55 100 50' stroke='%23b8a07a' fill='none' opacity='0.3'/%3E%3C/svg%3E")`,
-          backgroundSize: '150px 150px'
-        }}
-      />
-      <svg viewBox="0 0 1000 625" className="w-full h-full relative z-10">
+      <svg viewBox={`0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`} className="w-full h-full relative z-10">
         <defs>
-          <filter id="territoryGlow" x="-50%" y="-50%" width="200%" height="200%">
-            <feGaussianBlur stdDeviation="3" result="blur"/>
-            <feComposite in="SourceGraphic" in2="blur" operator="over"/>
-          </filter>
           <filter id="selectedGlow">
             <feGaussianBlur stdDeviation="4" result="blur"/>
             <feFlood floodColor="#FFD700" result="color"/>
@@ -225,73 +241,17 @@ function TerritoryMap({ territories, selectedTerritory, onSelectTerritory, playe
               <feMergeNode in="SourceGraphic"/>
             </feMerge>
           </filter>
+          <filter id="dropShadow">
+            <feDropShadow dx="1" dy="1" stdDeviation="1" floodOpacity="0.3"/>
+          </filter>
         </defs>
         
-        <rect x="0" y="0" width="1000" height="625" fill="#6b9db8" opacity="0.6"/>
-        
-        <text x="150" y="50" style={{ fontSize: '14px', fill: '#5c4a3a', fontStyle: 'italic', opacity: 0.6 }}>Sea of Winter</text>
-        <text x="500" y="320" style={{ fontSize: '14px', fill: '#5c4a3a', fontStyle: 'italic', opacity: 0.6 }}>Arynn Ocean</text>
-        <text x="850" y="150" style={{ fontSize: '12px', fill: '#5c4a3a', fontStyle: 'italic', opacity: 0.6 }}>Sizarian Sea</text>
-        <text x="880" y="400" style={{ fontSize: '12px', fill: '#5c4a3a', fontStyle: 'italic', opacity: 0.6 }}>Arilean Sea</text>
-        
-        {/* Draw all adjacency lines (handling asymmetric adjacency by checking both directions) */}
-        {(() => {
-          // Build unique edges set to avoid duplicates
-          const drawnEdges = new Set<string>();
-          const lines: JSX.Element[] = [];
-          
-          territories.forEach(territory => {
-            const x1 = territory.mapX * 10;
-            const y1 = territory.mapY * 6.25;
-            
-            // Check all other territories for adjacency (in either direction)
-            territories.forEach(other => {
-              if (territory.id === other.id) return;
-              
-              // Check if adjacent in either direction
-              const isAdjacentPair = 
-                territory.adjacentTerritoryIds?.includes(other.id) ||
-                other.adjacentTerritoryIds?.includes(territory.id);
-              
-              if (!isAdjacentPair) return;
-              
-              // Create a deterministic edge key to avoid duplicates
-              const edgeKey = [territory.id, other.id].sort().join('-');
-              if (drawnEdges.has(edgeKey)) return;
-              drawnEdges.add(edgeKey);
-              
-              const x2 = other.mapX * 10;
-              const y2 = other.mapY * 6.25;
-              
-              const isCrossContinentConnection = 
-                TERRITORY_CONTINENTS[territory.name] !== TERRITORY_CONTINENTS[other.name];
-              
-              const isHighlighted = 
-                (selectedTerritory?.id === territory.id && selectedAdjacentIds.includes(other.id)) ||
-                (selectedTerritory?.id === other.id && selectedAdjacentIds.includes(territory.id)) ||
-                (hoveredTerritory === territory.id && hoveredAdjacentIds.includes(other.id)) ||
-                (hoveredTerritory === other.id && hoveredAdjacentIds.includes(territory.id));
-              
-              lines.push(
-                <line
-                  key={`conn-${edgeKey}`}
-                  x1={x1} y1={y1} x2={x2} y2={y2}
-                  stroke={isHighlighted ? "#FFD700" : isCrossContinentConnection ? "#5c4a3a" : "#6b5a4a"}
-                  strokeWidth={isHighlighted ? 3 : isCrossContinentConnection ? 2 : 1}
-                  strokeDasharray={isCrossContinentConnection ? "6,4" : "none"}
-                  opacity={isHighlighted ? 1 : 0.4}
-                  style={{ transition: 'all 0.2s ease' }}
-                />
-              );
-            });
-          });
-          
-          return lines;
-        })()}
+        <rect x="0" y="0" width={MAP_WIDTH} height={MAP_HEIGHT} fill="#4a6d8c" />
         
         {territories.map((territory) => {
-          const x = territory.mapX * 10;
-          const y = territory.mapY * 6.25;
+          const pathData = voronoiPolygons.get(territory.id);
+          if (!pathData) return null;
+          
           const isSelected = selectedTerritory?.id === territory.id;
           const isHovered = hoveredTerritory === territory.id;
           const isAdjacent = selectedAdjacentIds.includes(territory.id) || hoveredAdjacentIds.includes(territory.id);
@@ -299,84 +259,78 @@ function TerritoryMap({ territories, selectedTerritory, onSelectTerritory, playe
             ? playerColorMap.get(territory.ownerId) || "#6B7280"
             : getContinentColor(territory.name);
           
-          const size = 28 + (territory.baseValue || 1) * 4;
-          const points: string[] = [];
-          const numSides = 6 + Math.floor(Math.random() * 3);
-          for (let i = 0; i < numSides; i++) {
-            const angle = (2 * Math.PI * i) / numSides + (territory.mapX % 10) * 0.1;
-            const variance = 0.8 + ((territory.mapY + i) % 5) * 0.08;
-            const px = x + size * variance * Math.cos(angle);
-            const py = y + size * variance * Math.sin(angle);
-            points.push(`${px},${py}`);
-          }
+          const x = territory.mapX * 10;
+          const y = territory.mapY * 6.25;
           
           return (
             <g 
               key={territory.id}
-              filter={isSelected ? "url(#selectedGlow)" : undefined}
               className="cursor-pointer"
               onClick={() => onSelectTerritory(territory)}
               onMouseEnter={() => setHoveredTerritory(territory.id)}
               onMouseLeave={() => setHoveredTerritory(null)}
               data-testid={`territory-${territory.id}`}
             >
-              <polygon
-                points={points.join(" ")}
+              <path
+                d={pathData}
                 fill={baseColor}
-                stroke={isSelected ? "#FFD700" : isAdjacent ? "#FFA500" : "#3d2a1a"}
-                strokeWidth={isSelected ? 3 : isAdjacent ? 2.5 : 1.5}
-                opacity={isHovered || isAdjacent ? 1 : 0.9}
+                stroke={isSelected ? "#FFD700" : isAdjacent ? "#FFA500" : "#1a1a1a"}
+                strokeWidth={isSelected ? 3 : isAdjacent ? 2 : 1}
+                filter={isSelected ? "url(#selectedGlow)" : undefined}
                 style={{ 
                   transition: 'all 0.15s ease',
-                  filter: isHovered ? 'brightness(1.15)' : isAdjacent ? 'brightness(1.1)' : 'none'
+                  filter: isHovered ? 'brightness(1.2)' : isAdjacent ? 'brightness(1.1)' : 'none',
+                  opacity: isHovered || isSelected || isAdjacent ? 1 : 0.95
                 }}
               />
               
               {(territory.defenseStrength || 0) > 0 && (
                 <>
-                  <circle cx={x} cy={y} r="12" fill="#2a1f14" stroke="#d4af37" strokeWidth="1.5"/>
+                  <circle cx={x} cy={y} r="14" fill="rgba(0,0,0,0.7)" stroke="#d4af37" strokeWidth="2"/>
                   <text x={x} y={y + 1} textAnchor="middle" dominantBaseline="middle" 
-                    style={{ fontSize: '10px', fill: '#ffd700', fontWeight: 'bold' }}>
+                    style={{ fontSize: '11px', fill: '#ffd700', fontWeight: 'bold' }}>
                     {territory.defenseStrength}
                   </text>
                 </>
               )}
               
-              <text x={x} y={y + size * 0.7} textAnchor="middle" dominantBaseline="middle"
-                style={{ fontSize: '7px', fill: '#2a1f14', fontWeight: '600' }}>
-                {territory.name.length > 12 ? territory.name.slice(0, 10) + ".." : territory.name}
+              <text 
+                x={x} 
+                y={y + ((territory.defenseStrength || 0) > 0 ? 20 : 0)} 
+                textAnchor="middle" 
+                dominantBaseline="middle"
+                filter="url(#dropShadow)"
+                style={{ 
+                  fontSize: '8px', 
+                  fill: '#ffffff', 
+                  fontWeight: '600',
+                  textShadow: '1px 1px 2px rgba(0,0,0,0.8)'
+                }}
+              >
+                {territory.name.length > 14 ? territory.name.slice(0, 12) + ".." : territory.name}
               </text>
             </g>
           );
         })}
         
-        <g transform="translate(20, 520)">
-          <rect x="0" y="0" width="180" height="95" rx="4" fill="rgba(42, 31, 20, 0.9)" stroke="#8b7355"/>
+        <g transform="translate(20, 510)">
+          <rect x="0" y="0" width="180" height="105" rx="4" fill="rgba(20, 20, 30, 0.9)" stroke="#4a5568"/>
           <text x="90" y="18" textAnchor="middle" style={{ fontSize: '11px', fill: '#e8dcc4', fontWeight: 'bold' }}>CONTINENTS</text>
           {Object.entries(CONTINENT_COLORS).map(([name, color], i) => (
-            <g key={name} transform={`translate(${(i % 2) * 85 + 10}, ${Math.floor(i / 2) * 22 + 30})`}>
-              <rect x="0" y="0" width="75" height="18" rx="2" fill={color} stroke="#3d2a1a"/>
-              <text x="37" y="12" textAnchor="middle" style={{ fontSize: '8px', fill: '#2a1f14', fontWeight: 'bold' }}>
+            <g key={name} transform={`translate(${(i % 2) * 85 + 10}, ${Math.floor(i / 2) * 24 + 28})`}>
+              <rect x="0" y="0" width="75" height="20" rx="3" fill={color} stroke="#2a2a2a" strokeWidth="1"/>
+              <text x="37" y="13" textAnchor="middle" style={{ fontSize: '8px', fill: '#1a1a1a', fontWeight: 'bold' }}>
                 {name}
               </text>
             </g>
           ))}
         </g>
         
-        <g transform="translate(920, 550)">
-          <circle cx="30" cy="30" r="28" fill="none" stroke="#8b7355" strokeWidth="2"/>
-          <path d="M30 5 L30 55 M5 30 L55 30" stroke="#8b7355" strokeWidth="1.5"/>
-          <text x="30" y="2" textAnchor="middle" style={{ fontSize: '8px', fill: '#5c4a3a' }}>N</text>
-          <text x="30" y="64" textAnchor="middle" style={{ fontSize: '8px', fill: '#5c4a3a' }}>S</text>
-          <text x="60" y="33" style={{ fontSize: '8px', fill: '#5c4a3a' }}>E</text>
-          <text x="2" y="33" style={{ fontSize: '8px', fill: '#5c4a3a' }}>W</text>
-        </g>
-        
-        <text x="500" y="25" textAnchor="middle" style={{ fontSize: '22px', fill: '#3d2a1a', fontWeight: 'bold', fontFamily: 'serif' }}>
+        <text x="500" y="25" textAnchor="middle" style={{ fontSize: '22px', fill: '#e8dcc4', fontWeight: 'bold', fontFamily: 'serif' }}>
           ⚔ WORLD AT WORK ⚔
         </text>
-        <text x="500" y="615" textAnchor="middle" style={{ fontSize: '10px', fill: '#5c4a3a', fontStyle: 'italic' }}>
-          {territories.length} Territories • 6 Continents • Hover/Select to see connections
+        <text x="500" y="620" textAnchor="middle" style={{ fontSize: '10px', fill: '#9ca3af', fontStyle: 'italic' }}>
+          {territories.length} Territories • 6 Continents • Click to select
         </text>
       </svg>
     </div>
