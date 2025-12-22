@@ -1,8 +1,9 @@
 import { useState, useEffect } from "react";
-import { useLocation } from "wouter";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { useLocation, Link } from "wouter";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Globe, Swords, Trophy, Crown, Zap, ArrowRight, X } from "lucide-react";
+import { VisuallyHidden } from "@radix-ui/react-visually-hidden";
 
 const STORAGE_KEY = "wargame_launch_announcement_seen";
 
@@ -49,6 +50,9 @@ export function GameLaunchAnnouncement({ onNavigateToGame }: GameLaunchAnnouncem
         className="sm:max-w-lg p-0 overflow-hidden border-2 border-amber-500/50 bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900"
         data-testid="game-launch-announcement-dialog"
       >
+        <VisuallyHidden>
+          <DialogTitle>World at Work - New Feature Launch</DialogTitle>
+        </VisuallyHidden>
         <button
           onClick={handleDismiss}
           className="absolute right-4 top-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none z-10"
@@ -109,14 +113,18 @@ export function GameLaunchAnnouncement({ onNavigateToGame }: GameLaunchAnnouncem
           </div>
 
           <div className="px-6 pb-6 flex flex-col gap-3">
-            <Button
-              onClick={handleExploreGame}
-              className="w-full bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 text-white font-semibold py-5 shadow-lg shadow-amber-500/25"
+            <Link
+              href="/war-game"
+              onClick={() => {
+                localStorage.setItem(STORAGE_KEY, "true");
+                setIsOpen(false);
+              }}
+              className="w-full inline-flex items-center justify-center bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 text-white font-semibold py-3 px-4 rounded-md shadow-lg shadow-amber-500/25"
               data-testid="button-explore-game"
             >
               Explore the Game
               <ArrowRight className="h-4 w-4 ml-2" />
-            </Button>
+            </Link>
             <Button
               variant="ghost"
               onClick={handleDismiss}
