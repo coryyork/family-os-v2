@@ -754,6 +754,8 @@ export async function processOrder(
       return processAttackOrder(order, playerCountry);
     case "support":
       return processSupportOrder(order, playerCountry);
+    case "move":
+      return processMoveOrder(order, playerCountry);
     default:
       return { success: false, message: "Unknown order type" };
   }
@@ -945,6 +947,101 @@ async function processSupportOrder(
   
   await markOrderProcessed(order.id, true, `Sent ${troopsToSend} troops to ally`);
   return { success: true, message: `Successfully sent ${troopsToSend} troops to ally` };
+}
+
+async function processMoveOrder(
+  order: WarGameOrder,
+  playerCountry: WarGamePlayerCountry
+): Promise<{ success: boolean; message: string }> {
+  if (!order.sourceTerritoryId || !order.targetTerritoryId) {
+    await markOrderProcessed(order.id, false, "Source and target territories required");
+    return { success: false, message: "Source and target territories required" };
+  }
+  
+  const troopsToMove = order.troopsCommitted || 0;
+  
+  if (troopsToMove < 1) {
+    await markOrderProcessed(order.id, false, "Must move at least 1 troop");
+    return { success: false, message: "Must move at least 1 troop" };
+  }
+  
+  // Get source territory ownership
+  const [sourceOwnership] = await db
+    .select()
+    .from(warGameTerritoryOwnership)
+    .where(
+      and(
+        eq(warGameTerritoryOwnership.seasonId, order.seasonId),
+        eq(warGameTerritoryOwnership.territoryId, order.sourceTerritoryId)
+      )
+    );
+  
+  if (!sourceOwnership || sourceOwnership.ownerId !== order.userId) {
+    await markOrderProcessed(order.id, false, "You don't control the source territory");
+    return { success: false, message: "You don't control the source territory" };
+  }
+  
+  // Check if source has enough troops (must leave at least 1 behind)
+  if ((sourceOwnership.defenseStrength || 0) < troopsToMove + 1) {
+    await markOrderProcessed(order.id, false, "Not enough troops (must leave at least 1 behind)");
+    return { success: false, message: "Not enough troops (must leave at least 1 behind)" };
+  }
+  
+  // Get target territory ownership
+  const [targetOwnership] = await db
+    .select()
+    .from(warGameTerritoryOwnership)
+    .where(
+      and(
+        eq(warGameTerritoryOwnership.seasonId, order.seasonId),
+        eq(warGameTerritoryOwnership.territoryId, order.targetTerritoryId)
+      )
+    );
+  
+  if (!targetOwnership || targetOwnership.ownerId !== order.userId) {
+    await markOrderProcessed(order.id, false, "You don't control the target territory");
+    return { success: false, message: "You don't control the target territory" };
+  }
+  
+  // Check adjacency
+  const [sourceTerritory] = await db
+    .select()
+    .from(warGameTerritories)
+    .where(eq(warGameTerritories.id, order.sourceTerritoryId));
+  
+  const [targetTerritory] = await db
+    .select()
+    .from(warGameTerritories)
+    .where(eq(warGameTerritories.id, order.targetTerritoryId));
+  
+  const isAdjacent = sourceTerritory?.adjacentTerritoryIds?.includes(order.targetTerritoryId) ||
+                     targetTerritory?.adjacentTerritoryIds?.includes(order.sourceTerritoryId);
+  
+  if (!isAdjacent) {
+    await markOrderProcessed(order.id, false, "Territories must be adjacent to move troops");
+    return { success: false, message: "Territories must be adjacent to move troops" };
+  }
+  
+  // Move troops: subtract from source
+  await db
+    .update(warGameTerritoryOwnership)
+    .set({
+      defenseStrength: sql`${warGameTerritoryOwnership.defenseStrength} - ${troopsToMove}`,
+      updatedAt: new Date(),
+    })
+    .where(eq(warGameTerritoryOwnership.id, sourceOwnership.id));
+  
+  // Add to target
+  await db
+    .update(warGameTerritoryOwnership)
+    .set({
+      defenseStrength: sql`${warGameTerritoryOwnership.defenseStrength} + ${troopsToMove}`,
+      updatedAt: new Date(),
+    })
+    .where(eq(warGameTerritoryOwnership.id, targetOwnership.id));
+  
+  await markOrderProcessed(order.id, true, `Moved ${troopsToMove} troops to ${targetTerritory?.name || 'target'}`);
+  return { success: true, message: `Successfully moved ${troopsToMove} troops to ${targetTerritory?.name || 'target'}` };
 }
 
 async function markOrderProcessed(orderId: string, success: boolean, message: string) {

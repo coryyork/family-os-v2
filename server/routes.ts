@@ -17469,8 +17469,8 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
         return res.status(400).json({ error: "User must belong to a company" });
       }
       
-      if (!orderType || !["reinforce", "attack", "support"].includes(orderType)) {
-        return res.status(400).json({ error: "Valid order type required (reinforce, attack, support)" });
+      if (!orderType || !["reinforce", "attack", "support", "move"].includes(orderType)) {
+        return res.status(400).json({ error: "Valid order type required (reinforce, attack, support, move)" });
       }
       
       const season = await warGameEngine.getOrCreateCurrentSeason(user.companyId);

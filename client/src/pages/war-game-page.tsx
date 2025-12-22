@@ -481,7 +481,7 @@ export default function WarGamePage() {
   const [orderDialogOpen, setOrderDialogOpen] = useState(false);
   const [claimDialogOpen, setClaimDialogOpen] = useState(false);
   const [expandDialogOpen, setExpandDialogOpen] = useState(false);
-  const [orderType, setOrderType] = useState<"reinforce" | "attack" | "support">("reinforce");
+  const [orderType, setOrderType] = useState<"reinforce" | "attack" | "support" | "move">("reinforce");
   const [troopsCommitted, setTroopsCommitted] = useState(1);
   const [expandTroops, setExpandTroops] = useState(1);
   const [expandSourceId, setExpandSourceId] = useState<string>("");
@@ -855,18 +855,46 @@ export default function WarGamePage() {
                               })()}
                               
                               {selectedTerritory.ownerId === user?.id && (
-                                <Button 
-                                  className="w-full" 
-                                  variant="outline"
-                                  onClick={() => {
-                                    setOrderType("reinforce");
-                                    setOrderDialogOpen(true);
-                                  }}
-                                  data-testid="btn-reinforce"
-                                >
-                                  <Shield className="h-4 w-4 mr-2" />
-                                  Reinforce
-                                </Button>
+                                <>
+                                  <Button 
+                                    className="w-full" 
+                                    variant="outline"
+                                    onClick={() => {
+                                      setOrderType("reinforce");
+                                      setOrderDialogOpen(true);
+                                    }}
+                                    data-testid="btn-reinforce"
+                                  >
+                                    <Shield className="h-4 w-4 mr-2" />
+                                    Reinforce
+                                  </Button>
+                                  
+                                  {/* Move troops button - only if there are adjacent territories you own */}
+                                  {(() => {
+                                    const adjacentOwnedTerritories = myTerritories.filter(t => 
+                                      t.id !== selectedTerritory.id && (
+                                        t.adjacentTerritoryIds?.includes(selectedTerritory.id) ||
+                                        selectedTerritory.adjacentTerritoryIds?.includes(t.id)
+                                      )
+                                    );
+                                    return adjacentOwnedTerritories.length > 0 && (selectedTerritory.defenseStrength || 0) > 1 ? (
+                                      <Button 
+                                        className="w-full" 
+                                        variant="outline"
+                                        onClick={() => {
+                                          setOrderType("move");
+                                          setTargetTerritoryId("");
+                                          setTroopsCommitted(1);
+                                          setOrderDialogOpen(true);
+                                        }}
+                                        data-testid="btn-move"
+                                      >
+                                        <ArrowRightCircle className="h-4 w-4 mr-2" />
+                                        Move Troops
+                                      </Button>
+                                    ) : null;
+                                  })()}
+                                </>
                               )}
                               
                               {selectedTerritory.ownerId && selectedTerritory.ownerId !== user?.id && myTerritories.length > 0 && (
@@ -1259,11 +1287,13 @@ export default function WarGamePage() {
               {orderType === "reinforce" && "Reinforce Territory"}
               {orderType === "attack" && "Attack Territory"}
               {orderType === "support" && "Support Ally"}
+              {orderType === "move" && "Move Troops"}
             </DialogTitle>
             <DialogDescription>
               {orderType === "reinforce" && `Move troops from your pool to ${selectedTerritory?.name}`}
               {orderType === "attack" && `Launch an assault on ${selectedTerritory?.name}`}
               {orderType === "support" && "Send troops to help an ally defend"}
+              {orderType === "move" && `Transfer troops from ${selectedTerritory?.name} to an adjacent territory you own`}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">
@@ -1303,19 +1333,60 @@ export default function WarGamePage() {
               );
             })()}
             
+            {orderType === "move" && (() => {
+              // Get adjacent territories the user owns (excluding source)
+              const adjacentOwnedTerritories = myTerritories.filter(t => 
+                t.id !== selectedTerritory?.id && (
+                  t.adjacentTerritoryIds?.includes(selectedTerritory?.id || "") ||
+                  selectedTerritory?.adjacentTerritoryIds?.includes(t.id)
+                )
+              );
+              return (
+                <div className="space-y-2">
+                  <Label>Move To</Label>
+                  {adjacentOwnedTerritories.length > 0 ? (
+                    <Select 
+                      value={targetTerritoryId}
+                      onValueChange={(v) => setTargetTerritoryId(v)}
+                    >
+                      <SelectTrigger data-testid="select-move-destination">
+                        <SelectValue placeholder="Select destination territory" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {adjacentOwnedTerritories.map(t => (
+                          <SelectItem key={t.id} value={t.id}>
+                            {t.name} ({t.defenseStrength} troops)
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  ) : (
+                    <div className="p-3 rounded-lg bg-red-100 dark:bg-red-900/30 border border-red-300 dark:border-red-700">
+                      <p className="text-sm text-red-600 dark:text-red-400">
+                        No adjacent territories you own. You need to own a neighboring territory to move troops.
+                      </p>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+            
             <div className="space-y-2">
-              <Label>Troops to Commit</Label>
+              <Label>Troops to {orderType === "move" ? "Move" : "Commit"}</Label>
               <Input 
                 type="number" 
                 min={1} 
                 max={orderType === "reinforce" ? playerCountry?.troops : 
+                     orderType === "move" ? Math.max(0, (selectedTerritory?.defenseStrength || 1) - 1) :
                      myTerritories.find(t => t.adjacentTerritoryIds?.includes(selectedTerritory?.id || "") || selectedTerritory?.adjacentTerritoryIds?.includes(t.id))?.defenseStrength || 1}
                 value={troopsCommitted}
                 onChange={(e) => setTroopsCommitted(parseInt(e.target.value) || 1)}
+                data-testid="input-troops"
               />
               <p className="text-xs text-muted-foreground">
                 {orderType === "reinforce" && `Available: ${playerCountry?.troops || 0} troops`}
                 {orderType === "attack" && "Remember: you must leave at least 1 troop behind"}
+                {orderType === "move" && `Available: ${Math.max(0, (selectedTerritory?.defenseStrength || 1) - 1)} troops (must leave at least 1 behind)`}
               </p>
             </div>
             
@@ -1339,6 +1410,7 @@ export default function WarGamePage() {
                 ? myTerritories.find(t => t.adjacentTerritoryIds?.includes(selectedTerritory?.id || "") || selectedTerritory?.adjacentTerritoryIds?.includes(t.id))
                 : selectedTerritory;
               const hasNoSourceTerritory = orderType === "attack" && !sourceTerritory;
+              const moveNoDestination = orderType === "move" && !targetTerritoryId;
               
               return (
                 <Button 
@@ -1346,15 +1418,16 @@ export default function WarGamePage() {
                     createOrderMutation.mutate({
                       orderType,
                       sourceTerritoryId: sourceTerritory?.id,
-                      targetTerritoryId: orderType === "attack" ? selectedTerritory?.id : undefined,
+                      targetTerritoryId: orderType === "attack" ? selectedTerritory?.id : 
+                                        orderType === "move" ? targetTerritoryId : undefined,
                       troopsCommitted,
                     });
                   }}
-                  disabled={createOrderMutation.isPending || (playerCountry?.orders || 0) < 1 || hasNoSourceTerritory}
+                  disabled={createOrderMutation.isPending || (playerCountry?.orders || 0) < 1 || hasNoSourceTerritory || moveNoDestination}
                   data-testid="btn-execute-order"
                 >
                   {createOrderMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-                  Execute Order
+                  {orderType === "move" ? "Move Troops" : "Execute Order"}
                 </Button>
               );
             })()}
