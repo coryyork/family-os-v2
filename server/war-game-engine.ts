@@ -200,7 +200,75 @@ export async function initializeTerritoriesForCompany(
 ): Promise<WarGameTerritory[]> {
   // Use the dynamic territory generator that scales with user count
   // Minimum 10 territories, adds more as users join
-  return getOrGenerateTerritories(companyId, userCount);
+  const territories = await getOrGenerateTerritories(companyId, userCount);
+  
+  // Sync ownership records for current season if it exists
+  await syncTerritoryOwnerships(companyId, territories);
+  
+  return territories;
+}
+
+// Ensure all territories have ownership records for the current season
+async function syncTerritoryOwnerships(companyId: string, territories: WarGameTerritory[]) {
+  const { year, quarter } = getCurrentQuarter();
+  
+  // Check if season exists
+  const [existingSeason] = await db
+    .select()
+    .from(warGameSeasons)
+    .where(
+      and(
+        eq(warGameSeasons.companyId, companyId),
+        eq(warGameSeasons.year, year),
+        eq(warGameSeasons.quarter, quarter)
+      )
+    );
+  
+  if (!existingSeason) {
+    // No season yet, ownerships will be created when season is created
+    return;
+  }
+  
+  // Get existing ownership records for this season
+  const existingOwnerships = await db
+    .select({ territoryId: warGameTerritoryOwnership.territoryId })
+    .from(warGameTerritoryOwnership)
+    .where(eq(warGameTerritoryOwnership.seasonId, existingSeason.id));
+  
+  const existingTerritoryIds = new Set(existingOwnerships.map(o => o.territoryId));
+  
+  // Create ownership records for any territories that don't have them
+  for (const territory of territories) {
+    if (!existingTerritoryIds.has(territory.id)) {
+      await db
+        .insert(warGameTerritoryOwnership)
+        .values({
+          seasonId: existingSeason.id,
+          territoryId: territory.id,
+          ownerId: null,
+          defenseStrength: 0,
+        })
+        .onConflictDoNothing();
+    }
+  }
+  
+  // Clean up orphaned ownership records (territories that no longer exist)
+  const currentTerritoryIds = territories.map(t => t.id);
+  const orphanedOwnerships = existingOwnerships.filter(
+    o => !currentTerritoryIds.includes(o.territoryId)
+  );
+  
+  if (orphanedOwnerships.length > 0) {
+    const orphanedIds = orphanedOwnerships.map(o => o.territoryId);
+    await db
+      .delete(warGameTerritoryOwnership)
+      .where(
+        and(
+          eq(warGameTerritoryOwnership.seasonId, existingSeason.id),
+          inArray(warGameTerritoryOwnership.territoryId, orphanedIds)
+        )
+      );
+  }
 }
 
 // =============================================
