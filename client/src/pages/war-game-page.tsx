@@ -177,9 +177,22 @@ function TerritoryMap({ territories, selectedTerritory, onSelectTerritory, playe
     return continent ? CONTINENT_COLORS[continent] : "#9CA3AF";
   };
 
-  const selectedAdjacentIds = selectedTerritory?.adjacentTerritoryIds || [];
+  // Get all adjacent territory IDs (checking both directions)
+  const getAdjacentIds = (territory: Territory | null) => {
+    if (!territory) return [];
+    const ids: string[] = [...(territory.adjacentTerritoryIds || [])];
+    // Also include territories that list this one as adjacent
+    territories.forEach(t => {
+      if (t.adjacentTerritoryIds?.includes(territory.id) && !ids.includes(t.id)) {
+        ids.push(t.id);
+      }
+    });
+    return ids;
+  };
+
+  const selectedAdjacentIds = getAdjacentIds(selectedTerritory);
   const hoveredTerritoryData = territories.find(t => t.id === hoveredTerritory);
-  const hoveredAdjacentIds = hoveredTerritoryData?.adjacentTerritoryIds || [];
+  const hoveredAdjacentIds = getAdjacentIds(hoveredTerritoryData || null);
 
   return (
     <div className="relative w-full rounded-lg overflow-hidden shadow-xl" style={{ aspectRatio: '16/10' }}>
@@ -221,39 +234,60 @@ function TerritoryMap({ territories, selectedTerritory, onSelectTerritory, playe
         <text x="850" y="150" style={{ fontSize: '12px', fill: '#5c4a3a', fontStyle: 'italic', opacity: 0.6 }}>Sizarian Sea</text>
         <text x="880" y="400" style={{ fontSize: '12px', fill: '#5c4a3a', fontStyle: 'italic', opacity: 0.6 }}>Arilean Sea</text>
         
-        {/* Draw all adjacency lines */}
-        {territories.map((territory) => {
-          const adj = territory.adjacentTerritoryIds || [];
-          const x1 = territory.mapX * 10;
-          const y1 = territory.mapY * 6.25;
-          return adj.map(adjId => {
-            const adjTerritory = territories.find(t => t.id === adjId);
-            if (!adjTerritory || territory.id > adjId) return null;
-            const x2 = adjTerritory.mapX * 10;
-            const y2 = adjTerritory.mapY * 6.25;
+        {/* Draw all adjacency lines (handling asymmetric adjacency by checking both directions) */}
+        {(() => {
+          // Build unique edges set to avoid duplicates
+          const drawnEdges = new Set<string>();
+          const lines: JSX.Element[] = [];
+          
+          territories.forEach(territory => {
+            const x1 = territory.mapX * 10;
+            const y1 = territory.mapY * 6.25;
             
-            const isCrossContinentConnection = 
-              TERRITORY_CONTINENTS[territory.name] !== TERRITORY_CONTINENTS[adjTerritory.name];
-            
-            const isHighlighted = 
-              (selectedTerritory?.id === territory.id && selectedAdjacentIds.includes(adjId)) ||
-              (selectedTerritory?.id === adjId && selectedAdjacentIds.includes(territory.id)) ||
-              (hoveredTerritory === territory.id && hoveredAdjacentIds.includes(adjId)) ||
-              (hoveredTerritory === adjId && hoveredAdjacentIds.includes(territory.id));
-            
-            return (
-              <line
-                key={`conn-${territory.id}-${adjId}`}
-                x1={x1} y1={y1} x2={x2} y2={y2}
-                stroke={isHighlighted ? "#FFD700" : isCrossContinentConnection ? "#5c4a3a" : "#6b5a4a"}
-                strokeWidth={isHighlighted ? 3 : isCrossContinentConnection ? 2 : 1}
-                strokeDasharray={isCrossContinentConnection ? "6,4" : "none"}
-                opacity={isHighlighted ? 1 : 0.4}
-                style={{ transition: 'all 0.2s ease' }}
-              />
-            );
+            // Check all other territories for adjacency (in either direction)
+            territories.forEach(other => {
+              if (territory.id === other.id) return;
+              
+              // Check if adjacent in either direction
+              const isAdjacentPair = 
+                territory.adjacentTerritoryIds?.includes(other.id) ||
+                other.adjacentTerritoryIds?.includes(territory.id);
+              
+              if (!isAdjacentPair) return;
+              
+              // Create a deterministic edge key to avoid duplicates
+              const edgeKey = [territory.id, other.id].sort().join('-');
+              if (drawnEdges.has(edgeKey)) return;
+              drawnEdges.add(edgeKey);
+              
+              const x2 = other.mapX * 10;
+              const y2 = other.mapY * 6.25;
+              
+              const isCrossContinentConnection = 
+                TERRITORY_CONTINENTS[territory.name] !== TERRITORY_CONTINENTS[other.name];
+              
+              const isHighlighted = 
+                (selectedTerritory?.id === territory.id && selectedAdjacentIds.includes(other.id)) ||
+                (selectedTerritory?.id === other.id && selectedAdjacentIds.includes(territory.id)) ||
+                (hoveredTerritory === territory.id && hoveredAdjacentIds.includes(other.id)) ||
+                (hoveredTerritory === other.id && hoveredAdjacentIds.includes(territory.id));
+              
+              lines.push(
+                <line
+                  key={`conn-${edgeKey}`}
+                  x1={x1} y1={y1} x2={x2} y2={y2}
+                  stroke={isHighlighted ? "#FFD700" : isCrossContinentConnection ? "#5c4a3a" : "#6b5a4a"}
+                  strokeWidth={isHighlighted ? 3 : isCrossContinentConnection ? 2 : 1}
+                  strokeDasharray={isCrossContinentConnection ? "6,4" : "none"}
+                  opacity={isHighlighted ? 1 : 0.4}
+                  style={{ transition: 'all 0.2s ease' }}
+                />
+              );
+            });
           });
-        })}
+          
+          return lines;
+        })()}
         
         {territories.map((territory) => {
           const x = territory.mapX * 10;
@@ -702,8 +736,10 @@ export default function WarGamePage() {
                               )}
                               
                               {hasHomeTerritory && !selectedTerritory.ownerId && (() => {
+                                // Check adjacency in both directions
                                 const adjacentOwnedTerritories = myTerritories.filter(t => 
-                                  t.adjacentTerritoryIds?.includes(selectedTerritory.id)
+                                  t.adjacentTerritoryIds?.includes(selectedTerritory.id) ||
+                                  selectedTerritory.adjacentTerritoryIds?.includes(t.id)
                                 );
                                 return adjacentOwnedTerritories.length > 0 ? (
                                   <Button 
@@ -743,8 +779,10 @@ export default function WarGamePage() {
                               
                               {selectedTerritory.ownerId && selectedTerritory.ownerId !== user?.id && myTerritories.length > 0 && (
                                 (() => {
+                                  // Check adjacency in both directions (my territory lists target OR target lists my territory)
                                   const adjacentOwnedTerritories = myTerritories.filter(t => 
-                                    t.adjacentTerritoryIds?.includes(selectedTerritory.id)
+                                    t.adjacentTerritoryIds?.includes(selectedTerritory.id) ||
+                                    selectedTerritory.adjacentTerritoryIds?.includes(t.id)
                                   );
                                   return adjacentOwnedTerritories.length > 0 ? (
                                     <Button 
@@ -1138,7 +1176,11 @@ export default function WarGamePage() {
           </DialogHeader>
           <div className="space-y-4 py-4">
             {orderType === "attack" && (() => {
-              const validSourceTerritories = myTerritories.filter(t => t.adjacentTerritoryIds?.includes(selectedTerritory?.id || ""));
+              // Check adjacency in both directions
+              const validSourceTerritories = myTerritories.filter(t => 
+                t.adjacentTerritoryIds?.includes(selectedTerritory?.id || "") ||
+                selectedTerritory?.adjacentTerritoryIds?.includes(t.id)
+              );
               return (
                 <div className="space-y-2">
                   <Label>Attack From</Label>
@@ -1175,7 +1217,7 @@ export default function WarGamePage() {
                 type="number" 
                 min={1} 
                 max={orderType === "reinforce" ? playerCountry?.troops : 
-                     myTerritories.find(t => t.adjacentTerritoryIds?.includes(selectedTerritory?.id || ""))?.defenseStrength || 1}
+                     myTerritories.find(t => t.adjacentTerritoryIds?.includes(selectedTerritory?.id || "") || selectedTerritory?.adjacentTerritoryIds?.includes(t.id))?.defenseStrength || 1}
                 value={troopsCommitted}
                 onChange={(e) => setTroopsCommitted(parseInt(e.target.value) || 1)}
               />
@@ -1200,8 +1242,9 @@ export default function WarGamePage() {
           <DialogFooter>
             <Button variant="outline" onClick={() => setOrderDialogOpen(false)}>Cancel</Button>
             {(() => {
+              // Check adjacency in both directions for attack source
               const sourceTerritory = orderType === "attack" 
-                ? myTerritories.find(t => t.adjacentTerritoryIds?.includes(selectedTerritory?.id || ""))
+                ? myTerritories.find(t => t.adjacentTerritoryIds?.includes(selectedTerritory?.id || "") || selectedTerritory?.adjacentTerritoryIds?.includes(t.id))
                 : selectedTerritory;
               const hasNoSourceTerritory = orderType === "attack" && !sourceTerritory;
               
@@ -1268,8 +1311,10 @@ export default function WarGamePage() {
           </DialogHeader>
           <div className="space-y-4 py-4">
             {(() => {
+              // Check adjacency in both directions
               const adjacentOwnedTerritories = myTerritories.filter(t => 
-                t.adjacentTerritoryIds?.includes(selectedTerritory?.id || "")
+                t.adjacentTerritoryIds?.includes(selectedTerritory?.id || "") ||
+                selectedTerritory?.adjacentTerritoryIds?.includes(t.id)
               );
               
               const selectedSource = adjacentOwnedTerritories.find(t => t.id === expandSourceId) || adjacentOwnedTerritories[0];
@@ -1340,8 +1385,10 @@ export default function WarGamePage() {
           <DialogFooter>
             <Button variant="outline" onClick={() => setExpandDialogOpen(false)}>Cancel</Button>
             {(() => {
+              // Check adjacency in both directions
               const adjacentOwnedTerritories = myTerritories.filter(t => 
-                t.adjacentTerritoryIds?.includes(selectedTerritory?.id || "")
+                t.adjacentTerritoryIds?.includes(selectedTerritory?.id || "") ||
+                selectedTerritory?.adjacentTerritoryIds?.includes(t.id)
               );
               const selectedSource = adjacentOwnedTerritories.find(t => t.id === expandSourceId) || adjacentOwnedTerritories[0];
               const maxTroops = selectedSource ? Math.max(0, (selectedSource.defenseStrength || 0) - 1) : 0;

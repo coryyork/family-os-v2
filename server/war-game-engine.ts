@@ -472,7 +472,7 @@ export async function expandTerritory(
     return { success: false, message: "Target territory is already owned by someone" };
   }
   
-  // Check adjacency - get the territory config
+  // Check adjacency - get the territory config (check both directions since config may be asymmetric)
   const sourceConfig = TERRITORIES.find(t => t.name === source.territoryName);
   if (!sourceConfig) {
     return { success: false, message: "Source territory config not found" };
@@ -483,7 +483,10 @@ export async function expandTerritory(
     return { success: false, message: "Target territory config not found" };
   }
   
-  if (!sourceConfig.adjacentTo.includes(targetConfig.name)) {
+  const isAdjacent = sourceConfig.adjacentTo.includes(targetConfig.name) ||
+                     targetConfig.adjacentTo.includes(sourceConfig.name);
+  
+  if (!isAdjacent) {
     return { success: false, message: "Target territory is not adjacent to source territory" };
   }
   
@@ -815,13 +818,21 @@ async function processAttackOrder(
     return { success: false, message: "Cannot attack your own territory" };
   }
   
-  // Check adjacency
+  // Check adjacency (in both directions, since config may have asymmetric adjacency)
   const [sourceTerritory] = await db
     .select()
     .from(warGameTerritories)
     .where(eq(warGameTerritories.id, order.sourceTerritoryId));
   
-  if (!sourceTerritory.adjacentTerritoryIds?.includes(order.targetTerritoryId)) {
+  const [targetTerritory] = await db
+    .select()
+    .from(warGameTerritories)
+    .where(eq(warGameTerritories.id, order.targetTerritoryId));
+  
+  const isAdjacent = sourceTerritory.adjacentTerritoryIds?.includes(order.targetTerritoryId) ||
+                     targetTerritory?.adjacentTerritoryIds?.includes(order.sourceTerritoryId);
+  
+  if (!isAdjacent) {
     await markOrderProcessed(order.id, false, "Target territory is not adjacent");
     return { success: false, message: "Target territory is not adjacent" };
   }
