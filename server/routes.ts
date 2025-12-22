@@ -175,6 +175,12 @@ export function registerRoutes(app: Express): Server {
         return false;
       }
       
+      // PRIVACY: Private teams are ONLY accessible to their owner (leader)
+      // This is a strict privacy rule - even super admins cannot access other users' private teams
+      if (team.isPrivate && team.leaderId !== userId) {
+        return false;
+      }
+      
       // Then check if user is a member of the team
       const userTeams = await storage.getUserTeams(userId);
       return userTeams.some(userTeam => userTeam.id === teamId);
@@ -1911,8 +1917,19 @@ export function registerRoutes(app: Express): Server {
   app.get("/api/companies/:companyId/teams", requireAuth, async (req, res, next) => {
     try {
       const { companyId } = req.params;
+      const userId = req.user!.id;
       const teams = await storage.getTeamsByCompany(companyId);
-      res.json(teams);
+      
+      // PRIVACY: Filter out private teams that don't belong to the current user
+      // Private teams are only visible to their owner (leader)
+      const accessibleTeams = teams.filter(team => {
+        if (team.isPrivate) {
+          return team.leaderId === userId;
+        }
+        return true;
+      });
+      
+      res.json(accessibleTeams);
     } catch (error) {
       next(error);
     }
@@ -2106,11 +2123,8 @@ export function registerRoutes(app: Express): Server {
   app.delete("/api/teams/:teamId", requireAuth, async (req, res, next) => {
     try {
       const { teamId } = req.params;
-      
-      // Check if user is company admin
-      if (req.user!.role !== 'company_admin') {
-        return res.status(403).json({ error: "Only company admins can delete teams" });
-      }
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
       
       // Verify team exists and belongs to user's company
       const team = await storage.getTeam(teamId);
@@ -2118,8 +2132,20 @@ export function registerRoutes(app: Express): Server {
         return res.status(404).json({ error: "Team not found" });
       }
       
-      if (team.companyId !== req.user!.companyId) {
+      if (team.companyId !== userCompanyId) {
         return res.status(403).json({ error: "Not authorized to delete this team" });
+      }
+      
+      // PRIVACY: Only the owner can delete their private team, or company admin for non-private teams
+      if (team.isPrivate) {
+        if (team.leaderId !== userId) {
+          return res.status(403).json({ error: "Only the owner can delete a private team" });
+        }
+      } else {
+        // For non-private teams, only company admins can delete
+        if (req.user!.role !== 'company_admin') {
+          return res.status(403).json({ error: "Only company admins can delete teams" });
+        }
       }
       
       await storage.deleteTeam(teamId);
@@ -2132,6 +2158,8 @@ export function registerRoutes(app: Express): Server {
   app.patch("/api/teams/:teamId", requireAuth, async (req, res, next) => {
     try {
       const { teamId } = req.params;
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
       
       // Verify team exists and belongs to user's company
       const team = await storage.getTeam(teamId);
@@ -2139,12 +2167,17 @@ export function registerRoutes(app: Express): Server {
         return res.status(404).json({ error: "Team not found" });
       }
       
-      if (team.companyId !== req.user!.companyId) {
+      if (team.companyId !== userCompanyId) {
         return res.status(403).json({ error: "Not authorized to update this team" });
       }
       
+      // PRIVACY: Only the owner can update their private team
+      if (team.isPrivate && team.leaderId !== userId) {
+        return res.status(403).json({ error: "Only the owner can update a private team" });
+      }
+      
       // Check if user is company admin or team leader
-      if (req.user!.role !== 'company_admin' && team.leaderId !== req.user!.id) {
+      if (req.user!.role !== 'company_admin' && team.leaderId !== userId) {
         return res.status(403).json({ error: "Only company admins and team leaders can update teams" });
       }
       
@@ -2167,19 +2200,23 @@ export function registerRoutes(app: Express): Server {
   app.get("/api/teams/:teamId/qr", requireAuth, async (req, res, next) => {
     try {
       const { teamId } = req.params;
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
+      
       const team = await storage.getTeam(teamId);
       
       if (!team) {
         return res.status(404).json({ message: "Team not found" });
       }
       
-      // Check if user has access to this team
-      const teamMembers = await storage.getTeamMembers(teamId);
-      const hasAccess = teamMembers.some(member => member.id === req.user?.id) || 
-                       team.companyId === req.user?.companyId;
+      // PRIVACY: Check user access to this team (includes private team check)
+      if (!await checkUserAccessToTeam(userId, teamId, userCompanyId)) {
+        return res.status(403).json({ message: "Access denied to this team" });
+      }
       
-      if (!hasAccess) {
-        return res.status(403).json({ message: "Access denied" });
+      // PRIVACY: Private teams should not generate QR codes for invites
+      if (team.isPrivate) {
+        return res.status(403).json({ message: "QR codes cannot be generated for private teams" });
       }
       
       // Always regenerate QR code based on the current request URL
@@ -2215,13 +2252,19 @@ export function registerRoutes(app: Express): Server {
   app.get("/api/teams/:teamId/members", requireAuth, async (req, res, next) => {
     try {
       const { teamId } = req.params;
-      const userId = req.user?.id;
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
       
       if (teamId === "ALL") {
         // For company admins requesting ALL teams' members
-        const members = await storage.getAllTeamMembers(userId!);
+        const members = await storage.getAllTeamMembers(userId);
         res.json(sanitizeUsers(members));
       } else {
+        // PRIVACY: Check user access to this team (includes private team check)
+        if (!await checkUserAccessToTeam(userId, teamId, userCompanyId)) {
+          return res.status(403).json({ message: "Access denied to this team" });
+        }
+        
         const members = await storage.getTeamMembers(teamId);
         res.json(sanitizeUsers(members));
       }
@@ -2256,6 +2299,11 @@ export function registerRoutes(app: Express): Server {
       // Check if team belongs to user's company
       if (team.companyId !== currentUser.companyId) {
         return res.status(403).json({ message: "Not authorized to manage this team" });
+      }
+      
+      // PRIVACY: Cannot add members to private teams (they are personal spaces)
+      if (team.isPrivate) {
+        return res.status(403).json({ message: "Cannot add members to private teams" });
       }
       
       // Authorization: only company admins or team leaders can add members
@@ -2340,6 +2388,11 @@ export function registerRoutes(app: Express): Server {
         return res.status(403).json({ message: "Not authorized to manage this team" });
       }
       
+      // PRIVACY: Cannot remove members from private teams (they are personal spaces)
+      if (team.isPrivate) {
+        return res.status(403).json({ message: "Cannot remove members from private teams" });
+      }
+      
       // Authorization: only company admins or team leaders can remove members
       if (currentUser.role !== 'company_admin' && 
           (currentUser.role !== 'team_leader' || team.leaderId !== currentUser.id)) {
@@ -2379,15 +2432,15 @@ export function registerRoutes(app: Express): Server {
       const { teamId } = req.params;
       const currentUser = req.user!;
       
+      // PRIVACY: Check user access to this team (includes private team check)
+      if (!await checkUserAccessToTeam(currentUser.id, teamId, currentUser.companyId)) {
+        return res.status(403).json({ message: "Access denied to this team" });
+      }
+      
       // Verify the team exists and get team details
       const team = await storage.getTeam(teamId);
       if (!team) {
         return res.status(404).json({ message: "Team not found" });
-      }
-      
-      // Check if team belongs to user's company
-      if (team.companyId !== currentUser.companyId) {
-        return res.status(403).json({ message: "Not authorized to access this team" });
       }
       
       // Authorization: only company admins or team leaders can view available users
@@ -2422,6 +2475,14 @@ export function registerRoutes(app: Express): Server {
   app.get("/api/teams/:teamId/activities", requireAuth, async (req, res, next) => {
     try {
       const { teamId } = req.params;
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
+      
+      // PRIVACY: Check user access to this team (includes private team check)
+      if (!await checkUserAccessToTeam(userId, teamId, userCompanyId)) {
+        return res.status(403).json({ message: "Access denied to this team" });
+      }
+      
       const limit = req.query.limit ? parseInt(req.query.limit as string) : 20;
       const activities = await storage.getTeamActivities(teamId, limit);
       res.json(activities);
@@ -2636,12 +2697,19 @@ export function registerRoutes(app: Express): Server {
   });
 
   // Get team info for invite page (no auth required for public invites)
+  // PRIVACY: Private teams should not be accessible via public invite link
   app.get("/api/teams/:teamId", async (req, res, next) => {
     try {
       const { teamId } = req.params;
       const team = await storage.getTeam(teamId);
       
       if (!team) {
+        return res.status(404).json({ message: "Team not found" });
+      }
+      
+      // PRIVACY: Block access to private teams via this public endpoint
+      // Private teams are only accessible to their owner through authenticated endpoints
+      if (team.isPrivate) {
         return res.status(404).json({ message: "Team not found" });
       }
       
@@ -3787,14 +3855,19 @@ export function registerRoutes(app: Express): Server {
   app.get("/api/teams/:teamId/goals", requireAuth, async (req, res, next) => {
     try {
       const { teamId } = req.params;
-      const userId = req.user?.id;
+      const userId = req.user!.id;
       const companyId = req.user!.companyId;
       
       if (teamId === "ALL") {
         // For company admins requesting ALL teams' goals - filtered by active company
-        const goals = await storage.getGoalsByAllTeams(userId!, companyId);
+        const goals = await storage.getGoalsByAllTeams(userId, companyId);
         res.json(goals);
       } else {
+        // PRIVACY: Check user access to this team (includes private team check)
+        if (!await checkUserAccessToTeam(userId, teamId, companyId)) {
+          return res.status(403).json({ message: "Access denied to this team" });
+        }
+        
         const goals = await storage.getGoalsByTeam(teamId);
         res.json(goals);
       }
@@ -5222,6 +5295,14 @@ export function registerRoutes(app: Express): Server {
   app.get("/api/teams/:teamId/todos", requireAuth, async (req, res, next) => {
     try {
       const { teamId } = req.params;
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
+      
+      // PRIVACY: Check user access to this team (includes private team check)
+      if (!await checkUserAccessToTeam(userId, teamId, userCompanyId)) {
+        return res.status(403).json({ message: "Access denied to this team" });
+      }
+      
       const todos = await storage.getTodosByTeam(teamId);
       res.json(todos);
     } catch (error) {
@@ -6287,6 +6368,14 @@ export function registerRoutes(app: Express): Server {
   app.get("/api/teams/:teamId/issues", requireAuth, async (req, res, next) => {
     try {
       const { teamId } = req.params;
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
+      
+      // PRIVACY: Check user access to this team (includes private team check)
+      if (!await checkUserAccessToTeam(userId, teamId, userCompanyId)) {
+        return res.status(403).json({ message: "Access denied to this team" });
+      }
+      
       const issues = await storage.getIssuesByTeam(teamId);
       res.json(issues);
     } catch (error) {
@@ -6320,6 +6409,14 @@ export function registerRoutes(app: Express): Server {
   app.get("/api/teams/:teamId/milestones", requireAuth, async (req, res, next) => {
     try {
       const { teamId } = req.params;
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
+      
+      // PRIVACY: Check user access to this team (includes private team check)
+      if (!await checkUserAccessToTeam(userId, teamId, userCompanyId)) {
+        return res.status(403).json({ message: "Access denied to this team" });
+      }
+      
       const milestones = await storage.getTeamMilestones(teamId);
       res.json(milestones);
     } catch (error) {
@@ -6683,13 +6780,12 @@ export function registerRoutes(app: Express): Server {
   app.get("/api/teams/:teamId/delegated-issues", requireAuth, async (req, res, next) => {
     try {
       const { teamId } = req.params;
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
       
-      // Verify user has access to this team
-      const userTeams = await storage.getUserTeams(req.user!.id);
-      const hasAccess = userTeams.some(t => t.id === teamId) || req.user!.role === 'company_admin';
-      
-      if (!hasAccess) {
-        return res.status(403).json({ message: "Not authorized to access this team" });
+      // PRIVACY: Check user access to this team (includes private team check)
+      if (!await checkUserAccessToTeam(userId, teamId, userCompanyId)) {
+        return res.status(403).json({ message: "Access denied to this team" });
       }
       
       const delegatedIssues = await storage.getDelegatedIssues(teamId);
@@ -6703,13 +6799,12 @@ export function registerRoutes(app: Express): Server {
   app.get("/api/teams/:teamId/received-issues", requireAuth, async (req, res, next) => {
     try {
       const { teamId } = req.params;
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
       
-      // Verify user has access to this team
-      const userTeams = await storage.getUserTeams(req.user!.id);
-      const hasAccess = userTeams.some(t => t.id === teamId) || req.user!.role === 'company_admin';
-      
-      if (!hasAccess) {
-        return res.status(403).json({ message: "Not authorized to access this team" });
+      // PRIVACY: Check user access to this team (includes private team check)
+      if (!await checkUserAccessToTeam(userId, teamId, userCompanyId)) {
+        return res.status(403).json({ message: "Access denied to this team" });
       }
       
       const receivedIssues = await storage.getReceivedIssues(teamId);
@@ -7384,6 +7479,14 @@ export function registerRoutes(app: Express): Server {
   app.get("/api/teams/:teamId/scorecards", requireAuth, async (req, res, next) => {
     try {
       const { teamId } = req.params;
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
+      
+      // PRIVACY: Check user access to this team (includes private team check)
+      if (!await checkUserAccessToTeam(userId, teamId, userCompanyId)) {
+        return res.status(403).json({ message: "Access denied to this team" });
+      }
+      
       const scorecards = await storage.getScorecardsByTeam(teamId);
       res.json(scorecards);
     } catch (error) {
@@ -8305,6 +8408,14 @@ Keep the tone professional but conversational. Be specific about which metrics y
   app.get("/api/teams/:teamId/unassigned-entries", requireAuth, async (req, res, next) => {
     try {
       const { teamId } = req.params;
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
+      
+      // PRIVACY: Check user access to this team (includes private team check)
+      if (!await checkUserAccessToTeam(userId, teamId, userCompanyId)) {
+        return res.status(403).json({ message: "Access denied to this team" });
+      }
+      
       const entries = await storage.getUnassignedScorecardEntries(teamId);
       res.json(entries);
     } catch (error) {
@@ -10114,12 +10225,18 @@ Keep the tone professional but conversational. Be specific about which metrics y
   app.get("/api/teams/:teamId/process-maps", requireAuth, async (req, res, next) => {
     try {
       const { teamId } = req.params;
+      const userId = req.user!.id;
       const companyId = req.user!.companyId;
       
       // If "ALL" teams selected, return all process maps for the company
       if (teamId === "ALL") {
         const processMaps = await storage.getAllProcessMapsByCompany(companyId);
         return res.json(processMaps);
+      }
+      
+      // PRIVACY: Check user access to this team (includes private team check)
+      if (!await checkUserAccessToTeam(userId, teamId, companyId)) {
+        return res.status(403).json({ message: "Access denied to this team" });
       }
       
       const processMaps = await storage.getProcessMaps(teamId, companyId);
@@ -13294,6 +13411,13 @@ When users ask about their metrics, KPIs, measurables, or performance data:
   app.get("/api/teams/:teamId/meeting-data", requireAuth, async (req, res, next) => {
     try {
       const { teamId } = req.params;
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
+      
+      // PRIVACY: Check user access to this team (includes private team check)
+      if (!await checkUserAccessToTeam(userId, teamId, userCompanyId)) {
+        return res.status(403).json({ message: "Access denied to this team" });
+      }
       
       // Fetch comprehensive team data for meeting context
       const [goals, todos, scorecards, headlines, issues, teamStats, teamMembers] = await Promise.all([

@@ -357,16 +357,15 @@ export default function TeamsPage() {
     );
   }
 
-  // Filter teams based on privacy: show all public teams + private teams where user is a member
+  // PRIVACY: Filter teams - private teams are ONLY visible to their owner (leader)
+  // The backend should already filter these, but we add a client-side check as well
   const displayTeams = (companyTeams || teams || []).filter(team => {
     // If team is not private, show it
     if (!team.isPrivate) return true;
     
-    // If team is private, only show if user is a member or leader
-    const isUserMember = teams?.some(userTeam => userTeam.id === team.id);
-    const isUserLeader = team.leaderId === user?.id;
-    
-    return isUserMember || isUserLeader;
+    // If team is private, ONLY show if user is the owner (leader)
+    // Private teams are personal spaces - even super admins should not see others' private teams
+    return team.leaderId === user?.id;
   }).filter(team => {
     // Filter by search query
     if (!searchQuery.trim()) return true;

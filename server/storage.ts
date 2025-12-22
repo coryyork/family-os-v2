@@ -1111,7 +1111,16 @@ export class DatabaseStorage implements IStorage {
           eq(teams.companyId, companyId)
         ));
       
-      return memberTeams.map(r => r.team);
+      // PRIVACY: Filter out private teams that don't belong to the current user
+      // A user can only see their own private team, not other users' private teams
+      const accessibleTeams = memberTeams.filter(r => {
+        if (r.team.isPrivate) {
+          return r.team.leaderId === userId;
+        }
+        return true;
+      });
+      
+      return accessibleTeams.map(r => r.team);
     }
     
     // Fallback for backward compatibility (should not be used for team listing)
@@ -1121,7 +1130,15 @@ export class DatabaseStorage implements IStorage {
       .innerJoin(teams, eq(teamMembers.teamId, teams.id))
       .where(eq(teamMembers.userId, userId));
     
-    return memberTeams.map(r => r.team);
+    // PRIVACY: Filter out private teams that don't belong to the current user
+    const accessibleTeams = memberTeams.filter(r => {
+      if (r.team.isPrivate) {
+        return r.team.leaderId === userId;
+      }
+      return true;
+    });
+    
+    return accessibleTeams.map(r => r.team);
   }
 
   async getAllVisibleTeams(userId: string, companyId?: string): Promise<Team[]> {
@@ -1144,7 +1161,7 @@ export class DatabaseStorage implements IStorage {
       return [];
     }
     
-    // Get teams user is a member of (including private ones) - filtered by active company
+    // Get teams user is a member of (including their own private team) - filtered by active company
     const memberTeams = await db
       .select({ team: teams })
       .from(teamMembers)
@@ -1153,6 +1170,15 @@ export class DatabaseStorage implements IStorage {
         eq(teamMembers.userId, userId),
         eq(teams.companyId, activeCompanyId)
       ));
+    
+    // PRIVACY: Filter out private teams that don't belong to the current user
+    // A user can only see their own private team, not other users' private teams
+    const accessibleMemberTeams = memberTeams.filter(r => {
+      if (r.team.isPrivate) {
+        return r.team.leaderId === userId;
+      }
+      return true;
+    });
     
     // Get public teams from the active company (that they might not be a member of)
     const publicTeams = await db
@@ -1164,8 +1190,8 @@ export class DatabaseStorage implements IStorage {
       ));
     
     // Combine and deduplicate teams
-    const memberTeamIds = new Set(memberTeams.map(r => r.team.id));
-    const allVisibleTeams = [...memberTeams.map(r => r.team)];
+    const memberTeamIds = new Set(accessibleMemberTeams.map(r => r.team.id));
+    const allVisibleTeams = [...accessibleMemberTeams.map(r => r.team)];
     
     // Add public teams that user isn't already a member of
     for (const publicTeam of publicTeams) {
