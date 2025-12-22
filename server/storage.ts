@@ -90,7 +90,8 @@ import {
   type DraftOrgChartSeat, type InsertDraftOrgChartSeat, draftOrgChartSeats,
   type DraftOrgChartRole, type InsertDraftOrgChartRole, draftOrgChartRoles,
   type DraftUserShare, type InsertDraftUserShare, draftUserShares,
-  type TeamTalkRecording, type InsertTeamTalkRecording, teamTalkRecordings
+  type TeamTalkRecording, type InsertTeamTalkRecording, teamTalkRecordings,
+  type TeamTalkComment, type InsertTeamTalkComment, teamTalkComments
 } from "@shared/schema";
 import { db, pool } from "./db";
 import { eq, and, or, desc, count, isNull, isNotNull, inArray, ne, sql, lt, gt, asc, gte, lte } from "drizzle-orm";
@@ -821,6 +822,11 @@ export interface IStorage {
   createTeamTalkRecording(data: InsertTeamTalkRecording): Promise<TeamTalkRecording>;
   updateTeamTalkRecording(id: string, updates: Partial<TeamTalkRecording>): Promise<TeamTalkRecording>;
   deleteTeamTalkRecording(id: string): Promise<void>;
+  
+  // Team Talk Comment methods
+  getTeamTalkComments(recordingId: string): Promise<(TeamTalkComment & { user: Pick<User, 'id' | 'name' | 'profilePhotoPath'> })[]>;
+  createTeamTalkComment(data: InsertTeamTalkComment): Promise<TeamTalkComment>;
+  deleteTeamTalkComment(id: string): Promise<void>;
 }
 
 // Helper function to calculate period bounds for scorecard entries
@@ -11959,6 +11965,35 @@ export class DatabaseStorage implements IStorage {
 
   async deleteTeamTalkRecording(id: string): Promise<void> {
     await db.delete(teamTalkRecordings).where(eq(teamTalkRecordings.id, id));
+  }
+  
+  async getTeamTalkComments(recordingId: string): Promise<(TeamTalkComment & { user: Pick<User, 'id' | 'name' | 'profilePhotoPath'> })[]> {
+    const results = await db.select({
+      comment: teamTalkComments,
+      user: {
+        id: users.id,
+        name: users.name,
+        profilePhotoPath: users.profilePhotoPath,
+      }
+    })
+    .from(teamTalkComments)
+    .innerJoin(users, eq(teamTalkComments.userId, users.id))
+    .where(eq(teamTalkComments.recordingId, recordingId))
+    .orderBy(asc(teamTalkComments.timestampSeconds));
+    
+    return results.map(r => ({
+      ...r.comment,
+      user: r.user
+    }));
+  }
+  
+  async createTeamTalkComment(data: InsertTeamTalkComment): Promise<TeamTalkComment> {
+    const [comment] = await db.insert(teamTalkComments).values(data).returning();
+    return comment;
+  }
+  
+  async deleteTeamTalkComment(id: string): Promise<void> {
+    await db.delete(teamTalkComments).where(eq(teamTalkComments.id, id));
   }
 }
 

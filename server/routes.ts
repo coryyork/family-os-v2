@@ -17594,5 +17594,70 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
     }
   });
   
+  // Get comments for a Team Talk recording
+  app.get("/api/team-talk-recordings/:id/comments", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const comments = await storage.getTeamTalkComments(id);
+      res.json(comments);
+    } catch (error) {
+      console.error("Error fetching Team Talk comments:", error);
+      next(error);
+    }
+  });
+  
+  // Create a comment on a Team Talk recording
+  app.post("/api/team-talk-recordings/:id/comments", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const user = req.user as User;
+      const { commentType, content, videoUrl, videoDurationSeconds, timestampSeconds } = req.body;
+      
+      const recording = await storage.getTeamTalkRecording(id);
+      if (!recording) {
+        return res.status(404).json({ error: "Recording not found" });
+      }
+      
+      const comment = await storage.createTeamTalkComment({
+        recordingId: id,
+        userId: user.id,
+        commentType: commentType || "text",
+        content,
+        videoUrl,
+        videoDurationSeconds,
+        timestampSeconds: timestampSeconds || 0
+      });
+      
+      res.json(comment);
+    } catch (error) {
+      console.error("Error creating Team Talk comment:", error);
+      next(error);
+    }
+  });
+  
+  // Delete a comment
+  app.delete("/api/team-talk-comments/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      await storage.deleteTeamTalkComment(id);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting Team Talk comment:", error);
+      next(error);
+    }
+  });
+  
+  // Get upload URL for video comment
+  app.post("/api/team-talk-comments/upload-url", requireAuth, async (req, res, next) => {
+    try {
+      const objectStorageService = new ObjectStorageService();
+      const uploadURL = await objectStorageService.getObjectEntityUploadURL();
+      res.json({ uploadURL });
+    } catch (error) {
+      console.error("Error getting comment upload URL:", error);
+      next(error);
+    }
+  });
+  
   return httpServer;
 }
