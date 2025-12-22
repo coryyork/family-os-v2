@@ -201,37 +201,6 @@ function RecordingModal({
   const videoPreviewRef = useRef<HTMLVideoElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const createRecordingMutation = useMutation({
-    mutationFn: async (data: FormData) => {
-      const response = await fetch("/api/team-talk-recordings", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          title: data.get("title") as string,
-          recordingType: data.get("recordingType") as string,
-          status: "ready",
-          durationSeconds: parseInt(data.get("durationSeconds") as string) || 0,
-          fileSize: parseInt(data.get("fileSize") as string) || 0,
-          fileUrl: data.get("fileUrl") as string
-        }),
-        credentials: "include"
-      });
-      if (!response.ok) throw new Error("Failed to create recording");
-      return response.json();
-    },
-    onSuccess: () => {
-      toast({ title: "Recording saved successfully!" });
-      queryClient.invalidateQueries({ queryKey: ["/api/team-talk-recordings"] });
-      onRecordingCreated();
-      resetState();
-    },
-    onError: () => {
-      toast({ title: "Failed to save recording", variant: "destructive" });
-    }
-  });
-
   useEffect(() => {
     if (open) {
       navigator.mediaDevices.enumerateDevices().then(devices => {
@@ -376,7 +345,27 @@ function RecordingModal({
 
   const uploadRecording = async (blob: Blob) => {
     try {
-      // Step 1: Get pre-signed upload URL
+      // Step 1: Create the recording record first (with processing status)
+      const createResponse = await fetch("/api/team-talk-recordings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          title: title || `Recording ${new Date().toLocaleDateString()}`,
+          recordingType: activeTab,
+          status: "processing",
+          durationSeconds: recordingTime,
+          fileSize: blob.size
+        })
+      });
+      
+      if (!createResponse.ok) {
+        throw new Error("Failed to create recording");
+      }
+      
+      const recording = await createResponse.json();
+      
+      // Step 2: Get pre-signed upload URL
       const urlResponse = await fetch("/api/team-talk-recordings/upload-url", {
         method: "POST",
         credentials: "include"
@@ -388,7 +377,7 @@ function RecordingModal({
       
       const { uploadURL } = await urlResponse.json();
       
-      // Step 2: Upload the blob to the pre-signed URL
+      // Step 3: Upload the blob to the pre-signed URL
       const uploadResponse = await fetch(uploadURL, {
         method: "PUT",
         body: blob,
@@ -404,15 +393,26 @@ function RecordingModal({
       // Extract file URL from the upload URL (strip query params)
       const fileUrl = uploadURL.split("?")[0];
 
-      // Step 3: Create the recording record with file URL
-      const data = new FormData();
-      data.append("title", title || `Recording ${new Date().toLocaleDateString()}`);
-      data.append("recordingType", activeTab);
-      data.append("durationSeconds", recordingTime.toString());
-      data.append("fileSize", blob.size.toString());
-      data.append("fileUrl", fileUrl);
+      // Step 4: Finalize the recording (set ACLs and update status)
+      const finalizeResponse = await fetch(`/api/team-talk-recordings/${recording.id}/finalize`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          fileUrl,
+          durationSeconds: recordingTime,
+          fileSize: blob.size
+        })
+      });
       
-      createRecordingMutation.mutate(data);
+      if (!finalizeResponse.ok) {
+        throw new Error("Failed to finalize recording");
+      }
+      
+      toast({ title: "Recording saved successfully!" });
+      queryClient.invalidateQueries({ queryKey: ["/api/team-talk-recordings"] });
+      onRecordingCreated();
+      resetState();
     } catch (error) {
       console.error("Failed to upload recording:", error);
       toast({ title: "Failed to upload recording", variant: "destructive" });
@@ -424,7 +424,42 @@ function RecordingModal({
     if (!file) return;
 
     try {
-      // Step 1: Get pre-signed upload URL
+      // Get video duration first
+      const getDuration = (): Promise<number> => {
+        return new Promise((resolve) => {
+          const video = document.createElement("video");
+          video.preload = "metadata";
+          video.onloadedmetadata = () => {
+            resolve(Math.floor(video.duration));
+          };
+          video.onerror = () => resolve(0);
+          video.src = URL.createObjectURL(file);
+        });
+      };
+      
+      const duration = await getDuration();
+      
+      // Step 1: Create the recording record first (with processing status)
+      const createResponse = await fetch("/api/team-talk-recordings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          title: title || file.name.replace(/\.[^/.]+$/, ""),
+          recordingType: "upload",
+          status: "processing",
+          durationSeconds: duration,
+          fileSize: file.size
+        })
+      });
+      
+      if (!createResponse.ok) {
+        throw new Error("Failed to create recording");
+      }
+      
+      const recording = await createResponse.json();
+      
+      // Step 2: Get pre-signed upload URL
       const urlResponse = await fetch("/api/team-talk-recordings/upload-url", {
         method: "POST",
         credentials: "include"
@@ -436,7 +471,7 @@ function RecordingModal({
       
       const { uploadURL } = await urlResponse.json();
       
-      // Step 2: Upload the file to the pre-signed URL
+      // Step 3: Upload the file to the pre-signed URL
       const uploadResponse = await fetch(uploadURL, {
         method: "PUT",
         body: file,
@@ -452,22 +487,26 @@ function RecordingModal({
       // Extract file URL from the upload URL (strip query params)
       const fileUrl = uploadURL.split("?")[0];
 
-      // Step 3: Get video duration and create record
-      const video = document.createElement("video");
-      video.preload = "metadata";
-      video.onloadedmetadata = async () => {
-        const duration = Math.floor(video.duration);
-        
-        const data = new FormData();
-        data.append("title", title || file.name.replace(/\.[^/.]+$/, ""));
-        data.append("recordingType", "upload");
-        data.append("durationSeconds", duration.toString());
-        data.append("fileSize", file.size.toString());
-        data.append("fileUrl", fileUrl);
-        
-        createRecordingMutation.mutate(data);
-      };
-      video.src = URL.createObjectURL(file);
+      // Step 4: Finalize the recording (set ACLs and update status)
+      const finalizeResponse = await fetch(`/api/team-talk-recordings/${recording.id}/finalize`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          fileUrl,
+          durationSeconds: duration,
+          fileSize: file.size
+        })
+      });
+      
+      if (!finalizeResponse.ok) {
+        throw new Error("Failed to finalize recording");
+      }
+      
+      toast({ title: "Recording saved successfully!" });
+      queryClient.invalidateQueries({ queryKey: ["/api/team-talk-recordings"] });
+      onRecordingCreated();
+      resetState();
     } catch (error) {
       console.error("Failed to upload file:", error);
       toast({ title: "Failed to upload file", variant: "destructive" });
