@@ -17159,6 +17159,43 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
     }
   });
   
+  // Expand to adjacent unclaimed territory by transferring troops
+  app.post("/api/war-game/expand-territory", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const { sourceTerritoryId, targetTerritoryId, troopsToTransfer } = req.body;
+      
+      if (!user.companyId) {
+        return res.status(400).json({ error: "User must belong to a company" });
+      }
+      
+      if (!sourceTerritoryId || !targetTerritoryId) {
+        return res.status(400).json({ error: "Source and target territory IDs required" });
+      }
+      
+      if (!troopsToTransfer || troopsToTransfer < 1) {
+        return res.status(400).json({ error: "Must transfer at least 1 troop" });
+      }
+      
+      const season = await warGameEngine.getOrCreateCurrentSeason(user.companyId);
+      
+      if (season.status !== "active") {
+        return res.status(400).json({ error: "Season is not active" });
+      }
+      
+      const result = await warGameEngine.expandTerritory(season.id, user.id, sourceTerritoryId, targetTerritoryId, troopsToTransfer);
+      
+      if (!result.success) {
+        return res.status(400).json({ error: result.message });
+      }
+      
+      res.json(result);
+    } catch (error) {
+      console.error("Error expanding territory:", error);
+      next(error);
+    }
+  });
+  
   // Create an order (reinforce, attack, support)
   app.post("/api/war-game/orders", requireAuth, async (req, res, next) => {
     try {

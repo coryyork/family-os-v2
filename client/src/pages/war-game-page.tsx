@@ -15,7 +15,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Progress } from "@/components/ui/progress";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { Sword, Shield, Users, Map as MapIcon, Trophy, Swords, Crown, Target, Flag, Globe, ChevronRight, Loader2, Info, Star, Zap } from "lucide-react";
+import { Sword, Shield, Users, Map as MapIcon, Trophy, Swords, Crown, Target, Flag, Globe, ChevronRight, Loader2, Info, Star, Zap, ArrowRightCircle } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
@@ -177,6 +177,10 @@ function TerritoryMap({ territories, selectedTerritory, onSelectTerritory, playe
     return continent ? CONTINENT_COLORS[continent] : "#9CA3AF";
   };
 
+  const selectedAdjacentIds = selectedTerritory?.adjacentTerritoryIds || [];
+  const hoveredTerritoryData = territories.find(t => t.id === hoveredTerritory);
+  const hoveredAdjacentIds = hoveredTerritoryData?.adjacentTerritoryIds || [];
+
   return (
     <div className="relative w-full rounded-lg overflow-hidden shadow-xl" style={{ aspectRatio: '16/10' }}>
       <div 
@@ -217,6 +221,7 @@ function TerritoryMap({ territories, selectedTerritory, onSelectTerritory, playe
         <text x="850" y="150" style={{ fontSize: '12px', fill: '#5c4a3a', fontStyle: 'italic', opacity: 0.6 }}>Sizarian Sea</text>
         <text x="880" y="400" style={{ fontSize: '12px', fill: '#5c4a3a', fontStyle: 'italic', opacity: 0.6 }}>Arilean Sea</text>
         
+        {/* Draw all adjacency lines */}
         {territories.map((territory) => {
           const adj = territory.adjacentTerritoryIds || [];
           const x1 = territory.mapX * 10;
@@ -226,17 +231,25 @@ function TerritoryMap({ territories, selectedTerritory, onSelectTerritory, playe
             if (!adjTerritory || territory.id > adjId) return null;
             const x2 = adjTerritory.mapX * 10;
             const y2 = adjTerritory.mapY * 6.25;
+            
             const isCrossContinentConnection = 
               TERRITORY_CONTINENTS[territory.name] !== TERRITORY_CONTINENTS[adjTerritory.name];
-            if (!isCrossContinentConnection) return null;
+            
+            const isHighlighted = 
+              (selectedTerritory?.id === territory.id && selectedAdjacentIds.includes(adjId)) ||
+              (selectedTerritory?.id === adjId && selectedAdjacentIds.includes(territory.id)) ||
+              (hoveredTerritory === territory.id && hoveredAdjacentIds.includes(adjId)) ||
+              (hoveredTerritory === adjId && hoveredAdjacentIds.includes(territory.id));
+            
             return (
               <line
                 key={`conn-${territory.id}-${adjId}`}
                 x1={x1} y1={y1} x2={x2} y2={y2}
-                stroke="#5c4a3a"
-                strokeWidth="2"
-                strokeDasharray="6,4"
-                opacity="0.5"
+                stroke={isHighlighted ? "#FFD700" : isCrossContinentConnection ? "#5c4a3a" : "#6b5a4a"}
+                strokeWidth={isHighlighted ? 3 : isCrossContinentConnection ? 2 : 1}
+                strokeDasharray={isCrossContinentConnection ? "6,4" : "none"}
+                opacity={isHighlighted ? 1 : 0.4}
+                style={{ transition: 'all 0.2s ease' }}
               />
             );
           });
@@ -247,6 +260,7 @@ function TerritoryMap({ territories, selectedTerritory, onSelectTerritory, playe
           const y = territory.mapY * 6.25;
           const isSelected = selectedTerritory?.id === territory.id;
           const isHovered = hoveredTerritory === territory.id;
+          const isAdjacent = selectedAdjacentIds.includes(territory.id) || hoveredAdjacentIds.includes(territory.id);
           const baseColor = territory.ownerId 
             ? playerColorMap.get(territory.ownerId) || "#6B7280"
             : getContinentColor(territory.name);
@@ -275,12 +289,12 @@ function TerritoryMap({ territories, selectedTerritory, onSelectTerritory, playe
               <polygon
                 points={points.join(" ")}
                 fill={baseColor}
-                stroke={isSelected ? "#FFD700" : "#3d2a1a"}
-                strokeWidth={isSelected ? 3 : 1.5}
-                opacity={isHovered ? 1 : 0.9}
+                stroke={isSelected ? "#FFD700" : isAdjacent ? "#FFA500" : "#3d2a1a"}
+                strokeWidth={isSelected ? 3 : isAdjacent ? 2.5 : 1.5}
+                opacity={isHovered || isAdjacent ? 1 : 0.9}
                 style={{ 
                   transition: 'all 0.15s ease',
-                  filter: isHovered ? 'brightness(1.15)' : 'none'
+                  filter: isHovered ? 'brightness(1.15)' : isAdjacent ? 'brightness(1.1)' : 'none'
                 }}
               />
               
@@ -328,7 +342,7 @@ function TerritoryMap({ territories, selectedTerritory, onSelectTerritory, playe
           ⚔ WORLD AT WORK ⚔
         </text>
         <text x="500" y="615" textAnchor="middle" style={{ fontSize: '10px', fill: '#5c4a3a', fontStyle: 'italic' }}>
-          {territories.length} Territories • 6 Continents
+          {territories.length} Territories • 6 Continents • Hover/Select to see connections
         </text>
       </svg>
     </div>
@@ -343,8 +357,11 @@ export default function WarGamePage() {
   const [selectedTerritory, setSelectedTerritory] = useState<Territory | null>(null);
   const [orderDialogOpen, setOrderDialogOpen] = useState(false);
   const [claimDialogOpen, setClaimDialogOpen] = useState(false);
+  const [expandDialogOpen, setExpandDialogOpen] = useState(false);
   const [orderType, setOrderType] = useState<"reinforce" | "attack" | "support">("reinforce");
   const [troopsCommitted, setTroopsCommitted] = useState(1);
+  const [expandTroops, setExpandTroops] = useState(1);
+  const [expandSourceId, setExpandSourceId] = useState<string>("");
   const [targetTerritoryId, setTargetTerritoryId] = useState<string>("");
   const [countryNameDialogOpen, setCountryNameDialogOpen] = useState(false);
   const [newCountryName, setNewCountryName] = useState("");
@@ -439,6 +456,25 @@ export default function WarGamePage() {
       queryClient.invalidateQueries({ queryKey: ["/api/war-game/player"] });
       queryClient.invalidateQueries({ queryKey: ["/api/war-game/leaderboard"] });
       setCountryNameDialogOpen(false);
+    },
+  });
+
+  const expandTerritoryMutation = useMutation({
+    mutationFn: async (data: { sourceTerritoryId: string; targetTerritoryId: string; troopsToTransfer: number }) => {
+      const res = await apiRequest("POST", "/api/war-game/expand-territory", data);
+      return res.json();
+    },
+    onSuccess: (data) => {
+      toast({ title: "Territory Expanded!", description: `You now control ${selectedTerritory?.name}!` });
+      queryClient.invalidateQueries({ queryKey: ["/api/war-game/map"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/war-game/player"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/war-game/leaderboard"] });
+      setExpandDialogOpen(false);
+      setExpandTroops(1);
+      setExpandSourceId("");
+    },
+    onError: (error: any) => {
+      toast({ title: "Expansion Failed", description: error.message, variant: "destructive" });
     },
   });
 
@@ -664,6 +700,31 @@ export default function WarGamePage() {
                                   Claim as Home Territory
                                 </Button>
                               )}
+                              
+                              {hasHomeTerritory && !selectedTerritory.ownerId && (() => {
+                                const adjacentOwnedTerritories = myTerritories.filter(t => 
+                                  t.adjacentTerritoryIds?.includes(selectedTerritory.id)
+                                );
+                                return adjacentOwnedTerritories.length > 0 ? (
+                                  <Button 
+                                    className="w-full" 
+                                    variant="default"
+                                    onClick={() => {
+                                      setOrderType("reinforce");
+                                      setTargetTerritoryId(selectedTerritory.id);
+                                      setExpandDialogOpen(true);
+                                    }}
+                                    data-testid="btn-expand"
+                                  >
+                                    <ArrowRightCircle className="h-4 w-4 mr-2" />
+                                    Expand (Transfer Troops)
+                                  </Button>
+                                ) : (
+                                  <p className="text-xs text-muted-foreground text-center py-2">
+                                    You need an adjacent territory to expand from
+                                  </p>
+                                );
+                              })()}
                               
                               {selectedTerritory.ownerId === user?.id && (
                                 <Button 
@@ -1193,6 +1254,119 @@ export default function WarGamePage() {
               <Crown className="h-4 w-4 mr-2" />
               Name Country
             </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={expandDialogOpen} onOpenChange={setExpandDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Expand to {selectedTerritory?.name}</DialogTitle>
+            <DialogDescription>
+              Transfer troops from an adjacent territory to claim this unclaimed land.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            {(() => {
+              const adjacentOwnedTerritories = myTerritories.filter(t => 
+                t.adjacentTerritoryIds?.includes(selectedTerritory?.id || "")
+              );
+              
+              const selectedSource = adjacentOwnedTerritories.find(t => t.id === expandSourceId) || adjacentOwnedTerritories[0];
+              const maxTroops = selectedSource ? Math.max(0, (selectedSource.defenseStrength || 0) - 1) : 0;
+              
+              if (adjacentOwnedTerritories.length === 0) {
+                return (
+                  <div className="p-3 rounded-lg bg-red-100 dark:bg-red-900/30 border border-red-300 dark:border-red-700">
+                    <p className="text-sm text-red-600 dark:text-red-400">
+                      No adjacent territories available to expand from.
+                    </p>
+                  </div>
+                );
+              }
+              
+              return (
+                <>
+                  <div className="space-y-2">
+                    <Label>Expand From</Label>
+                    <Select 
+                      value={expandSourceId || adjacentOwnedTerritories[0]?.id || ""}
+                      onValueChange={(v) => {
+                        setExpandSourceId(v);
+                        setExpandTroops(1);
+                      }}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select source territory" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {adjacentOwnedTerritories.map(t => (
+                          <SelectItem key={t.id} value={t.id}>
+                            {t.name} ({t.defenseStrength} troops)
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  
+                  <div className="space-y-2">
+                    <Label>Troops to Transfer</Label>
+                    <Input 
+                      type="number" 
+                      min={1} 
+                      max={maxTroops}
+                      value={expandTroops}
+                      onChange={(e) => setExpandTroops(Math.min(Math.max(1, parseInt(e.target.value) || 1), maxTroops))}
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      Available: {maxTroops} troops (must leave 1 behind to defend)
+                    </p>
+                    {maxTroops === 0 && (
+                      <p className="text-xs text-amber-600 dark:text-amber-400">
+                        ⚠️ Not enough troops in source territory. Need at least 2 troops to expand (1 to transfer, 1 to stay).
+                      </p>
+                    )}
+                  </div>
+                  
+                  <div className="p-3 rounded-lg bg-green-100 dark:bg-green-900/30 border border-green-300 dark:border-green-700">
+                    <p className="text-sm text-green-700 dark:text-green-400">
+                      <span className="font-medium">Free Expansion:</span> No order cost to claim unclaimed territory!
+                    </p>
+                  </div>
+                </>
+              );
+            })()}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setExpandDialogOpen(false)}>Cancel</Button>
+            {(() => {
+              const adjacentOwnedTerritories = myTerritories.filter(t => 
+                t.adjacentTerritoryIds?.includes(selectedTerritory?.id || "")
+              );
+              const selectedSource = adjacentOwnedTerritories.find(t => t.id === expandSourceId) || adjacentOwnedTerritories[0];
+              const maxTroops = selectedSource ? Math.max(0, (selectedSource.defenseStrength || 0) - 1) : 0;
+              
+              return (
+                <Button 
+                  onClick={() => {
+                    const sourceId = expandSourceId || adjacentOwnedTerritories[0]?.id;
+                    if (sourceId && selectedTerritory) {
+                      expandTerritoryMutation.mutate({
+                        sourceTerritoryId: sourceId,
+                        targetTerritoryId: selectedTerritory.id,
+                        troopsToTransfer: expandTroops,
+                      });
+                    }
+                  }}
+                  disabled={expandTerritoryMutation.isPending || adjacentOwnedTerritories.length === 0 || maxTroops < 1 || expandTroops < 1}
+                  data-testid="btn-confirm-expand"
+                >
+                  {expandTerritoryMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+                  <ArrowRightCircle className="h-4 w-4 mr-2" />
+                  Expand Territory
+                </Button>
+              );
+            })()}
           </DialogFooter>
         </DialogContent>
       </Dialog>

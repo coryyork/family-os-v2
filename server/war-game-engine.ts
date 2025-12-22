@@ -411,6 +411,127 @@ export async function claimTerritory(
   return { success: true, message: "Territory claimed successfully!", ownership: updated };
 }
 
+// Expand to adjacent unclaimed territory by transferring troops
+export async function expandTerritory(
+  seasonId: string,
+  userId: string,
+  sourceTerritoryId: string,
+  targetTerritoryId: string,
+  troopsToTransfer: number
+): Promise<{ success: boolean; message: string }> {
+  // Get source territory ownership with territory name
+  const sourceResult = await db
+    .select({
+      ownershipId: warGameTerritoryOwnership.id,
+      ownerId: warGameTerritoryOwnership.ownerId,
+      defenseStrength: warGameTerritoryOwnership.defenseStrength,
+      territoryName: warGameTerritories.name,
+    })
+    .from(warGameTerritoryOwnership)
+    .innerJoin(warGameTerritories, eq(warGameTerritoryOwnership.territoryId, warGameTerritories.id))
+    .where(
+      and(
+        eq(warGameTerritoryOwnership.seasonId, seasonId),
+        eq(warGameTerritoryOwnership.territoryId, sourceTerritoryId)
+      )
+    );
+  
+  if (sourceResult.length === 0) {
+    return { success: false, message: "Source territory not found" };
+  }
+  
+  const source = sourceResult[0];
+  
+  if (source.ownerId !== userId) {
+    return { success: false, message: "You don't own the source territory" };
+  }
+  
+  // Get target territory ownership with territory name
+  const targetResult = await db
+    .select({
+      ownershipId: warGameTerritoryOwnership.id,
+      ownerId: warGameTerritoryOwnership.ownerId,
+      territoryName: warGameTerritories.name,
+    })
+    .from(warGameTerritoryOwnership)
+    .innerJoin(warGameTerritories, eq(warGameTerritoryOwnership.territoryId, warGameTerritories.id))
+    .where(
+      and(
+        eq(warGameTerritoryOwnership.seasonId, seasonId),
+        eq(warGameTerritoryOwnership.territoryId, targetTerritoryId)
+      )
+    );
+  
+  if (targetResult.length === 0) {
+    return { success: false, message: "Target territory not found" };
+  }
+  
+  const target = targetResult[0];
+  
+  if (target.ownerId !== null) {
+    return { success: false, message: "Target territory is already owned by someone" };
+  }
+  
+  // Check adjacency - get the territory config
+  const sourceConfig = TERRITORIES.find(t => t.name === source.territoryName);
+  if (!sourceConfig) {
+    return { success: false, message: "Source territory config not found" };
+  }
+  
+  const targetConfig = TERRITORIES.find(t => t.name === target.territoryName);
+  if (!targetConfig) {
+    return { success: false, message: "Target territory config not found" };
+  }
+  
+  if (!sourceConfig.adjacentTo.includes(targetConfig.name)) {
+    return { success: false, message: "Target territory is not adjacent to source territory" };
+  }
+  
+  // Check if source has enough troops (must leave at least 1 behind)
+  if ((source.defenseStrength || 0) < troopsToTransfer + 1) {
+    return { success: false, message: "Not enough troops in source territory. Must leave at least 1 behind." };
+  }
+  
+  if (troopsToTransfer < 1) {
+    return { success: false, message: "Must transfer at least 1 troop" };
+  }
+  
+  // Transfer troops - subtract from source
+  await db
+    .update(warGameTerritoryOwnership)
+    .set({
+      defenseStrength: sql`${warGameTerritoryOwnership.defenseStrength} - ${troopsToTransfer}`,
+      updatedAt: new Date(),
+    })
+    .where(eq(warGameTerritoryOwnership.id, source.ownershipId));
+  
+  // Claim target territory with transferred troops
+  await db
+    .update(warGameTerritoryOwnership)
+    .set({
+      ownerId: userId,
+      defenseStrength: troopsToTransfer,
+      claimedAt: new Date(),
+      updatedAt: new Date(),
+    })
+    .where(eq(warGameTerritoryOwnership.id, target.ownershipId));
+  
+  // Update player stats
+  await db
+    .update(warGamePlayerCountries)
+    .set({
+      territoriesConquered: sql`${warGamePlayerCountries.territoriesConquered} + 1`,
+    })
+    .where(
+      and(
+        eq(warGamePlayerCountries.seasonId, seasonId),
+        eq(warGamePlayerCountries.userId, userId)
+      )
+    );
+  
+  return { success: true, message: `Expanded to ${targetConfig.name} with ${troopsToTransfer} troops!` };
+}
+
 // =============================================
 // RESOURCE AWARDING
 // =============================================
