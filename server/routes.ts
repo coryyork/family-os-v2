@@ -17771,12 +17771,32 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
         // Continue anyway - file might still be accessible
       }
       
+      // Only notify if this is the first time the recording is being finalized (status was not already "ready")
+      const wasAlreadyReady = recording.status === "ready";
+      
       const updatedRecording = await storage.updateTeamTalkRecording(id, {
         fileUrl,
         durationSeconds,
         fileSize,
         status: "ready"
       });
+      
+      // Notify the creator only on first successful finalization
+      if (!wasAlreadyReady) {
+        try {
+          await storage.createNotification({
+            userId: recording.creatorId,
+            type: "team_talk_processed",
+            title: "Your Team Talk is ready",
+            message: `Your video "${recording.title}" has been processed and is now available to view.`,
+            relatedEntityId: id,
+            relatedEntityType: "team_talk_recording"
+          });
+        } catch (notifyError) {
+          console.error("Error creating team talk notification:", notifyError);
+          // Don't fail the finalize request if notification fails
+        }
+      }
       
       res.json(updatedRecording);
     } catch (error) {
