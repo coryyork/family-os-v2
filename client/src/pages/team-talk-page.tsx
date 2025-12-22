@@ -14,6 +14,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { 
   Video, 
   Play, 
+  Pause,
   Clock, 
   Mic, 
   MicOff, 
@@ -26,7 +27,11 @@ import {
   Circle,
   Link2,
   Send,
-  Loader2
+  Loader2,
+  MessageSquare,
+  X,
+  Type,
+  Headphones
 } from "lucide-react";
 import { format } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
@@ -50,6 +55,23 @@ type TeamTalkRecording = {
   fileSize: number | null;
   createdAt: string;
   creator: {
+    id: string;
+    name: string;
+    profilePhotoPath: string | null;
+  };
+};
+
+type TeamTalkComment = {
+  id: string;
+  recordingId: string;
+  userId: string;
+  commentType: "text" | "video";
+  content: string | null;
+  videoUrl: string | null;
+  videoDurationSeconds: number | null;
+  timestampSeconds: number;
+  createdAt: string;
+  user: {
     id: string;
     name: string;
     profilePhotoPath: string | null;
@@ -914,27 +936,455 @@ function VideoPlayerModal({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const { toast } = useToast();
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [showCommentDialog, setShowCommentDialog] = useState(false);
+  const [commentTimestamp, setCommentTimestamp] = useState(0);
+  const [commentType, setCommentType] = useState<"text" | "video">("text");
+  const [commentText, setCommentText] = useState("");
+  const [isRecordingReply, setIsRecordingReply] = useState(false);
+  const [replyVideoBlob, setReplyVideoBlob] = useState<Blob | null>(null);
+  const [replyVideoUrl, setReplyVideoUrl] = useState<string | null>(null);
+  const replyMediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const replyChunksRef = useRef<Blob[]>([]);
+  const replyVideoPreviewRef = useRef<HTMLVideoElement>(null);
+  const replyStreamRef = useRef<MediaStream | null>(null);
+  
+  const { data: comments = [], isLoading: commentsLoading } = useQuery<TeamTalkComment[]>({
+    queryKey: ["/api/team-talk-recordings", recording?.id, "comments"],
+    queryFn: async () => {
+      if (!recording) return [];
+      const res = await fetch(`/api/team-talk-recordings/${recording.id}/comments`);
+      if (!res.ok) throw new Error("Failed to fetch comments");
+      return res.json();
+    },
+    enabled: !!recording && open,
+  });
+  
+  const createCommentMutation = useMutation({
+    mutationFn: async (data: { commentType: "text" | "video"; content?: string; videoUrl?: string; videoDurationSeconds?: number; timestampSeconds: number }) => {
+      const res = await apiRequest("POST", `/api/team-talk-recordings/${recording?.id}/comments`, data);
+      return await res.json();
+    },
+    onSuccess: () => {
+      toast({ title: "Comment added" });
+      queryClient.invalidateQueries({ queryKey: ["/api/team-talk-recordings", recording?.id, "comments"] });
+      setShowCommentDialog(false);
+      setCommentText("");
+      setReplyVideoBlob(null);
+      setReplyVideoUrl(null);
+    },
+    onError: () => {
+      toast({ title: "Failed to add comment", variant: "destructive" });
+    }
+  });
+  
+  useEffect(() => {
+    if (!open) {
+      setIsPlaying(false);
+      setCurrentTime(0);
+      setShowCommentDialog(false);
+      setCommentText("");
+      setReplyVideoBlob(null);
+      setReplyVideoUrl(null);
+    }
+  }, [open]);
+  
+  const handleVideoClick = () => {
+    if (!videoRef.current) return;
+    
+    if (isPlaying) {
+      videoRef.current.pause();
+      setIsPlaying(false);
+      setCommentTimestamp(Math.floor(videoRef.current.currentTime));
+      setShowCommentDialog(true);
+    } else {
+      videoRef.current.play();
+      setIsPlaying(true);
+      setShowCommentDialog(false);
+    }
+  };
+  
+  const handleTimeUpdate = () => {
+    if (videoRef.current) {
+      setCurrentTime(videoRef.current.currentTime);
+    }
+  };
+  
+  const handleLoadedMetadata = () => {
+    if (videoRef.current) {
+      setDuration(videoRef.current.duration);
+    }
+  };
+  
+  const handleSeek = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!videoRef.current) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const percent = x / rect.width;
+    videoRef.current.currentTime = percent * duration;
+    setCurrentTime(percent * duration);
+  };
+  
+  const jumpToTimestamp = (seconds: number) => {
+    if (videoRef.current) {
+      videoRef.current.currentTime = seconds;
+      setCurrentTime(seconds);
+      videoRef.current.play();
+      setIsPlaying(true);
+    }
+  };
+  
+  const startReplyRecording = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+      replyStreamRef.current = stream;
+      
+      if (replyVideoPreviewRef.current) {
+        replyVideoPreviewRef.current.srcObject = stream;
+      }
+      
+      const mediaRecorder = new MediaRecorder(stream, { mimeType: "video/webm" });
+      replyMediaRecorderRef.current = mediaRecorder;
+      replyChunksRef.current = [];
+      
+      mediaRecorder.ondataavailable = (e) => {
+        if (e.data.size > 0) {
+          replyChunksRef.current.push(e.data);
+        }
+      };
+      
+      mediaRecorder.onstop = () => {
+        const blob = new Blob(replyChunksRef.current, { type: "video/webm" });
+        setReplyVideoBlob(blob);
+        setReplyVideoUrl(URL.createObjectURL(blob));
+        
+        if (replyStreamRef.current) {
+          replyStreamRef.current.getTracks().forEach(track => track.stop());
+        }
+      };
+      
+      mediaRecorder.start();
+      setIsRecordingReply(true);
+    } catch (error) {
+      console.error("Error starting reply recording:", error);
+      toast({ title: "Could not access camera", variant: "destructive" });
+    }
+  };
+  
+  const stopReplyRecording = () => {
+    if (replyMediaRecorderRef.current && isRecordingReply) {
+      replyMediaRecorderRef.current.stop();
+      setIsRecordingReply(false);
+    }
+  };
+  
+  const handleSubmitComment = async () => {
+    if (commentType === "text") {
+      if (!commentText.trim()) {
+        toast({ title: "Please enter a comment", variant: "destructive" });
+        return;
+      }
+      createCommentMutation.mutate({
+        commentType: "text",
+        content: commentText,
+        timestampSeconds: commentTimestamp
+      });
+    } else if (commentType === "video" && replyVideoBlob) {
+      try {
+        const uploadUrlRes = await fetch("/api/team-talk-comments/upload-url", { method: "POST" });
+        const { uploadURL } = await uploadUrlRes.json();
+        
+        await fetch(uploadURL, {
+          method: "PUT",
+          body: replyVideoBlob,
+          headers: { "Content-Type": "video/webm" }
+        });
+        
+        const videoUrl = uploadURL.split("?")[0];
+        
+        createCommentMutation.mutate({
+          commentType: "video",
+          videoUrl,
+          timestampSeconds: commentTimestamp
+        });
+      } catch (error) {
+        console.error("Error uploading video reply:", error);
+        toast({ title: "Failed to upload video reply", variant: "destructive" });
+      }
+    }
+  };
+  
   if (!recording) return null;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[800px]" data-testid="dialog-video-player">
-        <DialogHeader>
-          <DialogTitle>{recording.title}</DialogTitle>
-        </DialogHeader>
-        <div className="aspect-video bg-black rounded-lg overflow-hidden">
-          {recording.fileUrl ? (
-            <video 
-              src={recording.fileUrl} 
-              controls 
-              autoPlay
-              className="w-full h-full"
-            />
-          ) : (
-            <div className="w-full h-full flex items-center justify-center text-gray-400">
-              Video not available
+      <DialogContent className="sm:max-w-[1200px] h-[90vh] p-0" data-testid="dialog-video-player">
+        <div className="flex h-full">
+          <div className="flex-1 flex flex-col bg-black">
+            <DialogHeader className="p-4 bg-background">
+              <DialogTitle className="flex items-center gap-2">
+                <Avatar className="h-8 w-8">
+                  <AvatarImage src={recording.creator.profilePhotoPath || undefined} />
+                  <AvatarFallback>
+                    {recording.creator.name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2)}
+                  </AvatarFallback>
+                </Avatar>
+                <div>
+                  <span>{recording.title}</span>
+                  <span className="text-sm font-normal text-muted-foreground ml-2">
+                    by {recording.creator.name}
+                  </span>
+                </div>
+              </DialogTitle>
+            </DialogHeader>
+            
+            <div className="flex-1 relative flex items-center justify-center min-h-0">
+              {recording.fileUrl ? (
+                <div className="relative w-full h-full">
+                  <video 
+                    ref={videoRef}
+                    src={recording.fileUrl}
+                    onClick={handleVideoClick}
+                    onTimeUpdate={handleTimeUpdate}
+                    onLoadedMetadata={handleLoadedMetadata}
+                    onPlay={() => setIsPlaying(true)}
+                    onPause={() => setIsPlaying(false)}
+                    className="w-full h-full object-contain cursor-pointer"
+                    data-testid="video-player"
+                  />
+                  
+                  {!isPlaying && !showCommentDialog && (
+                    <div 
+                      className="absolute inset-0 flex items-center justify-center bg-black/30 cursor-pointer"
+                      onClick={handleVideoClick}
+                    >
+                      <div className="bg-white/20 backdrop-blur-sm rounded-full p-4">
+                        <Play className="h-12 w-12 text-white" />
+                      </div>
+                    </div>
+                  )}
+                  
+                  <div className="absolute bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-black/80 to-transparent">
+                    <div className="text-white text-sm mb-2">
+                      {formatDuration(Math.floor(currentTime))} / {formatDuration(Math.floor(duration))}
+                    </div>
+                    <div 
+                      className="h-2 bg-white/30 rounded-full cursor-pointer relative"
+                      onClick={handleSeek}
+                      data-testid="video-progress-bar"
+                    >
+                      <div 
+                        className="absolute top-0 left-0 h-full bg-blue-500 rounded-full"
+                        style={{ width: `${duration > 0 ? (currentTime / duration) * 100 : 0}%` }}
+                      />
+                      {comments.map(comment => (
+                        <div 
+                          key={comment.id}
+                          className="absolute top-1/2 -translate-y-1/2 w-3 h-3 bg-yellow-400 rounded-full cursor-pointer hover:scale-125 transition-transform"
+                          style={{ left: `${duration > 0 ? (comment.timestampSeconds / duration) * 100 : 0}%` }}
+                          onClick={(e) => { e.stopPropagation(); jumpToTimestamp(comment.timestampSeconds); }}
+                          title={`Comment at ${formatDuration(comment.timestampSeconds)}`}
+                          data-testid={`comment-marker-${comment.id}`}
+                        />
+                      ))}
+                    </div>
+                    <p className="text-white/70 text-xs mt-2">
+                      Click video to pause and leave a comment
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <div className="w-full h-full flex items-center justify-center text-gray-400">
+                  Video not available
+                </div>
+              )}
             </div>
-          )}
+            
+            {showCommentDialog && (
+              <div className="absolute bottom-20 right-4 bg-background rounded-lg shadow-xl p-4 w-80 border" data-testid="comment-dialog">
+                <div className="flex items-center justify-between mb-3">
+                  <div className="flex gap-1">
+                    <Button
+                      size="sm"
+                      variant={commentType === "text" ? "default" : "ghost"}
+                      onClick={() => setCommentType("text")}
+                      data-testid="button-text-comment"
+                    >
+                      <Type className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant={commentType === "video" ? "default" : "ghost"}
+                      onClick={() => setCommentType("video")}
+                      data-testid="button-video-comment"
+                    >
+                      <Camera className="h-4 w-4" />
+                    </Button>
+                  </div>
+                  <Button size="sm" variant="ghost" onClick={() => setShowCommentDialog(false)}>
+                    <X className="h-4 w-4" />
+                  </Button>
+                </div>
+                
+                {commentType === "text" ? (
+                  <div className="space-y-3">
+                    <Input
+                      placeholder="Type @ to mention anyone by name or email"
+                      value={commentText}
+                      onChange={(e) => setCommentText(e.target.value)}
+                      data-testid="input-comment-text"
+                    />
+                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                      <input type="checkbox" checked className="rounded" readOnly />
+                      <span>Insert at {formatDuration(commentTimestamp)}</span>
+                    </div>
+                    <div className="flex gap-2">
+                      <Button variant="outline" onClick={() => setShowCommentDialog(false)}>
+                        Cancel
+                      </Button>
+                      <Button 
+                        onClick={handleSubmitComment}
+                        disabled={createCommentMutation.isPending}
+                        data-testid="button-post-comment"
+                      >
+                        {createCommentMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : "Post"}
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    <div className="aspect-video bg-gray-900 rounded-lg overflow-hidden relative">
+                      {replyVideoUrl ? (
+                        <video src={replyVideoUrl} controls className="w-full h-full" />
+                      ) : (
+                        <video ref={replyVideoPreviewRef} autoPlay muted className="w-full h-full" />
+                      )}
+                      {isRecordingReply && (
+                        <div className="absolute top-2 right-2 bg-red-500 text-white px-2 py-1 rounded text-xs flex items-center gap-1">
+                          <Circle className="h-2 w-2 fill-current animate-pulse" />
+                          Recording
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                      <input type="checkbox" checked className="rounded" readOnly />
+                      <span>Insert at {formatDuration(commentTimestamp)}</span>
+                    </div>
+                    <div className="flex gap-2">
+                      {!replyVideoUrl && !isRecordingReply && (
+                        <Button onClick={startReplyRecording} className="flex-1 bg-red-500 hover:bg-red-600" data-testid="button-start-reply-recording">
+                          <Circle className="h-4 w-4 mr-2" />
+                          Start recording
+                        </Button>
+                      )}
+                      {isRecordingReply && (
+                        <Button onClick={stopReplyRecording} className="flex-1 bg-red-500 hover:bg-red-600" data-testid="button-stop-reply-recording">
+                          <Square className="h-4 w-4 mr-2 fill-current" />
+                          Stop recording
+                        </Button>
+                      )}
+                      {replyVideoUrl && (
+                        <>
+                          <Button variant="outline" onClick={() => { setReplyVideoUrl(null); setReplyVideoBlob(null); }}>
+                            Re-record
+                          </Button>
+                          <Button 
+                            onClick={handleSubmitComment}
+                            disabled={createCommentMutation.isPending}
+                            data-testid="button-post-video-comment"
+                          >
+                            {createCommentMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : "Post"}
+                          </Button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+          
+          <div className="w-80 border-l bg-background flex flex-col">
+            <Tabs defaultValue="conversation" className="flex-1 flex flex-col">
+              <TabsList className="w-full justify-start px-4 py-2 border-b rounded-none">
+                <TabsTrigger value="conversation">Conversation</TabsTrigger>
+              </TabsList>
+              
+              <TabsContent value="conversation" className="flex-1 m-0">
+                <ScrollArea className="h-full">
+                  <div className="p-4 space-y-4">
+                    {commentsLoading ? (
+                      <div className="space-y-3">
+                        {[1, 2, 3].map(i => (
+                          <div key={i} className="flex gap-3">
+                            <Skeleton className="h-8 w-8 rounded-full" />
+                            <div className="flex-1 space-y-2">
+                              <Skeleton className="h-4 w-24" />
+                              <Skeleton className="h-4 w-full" />
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : comments.length === 0 ? (
+                      <div className="text-center py-8 text-muted-foreground">
+                        <MessageSquare className="h-8 w-8 mx-auto mb-2 opacity-50" />
+                        <p>No comments yet</p>
+                        <p className="text-sm">Click on the video to pause and leave a comment</p>
+                      </div>
+                    ) : (
+                      comments.map(comment => (
+                        <div 
+                          key={comment.id} 
+                          className="flex gap-3 p-2 rounded-lg hover:bg-muted/50 cursor-pointer"
+                          onClick={() => jumpToTimestamp(comment.timestampSeconds)}
+                          data-testid={`comment-item-${comment.id}`}
+                        >
+                          <Avatar className="h-8 w-8">
+                            <AvatarImage src={comment.user.profilePhotoPath || undefined} />
+                            <AvatarFallback>
+                              {comment.user.name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2)}
+                            </AvatarFallback>
+                          </Avatar>
+                          <div className="flex-1">
+                            <div className="flex items-center gap-2">
+                              <span className="font-medium text-sm">{comment.user.name}</span>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-5 px-1 text-xs text-blue-500"
+                                onClick={(e) => { e.stopPropagation(); jumpToTimestamp(comment.timestampSeconds); }}
+                              >
+                                {formatDuration(comment.timestampSeconds)}
+                              </Button>
+                            </div>
+                            {comment.commentType === "text" ? (
+                              <p className="text-sm text-muted-foreground">{comment.content}</p>
+                            ) : comment.videoUrl ? (
+                              <div className="mt-1">
+                                <video 
+                                  src={comment.videoUrl} 
+                                  controls 
+                                  className="w-full rounded-lg"
+                                  onClick={(e) => e.stopPropagation()}
+                                />
+                              </div>
+                            ) : null}
+                            <span className="text-xs text-muted-foreground">
+                              {format(new Date(comment.createdAt), "MMM d 'at' h:mm a")}
+                            </span>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </ScrollArea>
+              </TabsContent>
+            </Tabs>
+          </div>
         </div>
       </DialogContent>
     </Dialog>

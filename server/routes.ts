@@ -8,7 +8,7 @@ import { setupAuth } from "./auth";
 import { storage } from "./storage";
 import { db } from "./db";
 import { eq, and, inArray, ne, desc, sql, or } from "drizzle-orm";
-import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, delegateIssueSchema, sendBackIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema, updateOrgChartSeatSchema, updateOrgChartRoleSchema, insertAIKnowledgeItemSchema, insertAIKnowledgeFileSchema, insertAISettingsSchema, insertAIConversationSchema, insertMeetingTypeSchema, insertMeetingSchema, insertMeetingSessionSchema, insertMeetingAttendeeSchema, insertVisionMapSchema, visionMaps, visionAnnuals, visionQuarterlies, visionAnnualGoalSlots, visionQuarterlyGoalSlots, insertProcessMapSchema, insertProcessStageSchema, insertRoomSchema, insertRecordingSchema, User, issues, teams, meetings, meetingAttendees, meetingSessions, todos, todoComments, todoActivities, goals, goalTeams, goalMilestones, dailyPulseReports, scorecardEntries, scorecardLineItems, timeEntries, processMaps, processStages, teamMembers, aiKnowledgeItems, dashboardPreferences, aiSettings, users, companies, rooms, recordings, todoIceIdeas, peopleAnalyzerEntries, peopleAnalyzerRatings, userCompanies, quizQuestions, peopleAnalyzerReports, quarterlyDiscussions, quarterlyDiscussionFeedback, warGamePlayerCountries, warGameOrders, warGameResourceAwards } from "@shared/schema";
+import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, delegateIssueSchema, sendBackIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema, updateOrgChartSeatSchema, updateOrgChartRoleSchema, insertAIKnowledgeItemSchema, insertAIKnowledgeFileSchema, insertAISettingsSchema, insertAIConversationSchema, insertMeetingTypeSchema, insertMeetingSchema, insertMeetingSessionSchema, insertMeetingAttendeeSchema, insertVisionMapSchema, visionMaps, visionAnnuals, visionQuarterlies, visionAnnualGoalSlots, visionQuarterlyGoalSlots, insertProcessMapSchema, insertProcessStageSchema, insertRoomSchema, insertRecordingSchema, User, issues, teams, meetings, meetingAttendees, meetingSessions, todos, todoComments, todoActivities, goals, goalTeams, goalMilestones, dailyPulseReports, scorecardEntries, scorecardLineItems, timeEntries, processMaps, processStages, teamMembers, aiKnowledgeItems, dashboardPreferences, aiSettings, users, companies, rooms, recordings, todoIceIdeas, peopleAnalyzerEntries, peopleAnalyzerRatings, userCompanies, quizQuestions, peopleAnalyzerReports, quarterlyDiscussions, quarterlyDiscussionFeedback, warGamePlayerCountries, warGameOrders, warGameResourceAwards, insertTeamTalkCommentSchema } from "@shared/schema";
 import { createDailyRoom, deleteDailyRoom, getDailyRoom, testDailyApiKey, DailyAPIError, startRecording, stopRecording, getRecording, getRecordingAccessLink, updateDailyRoom } from "./daily";
 import { z } from "zod";
 import { scrypt, randomBytes, timingSafeEqual, createHmac } from "crypto";
@@ -17598,6 +17598,17 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
   app.get("/api/team-talk-recordings/:id/comments", requireAuth, async (req, res, next) => {
     try {
       const { id } = req.params;
+      const user = req.user as User;
+      
+      // Verify recording exists and user has access (same company)
+      const recording = await storage.getTeamTalkRecording(id);
+      if (!recording) {
+        return res.status(404).json({ error: "Recording not found" });
+      }
+      if (recording.companyId !== user.companyId) {
+        return res.status(403).json({ error: "Not authorized to view this recording" });
+      }
+      
       const comments = await storage.getTeamTalkComments(id);
       res.json(comments);
     } catch (error) {
@@ -17611,21 +17622,50 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
     try {
       const { id } = req.params;
       const user = req.user as User;
-      const { commentType, content, videoUrl, videoDurationSeconds, timestampSeconds } = req.body;
       
+      // Verify recording exists and user has access (same company)
       const recording = await storage.getTeamTalkRecording(id);
       if (!recording) {
         return res.status(404).json({ error: "Recording not found" });
       }
+      if (recording.companyId !== user.companyId) {
+        return res.status(403).json({ error: "Not authorized to comment on this recording" });
+      }
       
+      // Define client-side input schema (excludes server-managed fields)
+      const clientCommentSchema = z.object({
+        commentType: z.enum(["text", "video"]).default("text"),
+        content: z.string().optional().nullable(),
+        videoUrl: z.string().optional().nullable(),
+        videoDurationSeconds: z.number().int().optional().nullable(),
+        timestampSeconds: z.number().int().min(0).default(0)
+      }).strict().refine(data => {
+        if (data.commentType === "text") {
+          return data.content && data.content.trim().length > 0;
+        }
+        if (data.commentType === "video") {
+          return !!data.videoUrl;
+        }
+        return true;
+      }, {
+        message: "Text comments require content, video comments require videoUrl"
+      });
+      
+      const parseResult = clientCommentSchema.safeParse(req.body);
+      
+      if (!parseResult.success) {
+        return res.status(400).json({ error: parseResult.error.issues[0]?.message || "Invalid request data" });
+      }
+      
+      // Merge validated client data with server-side fields
       const comment = await storage.createTeamTalkComment({
         recordingId: id,
         userId: user.id,
-        commentType: commentType || "text",
-        content,
-        videoUrl,
-        videoDurationSeconds,
-        timestampSeconds: timestampSeconds || 0
+        commentType: parseResult.data.commentType,
+        content: parseResult.data.content ?? null,
+        videoUrl: parseResult.data.videoUrl ?? null,
+        videoDurationSeconds: parseResult.data.videoDurationSeconds ?? null,
+        timestampSeconds: parseResult.data.timestampSeconds
       });
       
       res.json(comment);
@@ -17639,6 +17679,25 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
   app.delete("/api/team-talk-comments/:id", requireAuth, async (req, res, next) => {
     try {
       const { id } = req.params;
+      const user = req.user as User;
+      
+      // Get comment and verify ownership
+      const comment = await storage.getTeamTalkComment(id);
+      if (!comment) {
+        return res.status(404).json({ error: "Comment not found" });
+      }
+      
+      // Verify the comment's recording belongs to user's company
+      const recording = await storage.getTeamTalkRecording(comment.recordingId);
+      if (!recording || recording.companyId !== user.companyId) {
+        return res.status(403).json({ error: "Not authorized to delete this comment" });
+      }
+      
+      // Only the comment author or company admin can delete
+      if (comment.userId !== user.id && user.role !== "company_admin") {
+        return res.status(403).json({ error: "Not authorized to delete this comment" });
+      }
+      
       await storage.deleteTeamTalkComment(id);
       res.json({ success: true });
     } catch (error) {

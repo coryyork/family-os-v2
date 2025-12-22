@@ -825,6 +825,7 @@ export interface IStorage {
   
   // Team Talk Comment methods
   getTeamTalkComments(recordingId: string): Promise<(TeamTalkComment & { user: Pick<User, 'id' | 'name' | 'profilePhotoPath'> })[]>;
+  getTeamTalkComment(id: string): Promise<TeamTalkComment | undefined>;
   createTeamTalkComment(data: InsertTeamTalkComment): Promise<TeamTalkComment>;
   deleteTeamTalkComment(id: string): Promise<void>;
 }
@@ -11985,6 +11986,11 @@ export class DatabaseStorage implements IStorage {
       ...r.comment,
       user: r.user
     }));
+  }
+  
+  async getTeamTalkComment(id: string): Promise<TeamTalkComment | undefined> {
+    const [comment] = await db.select().from(teamTalkComments).where(eq(teamTalkComments.id, id));
+    return comment;
   }
   
   async createTeamTalkComment(data: InsertTeamTalkComment): Promise<TeamTalkComment> {
