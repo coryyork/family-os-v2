@@ -16,6 +16,12 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import {
   Dialog,
   DialogContent,
   DialogHeader,
@@ -49,9 +55,9 @@ interface MissionVisionValues {
 }
 
 const GWC_VALUES = [
-  { key: "gets_it", label: "Gets It" },
-  { key: "wants_it", label: "Wants It" },
-  { key: "capacity", label: "Capacity" },
+  { key: "gets_it", label: "Gets It", description: "Does this person understand what the role requires and how to do it?" },
+  { key: "wants_it", label: "Wants It", description: "Does this person genuinely want to do this job and have the motivation?" },
+  { key: "capacity", label: "Capacity", description: "Does this person have the time, resources, and emotional capacity for the role?" },
 ];
 
 type RatingValue = "plus" | "plus_minus" | "minus" | null;
@@ -169,6 +175,7 @@ export default function PeopleAnalyzerPage() {
     const coreValueColumns = (mvv?.coreValues || []).map(cv => ({
       key: cv.id,
       label: cv.title,
+      description: cv.description,
     }));
     return [...coreValueColumns, ...GWC_VALUES];
   }, [mvv?.coreValues]);
@@ -923,20 +930,32 @@ export default function PeopleAnalyzerPage() {
                               className="relative w-14 border-r border-border bg-muted/50"
                               style={{ height: "130px" }}
                             >
-                              <div
-                                className="absolute whitespace-nowrap text-xs font-semibold text-muted-foreground"
-                                style={{
-                                  bottom: "10px",
-                                  left: "50%",
-                                  transform: "rotate(-55deg)",
-                                  transformOrigin: "left bottom",
-                                  maxWidth: "110px",
-                                  overflow: "hidden",
-                                  textOverflow: "ellipsis",
-                                }}
-                              >
-                                {value.label}
-                              </div>
+                              <TooltipProvider>
+                                <Tooltip>
+                                  <TooltipTrigger asChild>
+                                    <div
+                                      className="absolute whitespace-nowrap text-xs font-semibold text-muted-foreground cursor-help"
+                                      style={{
+                                        bottom: "10px",
+                                        left: "50%",
+                                        transform: "rotate(-55deg)",
+                                        transformOrigin: "left bottom",
+                                        maxWidth: "110px",
+                                        overflow: "hidden",
+                                        textOverflow: "ellipsis",
+                                      }}
+                                    >
+                                      {value.label}
+                                    </div>
+                                  </TooltipTrigger>
+                                  {value.description && (
+                                    <TooltipContent side="top" className="max-w-xs">
+                                      <p className="font-semibold mb-1">{value.label}</p>
+                                      <p className="text-sm">{value.description}</p>
+                                    </TooltipContent>
+                                  )}
+                                </Tooltip>
+                              </TooltipProvider>
                             </th>
                           ))}
                           <th className="w-16 p-2 border-r border-border bg-muted/50">
