@@ -256,6 +256,51 @@ export async function initializeTerritoriesForCompany(companyId: string): Promis
       .where(eq(warGameTerritories.id, territory.id));
   }
   
+  // Check if there's an existing active season that needs ownership records for new territories
+  const now = new Date();
+  const year = now.getFullYear();
+  const quarter = Math.floor(now.getMonth() / 3) + 1;
+  
+  const [existingSeason] = await db
+    .select()
+    .from(warGameSeasons)
+    .where(
+      and(
+        eq(warGameSeasons.companyId, companyId),
+        eq(warGameSeasons.year, year),
+        eq(warGameSeasons.quarter, quarter),
+        eq(warGameSeasons.status, "active")
+      )
+    );
+  
+  if (existingSeason) {
+    console.log(`📝 Creating ownership records for existing season...`);
+    for (const territory of territories) {
+      // Check if ownership record already exists
+      const [existingOwnership] = await db
+        .select()
+        .from(warGameTerritoryOwnership)
+        .where(
+          and(
+            eq(warGameTerritoryOwnership.seasonId, existingSeason.id),
+            eq(warGameTerritoryOwnership.territoryId, territory.id)
+          )
+        );
+      
+      if (!existingOwnership) {
+        await db
+          .insert(warGameTerritoryOwnership)
+          .values({
+            seasonId: existingSeason.id,
+            territoryId: territory.id,
+            ownerId: null,
+            defenseStrength: 0,
+          });
+      }
+    }
+    console.log(`✅ Created ownership records for ${territories.length} territories`);
+  }
+  
   console.log(`✅ Created ${territories.length} territories for war game`);
   return territories;
 }
@@ -1241,10 +1286,36 @@ export async function getMapState(seasonId: string): Promise<{
     .from(warGameTerritories)
     .where(eq(warGameTerritories.companyId, season.companyId));
   
-  const ownerships = await db
+  let ownerships = await db
     .select()
     .from(warGameTerritoryOwnership)
     .where(eq(warGameTerritoryOwnership.seasonId, seasonId));
+  
+  // Ensure all territories have ownership records
+  if (ownerships.length < territories.length) {
+    const existingTerritoryIds = new Set(ownerships.map(o => o.territoryId));
+    const missingTerritories = territories.filter(t => !existingTerritoryIds.has(t.id));
+    
+    if (missingTerritories.length > 0) {
+      console.log(`📝 Creating ${missingTerritories.length} missing ownership records...`);
+      for (const territory of missingTerritories) {
+        await db
+          .insert(warGameTerritoryOwnership)
+          .values({
+            seasonId,
+            territoryId: territory.id,
+            ownerId: null,
+            defenseStrength: 0,
+          });
+      }
+      
+      // Re-fetch ownerships
+      ownerships = await db
+        .select()
+        .from(warGameTerritoryOwnership)
+        .where(eq(warGameTerritoryOwnership.seasonId, seasonId));
+    }
+  }
   
   const ownershipMap = new Map(ownerships.map(o => [o.territoryId, o]));
   
