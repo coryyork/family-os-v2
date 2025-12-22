@@ -602,10 +602,14 @@ export default function RecordingsPage() {
     },
   });
 
-  // Check if there are any processing recordings
+  // Check if there are any processing recordings or recordings without transcripts
   const hasProcessingRecordings = [...personalRecordings, ...teamRecordings].some(
     r => r.status === 'processing'
   );
+  const hasRecordingsWithoutTranscript = [...personalRecordings, ...teamRecordings].some(
+    r => r.status === 'ready' && !r.transcriptUrl
+  );
+  const showRefreshButton = hasProcessingRecordings || hasRecordingsWithoutTranscript;
 
   const handlePlayRecording = (recording: Recording) => {
     setSelectedRecording(recording);
@@ -643,7 +647,7 @@ export default function RecordingsPage() {
                   View and manage your video recordings
                 </p>
               </div>
-              {hasProcessingRecordings && (
+              {showRefreshButton && (
                 <Button
                   variant="outline"
                   size="sm"
@@ -652,7 +656,7 @@ export default function RecordingsPage() {
                   data-testid="button-refresh-status"
                 >
                   <RefreshCw className={`h-4 w-4 mr-2 ${refreshStatusMutation.isPending ? 'animate-spin' : ''}`} />
-                  {refreshStatusMutation.isPending ? 'Checking...' : 'Check Status'}
+                  {refreshStatusMutation.isPending ? 'Checking...' : hasRecordingsWithoutTranscript && !hasProcessingRecordings ? 'Check Transcripts' : 'Check Status'}
                 </Button>
               )}
             </div>

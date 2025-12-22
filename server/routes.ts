@@ -9,7 +9,7 @@ import { storage } from "./storage";
 import { db } from "./db";
 import { eq, and, inArray, ne, desc, sql, or } from "drizzle-orm";
 import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, delegateIssueSchema, sendBackIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema, updateOrgChartSeatSchema, updateOrgChartRoleSchema, insertAIKnowledgeItemSchema, insertAIKnowledgeFileSchema, insertAISettingsSchema, insertAIConversationSchema, insertMeetingTypeSchema, insertMeetingSchema, insertMeetingSessionSchema, insertMeetingAttendeeSchema, insertVisionMapSchema, visionMaps, visionAnnuals, visionQuarterlies, visionAnnualGoalSlots, visionQuarterlyGoalSlots, insertProcessMapSchema, insertProcessStageSchema, insertRoomSchema, insertRecordingSchema, User, issues, teams, meetings, meetingAttendees, meetingSessions, todos, todoComments, todoActivities, goals, goalTeams, goalMilestones, dailyPulseReports, scorecardEntries, scorecardLineItems, timeEntries, processMaps, processStages, teamMembers, aiKnowledgeItems, dashboardPreferences, aiSettings, users, companies, rooms, recordings, todoIceIdeas, peopleAnalyzerEntries, peopleAnalyzerRatings, userCompanies, quizQuestions, peopleAnalyzerReports, quarterlyDiscussions, quarterlyDiscussionFeedback, warGamePlayerCountries, warGameOrders, warGameResourceAwards, insertTeamTalkCommentSchema } from "@shared/schema";
-import { createDailyRoom, deleteDailyRoom, getDailyRoom, testDailyApiKey, DailyAPIError, startRecording, stopRecording, getRecording, getRecordingAccessLink, updateDailyRoom } from "./daily";
+import { createDailyRoom, deleteDailyRoom, getDailyRoom, testDailyApiKey, DailyAPIError, startRecording, stopRecording, getRecording, getRecordingAccessLink, updateDailyRoom, getTranscriptsForRoom, getTranscriptAccessLink } from "./daily";
 import { z } from "zod";
 import { scrypt, randomBytes, timingSafeEqual, createHmac } from "crypto";
 import { promisify } from "util";
@@ -3404,7 +3404,7 @@ export function registerRoutes(app: Express): Server {
   });
 
   // Recordings - Refresh status from Daily.co for stuck recordings
-  // This manually polls Daily.co API to update recording status
+  // This manually polls Daily.co API to update recording status and fetch transcripts
   app.post("/api/recordings/refresh-status", requireAuth, async (req, res, next) => {
     try {
       const userId = req.user!.id;
@@ -3420,10 +3420,28 @@ export function registerRoutes(app: Express): Server {
           )
         );
       
+      // Also get ready recordings without transcripts to check for available transcripts
+      const readyRecordingsWithoutTranscript = await db
+        .select({
+          recording: recordings,
+          room: rooms,
+        })
+        .from(recordings)
+        .leftJoin(rooms, eq(recordings.roomId, rooms.id))
+        .where(
+          and(
+            eq(recordings.ownerId, userId),
+            eq(recordings.status, 'ready'),
+            sql`${recordings.transcriptUrl} IS NULL`
+          )
+        );
+      
       console.log(`🔄 Refreshing status for ${processingRecordings.length} processing recordings`);
+      console.log(`🔄 Checking transcripts for ${readyRecordingsWithoutTranscript.length} ready recordings`);
       
-      const updates: Array<{ id: string; status: string; videoUrl?: string }> = [];
+      const updates: Array<{ id: string; status: string; videoUrl?: string; transcriptUrl?: string }> = [];
       
+      // Process recordings that are still processing
       for (const recording of processingRecordings) {
         if (!recording.dailyRecordingId) {
           console.log(`⏭️ Recording ${recording.id} has no Daily recording ID, skipping`);
@@ -3488,8 +3506,57 @@ export function registerRoutes(app: Express): Server {
         }
       }
       
+      // Check for transcripts for ready recordings that don't have one yet
+      for (const { recording, room } of readyRecordingsWithoutTranscript) {
+        if (!room?.dailyRoomName) {
+          console.log(`⏭️ Recording ${recording.id} has no Daily room name, skipping transcript check`);
+          continue;
+        }
+        
+        try {
+          console.log(`📝 Checking transcripts for room ${room.dailyRoomName}`);
+          const transcripts = await getTranscriptsForRoom(room.dailyRoomName);
+          
+          if (transcripts && transcripts.length > 0) {
+            // Get the most recent transcript
+            const latestTranscript = transcripts[transcripts.length - 1];
+            console.log(`📝 Found transcript ${latestTranscript.transcriptId || latestTranscript.id}`);
+            
+            const transcriptId = latestTranscript.transcriptId || latestTranscript.id;
+            let transcriptUrl = latestTranscript.link;
+            
+            // If no link in the response, try to get access link
+            if (!transcriptUrl && transcriptId) {
+              transcriptUrl = await getTranscriptAccessLink(transcriptId);
+            }
+            
+            if (transcriptUrl) {
+              await db
+                .update(recordings)
+                .set({
+                  transcriptUrl: transcriptUrl,
+                  dailyTranscriptId: transcriptId,
+                })
+                .where(eq(recordings.id, recording.id));
+              
+              updates.push({
+                id: recording.id,
+                status: 'ready',
+                transcriptUrl: transcriptUrl,
+              });
+              
+              console.log(`✅ Updated recording ${recording.id} with transcript URL`);
+            }
+          } else {
+            console.log(`📝 No transcripts found for room ${room.dailyRoomName} yet`);
+          }
+        } catch (err) {
+          console.error(`Error checking transcript for recording ${recording.id}:`, err);
+        }
+      }
+      
       res.json({
-        message: `Checked ${processingRecordings.length} recordings, updated ${updates.length}`,
+        message: `Checked ${processingRecordings.length} processing recordings and ${readyRecordingsWithoutTranscript.length} for transcripts, updated ${updates.length}`,
         updates,
       });
     } catch (error) {
