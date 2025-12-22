@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
 import Sidebar from "@/components/layout/sidebar";
@@ -172,9 +172,17 @@ interface TerritoryMapProps {
 
 function TerritoryMap({ territories, selectedTerritory, onSelectTerritory, playerColorMap }: TerritoryMapProps) {
   const [hoveredTerritory, setHoveredTerritory] = useState<string | null>(null);
+  const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [isPanning, setIsPanning] = useState(false);
+  const [lastTouch, setLastTouch] = useState<{ x: number; y: number } | null>(null);
+  const [lastPinchDistance, setLastPinchDistance] = useState<number | null>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
   
   const MAP_WIDTH = 1000;
   const MAP_HEIGHT = 625;
+  const MIN_ZOOM = 1;
+  const MAX_ZOOM = 4;
   
   const getContinentColor = (territoryName: string): string => {
     const continent = TERRITORY_CONTINENTS[territoryName];
@@ -221,6 +229,85 @@ function TerritoryMap({ territories, selectedTerritory, onSelectTerritory, playe
     return polygonMap;
   }, [territories]);
 
+  const handleZoomIn = () => {
+    setZoom(prev => Math.min(prev + 0.5, MAX_ZOOM));
+  };
+
+  const handleZoomOut = () => {
+    setZoom(prev => {
+      const newZoom = Math.max(prev - 0.5, MIN_ZOOM);
+      if (newZoom === 1) setPan({ x: 0, y: 0 });
+      return newZoom;
+    });
+  };
+
+  const handleResetZoom = () => {
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+  };
+
+  const clampPan = (newPan: { x: number; y: number }, currentZoom: number) => {
+    const maxPanX = (currentZoom - 1) * 50;
+    const maxPanY = (currentZoom - 1) * 31.25;
+    return {
+      x: Math.max(-maxPanX, Math.min(maxPanX, newPan.x)),
+      y: Math.max(-maxPanY, Math.min(maxPanY, newPan.y))
+    };
+  };
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    if (e.touches.length === 1 && zoom > 1) {
+      setIsPanning(true);
+      setLastTouch({ x: e.touches[0].clientX, y: e.touches[0].clientY });
+    } else if (e.touches.length === 2) {
+      const dist = Math.hypot(
+        e.touches[0].clientX - e.touches[1].clientX,
+        e.touches[0].clientY - e.touches[1].clientY
+      );
+      setLastPinchDistance(dist);
+    }
+  };
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    if (e.touches.length === 2 && lastPinchDistance !== null) {
+      e.preventDefault();
+      const dist = Math.hypot(
+        e.touches[0].clientX - e.touches[1].clientX,
+        e.touches[0].clientY - e.touches[1].clientY
+      );
+      const delta = dist - lastPinchDistance;
+      const zoomDelta = delta * 0.01;
+      setZoom(prev => Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, prev + zoomDelta)));
+      setLastPinchDistance(dist);
+    } else if (isPanning && lastTouch && e.touches.length === 1) {
+      const deltaX = (e.touches[0].clientX - lastTouch.x) / zoom;
+      const deltaY = (e.touches[0].clientY - lastTouch.y) / zoom;
+      setPan(prev => clampPan({ x: prev.x + deltaX, y: prev.y + deltaY }, zoom));
+      setLastTouch({ x: e.touches[0].clientX, y: e.touches[0].clientY });
+    }
+  };
+
+  const handleTouchEnd = () => {
+    setIsPanning(false);
+    setLastTouch(null);
+    setLastPinchDistance(null);
+  };
+
+  const handleWheel = (e: React.WheelEvent) => {
+    e.preventDefault();
+    const delta = e.deltaY > 0 ? -0.2 : 0.2;
+    setZoom(prev => {
+      const newZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, prev + delta));
+      if (newZoom === 1) setPan({ x: 0, y: 0 });
+      return newZoom;
+    });
+  };
+
+  const viewBoxWidth = MAP_WIDTH / zoom;
+  const viewBoxHeight = MAP_HEIGHT / zoom;
+  const viewBoxX = (MAP_WIDTH - viewBoxWidth) / 2 - pan.x * (MAP_WIDTH / 100);
+  const viewBoxY = (MAP_HEIGHT - viewBoxHeight) / 2 - pan.y * (MAP_HEIGHT / 100);
+
   return (
     <div className="relative w-full rounded-lg overflow-hidden shadow-xl" style={{ aspectRatio: '16/10' }}>
       <div 
@@ -229,110 +316,158 @@ function TerritoryMap({ territories, selectedTerritory, onSelectTerritory, playe
           background: 'linear-gradient(135deg, #2a3f5f 0%, #1a2a45 50%, #152238 100%)',
         }}
       />
-      <svg viewBox={`0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`} className="w-full h-full relative z-10">
-        <defs>
-          <filter id="selectedGlow">
-            <feGaussianBlur stdDeviation="4" result="blur"/>
-            <feFlood floodColor="#FFD700" result="color"/>
-            <feComposite in="color" in2="blur" operator="in" result="glow"/>
-            <feMerge>
-              <feMergeNode in="glow"/>
-              <feMergeNode in="glow"/>
-              <feMergeNode in="SourceGraphic"/>
-            </feMerge>
-          </filter>
-          <filter id="dropShadow">
-            <feDropShadow dx="1" dy="1" stdDeviation="1" floodOpacity="0.3"/>
-          </filter>
-        </defs>
-        
-        <rect x="0" y="0" width={MAP_WIDTH} height={MAP_HEIGHT} fill="#4a6d8c" />
-        
-        {territories.map((territory) => {
-          const pathData = voronoiPolygons.get(territory.id);
-          if (!pathData) return null;
+      
+      <div className="absolute top-2 right-2 z-20 flex flex-col gap-1">
+        <button
+          onClick={handleZoomIn}
+          disabled={zoom >= MAX_ZOOM}
+          className="w-8 h-8 bg-slate-800/90 hover:bg-slate-700 text-white rounded flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed border border-slate-600"
+          data-testid="btn-zoom-in"
+        >
+          <span className="text-lg font-bold">+</span>
+        </button>
+        <button
+          onClick={handleZoomOut}
+          disabled={zoom <= MIN_ZOOM}
+          className="w-8 h-8 bg-slate-800/90 hover:bg-slate-700 text-white rounded flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed border border-slate-600"
+          data-testid="btn-zoom-out"
+        >
+          <span className="text-lg font-bold">−</span>
+        </button>
+        {zoom > 1 && (
+          <button
+            onClick={handleResetZoom}
+            className="w-8 h-8 bg-amber-600/90 hover:bg-amber-500 text-white rounded flex items-center justify-center text-xs font-bold border border-amber-500"
+            data-testid="btn-zoom-reset"
+          >
+            ↺
+          </button>
+        )}
+      </div>
+      
+      {zoom > 1 && (
+        <div className="absolute bottom-2 left-2 z-20 bg-slate-800/90 text-white text-xs px-2 py-1 rounded border border-slate-600">
+          {Math.round(zoom * 100)}% • Drag to pan
+        </div>
+      )}
+      
+      <div
+        ref={containerRef}
+        className="w-full h-full touch-none"
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
+        onWheel={handleWheel}
+      >
+        <svg 
+          viewBox={`${viewBoxX} ${viewBoxY} ${viewBoxWidth} ${viewBoxHeight}`} 
+          className="w-full h-full relative z-10"
+          style={{ cursor: zoom > 1 ? 'grab' : 'default' }}
+        >
+          <defs>
+            <filter id="selectedGlow">
+              <feGaussianBlur stdDeviation="4" result="blur"/>
+              <feFlood floodColor="#FFD700" result="color"/>
+              <feComposite in="color" in2="blur" operator="in" result="glow"/>
+              <feMerge>
+                <feMergeNode in="glow"/>
+                <feMergeNode in="glow"/>
+                <feMergeNode in="SourceGraphic"/>
+              </feMerge>
+            </filter>
+            <filter id="dropShadow">
+              <feDropShadow dx="1" dy="1" stdDeviation="1" floodOpacity="0.3"/>
+            </filter>
+          </defs>
           
-          const isSelected = selectedTerritory?.id === territory.id;
-          const isHovered = hoveredTerritory === territory.id;
-          const isAdjacent = selectedAdjacentIds.includes(territory.id) || hoveredAdjacentIds.includes(territory.id);
-          const baseColor = territory.ownerId 
-            ? playerColorMap.get(territory.ownerId) || "#6B7280"
-            : getContinentColor(territory.name);
+          <rect x="0" y="0" width={MAP_WIDTH} height={MAP_HEIGHT} fill="#4a6d8c" />
           
-          const x = territory.mapX * 10;
-          const y = territory.mapY * 6.25;
-          
-          return (
-            <g 
-              key={territory.id}
-              className="cursor-pointer"
-              onClick={() => onSelectTerritory(territory)}
-              onMouseEnter={() => setHoveredTerritory(territory.id)}
-              onMouseLeave={() => setHoveredTerritory(null)}
-              data-testid={`territory-${territory.id}`}
-            >
-              <path
-                d={pathData}
-                fill={baseColor}
-                stroke={isSelected ? "#FFD700" : isAdjacent ? "#FFA500" : "#1a1a1a"}
-                strokeWidth={isSelected ? 3 : isAdjacent ? 2 : 1}
-                filter={isSelected ? "url(#selectedGlow)" : undefined}
-                style={{ 
-                  transition: 'all 0.15s ease',
-                  filter: isHovered ? 'brightness(1.2)' : isAdjacent ? 'brightness(1.1)' : 'none',
-                  opacity: isHovered || isSelected || isAdjacent ? 1 : 0.95
-                }}
-              />
-              
-              {(territory.defenseStrength || 0) > 0 && (
-                <>
-                  <circle cx={x} cy={y} r="14" fill="rgba(0,0,0,0.7)" stroke="#d4af37" strokeWidth="2"/>
-                  <text x={x} y={y + 1} textAnchor="middle" dominantBaseline="middle" 
-                    style={{ fontSize: '11px', fill: '#ffd700', fontWeight: 'bold' }}>
-                    {territory.defenseStrength}
-                  </text>
-                </>
-              )}
-              
-              <text 
-                x={x} 
-                y={y + ((territory.defenseStrength || 0) > 0 ? 20 : 0)} 
-                textAnchor="middle" 
-                dominantBaseline="middle"
-                filter="url(#dropShadow)"
-                style={{ 
-                  fontSize: '8px', 
-                  fill: '#ffffff', 
-                  fontWeight: '600',
-                  textShadow: '1px 1px 2px rgba(0,0,0,0.8)'
-                }}
+          {territories.map((territory) => {
+            const pathData = voronoiPolygons.get(territory.id);
+            if (!pathData) return null;
+            
+            const isSelected = selectedTerritory?.id === territory.id;
+            const isHovered = hoveredTerritory === territory.id;
+            const isAdjacent = selectedAdjacentIds.includes(territory.id) || hoveredAdjacentIds.includes(territory.id);
+            const baseColor = territory.ownerId 
+              ? playerColorMap.get(territory.ownerId) || "#6B7280"
+              : getContinentColor(territory.name);
+            
+            const x = territory.mapX * 10;
+            const y = territory.mapY * 6.25;
+            
+            return (
+              <g 
+                key={territory.id}
+                className="cursor-pointer"
+                onClick={() => onSelectTerritory(territory)}
+                onMouseEnter={() => setHoveredTerritory(territory.id)}
+                onMouseLeave={() => setHoveredTerritory(null)}
+                data-testid={`territory-${territory.id}`}
               >
-                {territory.name.length > 14 ? territory.name.slice(0, 12) + ".." : territory.name}
-              </text>
-            </g>
-          );
-        })}
-        
-        <g transform="translate(20, 510)">
-          <rect x="0" y="0" width="180" height="105" rx="4" fill="rgba(20, 20, 30, 0.9)" stroke="#4a5568"/>
-          <text x="90" y="18" textAnchor="middle" style={{ fontSize: '11px', fill: '#e8dcc4', fontWeight: 'bold' }}>CONTINENTS</text>
-          {Object.entries(CONTINENT_COLORS).map(([name, color], i) => (
-            <g key={name} transform={`translate(${(i % 2) * 85 + 10}, ${Math.floor(i / 2) * 24 + 28})`}>
-              <rect x="0" y="0" width="75" height="20" rx="3" fill={color} stroke="#2a2a2a" strokeWidth="1"/>
-              <text x="37" y="13" textAnchor="middle" style={{ fontSize: '8px', fill: '#1a1a1a', fontWeight: 'bold' }}>
-                {name}
-              </text>
-            </g>
-          ))}
-        </g>
-        
-        <text x="500" y="25" textAnchor="middle" style={{ fontSize: '22px', fill: '#e8dcc4', fontWeight: 'bold', fontFamily: 'serif' }}>
-          ⚔ WORLD AT WORK ⚔
-        </text>
-        <text x="500" y="620" textAnchor="middle" style={{ fontSize: '10px', fill: '#9ca3af', fontStyle: 'italic' }}>
-          {territories.length} Territories • 6 Continents • Click to select
-        </text>
-      </svg>
+                <path
+                  d={pathData}
+                  fill={baseColor}
+                  stroke={isSelected ? "#FFD700" : isAdjacent ? "#FFA500" : "#1a1a1a"}
+                  strokeWidth={isSelected ? 3 : isAdjacent ? 2 : 1}
+                  filter={isSelected ? "url(#selectedGlow)" : undefined}
+                  style={{ 
+                    transition: 'all 0.15s ease',
+                    filter: isHovered ? 'brightness(1.2)' : isAdjacent ? 'brightness(1.1)' : 'none',
+                    opacity: isHovered || isSelected || isAdjacent ? 1 : 0.95
+                  }}
+                />
+                
+                {(territory.defenseStrength || 0) > 0 && (
+                  <>
+                    <circle cx={x} cy={y} r="14" fill="rgba(0,0,0,0.7)" stroke="#d4af37" strokeWidth="2"/>
+                    <text x={x} y={y + 1} textAnchor="middle" dominantBaseline="middle" 
+                      style={{ fontSize: '11px', fill: '#ffd700', fontWeight: 'bold' }}>
+                      {territory.defenseStrength}
+                    </text>
+                  </>
+                )}
+                
+                <text 
+                  x={x} 
+                  y={y + ((territory.defenseStrength || 0) > 0 ? 20 : 0)} 
+                  textAnchor="middle" 
+                  dominantBaseline="middle"
+                  filter="url(#dropShadow)"
+                  style={{ 
+                    fontSize: '8px', 
+                    fill: '#ffffff', 
+                    fontWeight: '600',
+                    textShadow: '1px 1px 2px rgba(0,0,0,0.8)'
+                  }}
+                >
+                  {territory.name.length > 14 ? territory.name.slice(0, 12) + ".." : territory.name}
+                </text>
+              </g>
+            );
+          })}
+          
+          <g transform="translate(20, 510)">
+            <rect x="0" y="0" width="180" height="105" rx="4" fill="rgba(20, 20, 30, 0.9)" stroke="#4a5568"/>
+            <text x="90" y="18" textAnchor="middle" style={{ fontSize: '11px', fill: '#e8dcc4', fontWeight: 'bold' }}>CONTINENTS</text>
+            {Object.entries(CONTINENT_COLORS).map(([name, color], i) => (
+              <g key={name} transform={`translate(${(i % 2) * 85 + 10}, ${Math.floor(i / 2) * 24 + 28})`}>
+                <rect x="0" y="0" width="75" height="20" rx="3" fill={color} stroke="#2a2a2a" strokeWidth="1"/>
+                <text x="37" y="13" textAnchor="middle" style={{ fontSize: '8px', fill: '#1a1a1a', fontWeight: 'bold' }}>
+                  {name}
+                </text>
+              </g>
+            ))}
+          </g>
+          
+          <text x="500" y="25" textAnchor="middle" style={{ fontSize: '22px', fill: '#e8dcc4', fontWeight: 'bold', fontFamily: 'serif' }}>
+            ⚔ WORLD AT WORK ⚔
+          </text>
+          <text x="500" y="620" textAnchor="middle" style={{ fontSize: '10px', fill: '#9ca3af', fontStyle: 'italic' }}>
+            {territories.length} Territories • 6 Continents • Pinch or use buttons to zoom
+          </text>
+        </svg>
+      </div>
     </div>
   );
 }
