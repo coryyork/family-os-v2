@@ -2122,34 +2122,20 @@ export default function IssueDetailsPage() {
                 <AccordionItem 
                   value="solve" 
                   className="bg-white dark:bg-gray-800 border-2 border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden"
-                  disabled={selectedSolutionIds.length === 0}
                 >
                   <AccordionTrigger className="px-6 py-4 hover:no-underline hover:bg-gray-50 dark:hover:bg-gray-700">
                     <div className="flex items-center gap-3">
-                      <div className={cn(
-                        "flex items-center justify-center w-10 h-10 rounded-full",
-                        selectedSolutionIds.length > 0
-                          ? "bg-blue-100 dark:bg-blue-900" 
-                          : "bg-gray-100 dark:bg-gray-700"
-                      )}>
-                        <TrendingUp className={cn(
-                          "h-5 w-5",
-                          selectedSolutionIds.length > 0
-                            ? "text-blue-600 dark:text-blue-400" 
-                            : "text-gray-400"
-                        )} />
+                      <div className="flex items-center justify-center w-10 h-10 rounded-full bg-blue-100 dark:bg-blue-900">
+                        <TrendingUp className="h-5 w-5 text-blue-600 dark:text-blue-400" />
                       </div>
                       <div className="text-left">
                         <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">
                           3. Solve with Action Items
                         </h3>
                         <p className="text-sm text-gray-600 dark:text-gray-400">
-                          Create todos to execute your recommended solution
+                          Create todos to address this issue
                         </p>
                       </div>
-                      {selectedSolutionIds.length === 0 && (
-                        <Badge variant="outline" className="ml-auto">Locked</Badge>
-                      )}
                     </div>
                   </AccordionTrigger>
                   <AccordionContent className="px-6 pb-6">
