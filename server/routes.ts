@@ -17540,5 +17540,59 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
     }
   });
   
+  // Get upload URL for Team Talk recording
+  app.post("/api/team-talk-recordings/upload-url", requireAuth, async (req, res, next) => {
+    try {
+      const objectStorageService = new ObjectStorageService();
+      const uploadURL = await objectStorageService.getObjectEntityUploadURL();
+      res.json({ uploadURL });
+    } catch (error) {
+      console.error("Error getting Team Talk upload URL:", error);
+      next(error);
+    }
+  });
+  
+  // Finalize Team Talk recording upload (set file URL and status)
+  app.post("/api/team-talk-recordings/:id/finalize", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const { fileUrl, durationSeconds, fileSize } = req.body;
+      const user = req.user as User;
+      
+      const recording = await storage.getTeamTalkRecording(id);
+      if (!recording) {
+        return res.status(404).json({ error: "Recording not found" });
+      }
+      
+      if (recording.creatorId !== user.id) {
+        return res.status(403).json({ error: "Not authorized to update this recording" });
+      }
+      
+      // Set ACL policy for the uploaded file to make it accessible
+      try {
+        const objectStorageService = new ObjectStorageService();
+        await objectStorageService.trySetObjectEntityAclPolicy(fileUrl, {
+          "entity": "allUsers",
+          "role": "READER"
+        });
+      } catch (aclError) {
+        console.error("Error setting ACL policy:", aclError);
+        // Continue anyway - file might still be accessible
+      }
+      
+      const updatedRecording = await storage.updateTeamTalkRecording(id, {
+        fileUrl,
+        durationSeconds,
+        fileSize,
+        status: "ready"
+      });
+      
+      res.json(updatedRecording);
+    } catch (error) {
+      console.error("Error finalizing Team Talk recording:", error);
+      next(error);
+    }
+  });
+  
   return httpServer;
 }

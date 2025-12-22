@@ -1,0 +1,875 @@
+import { useState, useRef, useEffect } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { 
+  Video, 
+  Play, 
+  Clock, 
+  Mic, 
+  MicOff, 
+  Camera, 
+  VideoOff, 
+  Monitor, 
+  Upload, 
+  Trash2,
+  Square,
+  Circle
+} from "lucide-react";
+import { format } from "date-fns";
+import { useToast } from "@/hooks/use-toast";
+import { queryClient, apiRequest } from "@/lib/queryClient";
+import Sidebar from "@/components/layout/sidebar";
+import Header from "@/components/layout/header";
+import { useAuth } from "@/hooks/use-auth";
+import { useTeam } from "@/contexts/team-context";
+
+type TeamTalkRecording = {
+  id: string;
+  companyId: string;
+  creatorId: string;
+  title: string;
+  description: string | null;
+  recordingType: "screen" | "camera" | "upload";
+  status: "processing" | "ready" | "failed";
+  durationSeconds: number | null;
+  fileUrl: string | null;
+  thumbnailUrl: string | null;
+  fileSize: number | null;
+  createdAt: string;
+  creator: {
+    id: string;
+    name: string;
+    profilePhotoPath: string | null;
+  };
+};
+
+const getStatusBadge = (status: TeamTalkRecording["status"]) => {
+  switch (status) {
+    case "processing":
+      return <Badge className="bg-blue-500 text-white">Processing</Badge>;
+    case "ready":
+      return <Badge className="bg-green-500 text-white">Ready</Badge>;
+    case "failed":
+      return <Badge variant="destructive">Failed</Badge>;
+    default:
+      return <Badge variant="secondary">{status}</Badge>;
+  }
+};
+
+const formatDuration = (seconds: number | null) => {
+  if (!seconds) return "Processing...";
+  const minutes = Math.floor(seconds / 60);
+  const remainingSeconds = seconds % 60;
+  return `${minutes}:${remainingSeconds.toString().padStart(2, '0')}`;
+};
+
+const formatFileSize = (bytes: number | null) => {
+  if (!bytes) return "";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+};
+
+function RecordingCard({ 
+  recording, 
+  onPlay, 
+  onDelete 
+}: { 
+  recording: TeamTalkRecording; 
+  onPlay: (recording: TeamTalkRecording) => void;
+  onDelete: (recording: TeamTalkRecording) => void;
+}) {
+  return (
+    <Card data-testid={`card-team-talk-recording-${recording.id}`} className="hover:shadow-md transition-shadow">
+      <CardHeader className="pb-3">
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <Avatar className="h-10 w-10">
+              <AvatarImage src={recording.creator.profilePhotoPath || undefined} />
+              <AvatarFallback>
+                {recording.creator.name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2)}
+              </AvatarFallback>
+            </Avatar>
+            <div className="flex-1">
+              <CardTitle className="text-base" data-testid={`text-recording-title-${recording.id}`}>
+                {recording.title}
+              </CardTitle>
+              <CardDescription className="mt-1">
+                {recording.creator.name} • {format(new Date(recording.createdAt), "MMM dd, yyyy 'at' h:mm a")}
+              </CardDescription>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <Badge variant="outline" className="capitalize">
+              {recording.recordingType === "screen" && <Monitor className="h-3 w-3 mr-1" />}
+              {recording.recordingType === "camera" && <Camera className="h-3 w-3 mr-1" />}
+              {recording.recordingType === "upload" && <Upload className="h-3 w-3 mr-1" />}
+              {recording.recordingType}
+            </Badge>
+            {getStatusBadge(recording.status)}
+          </div>
+        </div>
+      </CardHeader>
+      <CardContent>
+        <div className="space-y-3">
+          {recording.description && (
+            <p className="text-sm text-muted-foreground">{recording.description}</p>
+          )}
+          <div className="flex items-center justify-between text-sm text-muted-foreground">
+            <div className="flex items-center gap-4">
+              <span className="flex items-center gap-1">
+                <Clock className="h-4 w-4" />
+                {formatDuration(recording.durationSeconds)}
+              </span>
+              {recording.fileSize && (
+                <span>{formatFileSize(recording.fileSize)}</span>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              {recording.status === "ready" && recording.fileUrl && (
+                <Button
+                  onClick={() => onPlay(recording)}
+                  size="sm"
+                  data-testid={`button-play-recording-${recording.id}`}
+                >
+                  <Play className="h-4 w-4 mr-1" />
+                  Play
+                </Button>
+              )}
+              <Button
+                onClick={() => onDelete(recording)}
+                size="sm"
+                variant="ghost"
+                className="text-destructive hover:text-destructive"
+                data-testid={`button-delete-recording-${recording.id}`}
+              >
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            </div>
+          </div>
+          {recording.status === "processing" && (
+            <div className="text-sm text-blue-600 dark:text-blue-500">
+              Your recording is being processed. This may take a few moments.
+            </div>
+          )}
+          {recording.status === "failed" && (
+            <div className="text-sm text-destructive">
+              Recording failed. Please try again.
+            </div>
+          )}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function RecordingModal({ 
+  open, 
+  onOpenChange,
+  onRecordingCreated
+}: { 
+  open: boolean; 
+  onOpenChange: (open: boolean) => void;
+  onRecordingCreated: () => void;
+}) {
+  const { toast } = useToast();
+  const [activeTab, setActiveTab] = useState<"screen" | "camera" | "upload">("screen");
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordingTime, setRecordingTime] = useState(0);
+  const [cameraEnabled, setCameraEnabled] = useState(false);
+  const [micEnabled, setMicEnabled] = useState(true);
+  const [title, setTitle] = useState("");
+  const [videoDevices, setVideoDevices] = useState<MediaDeviceInfo[]>([]);
+  const [audioDevices, setAudioDevices] = useState<MediaDeviceInfo[]>([]);
+  const [selectedVideoDevice, setSelectedVideoDevice] = useState<string>("");
+  const [selectedAudioDevice, setSelectedAudioDevice] = useState<string>("");
+  const [previewStream, setPreviewStream] = useState<MediaStream | null>(null);
+  
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const timerRef = useRef<NodeJS.Timeout | null>(null);
+  const videoPreviewRef = useRef<HTMLVideoElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const createRecordingMutation = useMutation({
+    mutationFn: async (data: FormData) => {
+      const response = await fetch("/api/team-talk-recordings", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          title: data.get("title") as string,
+          recordingType: data.get("recordingType") as string,
+          status: "ready",
+          durationSeconds: parseInt(data.get("durationSeconds") as string) || 0,
+          fileSize: parseInt(data.get("fileSize") as string) || 0,
+          fileUrl: data.get("fileUrl") as string
+        }),
+        credentials: "include"
+      });
+      if (!response.ok) throw new Error("Failed to create recording");
+      return response.json();
+    },
+    onSuccess: () => {
+      toast({ title: "Recording saved successfully!" });
+      queryClient.invalidateQueries({ queryKey: ["/api/team-talk-recordings"] });
+      onRecordingCreated();
+      resetState();
+    },
+    onError: () => {
+      toast({ title: "Failed to save recording", variant: "destructive" });
+    }
+  });
+
+  useEffect(() => {
+    if (open) {
+      navigator.mediaDevices.enumerateDevices().then(devices => {
+        setVideoDevices(devices.filter(d => d.kind === "videoinput"));
+        setAudioDevices(devices.filter(d => d.kind === "audioinput"));
+      });
+    }
+    return () => {
+      stopPreview();
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (activeTab === "camera" && open && !isRecording) {
+      startPreview();
+    } else {
+      stopPreview();
+    }
+  }, [activeTab, open, cameraEnabled, selectedVideoDevice]);
+
+  const startPreview = async () => {
+    try {
+      stopPreview();
+      const constraints: MediaStreamConstraints = {
+        video: selectedVideoDevice ? { deviceId: selectedVideoDevice } : true,
+        audio: false
+      };
+      const stream = await navigator.mediaDevices.getUserMedia(constraints);
+      setPreviewStream(stream);
+      if (videoPreviewRef.current) {
+        videoPreviewRef.current.srcObject = stream;
+      }
+    } catch (error) {
+      console.error("Failed to start preview:", error);
+    }
+  };
+
+  const stopPreview = () => {
+    if (previewStream) {
+      previewStream.getTracks().forEach(track => track.stop());
+      setPreviewStream(null);
+    }
+    if (videoPreviewRef.current) {
+      videoPreviewRef.current.srcObject = null;
+    }
+  };
+
+  const resetState = () => {
+    setIsRecording(false);
+    setRecordingTime(0);
+    setTitle("");
+    setCameraEnabled(false);
+    setMicEnabled(true);
+    chunksRef.current = [];
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+    }
+    stopPreview();
+    onOpenChange(false);
+  };
+
+  const startRecording = async () => {
+    try {
+      let stream: MediaStream;
+      
+      if (activeTab === "screen") {
+        const displayStream = await navigator.mediaDevices.getDisplayMedia({
+          video: true,
+          audio: micEnabled
+        });
+        
+        if (cameraEnabled) {
+          const cameraStream = await navigator.mediaDevices.getUserMedia({
+            video: selectedVideoDevice ? { deviceId: selectedVideoDevice } : true,
+            audio: false
+          });
+          const tracks = [...displayStream.getTracks()];
+          if (micEnabled) {
+            const audioStream = await navigator.mediaDevices.getUserMedia({
+              audio: selectedAudioDevice ? { deviceId: selectedAudioDevice } : true
+            });
+            tracks.push(...audioStream.getAudioTracks());
+          }
+          stream = new MediaStream(tracks);
+        } else {
+          stream = displayStream;
+        }
+      } else {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: selectedVideoDevice ? { deviceId: selectedVideoDevice } : true,
+          audio: micEnabled && selectedAudioDevice ? { deviceId: selectedAudioDevice } : micEnabled
+        });
+      }
+
+      const mediaRecorder = new MediaRecorder(stream, {
+        mimeType: MediaRecorder.isTypeSupported('video/webm;codecs=vp9') 
+          ? 'video/webm;codecs=vp9' 
+          : 'video/webm'
+      });
+      
+      mediaRecorderRef.current = mediaRecorder;
+      chunksRef.current = [];
+
+      mediaRecorder.ondataavailable = (e) => {
+        if (e.data.size > 0) {
+          chunksRef.current.push(e.data);
+        }
+      };
+
+      mediaRecorder.onstop = async () => {
+        const blob = new Blob(chunksRef.current, { type: 'video/webm' });
+        await uploadRecording(blob);
+        stream.getTracks().forEach(track => track.stop());
+      };
+
+      mediaRecorder.start(1000);
+      setIsRecording(true);
+      
+      timerRef.current = setInterval(() => {
+        setRecordingTime(prev => prev + 1);
+      }, 1000);
+
+    } catch (error) {
+      console.error("Failed to start recording:", error);
+      toast({ 
+        title: "Failed to start recording", 
+        description: "Please grant permission to access your screen/camera",
+        variant: "destructive" 
+      });
+    }
+  };
+
+  const stopRecording = () => {
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+      mediaRecorderRef.current.stop();
+    }
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+    }
+    setIsRecording(false);
+  };
+
+  const uploadRecording = async (blob: Blob) => {
+    try {
+      // Step 1: Get pre-signed upload URL
+      const urlResponse = await fetch("/api/team-talk-recordings/upload-url", {
+        method: "POST",
+        credentials: "include"
+      });
+      
+      if (!urlResponse.ok) {
+        throw new Error("Failed to get upload URL");
+      }
+      
+      const { uploadURL } = await urlResponse.json();
+      
+      // Step 2: Upload the blob to the pre-signed URL
+      const uploadResponse = await fetch(uploadURL, {
+        method: "PUT",
+        body: blob,
+        headers: {
+          "Content-Type": "video/webm"
+        }
+      });
+      
+      if (!uploadResponse.ok) {
+        throw new Error("Failed to upload file");
+      }
+      
+      // Extract file URL from the upload URL (strip query params)
+      const fileUrl = uploadURL.split("?")[0];
+
+      // Step 3: Create the recording record with file URL
+      const data = new FormData();
+      data.append("title", title || `Recording ${new Date().toLocaleDateString()}`);
+      data.append("recordingType", activeTab);
+      data.append("durationSeconds", recordingTime.toString());
+      data.append("fileSize", blob.size.toString());
+      data.append("fileUrl", fileUrl);
+      
+      createRecordingMutation.mutate(data);
+    } catch (error) {
+      console.error("Failed to upload recording:", error);
+      toast({ title: "Failed to upload recording", variant: "destructive" });
+    }
+  };
+
+  const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    try {
+      // Step 1: Get pre-signed upload URL
+      const urlResponse = await fetch("/api/team-talk-recordings/upload-url", {
+        method: "POST",
+        credentials: "include"
+      });
+      
+      if (!urlResponse.ok) {
+        throw new Error("Failed to get upload URL");
+      }
+      
+      const { uploadURL } = await urlResponse.json();
+      
+      // Step 2: Upload the file to the pre-signed URL
+      const uploadResponse = await fetch(uploadURL, {
+        method: "PUT",
+        body: file,
+        headers: {
+          "Content-Type": file.type || "video/mp4"
+        }
+      });
+      
+      if (!uploadResponse.ok) {
+        throw new Error("Failed to upload file");
+      }
+      
+      // Extract file URL from the upload URL (strip query params)
+      const fileUrl = uploadURL.split("?")[0];
+
+      // Step 3: Get video duration and create record
+      const video = document.createElement("video");
+      video.preload = "metadata";
+      video.onloadedmetadata = async () => {
+        const duration = Math.floor(video.duration);
+        
+        const data = new FormData();
+        data.append("title", title || file.name.replace(/\.[^/.]+$/, ""));
+        data.append("recordingType", "upload");
+        data.append("durationSeconds", duration.toString());
+        data.append("fileSize", file.size.toString());
+        data.append("fileUrl", fileUrl);
+        
+        createRecordingMutation.mutate(data);
+      };
+      video.src = URL.createObjectURL(file);
+    } catch (error) {
+      console.error("Failed to upload file:", error);
+      toast({ title: "Failed to upload file", variant: "destructive" });
+    }
+  };
+
+  const formatTime = (seconds: number) => {
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(isOpen) => {
+      if (!isOpen && isRecording) {
+        stopRecording();
+      }
+      if (!isOpen) {
+        resetState();
+      } else {
+        onOpenChange(isOpen);
+      }
+    }}>
+      <DialogContent className="sm:max-w-[600px]" data-testid="dialog-create-recording">
+        <DialogHeader>
+          <DialogTitle className="text-xl font-semibold">Create a recording</DialogTitle>
+          <p className="text-sm text-muted-foreground">
+            Record an update for your team using your screen or camera
+          </p>
+        </DialogHeader>
+        
+        <div className="space-y-4">
+          <div>
+            <Label htmlFor="recording-title">Title (optional)</Label>
+            <Input
+              id="recording-title"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="Enter a title for your recording"
+              data-testid="input-recording-title"
+            />
+          </div>
+
+          <div className="bg-gray-800 dark:bg-gray-900 rounded-xl p-6">
+            <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as "screen" | "camera" | "upload")}>
+              <TabsList className="grid w-full grid-cols-3 bg-gray-700/50">
+                <TabsTrigger 
+                  value="screen" 
+                  className="data-[state=active]:bg-blue-500 data-[state=active]:text-white"
+                  data-testid="tab-screen"
+                  disabled={isRecording}
+                >
+                  <Monitor className="h-4 w-4 mr-2" />
+                  Screen
+                </TabsTrigger>
+                <TabsTrigger 
+                  value="camera"
+                  className="data-[state=active]:bg-blue-500 data-[state=active]:text-white"
+                  data-testid="tab-camera"
+                  disabled={isRecording}
+                >
+                  <Camera className="h-4 w-4 mr-2" />
+                  Camera
+                </TabsTrigger>
+                <TabsTrigger 
+                  value="upload"
+                  className="data-[state=active]:bg-blue-500 data-[state=active]:text-white"
+                  data-testid="tab-upload"
+                  disabled={isRecording}
+                >
+                  <Upload className="h-4 w-4 mr-2" />
+                  Upload
+                </TabsTrigger>
+              </TabsList>
+
+              <TabsContent value="screen" className="mt-6 space-y-4">
+                {isRecording && (
+                  <div className="flex items-center justify-center py-8">
+                    <div className="text-center">
+                      <div className="flex items-center justify-center gap-2 text-red-500 mb-2">
+                        <Circle className="h-3 w-3 fill-current animate-pulse" />
+                        <span className="font-mono text-2xl">{formatTime(recordingTime)}</span>
+                      </div>
+                      <p className="text-sm text-gray-400">Recording screen...</p>
+                    </div>
+                  </div>
+                )}
+                
+                {!isRecording && (
+                  <div className="flex flex-col items-center justify-center py-8 text-gray-400">
+                    <Monitor className="h-16 w-16 mb-4 opacity-50" />
+                    <p>Click "Start recording" to share your screen</p>
+                  </div>
+                )}
+              </TabsContent>
+
+              <TabsContent value="camera" className="mt-6 space-y-4">
+                <div className="aspect-video bg-gray-900 rounded-lg overflow-hidden flex items-center justify-center">
+                  <video 
+                    ref={videoPreviewRef} 
+                    autoPlay 
+                    muted 
+                    playsInline
+                    className="w-full h-full object-cover"
+                  />
+                  {!previewStream && !isRecording && (
+                    <div className="absolute text-gray-400 flex flex-col items-center">
+                      <Camera className="h-16 w-16 mb-4 opacity-50" />
+                      <p>Camera preview will appear here</p>
+                    </div>
+                  )}
+                  {isRecording && (
+                    <div className="absolute top-4 right-4 flex items-center gap-2 bg-red-500 text-white px-3 py-1 rounded-full">
+                      <Circle className="h-3 w-3 fill-current animate-pulse" />
+                      <span className="font-mono">{formatTime(recordingTime)}</span>
+                    </div>
+                  )}
+                </div>
+              </TabsContent>
+
+              <TabsContent value="upload" className="mt-6">
+                <div 
+                  className="border-2 border-dashed border-gray-600 rounded-lg p-12 text-center cursor-pointer hover:border-blue-500 transition-colors"
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  <Upload className="h-12 w-12 mx-auto mb-4 text-gray-400" />
+                  <p className="text-gray-400 mb-2">Click to upload a video</p>
+                  <p className="text-sm text-gray-500">MP4, WebM, MOV up to 100MB</p>
+                </div>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="video/*"
+                  onChange={handleFileUpload}
+                  className="hidden"
+                  data-testid="input-file-upload"
+                />
+              </TabsContent>
+            </Tabs>
+
+            {activeTab !== "upload" && (
+              <div className="mt-6 space-y-4">
+                <div className="flex items-center gap-4">
+                  <div className="flex items-center gap-2 flex-1">
+                    {cameraEnabled ? (
+                      <Camera className="h-5 w-5 text-blue-400" />
+                    ) : (
+                      <VideoOff className="h-5 w-5 text-gray-400" />
+                    )}
+                    <Select 
+                      value={cameraEnabled ? (selectedVideoDevice || "default") : "off"}
+                      onValueChange={(v) => {
+                        if (v === "off") {
+                          setCameraEnabled(false);
+                        } else {
+                          setCameraEnabled(true);
+                          setSelectedVideoDevice(v === "default" ? "" : v);
+                        }
+                      }}
+                      disabled={isRecording}
+                    >
+                      <SelectTrigger className="bg-gray-700 border-gray-600" data-testid="select-camera">
+                        <SelectValue placeholder="Camera off" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="off">Camera off</SelectItem>
+                        <SelectItem value="default">Default camera</SelectItem>
+                        {videoDevices.map(device => (
+                          <SelectItem key={device.deviceId} value={device.deviceId}>
+                            {device.label || `Camera ${device.deviceId.slice(0, 8)}`}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-4">
+                  <div className="flex items-center gap-2 flex-1">
+                    {micEnabled ? (
+                      <Mic className="h-5 w-5 text-blue-400" />
+                    ) : (
+                      <MicOff className="h-5 w-5 text-gray-400" />
+                    )}
+                    <Select 
+                      value={micEnabled ? (selectedAudioDevice || "default") : "off"}
+                      onValueChange={(v) => {
+                        if (v === "off") {
+                          setMicEnabled(false);
+                        } else {
+                          setMicEnabled(true);
+                          setSelectedAudioDevice(v === "default" ? "" : v);
+                        }
+                      }}
+                      disabled={isRecording}
+                    >
+                      <SelectTrigger className="bg-gray-700 border-gray-600" data-testid="select-microphone">
+                        <SelectValue placeholder="Microphone off" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="off">Microphone off</SelectItem>
+                        <SelectItem value="default">Default microphone</SelectItem>
+                        {audioDevices.map(device => (
+                          <SelectItem key={device.deviceId} value={device.deviceId}>
+                            {device.label || `Microphone ${device.deviceId.slice(0, 8)}`}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {activeTab !== "upload" && (
+              <div className="mt-6">
+                {isRecording ? (
+                  <Button 
+                    onClick={stopRecording}
+                    className="w-full bg-red-500 hover:bg-red-600 text-white"
+                    size="lg"
+                    data-testid="button-stop-recording"
+                  >
+                    <Square className="h-4 w-4 mr-2 fill-current" />
+                    Stop recording
+                  </Button>
+                ) : (
+                  <Button 
+                    onClick={startRecording}
+                    className="w-full bg-red-500 hover:bg-red-600 text-white"
+                    size="lg"
+                    data-testid="button-start-recording"
+                  >
+                    <Circle className="h-4 w-4 mr-2" />
+                    Start recording
+                  </Button>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function VideoPlayerModal({
+  recording,
+  open,
+  onOpenChange
+}: {
+  recording: TeamTalkRecording | null;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  if (!recording) return null;
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-[800px]" data-testid="dialog-video-player">
+        <DialogHeader>
+          <DialogTitle>{recording.title}</DialogTitle>
+        </DialogHeader>
+        <div className="aspect-video bg-black rounded-lg overflow-hidden">
+          {recording.fileUrl ? (
+            <video 
+              src={recording.fileUrl} 
+              controls 
+              autoPlay
+              className="w-full h-full"
+            />
+          ) : (
+            <div className="w-full h-full flex items-center justify-center text-gray-400">
+              Video not available
+            </div>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export default function TeamTalkPage() {
+  const { user } = useAuth();
+  const { teams, selectedTeamId, setSelectedTeamId } = useTeam();
+  const { toast } = useToast();
+  const [showRecordingModal, setShowRecordingModal] = useState(false);
+  const [selectedRecording, setSelectedRecording] = useState<TeamTalkRecording | null>(null);
+  const [showVideoPlayer, setShowVideoPlayer] = useState(false);
+
+  const { data: recordings = [], isLoading } = useQuery<TeamTalkRecording[]>({
+    queryKey: ["/api/team-talk-recordings"],
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: async (id: string) => {
+      await apiRequest("DELETE", `/api/team-talk-recordings/${id}`);
+    },
+    onSuccess: () => {
+      toast({ title: "Recording deleted" });
+      queryClient.invalidateQueries({ queryKey: ["/api/team-talk-recordings"] });
+    },
+    onError: () => {
+      toast({ title: "Failed to delete recording", variant: "destructive" });
+    }
+  });
+
+  const handlePlay = (recording: TeamTalkRecording) => {
+    setSelectedRecording(recording);
+    setShowVideoPlayer(true);
+  };
+
+  const handleDelete = (recording: TeamTalkRecording) => {
+    if (confirm("Are you sure you want to delete this recording?")) {
+      deleteMutation.mutate(recording.id);
+    }
+  };
+
+  return (
+    <div className="flex h-screen bg-background">
+      <Sidebar 
+        user={user} 
+        teams={teams} 
+        selectedTeamId={selectedTeamId} 
+        onTeamChange={setSelectedTeamId}
+      />
+      <div className="flex-1 flex flex-col overflow-hidden">
+        <Header title="Team Talk" user={user} />
+        <main className="flex-1 overflow-y-auto p-6">
+          <div className="max-w-5xl mx-auto space-y-6">
+            <div className="flex items-center justify-between">
+              <div>
+                <h1 className="text-2xl font-bold" data-testid="text-page-title">Team Talk</h1>
+                <p className="text-muted-foreground">
+                  Record and share video updates with your team
+                </p>
+              </div>
+              <Button 
+                onClick={() => setShowRecordingModal(true)}
+                size="lg"
+                data-testid="button-new-recording"
+              >
+                <Video className="h-5 w-5 mr-2" />
+                Record
+              </Button>
+            </div>
+
+            {isLoading ? (
+              <div className="space-y-4">
+                {[1, 2, 3].map(i => (
+                  <Card key={i}>
+                    <CardHeader>
+                      <Skeleton className="h-6 w-48" />
+                      <Skeleton className="h-4 w-32" />
+                    </CardHeader>
+                    <CardContent>
+                      <Skeleton className="h-4 w-full" />
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            ) : recordings.length === 0 ? (
+              <Card>
+                <CardContent className="py-12 text-center">
+                  <Video className="h-12 w-12 mx-auto mb-4 text-muted-foreground opacity-50" />
+                  <h3 className="text-lg font-medium mb-2">No recordings yet</h3>
+                  <p className="text-muted-foreground mb-4">
+                    Create your first team talk recording to share updates with your team.
+                  </p>
+                  <Button onClick={() => setShowRecordingModal(true)} data-testid="button-first-recording">
+                    <Video className="h-4 w-4 mr-2" />
+                    Create Recording
+                  </Button>
+                </CardContent>
+              </Card>
+            ) : (
+              <div className="space-y-4">
+                {recordings.map(recording => (
+                  <RecordingCard
+                    key={recording.id}
+                    recording={recording}
+                    onPlay={handlePlay}
+                    onDelete={handleDelete}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        </main>
+      </div>
+
+      <RecordingModal
+        open={showRecordingModal}
+        onOpenChange={setShowRecordingModal}
+        onRecordingCreated={() => setShowRecordingModal(false)}
+      />
+
+      <VideoPlayerModal
+        recording={selectedRecording}
+        open={showVideoPlayer}
+        onOpenChange={setShowVideoPlayer}
+      />
+    </div>
+  );
+}
