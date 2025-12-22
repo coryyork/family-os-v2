@@ -33,12 +33,12 @@ export function GameLaunchAnnouncement({ onNavigateToGame }: GameLaunchAnnouncem
 
   const handleExploreGame = () => {
     localStorage.setItem(STORAGE_KEY, "true");
-    setIsOpen(false);
     if (onNavigateToGame) {
       onNavigateToGame();
     } else {
       navigate("/war-game");
     }
+    setIsOpen(false);
   };
 
   return (
