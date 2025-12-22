@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useLocation, Link } from "wouter";
+import { useLocation } from "wouter";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Globe, Swords, Trophy, Crown, Zap, ArrowRight, X } from "lucide-react";
@@ -34,12 +34,14 @@ export function GameLaunchAnnouncement({ onNavigateToGame }: GameLaunchAnnouncem
 
   const handleExploreGame = () => {
     localStorage.setItem(STORAGE_KEY, "true");
-    if (onNavigateToGame) {
-      onNavigateToGame();
-    } else {
-      navigate("/war-game");
-    }
     setIsOpen(false);
+    setTimeout(() => {
+      if (onNavigateToGame) {
+        onNavigateToGame();
+      } else {
+        navigate("/war-game");
+      }
+    }, 100);
   };
 
   return (
@@ -113,18 +115,14 @@ export function GameLaunchAnnouncement({ onNavigateToGame }: GameLaunchAnnouncem
           </div>
 
           <div className="px-6 pb-6 flex flex-col gap-3">
-            <Link
-              href="/war-game"
-              onClick={() => {
-                localStorage.setItem(STORAGE_KEY, "true");
-                setIsOpen(false);
-              }}
-              className="w-full inline-flex items-center justify-center bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 text-white font-semibold py-3 px-4 rounded-md shadow-lg shadow-amber-500/25"
+            <Button
+              onClick={handleExploreGame}
+              className="w-full bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 text-white font-semibold py-3 px-4 rounded-md shadow-lg shadow-amber-500/25 h-auto"
               data-testid="button-explore-game"
             >
               Explore the Game
               <ArrowRight className="h-4 w-4 ml-2" />
-            </Link>
+            </Button>
             <Button
               variant="ghost"
               onClick={handleDismiss}
