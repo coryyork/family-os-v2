@@ -17,6 +17,7 @@ import { TimeBoxing } from "@/components/dashboard/time-boxing";
 import { ActivityRingChallenge } from "@/components/dashboard/activity-ring-challenge";
 import { PhoneNumberPrompt } from "@/components/phone-number-prompt";
 import { PWAInstallPrompt } from "@/components/pwa-install-prompt";
+import { GameLaunchAnnouncement } from "@/components/game-launch-announcement";
 import ScorecardMetricsDashboard from "@/components/scorecard-metrics-dashboard";
 import TrophyShelf from "@/components/dashboard/trophy-shelf";
 import { OnboardingCard, OnboardingWizard } from "@/components/onboarding";
@@ -246,6 +247,9 @@ export default function HomePage() {
 
       {/* PWA Install Prompt */}
       <PWAInstallPrompt />
+
+      {/* World at Work Game Launch Announcement */}
+      <GameLaunchAnnouncement />
 
       {/* Onboarding Wizard for new company admins */}
       <OnboardingWizard
