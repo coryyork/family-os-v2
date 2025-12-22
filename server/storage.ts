@@ -89,7 +89,8 @@ import {
   type AccountabilityChartDraft, type InsertAccountabilityChartDraft, accountabilityChartDrafts,
   type DraftOrgChartSeat, type InsertDraftOrgChartSeat, draftOrgChartSeats,
   type DraftOrgChartRole, type InsertDraftOrgChartRole, draftOrgChartRoles,
-  type DraftUserShare, type InsertDraftUserShare, draftUserShares
+  type DraftUserShare, type InsertDraftUserShare, draftUserShares,
+  type TeamTalkRecording, type InsertTeamTalkRecording, teamTalkRecordings
 } from "@shared/schema";
 import { db, pool } from "./db";
 import { eq, and, or, desc, count, isNull, isNotNull, inArray, ne, sql, lt, gt, asc, gte, lte } from "drizzle-orm";
@@ -813,6 +814,13 @@ export interface IStorage {
   createPersonalEvent(data: InsertPersonalEvent): Promise<PersonalEvent>;
   updatePersonalEvent(id: string, updates: Partial<PersonalEvent>): Promise<PersonalEvent>;
   deletePersonalEvent(id: string): Promise<void>;
+  
+  // Team Talk Recording methods
+  getTeamTalkRecordings(companyId: string): Promise<(TeamTalkRecording & { creator: Pick<User, 'id' | 'name' | 'profilePhotoPath'> })[]>;
+  getTeamTalkRecording(id: string): Promise<TeamTalkRecording | undefined>;
+  createTeamTalkRecording(data: InsertTeamTalkRecording): Promise<TeamTalkRecording>;
+  updateTeamTalkRecording(id: string, updates: Partial<TeamTalkRecording>): Promise<TeamTalkRecording>;
+  deleteTeamTalkRecording(id: string): Promise<void>;
 }
 
 // Helper function to calculate period bounds for scorecard entries
@@ -11907,6 +11915,50 @@ export class DatabaseStorage implements IStorage {
 
   async deletePersonalEvent(id: string): Promise<void> {
     await db.delete(personalEvents).where(eq(personalEvents.id, id));
+  }
+
+  // Team Talk Recording methods
+  async getTeamTalkRecordings(companyId: string): Promise<(TeamTalkRecording & { creator: Pick<User, 'id' | 'name' | 'profilePhotoPath'> })[]> {
+    const results = await db.select({
+      recording: teamTalkRecordings,
+      creator: {
+        id: users.id,
+        name: users.name,
+        profilePhotoPath: users.profilePhotoPath,
+      }
+    })
+    .from(teamTalkRecordings)
+    .innerJoin(users, eq(teamTalkRecordings.creatorId, users.id))
+    .where(eq(teamTalkRecordings.companyId, companyId))
+    .orderBy(desc(teamTalkRecordings.createdAt));
+    
+    return results.map(r => ({
+      ...r.recording,
+      creator: r.creator
+    }));
+  }
+
+  async getTeamTalkRecording(id: string): Promise<TeamTalkRecording | undefined> {
+    const [recording] = await db.select().from(teamTalkRecordings)
+      .where(eq(teamTalkRecordings.id, id));
+    return recording;
+  }
+
+  async createTeamTalkRecording(data: InsertTeamTalkRecording): Promise<TeamTalkRecording> {
+    const [recording] = await db.insert(teamTalkRecordings).values(data).returning();
+    return recording;
+  }
+
+  async updateTeamTalkRecording(id: string, updates: Partial<TeamTalkRecording>): Promise<TeamTalkRecording> {
+    const [recording] = await db.update(teamTalkRecordings)
+      .set(updates)
+      .where(eq(teamTalkRecordings.id, id))
+      .returning();
+    return recording;
+  }
+
+  async deleteTeamTalkRecording(id: string): Promise<void> {
+    await db.delete(teamTalkRecordings).where(eq(teamTalkRecordings.id, id));
   }
 }
 

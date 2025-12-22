@@ -3331,6 +3331,52 @@ export type DraftUserShare = typeof draftUserShares.$inferSelect;
 export type InsertDraftUserShare = z.infer<typeof insertDraftUserShareSchema>;
 
 // =============================================
+// TEAM TALK RECORDINGS
+// =============================================
+
+// Team Talk recording type enum
+export const teamTalkRecordingTypeEnum = pgEnum("team_talk_recording_type", ["screen", "camera", "upload"]);
+export const teamTalkRecordingStatusEnum = pgEnum("team_talk_recording_status", ["processing", "ready", "failed"]);
+
+// Team Talk recordings table
+export const teamTalkRecordings = pgTable("team_talk_recordings", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  companyId: varchar("company_id").references(() => companies.id, { onDelete: "cascade" }).notNull(),
+  creatorId: varchar("creator_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+  title: text("title").notNull(),
+  description: text("description"),
+  recordingType: teamTalkRecordingTypeEnum("recording_type").notNull(),
+  status: teamTalkRecordingStatusEnum("status").default("processing").notNull(),
+  durationSeconds: integer("duration_seconds"),
+  fileUrl: text("file_url"),
+  thumbnailUrl: text("thumbnail_url"),
+  fileSize: integer("file_size"), // In bytes
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Team Talk Relations
+export const teamTalkRecordingsRelations = relations(teamTalkRecordings, ({ one }) => ({
+  company: one(companies, {
+    fields: [teamTalkRecordings.companyId],
+    references: [companies.id],
+  }),
+  creator: one(users, {
+    fields: [teamTalkRecordings.creatorId],
+    references: [users.id],
+  }),
+}));
+
+// Team Talk Insert Schemas
+export const insertTeamTalkRecordingSchema = createInsertSchema(teamTalkRecordings).omit({
+  id: true,
+  createdAt: true,
+});
+
+// Team Talk Types
+export type TeamTalkRecording = typeof teamTalkRecordings.$inferSelect;
+export type InsertTeamTalkRecording = z.infer<typeof insertTeamTalkRecordingSchema>;
+
+// =============================================
 // WORLD AT WORK - WAR GAME SYSTEM
 // =============================================
 

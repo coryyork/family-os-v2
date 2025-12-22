@@ -17429,6 +17429,116 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
       next(error);
     }
   });
+
+  // =============================================
+  // TEAM TALK RECORDINGS
+  // =============================================
+  
+  // Get all Team Talk recordings for the company
+  app.get("/api/team-talk-recordings", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      if (!user.companyId) {
+        return res.status(400).json({ error: "User must belong to a company" });
+      }
+      
+      const recordings = await storage.getTeamTalkRecordings(user.companyId);
+      res.json(recordings);
+    } catch (error) {
+      console.error("Error fetching Team Talk recordings:", error);
+      next(error);
+    }
+  });
+  
+  // Get a single Team Talk recording
+  app.get("/api/team-talk-recordings/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const recording = await storage.getTeamTalkRecording(id);
+      
+      if (!recording) {
+        return res.status(404).json({ error: "Recording not found" });
+      }
+      
+      res.json(recording);
+    } catch (error) {
+      console.error("Error fetching Team Talk recording:", error);
+      next(error);
+    }
+  });
+  
+  // Create a new Team Talk recording
+  app.post("/api/team-talk-recordings", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      if (!user.companyId) {
+        return res.status(400).json({ error: "User must belong to a company" });
+      }
+      
+      const { title, description, recordingType, fileUrl, durationSeconds, fileSize, thumbnailUrl, status } = req.body;
+      
+      const recording = await storage.createTeamTalkRecording({
+        companyId: user.companyId,
+        creatorId: user.id,
+        title: title || `Recording ${new Date().toLocaleDateString()}`,
+        description,
+        recordingType,
+        fileUrl,
+        durationSeconds,
+        fileSize,
+        thumbnailUrl,
+        status: status || "processing"
+      });
+      
+      res.status(201).json(recording);
+    } catch (error) {
+      console.error("Error creating Team Talk recording:", error);
+      next(error);
+    }
+  });
+  
+  // Update a Team Talk recording
+  app.patch("/api/team-talk-recordings/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const updates = req.body;
+      
+      const recording = await storage.getTeamTalkRecording(id);
+      if (!recording) {
+        return res.status(404).json({ error: "Recording not found" });
+      }
+      
+      const updatedRecording = await storage.updateTeamTalkRecording(id, updates);
+      res.json(updatedRecording);
+    } catch (error) {
+      console.error("Error updating Team Talk recording:", error);
+      next(error);
+    }
+  });
+  
+  // Delete a Team Talk recording
+  app.delete("/api/team-talk-recordings/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const user = req.user as User;
+      
+      const recording = await storage.getTeamTalkRecording(id);
+      if (!recording) {
+        return res.status(404).json({ error: "Recording not found" });
+      }
+      
+      // Only creator or company admin can delete
+      if (recording.creatorId !== user.id && user.role !== "company_admin") {
+        return res.status(403).json({ error: "Not authorized to delete this recording" });
+      }
+      
+      await storage.deleteTeamTalkRecording(id);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting Team Talk recording:", error);
+      next(error);
+    }
+  });
   
   return httpServer;
 }
