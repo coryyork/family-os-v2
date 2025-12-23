@@ -381,13 +381,20 @@ export function registerRoutes(app: Express): Server {
   app.get("/api/dashboard/stats/:teamId", requireAuth, async (req, res, next) => {
     try {
       const { teamId } = req.params;
-      const userId = req.user?.id;
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
       
       if (teamId === "ALL") {
         // For company admins requesting ALL teams data
-        const stats = await storage.getDashboardStatsForAllTeams(userId!);
+        const stats = await storage.getDashboardStatsForAllTeams(userId);
         res.json(stats);
       } else {
+        // PRIVACY: Check access for private teams
+        const accessCheck = await checkPrivateTeamAccess(userId, teamId, userCompanyId);
+        if (!accessCheck.allowed) {
+          return res.status(403).json({ message: accessCheck.reason || "Access denied" });
+        }
+        
         const stats = await storage.getDashboardStats(teamId);
         res.json(stats);
       }
@@ -3881,13 +3888,10 @@ export function registerRoutes(app: Express): Server {
       const userId = req.user!.id;
       const companyId = req.user!.companyId;
 
-      // Verify user has access to this team
-      const team = await storage.getTeam(teamId);
-      if (!team) {
-        return res.status(404).json({ error: "Team not found" });
-      }
-      if (team.companyId !== companyId) {
-        return res.status(403).json({ error: "Access denied" });
+      // PRIVACY: Check access for private teams
+      const accessCheck = await checkPrivateTeamAccess(userId, teamId, companyId);
+      if (!accessCheck.allowed) {
+        return res.status(403).json({ message: accessCheck.reason || "Access denied" });
       }
 
       const analytics = await getTeamGoalAnalytics(teamId, companyId);
@@ -3902,16 +3906,16 @@ export function registerRoutes(app: Express): Server {
   app.post("/api/teams/:teamId/goals/ai-summary", requireAuth, async (req, res, next) => {
     try {
       const { teamId } = req.params;
+      const userId = req.user!.id;
       const companyId = req.user!.companyId;
 
-      // Verify user has access to this team
+      // PRIVACY: Check access for private teams
+      const accessCheck = await checkPrivateTeamAccess(userId, teamId, companyId);
+      if (!accessCheck.allowed) {
+        return res.status(403).json({ message: accessCheck.reason || "Access denied" });
+      }
+
       const team = await storage.getTeam(teamId);
-      if (!team) {
-        return res.status(404).json({ error: "Team not found" });
-      }
-      if (team.companyId !== companyId) {
-        return res.status(403).json({ error: "Access denied" });
-      }
 
       // Get analytics data
       const analytics = await getTeamGoalAnalytics(teamId, companyId);
@@ -3921,7 +3925,7 @@ export function registerRoutes(app: Express): Server {
       
       res.json({
         teamId,
-        teamName: team.name,
+        teamName: team?.name,
         analytics,
         aiSummary: aiSummary.summary,
         generatedAt: aiSummary.generatedAt,
