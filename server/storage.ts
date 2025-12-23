@@ -512,9 +512,9 @@ export interface IStorage {
   getKnowledgeItemViews(knowledgeItemId: string): Promise<Array<{ id: string; userId: string; userName: string; userEmail: string; viewedAt: Date }>>;
   getTrendingKnowledgeItems(companyId: string, limit?: number): Promise<Array<{ id: string; title: string; viewCount: number; type: string }>>;
   
-  // AI Settings methods
-  getAISettings(userId: string): Promise<AISettings | undefined>;
-  updateAISettings(userId: string, settings: Partial<AISettings>): Promise<AISettings>;
+  // AI Settings methods (company-level)
+  getAISettingsByCompany(companyId: string): Promise<AISettings | undefined>;
+  updateAISettingsByCompany(companyId: string, settings: Partial<AISettings>): Promise<AISettings>;
   
   // AI Conversations methods
   createConversation(conversation: InsertAIConversation): Promise<AIConversation>;
@@ -7182,18 +7182,18 @@ export class DatabaseStorage implements IStorage {
     await db.delete(aiKnowledgeFiles).where(eq(aiKnowledgeFiles.id, id));
   }
 
-  // AI Settings methods
-  async getAISettings(userId: string): Promise<AISettings | undefined> {
+  // AI Settings methods (company-level)
+  async getAISettingsByCompany(companyId: string): Promise<AISettings | undefined> {
     const [result] = await db
       .select()
       .from(aiSettings)
-      .where(eq(aiSettings.userId, userId));
+      .where(eq(aiSettings.companyId, companyId));
     return result || undefined;
   }
 
-  async updateAISettings(userId: string, settings: Partial<AISettings>): Promise<AISettings> {
-    // Check if settings exist
-    const existing = await this.getAISettings(userId);
+  async updateAISettingsByCompany(companyId: string, settings: Partial<AISettings>): Promise<AISettings> {
+    // Check if settings exist for this company
+    const existing = await this.getAISettingsByCompany(companyId);
     
     if (existing) {
       // Update existing
@@ -7203,7 +7203,7 @@ export class DatabaseStorage implements IStorage {
           ...settings,
           updatedAt: new Date()
         })
-        .where(eq(aiSettings.userId, userId))
+        .where(eq(aiSettings.companyId, companyId))
         .returning();
       return result;
     } else {
@@ -7212,7 +7212,7 @@ export class DatabaseStorage implements IStorage {
         .insert(aiSettings)
         .values({
           ...settings,
-          userId
+          companyId
         })
         .returning();
       return result;

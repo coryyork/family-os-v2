@@ -310,7 +310,7 @@ export async function handleVoiceWebSocket(clientWs: WebSocket, request: any, us
   try {
     const [knowledgeBaseContext, aiSettings] = await Promise.all([
       prepareKnowledgeBaseContext(companyId, userId),
-      storage.getAISettings(userId)
+      storage.getAISettingsByCompany(companyId)
     ]);
     
     // Validate voice selection - fallback to alloy if invalid (handles old voice options like nova, fable, onyx)
@@ -335,7 +335,6 @@ export async function handleVoiceWebSocket(clientWs: WebSocket, request: any, us
       console.log(`✅ Connected to OpenAI Realtime API with voice: ${selectedVoice}`);
       
       const aiName = aiSettings?.customName || 'Zero';
-      const aiIntro = aiSettings?.customIntro || '';
       const personalityTraits = aiSettings?.personalityTraits || '';
       const greeting = aiSettings?.greeting || '';
       
@@ -357,7 +356,7 @@ Note: These traits are stylistic preferences only and do not change what actions
 
 YOUR IDENTITY: You are ${aiName}. When someone asks your name, say "I am ${aiName}".
 
-${aiIntro}
+${greeting ? `GREETING INSTRUCTION: ${greeting}` : ''}
 ${personalityInstruction}
 
 USER'S CURRENT TIME AND LOCATION:

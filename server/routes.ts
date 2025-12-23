@@ -10437,15 +10437,15 @@ Keep the tone professional but conversational. Be specific about which metrics y
   // AI Assistant API Routes
   // ========================================
 
-  // Get AI settings for the current user
+  // Get AI settings for the user's company (read-only for all users)
   app.get("/api/ai/settings", requireAuth, async (req, res, next) => {
     try {
-      const userId = req.user!.id;
-      let settings = await storage.getAISettings(userId);
+      const companyId = req.user!.companyId;
+      let settings = await storage.getAISettingsByCompany(companyId);
       
       // Create default settings if none exist
       if (!settings) {
-        settings = await storage.updateAISettings(userId, {
+        settings = await storage.updateAISettingsByCompany(companyId, {
           allowZeroWrite: true,
         });
       }
@@ -10464,12 +10464,19 @@ Keep the tone professional but conversational. Be specific about which metrics y
     }
   });
 
-  // Update AI settings
+  // Update AI settings (company admins only)
   app.put("/api/ai/settings", requireAuth, async (req, res, next) => {
     try {
-      const userId = req.user!.id;
+      const companyId = req.user!.companyId;
+      const userRole = req.user!.role;
+      
+      // Only company admins can update AI settings
+      if (userRole !== 'company_admin') {
+        return res.status(403).json({ message: "Only company administrators can modify AI settings" });
+      }
+      
       const validatedSettings = insertAISettingsSchema.partial().parse(req.body);
-      const updatedSettings = await storage.updateAISettings(userId, validatedSettings);
+      const updatedSettings = await storage.updateAISettingsByCompany(companyId, validatedSettings);
       
       // Normalize personalityTraits to array for client response
       const normalizedResponse = {
@@ -11079,8 +11086,8 @@ Keep the tone professional but conversational. Be specific about which metrics y
         'Connection': 'keep-alive',
       });
       
-      // Get user's AI settings and full user details
-      const settings = await storage.getAISettings(userId);
+      // Get company's AI settings and full user details
+      const settings = await storage.getAISettingsByCompany(user.companyId);
       const fullUser = await storage.getUser(userId);
       
       // Fetch scorecard metrics for context
