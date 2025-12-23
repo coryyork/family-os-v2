@@ -1,4 +1,4 @@
-import { Switch, Route, Redirect, useParams } from "wouter";
+import { Switch, Route } from "wouter";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
@@ -70,12 +70,6 @@ import PreloadedYearPage from "@/pages/preloaded-year-page";
 import WarGamePage from "@/pages/war-game-page";
 import TeamTalkPage from "@/pages/team-talk-page";
 
-// Redirect component for old public goal URLs
-function PublicGoalRedirect() {
-  const { token } = useParams<{ token: string }>();
-  return <Redirect to={`/shared/goal/${token}`} />;
-}
-
 function Router() {
   const { user } = useAuth();
   const { isVoiceEnabled } = useAI();
@@ -135,8 +129,7 @@ function Router() {
         <Route path="/team-invite/:teamId" component={TeamInvitePage} />
         <Route path="/vote/:token" component={PublicVotePage} />
         <Route path="/quiz/:token" component={PublicQuizPage} />
-        <Route path="/public/goal/:token" component={PublicGoalRedirect} />
-        <Route path="/shared/goal/:token" component={PublicGoalPage} />
+        <Route path="/public/goal/:token" component={PublicGoalPage} />
         <Route path="/share/accountability/:token" component={SharedAccountabilityDraftPage} />
         <Route path="/auth" component={AuthPage} />
         <Route component={NotFound} />

@@ -977,7 +977,7 @@ export default function GoalDetailsPage() {
   const getPublicShareUrl = () => {
     if (!goal?.publicShareToken) return '';
     const baseUrl = window.location.origin;
-    return `${baseUrl}/shared/goal/${goal.publicShareToken}`;
+    return `${baseUrl}/public/goal/${goal.publicShareToken}`;
   };
 
   // Toggle todo status - updated to use status field

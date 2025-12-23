@@ -1,23 +1,5 @@
 import sgMail from '@sendgrid/mail';
 
-// Helper function to get the base URL for email links
-// Prefers APP_DOMAIN (custom domain) over REPLIT_DOMAINS
-function getBaseUrl(): string {
-  // First check for custom domain
-  if (process.env.APP_DOMAIN) {
-    return `https://${process.env.APP_DOMAIN}`;
-  }
-  
-  // Fall back to Replit domains
-  if (process.env.REPLIT_DOMAINS) {
-    const primaryDomain = process.env.REPLIT_DOMAINS.split(',')[0].trim();
-    return `https://${primaryDomain}`;
-  }
-  
-  // Local development fallback
-  return 'http://localhost:5000';
-}
-
 interface EmailParams {
   to: string;
   from?: string;
@@ -224,7 +206,21 @@ export async function sendTodoAssignmentEmail(
 ): Promise<boolean> {
   const dueDateText = dueDate ? ` (due ${new Date(dueDate).toLocaleDateString()})` : '';
   
-  const baseUrl = getBaseUrl();
+  const primaryDomain = process.env.REPLIT_DOMAINS 
+    ? process.env.REPLIT_DOMAINS.split(',')[0].trim() 
+    : 'your-app.replit.app';
+  
+  const baseUrl = process.env.REPLIT_DOMAINS 
+    ? `https://${primaryDomain}` 
+    : 'http://localhost:5000';
+  
+  console.log('📍 Email URL Debug:', {
+    REPLIT_DOMAINS: process.env.REPLIT_DOMAINS,
+    primaryDomain,
+    NODE_ENV: process.env.NODE_ENV,
+    baseUrl,
+    finalUrl: `${baseUrl}/todos/${todoId}`
+  });
   
   const todoUrl = `${baseUrl}/todos/${todoId}`;
   const settingsUrl = `${baseUrl}/settings`;
@@ -396,7 +392,13 @@ export async function sendMentionEmail(
   commentContent: string,
   todoId: string
 ): Promise<boolean> {
-  const baseUrl = getBaseUrl();
+  const primaryDomain = process.env.REPLIT_DOMAINS 
+    ? process.env.REPLIT_DOMAINS.split(',')[0].trim() 
+    : 'your-app.replit.app';
+  
+  const baseUrl = process.env.REPLIT_DOMAINS 
+    ? `https://${primaryDomain}` 
+    : 'http://localhost:5000';
   
   const todoUrl = `${baseUrl}/todos/${todoId}`;
   const settingsUrl = `${baseUrl}/settings`;
@@ -482,7 +484,13 @@ export async function sendGoalMentionEmail(
   commentContent: string,
   goalId: string
 ): Promise<boolean> {
-  const baseUrl = getBaseUrl();
+  const primaryDomain = process.env.REPLIT_DOMAINS 
+    ? process.env.REPLIT_DOMAINS.split(',')[0].trim() 
+    : 'your-app.replit.app';
+  
+  const baseUrl = process.env.REPLIT_DOMAINS 
+    ? `https://${primaryDomain}` 
+    : 'http://localhost:5000';
   
   const goalUrl = `${baseUrl}/goals/${goalId}`;
   const settingsUrl = `${baseUrl}/settings`;
@@ -572,7 +580,13 @@ export async function sendDailyMetricReminderEmail(
   userName: string,
   metrics: DailyMetricInfo[]
 ): Promise<boolean> {
-  const baseUrl = getBaseUrl();
+  const primaryDomain = process.env.REPLIT_DOMAINS 
+    ? process.env.REPLIT_DOMAINS.split(',')[0].trim() 
+    : 'your-app.replit.app';
+  
+  const baseUrl = process.env.REPLIT_DOMAINS 
+    ? `https://${primaryDomain}` 
+    : 'http://localhost:5000';
 
   const scorecardUrl = `${baseUrl}/my-day-zero`;
   const settingsUrl = `${baseUrl}/settings`;
@@ -668,7 +682,13 @@ export async function sendRingChallengeEmail(
   type: 'new_challenge' | 'accepted' | 'declined' | 'forfeited' | 'won' | 'lost' | 'shared_victory',
   message?: string
 ): Promise<boolean> {
-  const baseUrl = getBaseUrl();
+  const primaryDomain = process.env.REPLIT_DOMAINS 
+    ? process.env.REPLIT_DOMAINS.split(',')[0].trim() 
+    : 'your-app.replit.app';
+  
+  const baseUrl = process.env.REPLIT_DOMAINS 
+    ? `https://${primaryDomain}` 
+    : 'http://localhost:5000';
 
   const dashboardUrl = `${baseUrl}/dashboard`;
   const trophyCaseUrl = `${baseUrl}/trophy-case`;
@@ -795,7 +815,13 @@ export async function sendTeamAddedEmail(
   companyName: string,
   appUrl: string
 ): Promise<boolean> {
-  const baseUrl = getBaseUrl();
+  const primaryDomain = process.env.REPLIT_DOMAINS 
+    ? process.env.REPLIT_DOMAINS.split(',')[0].trim() 
+    : 'your-app.replit.app';
+  
+  const baseUrl = process.env.REPLIT_DOMAINS 
+    ? `https://${primaryDomain}` 
+    : 'http://localhost:5000';
   
   const settingsUrl = `${baseUrl}/settings`;
   
