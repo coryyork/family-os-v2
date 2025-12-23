@@ -130,6 +130,8 @@ export function setupAuth(app: Express) {
         description: `Private workspace for ${req.body.name}`,
         companyId: company.id,
         leaderId: user.id,
+        isPrivate: true,
+        isPersonalSpace: true,
       });
 
       // Add the user to their private team

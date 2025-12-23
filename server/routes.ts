@@ -199,12 +199,21 @@ export function registerRoutes(app: Express): Server {
         return { allowed: false, reason: "Access denied" };
       }
       
+      // PERSONAL SPACES: Only the owner (leaderId) can access - no exceptions
+      // Even company admins and super admins cannot access someone else's personal space
+      if (team.isPersonalSpace) {
+        if (team.leaderId !== userId) {
+          return { allowed: false, reason: "Access denied. This is a personal private space." };
+        }
+        return { allowed: true };
+      }
+      
       // For non-private teams, allow all company users
       if (!team.isPrivate) {
         return { allowed: true };
       }
       
-      // For private teams, only allow members
+      // For private teams (not personal spaces), only allow members
       const userTeams = await storage.getUserTeams(userId, userCompanyId);
       const isMember = userTeams.some(userTeam => userTeam.id === teamId);
       
@@ -495,6 +504,8 @@ export function registerRoutes(app: Express): Server {
         description: `Private workspace for ${req.user!.name}`,
         companyId: company.id,
         leaderId: userId,
+        isPrivate: true,
+        isPersonalSpace: true,
       });
 
       // Add the user to their private team
@@ -1913,10 +1924,14 @@ export function registerRoutes(app: Express): Server {
       const companyLink = userCompanyLinks.find(l => l.company.id === companyId);
       const isCompanyAdmin = companyLink?.role === "company_admin";
       
-      // Company admins see all teams in the organization
+      // Company admins see all teams in the organization EXCEPT other people's personal spaces
       if (isCompanyAdmin) {
         const allTeams = await storage.getTeamsByCompany(companyId);
-        return res.json(allTeams);
+        // Filter out personal spaces that don't belong to this admin
+        const visibleTeams = allTeams.filter(team => 
+          !team.isPersonalSpace || team.leaderId === userId
+        );
+        return res.json(visibleTeams);
       }
       
       // Regular users see only teams they're members of
@@ -1931,6 +1946,8 @@ export function registerRoutes(app: Express): Server {
           description: `Private workspace for ${req.user!.name}`,
           companyId: companyId,
           leaderId: userId,
+          isPrivate: true,
+          isPersonalSpace: true,
         });
 
         // Add the user to their private team
@@ -2010,6 +2027,8 @@ export function registerRoutes(app: Express): Server {
         description: `Private workspace for ${name}`,
         companyId,
         leaderId: newUser.id,
+        isPrivate: true,
+        isPersonalSpace: true,
       });
 
       // Add the user to their private team
@@ -2307,6 +2326,11 @@ export function registerRoutes(app: Express): Server {
       // Check if team belongs to user's company
       if (team.companyId !== currentUser.companyId) {
         return res.status(403).json({ message: "Not authorized to manage this team" });
+      }
+      
+      // PERSONAL SPACES: Cannot add members - they are exclusive to the owner
+      if (team.isPersonalSpace) {
+        return res.status(403).json({ message: "Cannot add members to a personal private space" });
       }
       
       // Authorization: only company admins or team leaders can add members
@@ -2750,6 +2774,8 @@ export function registerRoutes(app: Express): Server {
         description: `Private workspace for ${name}`,
         companyId,
         leaderId: newUser.id,
+        isPrivate: true,
+        isPersonalSpace: true,
       });
 
       // Add the user to their private team

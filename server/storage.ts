@@ -1165,11 +1165,22 @@ export class DatabaseStorage implements IStorage {
     
     // Combine and deduplicate teams
     const memberTeamIds = new Set(memberTeams.map(r => r.team.id));
-    const allVisibleTeams = [...memberTeams.map(r => r.team)];
+    const allVisibleTeams: Team[] = [];
+    
+    // Add member teams, but filter out personal spaces that don't belong to this user
+    for (const memberTeam of memberTeams) {
+      const team = memberTeam.team;
+      // Personal spaces are ONLY visible to their owner (leaderId)
+      if (team.isPersonalSpace && team.leaderId !== userId) {
+        continue; // Skip other people's personal spaces even if somehow a member
+      }
+      allVisibleTeams.push(team);
+    }
     
     // Add public teams that user isn't already a member of
+    // (Personal spaces should never be public, but double-check)
     for (const publicTeam of publicTeams) {
-      if (!memberTeamIds.has(publicTeam.id)) {
+      if (!memberTeamIds.has(publicTeam.id) && !publicTeam.isPersonalSpace) {
         allVisibleTeams.push(publicTeam);
       }
     }
