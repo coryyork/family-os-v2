@@ -1295,7 +1295,19 @@ export class DatabaseStorage implements IStorage {
   }
 
   async deleteTeam(teamId: string): Promise<void> {
-    // Delete team members first (foreign key constraint)
+    // Delete meeting agenda sections first (they reference meeting agendas)
+    const teamAgendas = await db.select({ id: meetingAgendas.id })
+      .from(meetingAgendas)
+      .where(eq(meetingAgendas.teamId, teamId));
+    
+    for (const agenda of teamAgendas) {
+      await db.delete(meetingAgendaSections).where(eq(meetingAgendaSections.agendaId, agenda.id));
+    }
+    
+    // Delete meeting agendas (they reference teams)
+    await db.delete(meetingAgendas).where(eq(meetingAgendas.teamId, teamId));
+    
+    // Delete team members (foreign key constraint)
     await db.delete(teamMembers).where(eq(teamMembers.teamId, teamId));
     
     // Then delete the team
