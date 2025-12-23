@@ -129,7 +129,7 @@ function Router() {
         <Route path="/team-invite/:teamId" component={TeamInvitePage} />
         <Route path="/vote/:token" component={PublicVotePage} />
         <Route path="/quiz/:token" component={PublicQuizPage} />
-        <Route path="/public/goal/:token" component={PublicGoalPage} />
+        <Route path="/shared/goal/:token" component={PublicGoalPage} />
         <Route path="/share/accountability/:token" component={SharedAccountabilityDraftPage} />
         <Route path="/auth" component={AuthPage} />
         <Route component={NotFound} />
