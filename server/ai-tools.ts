@@ -1124,7 +1124,7 @@ export const aiToolFunctions: ToolFunction[] = [
         let teamId = params.teamId;
         if (!params.teamId.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i)) {
           // teamId is probably a team name, try to find the actual team
-          const teams = await storage.getTeamsByCompany(context.companyId);
+          const teams = await storage.getTeamsByCompany(context.companyId, context.userId);
           const teamByName = teams.find((t: any) => t.name.toLowerCase() === params.teamId.toLowerCase());
           if (teamByName) {
             teamId = teamByName.id;

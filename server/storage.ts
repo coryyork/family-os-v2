@@ -143,7 +143,7 @@ export interface IStorage {
   
   // Team methods
   getTeam(id: string): Promise<Team | undefined>;
-  getTeamsByCompany(companyId: string): Promise<Team[]>;
+  getTeamsByCompany(companyId: string, forUserId?: string): Promise<Team[]>;
   getUserTeams(userId: string, companyId?: string): Promise<Team[]>;
   getAllVisibleTeams(userId: string, companyId?: string): Promise<Team[]>; // For teams page - shows all visible teams with access control
   createTeam(team: InsertTeam): Promise<Team>;
@@ -1093,8 +1093,18 @@ export class DatabaseStorage implements IStorage {
     return team || undefined;
   }
 
-  async getTeamsByCompany(companyId: string): Promise<Team[]> {
-    return await db.select().from(teams).where(eq(teams.companyId, companyId));
+  async getTeamsByCompany(companyId: string, forUserId?: string): Promise<Team[]> {
+    const allTeams = await db.select().from(teams).where(eq(teams.companyId, companyId));
+    
+    // If forUserId is provided, filter out personal spaces that don't belong to that user
+    // Personal spaces are ONLY visible to their owner (leaderId)
+    if (forUserId) {
+      return allTeams.filter(team => 
+        !team.isPersonalSpace || team.leaderId === forUserId
+      );
+    }
+    
+    return allTeams;
   }
 
   async getUserTeams(userId: string, companyId?: string): Promise<Team[]> {

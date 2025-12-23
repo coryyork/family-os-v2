@@ -648,8 +648,8 @@ export default function TeamsPage() {
           
           <div className="space-y-4">
             
-            {/* Add Member Section - only for authorized users */}
-            {isUserAuthorizedToManageTeam() && availableUsers && availableUsers.length > 0 && (
+            {/* Add Member Section - only for authorized users, not for personal spaces */}
+            {isUserAuthorizedToManageTeam() && availableUsers && availableUsers.length > 0 && !currentTeam?.isPersonalSpace && (
               <div className="border-b pb-4">
                 <div className="flex items-center justify-between mb-3">
                   <h4 className="font-medium text-foreground">Add New Member</h4>

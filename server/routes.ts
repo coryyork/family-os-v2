@@ -748,7 +748,7 @@ export function registerRoutes(app: Express): Server {
       });
       
       // Step 3: Create Team & Add Teammates
-      const companyTeams = await storage.getTeamsByCompany(companyId);
+      const companyTeams = await storage.getTeamsByCompany(companyId, userId);
       let hasTeamWithMembers = false;
       for (const team of companyTeams) {
         const members = await storage.getTeamMembers(team.id);
@@ -1926,11 +1926,8 @@ export function registerRoutes(app: Express): Server {
       
       // Company admins see all teams in the organization EXCEPT other people's personal spaces
       if (isCompanyAdmin) {
-        const allTeams = await storage.getTeamsByCompany(companyId);
-        // Filter out personal spaces that don't belong to this admin
-        const visibleTeams = allTeams.filter(team => 
-          !team.isPersonalSpace || team.leaderId === userId
-        );
+        // Pass userId to properly filter out other people's personal spaces
+        const visibleTeams = await storage.getTeamsByCompany(companyId, userId);
         return res.json(visibleTeams);
       }
       
@@ -2834,7 +2831,7 @@ export function registerRoutes(app: Express): Server {
   app.post("/api/regenerate-qr-codes", requireAuth, async (req, res, next) => {
     try {
       // Clear all existing QR codes so they get regenerated with correct URLs
-      const teams = await storage.getTeamsByCompany(req.user!.companyId);
+      const teams = await storage.getTeamsByCompany(req.user!.companyId, req.user!.id);
       
       for (const team of teams) {
         await storage.updateTeamQRCode(team.id, ""); // Clear QR code
@@ -10293,7 +10290,7 @@ Keep the tone professional but conversational. Be specific about which metrics y
       
       // Validate teamIds if provided
       if (teamIds && Array.isArray(teamIds) && teamIds.length > 0) {
-        const userTeams = await storage.getTeamsByCompany(companyId);
+        const userTeams = await storage.getTeamsByCompany(companyId, req.user!.id);
         const validTeamIds = new Set(userTeams.map(t => t.id));
         const invalidTeams = teamIds.filter(id => !validTeamIds.has(id));
         
@@ -10353,7 +10350,7 @@ Keep the tone professional but conversational. Be specific about which metrics y
 
       // Verify all teams belong to the user's company
       if (teamIds.length > 0) {
-        const userTeams = await storage.getTeamsByCompany(companyId);
+        const userTeams = await storage.getTeamsByCompany(companyId, req.user!.id);
         const validTeamIds = new Set(userTeams.map(t => t.id));
         const invalidTeams = teamIds.filter(id => !validTeamIds.has(id));
         
