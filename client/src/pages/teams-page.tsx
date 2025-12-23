@@ -21,6 +21,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Plus, Users, Settings, Crown, Loader2, Trash2, Lock, UserPlus, X, Edit2, Check, Copy, Download, Share2, Link2, QrCode, Search } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import QRCode from "qrcode";
 
 const createTeamSchema = z.object({
