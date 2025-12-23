@@ -365,9 +365,9 @@ export async function evaluateAndCompleteChallenge(challengeId: string): Promise
       });
       
       // Send email notifications for shared victory
-      const baseUrl = process.env.REPLIT_DOMAINS 
-        ? `https://${process.env.REPLIT_DOMAINS.split(',')[0]}`
-        : 'https://dayzero.team';
+      // Priority: APP_URL > REPLIT_DOMAINS > fallback
+      const baseUrl = process.env.APP_URL?.replace(/\/$/, '') 
+        || (process.env.REPLIT_DOMAINS ? `https://${process.env.REPLIT_DOMAINS.split(',')[0]}` : 'https://dayzero.team');
       const trophyCaseUrl = `${baseUrl}/?tab=trophy-case`;
       
       if (challenger.email && challenger.emailNotificationsEnabled !== false) {
@@ -440,9 +440,9 @@ export async function evaluateAndCompleteChallenge(challengeId: string): Promise
       // Send email notification to winner
       if (winner.email && winner.emailNotificationsEnabled !== false) {
         try {
-          const baseUrl = process.env.REPLIT_DOMAINS 
-            ? `https://${process.env.REPLIT_DOMAINS.split(',')[0]}`
-            : 'https://dayzero.team';
+          // Priority: APP_URL > REPLIT_DOMAINS > fallback
+          const baseUrl = process.env.APP_URL?.replace(/\/$/, '') 
+            || (process.env.REPLIT_DOMAINS ? `https://${process.env.REPLIT_DOMAINS.split(',')[0]}` : 'https://dayzero.team');
           const trophyCaseUrl = `${baseUrl}/?tab=trophy-case`;
           
           await sendBadgeNotificationEmail({

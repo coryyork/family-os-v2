@@ -4703,9 +4703,9 @@ export function registerRoutes(app: Express): Server {
                 // Send email notification
                 if (badgeRecipient.email && badgeRecipient.emailNotificationsEnabled !== false) {
                   try {
-                    const baseUrl = process.env.REPLIT_DOMAINS 
-                      ? `https://${process.env.REPLIT_DOMAINS.split(',')[0]}`
-                      : 'https://dayzero.team';
+                    // Priority: APP_URL > REPLIT_DOMAINS > fallback
+                    const baseUrl = process.env.APP_URL?.replace(/\/$/, '') 
+                      || (process.env.REPLIT_DOMAINS ? `https://${process.env.REPLIT_DOMAINS.split(',')[0]}` : 'https://dayzero.team');
                     const trophyCaseUrl = `${baseUrl}/?tab=trophy-case`;
                     
                     await sendBadgeNotificationEmail({
@@ -17028,9 +17028,9 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
         // Send email notification
         if (badgeRecipient.email && badgeRecipient.emailNotificationsEnabled !== false) {
           try {
-            const baseUrl = process.env.REPLIT_DOMAINS 
-              ? `https://${process.env.REPLIT_DOMAINS.split(',')[0]}`
-              : 'https://dayzero.team';
+            // Priority: APP_URL > REPLIT_DOMAINS > fallback
+            const baseUrl = process.env.APP_URL?.replace(/\/$/, '') 
+              || (process.env.REPLIT_DOMAINS ? `https://${process.env.REPLIT_DOMAINS.split(',')[0]}` : 'https://dayzero.team');
             const trophyCaseUrl = `${baseUrl}/?tab=trophy-case`;
             
             await sendBadgeNotificationEmail({
