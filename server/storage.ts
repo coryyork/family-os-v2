@@ -1207,6 +1207,12 @@ export class DatabaseStorage implements IStorage {
   }
 
   async addTeamMember(insertTeamMember: InsertTeamMember): Promise<TeamMember> {
+    // SECURITY: Check if this is a personal space - only the owner can be a member
+    const [team] = await db.select().from(teams).where(eq(teams.id, insertTeamMember.teamId));
+    if (team?.isPersonalSpace && team.leaderId !== insertTeamMember.userId) {
+      throw new Error("Cannot add members to a personal private space - only the owner can be a member");
+    }
+    
     const [teamMember] = await db
       .insert(teamMembers)
       .values(insertTeamMember)
