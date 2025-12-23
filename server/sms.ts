@@ -71,14 +71,7 @@ function isValidE164PhoneNumber(phoneNumber: string | null | undefined): boolean
 }
 
 // Base URL for the application
-// Priority: APP_URL env var > REPLIT env vars > localhost fallback
 function getBaseUrl(): string {
-  // Check for custom APP_URL first (production custom domain)
-  if (process.env.APP_URL) {
-    return process.env.APP_URL.replace(/\/$/, ''); // Remove trailing slash
-  }
-  
-  // Fall back to Replit environment variables
   const replitUrl = process.env.REPLIT_DEPLOYMENT_URL || process.env.REPLIT_DEV_DOMAIN;
   if (replitUrl) {
     return replitUrl.startsWith('http') ? replitUrl : `https://${replitUrl}`;

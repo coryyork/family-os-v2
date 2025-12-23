@@ -4703,9 +4703,9 @@ export function registerRoutes(app: Express): Server {
                 // Send email notification
                 if (badgeRecipient.email && badgeRecipient.emailNotificationsEnabled !== false) {
                   try {
-                    // Priority: APP_URL > REPLIT_DOMAINS > fallback
-                    const baseUrl = process.env.APP_URL?.replace(/\/$/, '') 
-                      || (process.env.REPLIT_DOMAINS ? `https://${process.env.REPLIT_DOMAINS.split(',')[0]}` : 'https://dayzero.team');
+                    const baseUrl = process.env.REPLIT_DOMAINS 
+                      ? `https://${process.env.REPLIT_DOMAINS.split(',')[0]}`
+                      : 'https://dayzero.team';
                     const trophyCaseUrl = `${baseUrl}/?tab=trophy-case`;
                     
                     await sendBadgeNotificationEmail({
@@ -10437,15 +10437,15 @@ Keep the tone professional but conversational. Be specific about which metrics y
   // AI Assistant API Routes
   // ========================================
 
-  // Get AI settings for the user's company (read-only for all users)
+  // Get AI settings for the current user
   app.get("/api/ai/settings", requireAuth, async (req, res, next) => {
     try {
-      const companyId = req.user!.companyId;
-      let settings = await storage.getAISettingsByCompany(companyId);
+      const userId = req.user!.id;
+      let settings = await storage.getAISettings(userId);
       
       // Create default settings if none exist
       if (!settings) {
-        settings = await storage.updateAISettingsByCompany(companyId, {
+        settings = await storage.updateAISettings(userId, {
           allowZeroWrite: true,
         });
       }
@@ -10464,19 +10464,12 @@ Keep the tone professional but conversational. Be specific about which metrics y
     }
   });
 
-  // Update AI settings (company admins only)
+  // Update AI settings
   app.put("/api/ai/settings", requireAuth, async (req, res, next) => {
     try {
-      const companyId = req.user!.companyId;
-      const userRole = req.user!.role;
-      
-      // Only company admins can update AI settings
-      if (userRole !== 'company_admin') {
-        return res.status(403).json({ message: "Only company administrators can modify AI settings" });
-      }
-      
+      const userId = req.user!.id;
       const validatedSettings = insertAISettingsSchema.partial().parse(req.body);
-      const updatedSettings = await storage.updateAISettingsByCompany(companyId, validatedSettings);
+      const updatedSettings = await storage.updateAISettings(userId, validatedSettings);
       
       // Normalize personalityTraits to array for client response
       const normalizedResponse = {
@@ -11086,8 +11079,8 @@ Keep the tone professional but conversational. Be specific about which metrics y
         'Connection': 'keep-alive',
       });
       
-      // Get company's AI settings and full user details
-      const settings = await storage.getAISettingsByCompany(user.companyId);
+      // Get user's AI settings and full user details
+      const settings = await storage.getAISettings(userId);
       const fullUser = await storage.getUser(userId);
       
       // Fetch scorecard metrics for context
@@ -17028,9 +17021,9 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
         // Send email notification
         if (badgeRecipient.email && badgeRecipient.emailNotificationsEnabled !== false) {
           try {
-            // Priority: APP_URL > REPLIT_DOMAINS > fallback
-            const baseUrl = process.env.APP_URL?.replace(/\/$/, '') 
-              || (process.env.REPLIT_DOMAINS ? `https://${process.env.REPLIT_DOMAINS.split(',')[0]}` : 'https://dayzero.team');
+            const baseUrl = process.env.REPLIT_DOMAINS 
+              ? `https://${process.env.REPLIT_DOMAINS.split(',')[0]}`
+              : 'https://dayzero.team';
             const trophyCaseUrl = `${baseUrl}/?tab=trophy-case`;
             
             await sendBadgeNotificationEmail({

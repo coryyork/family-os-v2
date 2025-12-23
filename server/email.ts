@@ -1,25 +1,5 @@
 import sgMail from '@sendgrid/mail';
 
-/**
- * Get the base URL for email links.
- * Priority: APP_URL env var > REPLIT_DOMAINS > localhost fallback
- */
-function getBaseUrl(): string {
-  // Check for custom APP_URL first (production custom domain)
-  if (process.env.APP_URL) {
-    return process.env.APP_URL.replace(/\/$/, ''); // Remove trailing slash
-  }
-  
-  // Fall back to REPLIT_DOMAINS
-  if (process.env.REPLIT_DOMAINS) {
-    const primaryDomain = process.env.REPLIT_DOMAINS.split(',')[0].trim();
-    return `https://${primaryDomain}`;
-  }
-  
-  // Local development fallback
-  return 'http://localhost:5000';
-}
-
 interface EmailParams {
   to: string;
   from?: string;
@@ -226,7 +206,22 @@ export async function sendTodoAssignmentEmail(
 ): Promise<boolean> {
   const dueDateText = dueDate ? ` (due ${new Date(dueDate).toLocaleDateString()})` : '';
   
-  const baseUrl = getBaseUrl();
+  const primaryDomain = process.env.REPLIT_DOMAINS 
+    ? process.env.REPLIT_DOMAINS.split(',')[0].trim() 
+    : 'your-app.replit.app';
+  
+  const baseUrl = process.env.REPLIT_DOMAINS 
+    ? `https://${primaryDomain}` 
+    : 'http://localhost:5000';
+  
+  console.log('📍 Email URL Debug:', {
+    REPLIT_DOMAINS: process.env.REPLIT_DOMAINS,
+    primaryDomain,
+    NODE_ENV: process.env.NODE_ENV,
+    baseUrl,
+    finalUrl: `${baseUrl}/todos/${todoId}`
+  });
+  
   const todoUrl = `${baseUrl}/todos/${todoId}`;
   const settingsUrl = `${baseUrl}/settings`;
   
@@ -397,7 +392,14 @@ export async function sendMentionEmail(
   commentContent: string,
   todoId: string
 ): Promise<boolean> {
-  const baseUrl = getBaseUrl();
+  const primaryDomain = process.env.REPLIT_DOMAINS 
+    ? process.env.REPLIT_DOMAINS.split(',')[0].trim() 
+    : 'your-app.replit.app';
+  
+  const baseUrl = process.env.REPLIT_DOMAINS 
+    ? `https://${primaryDomain}` 
+    : 'http://localhost:5000';
+  
   const todoUrl = `${baseUrl}/todos/${todoId}`;
   const settingsUrl = `${baseUrl}/settings`;
   
@@ -482,7 +484,14 @@ export async function sendGoalMentionEmail(
   commentContent: string,
   goalId: string
 ): Promise<boolean> {
-  const baseUrl = getBaseUrl();
+  const primaryDomain = process.env.REPLIT_DOMAINS 
+    ? process.env.REPLIT_DOMAINS.split(',')[0].trim() 
+    : 'your-app.replit.app';
+  
+  const baseUrl = process.env.REPLIT_DOMAINS 
+    ? `https://${primaryDomain}` 
+    : 'http://localhost:5000';
+  
   const goalUrl = `${baseUrl}/goals/${goalId}`;
   const settingsUrl = `${baseUrl}/settings`;
   
@@ -571,7 +580,14 @@ export async function sendDailyMetricReminderEmail(
   userName: string,
   metrics: DailyMetricInfo[]
 ): Promise<boolean> {
-  const baseUrl = getBaseUrl();
+  const primaryDomain = process.env.REPLIT_DOMAINS 
+    ? process.env.REPLIT_DOMAINS.split(',')[0].trim() 
+    : 'your-app.replit.app';
+  
+  const baseUrl = process.env.REPLIT_DOMAINS 
+    ? `https://${primaryDomain}` 
+    : 'http://localhost:5000';
+
   const scorecardUrl = `${baseUrl}/my-day-zero`;
   const settingsUrl = `${baseUrl}/settings`;
   const today = new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
@@ -666,7 +682,14 @@ export async function sendRingChallengeEmail(
   type: 'new_challenge' | 'accepted' | 'declined' | 'forfeited' | 'won' | 'lost' | 'shared_victory',
   message?: string
 ): Promise<boolean> {
-  const baseUrl = getBaseUrl();
+  const primaryDomain = process.env.REPLIT_DOMAINS 
+    ? process.env.REPLIT_DOMAINS.split(',')[0].trim() 
+    : 'your-app.replit.app';
+  
+  const baseUrl = process.env.REPLIT_DOMAINS 
+    ? `https://${primaryDomain}` 
+    : 'http://localhost:5000';
+
   const dashboardUrl = `${baseUrl}/dashboard`;
   const trophyCaseUrl = `${baseUrl}/trophy-case`;
   const settingsUrl = `${baseUrl}/settings`;
@@ -792,7 +815,14 @@ export async function sendTeamAddedEmail(
   companyName: string,
   appUrl: string
 ): Promise<boolean> {
-  const baseUrl = getBaseUrl();
+  const primaryDomain = process.env.REPLIT_DOMAINS 
+    ? process.env.REPLIT_DOMAINS.split(',')[0].trim() 
+    : 'your-app.replit.app';
+  
+  const baseUrl = process.env.REPLIT_DOMAINS 
+    ? `https://${primaryDomain}` 
+    : 'http://localhost:5000';
+  
   const settingsUrl = `${baseUrl}/settings`;
   
   const subject = `${addedByName} added you to ${teamName}`;

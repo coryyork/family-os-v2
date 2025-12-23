@@ -32,30 +32,18 @@ export default function AISettingsPage() {
   const { teams, selectedTeamId, setSelectedTeamId } = useTeam();
   const { toast } = useToast();
   
-  // Check if user is company admin
-  const isCompanyAdmin = user?.role === "company_admin";
-  
   // Local state for personality traits as tags
   const [tags, setTags] = useState<string[]>([]);
   const [tagInput, setTagInput] = useState("");
-  
-  // Local state for textarea fields to enable debounced saving
-  const [localGreeting, setLocalGreeting] = useState("");
-  const [localSystemPrompt, setLocalSystemPrompt] = useState("");
-  
-  // Debounce timeout refs
-  const greetingTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-  const systemPromptTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   
   // Fetch AI settings
   const { data: settings, isLoading: settingsLoading } = useQuery({
     queryKey: ["/api/ai/settings"],
   });
   
-  // Sync tags and textarea fields when settings load
+  // Sync tags when settings load
   useEffect(() => {
     if (settings) {
-      const s = settings as AISettings;
       const traitsValue = (settings as any)?.personalityTraits;
       if (Array.isArray(traitsValue)) {
         setTags(traitsValue);
@@ -65,53 +53,8 @@ export default function AISettingsPage() {
       } else {
         setTags([]);
       }
-      // Sync textarea local state
-      setLocalGreeting(s.greeting || "");
-      setLocalSystemPrompt(s.systemPrompt || "");
     }
   }, [settings]);
-  
-  // Cleanup debounce timeouts on unmount
-  useEffect(() => {
-    return () => {
-      if (greetingTimeoutRef.current) clearTimeout(greetingTimeoutRef.current);
-      if (systemPromptTimeoutRef.current) clearTimeout(systemPromptTimeoutRef.current);
-    };
-  }, []);
-  
-  // Debounced save handlers for textarea fields
-  const handleGreetingChange = (value: string) => {
-    setLocalGreeting(value);
-    if (greetingTimeoutRef.current) clearTimeout(greetingTimeoutRef.current);
-    greetingTimeoutRef.current = setTimeout(() => {
-      updateSettingsMutation.mutate({ updates: { greeting: value }, silent: true });
-    }, 500);
-  };
-  
-  const handleSystemPromptChange = (value: string) => {
-    setLocalSystemPrompt(value);
-    if (systemPromptTimeoutRef.current) clearTimeout(systemPromptTimeoutRef.current);
-    systemPromptTimeoutRef.current = setTimeout(() => {
-      updateSettingsMutation.mutate({ updates: { systemPrompt: value }, silent: true });
-    }, 500);
-  };
-  
-  // Save on blur handlers (cancel any pending debounce and save immediately)
-  const handleGreetingBlur = () => {
-    if (greetingTimeoutRef.current) clearTimeout(greetingTimeoutRef.current);
-    const currentValue = (settings as AISettings | null)?.greeting || "";
-    if (localGreeting !== currentValue) {
-      updateSettingsMutation.mutate({ updates: { greeting: localGreeting }, silent: true });
-    }
-  };
-  
-  const handleSystemPromptBlur = () => {
-    if (systemPromptTimeoutRef.current) clearTimeout(systemPromptTimeoutRef.current);
-    const currentValue = (settings as AISettings | null)?.systemPrompt || "";
-    if (localSystemPrompt !== currentValue) {
-      updateSettingsMutation.mutate({ updates: { systemPrompt: localSystemPrompt }, silent: true });
-    }
-  };
   
   // Add tag handler
   const handleAddTag = () => {
@@ -276,9 +219,7 @@ export default function AISettingsPage() {
                 Assistant Configuration
               </CardTitle>
               <CardDescription>
-                {isCompanyAdmin 
-                  ? "Customize how Zero works for your organization"
-                  : "View your organization's AI assistant settings (only company admins can edit)"}
+                Customize how Zero works for you
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -306,7 +247,6 @@ export default function AISettingsPage() {
                   onCheckedChange={(checked) =>
                     updateSettingsMutation.mutate({ updates: { allowZeroWrite: checked } })
                   }
-                  disabled={!isCompanyAdmin}
                   data-testid="toggle-write-access"
                 />
               </div>
@@ -320,11 +260,27 @@ export default function AISettingsPage() {
                   onChange={(e) =>
                     updateSettingsMutation.mutate({ updates: { customName: e.target.value } })
                   }
-                  disabled={!isCompanyAdmin}
                   data-testid="input-custom-name"
                 />
                 <p className="text-xs text-muted-foreground">
                   This is how your AI assistant will introduce itself in conversations
+                </p>
+              </div>
+              
+              <div className="space-y-2">
+                <Label htmlFor="custom-intro">Custom Conversation Intro</Label>
+                <Textarea
+                  id="custom-intro"
+                  placeholder={`Customize how ${(settings as AISettings | null)?.customName || "your AI assistant"} greets you at the start of each conversation...`}
+                  value={(settings as AISettings | null)?.customIntro || ""}
+                  onChange={(e) =>
+                    updateSettingsMutation.mutate({ updates: { customIntro: e.target.value } })
+                  }
+                  className="min-h-[80px]"
+                  data-testid="input-custom-intro"
+                />
+                <p className="text-xs text-muted-foreground">
+                  This message will be used when Zero starts a new conversation with you
                 </p>
               </div>
               
@@ -336,11 +292,11 @@ export default function AISettingsPage() {
                 <Textarea
                   id="greeting"
                   placeholder={`What ${(settings as AISettings | null)?.customName || "your AI assistant"} should say when you start a voice session (e.g., "Hey! How can I help you today?")...`}
-                  value={localGreeting}
-                  onChange={(e) => handleGreetingChange(e.target.value)}
-                  onBlur={handleGreetingBlur}
+                  value={(settings as AISettings | null)?.greeting || ""}
+                  onChange={(e) =>
+                    updateSettingsMutation.mutate({ updates: { greeting: e.target.value } })
+                  }
                   className="min-h-[80px]"
-                  disabled={!isCompanyAdmin}
                   data-testid="input-greeting"
                 />
                 <p className="text-xs text-muted-foreground">
@@ -353,11 +309,11 @@ export default function AISettingsPage() {
                 <Textarea
                   id="system-prompt"
                   placeholder="Add any specific instructions for how Zero should behave or respond..."
-                  value={localSystemPrompt}
-                  onChange={(e) => handleSystemPromptChange(e.target.value)}
-                  onBlur={handleSystemPromptBlur}
+                  value={(settings as AISettings | null)?.systemPrompt || ""}
+                  onChange={(e) =>
+                    updateSettingsMutation.mutate({ updates: { systemPrompt: e.target.value } })
+                  }
                   className="min-h-[100px]"
-                  disabled={!isCompanyAdmin}
                   data-testid="input-system-prompt"
                 />
                 <p className="text-xs text-muted-foreground">
@@ -374,7 +330,6 @@ export default function AISettingsPage() {
                     value={tagInput}
                     onChange={(e) => setTagInput(e.target.value)}
                     onKeyDown={handleKeyDown}
-                    disabled={!isCompanyAdmin}
                     data-testid="input-personality-traits"
                     className="flex-1"
                   />
@@ -382,7 +337,6 @@ export default function AISettingsPage() {
                     type="button"
                     onClick={handleAddTag}
                     size="sm"
-                    disabled={!isCompanyAdmin}
                     data-testid="button-add-trait"
                   >
                     <Plus className="h-4 w-4 mr-1" />
@@ -400,17 +354,15 @@ export default function AISettingsPage() {
                         data-testid={`badge-trait-${index}`}
                       >
                         {tag}
-                        {isCompanyAdmin && (
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveTag(index)}
-                            className="ml-1 hover:bg-destructive/20 rounded-full p-0.5"
-                            aria-label={`Remove trait ${tag}`}
-                            data-testid={`button-remove-trait-${index}`}
-                          >
-                            <X className="h-3 w-3" />
-                          </button>
-                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveTag(index)}
+                          className="ml-1 hover:bg-destructive/20 rounded-full p-0.5"
+                          aria-label={`Remove trait ${tag}`}
+                          data-testid={`button-remove-trait-${index}`}
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
                       </Badge>
                     ))}
                   </div>
@@ -431,7 +383,6 @@ export default function AISettingsPage() {
                   onValueChange={(value) =>
                     updateSettingsMutation.mutate({ updates: { voice: value as "alloy" | "ash" | "ballad" | "coral" | "echo" | "sage" | "shimmer" | "verse" | "marin" | "cedar" } })
                   }
-                  disabled={!isCompanyAdmin}
                 >
                   <SelectTrigger id="voice" data-testid="select-voice">
                     <SelectValue placeholder="Select a voice" />

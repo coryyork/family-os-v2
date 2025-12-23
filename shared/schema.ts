@@ -1650,15 +1650,17 @@ export const aiKnowledgeItemViews = pgTable("ai_knowledge_item_views", {
 // AI voice enum for voice assistant
 export const aiVoiceEnum = pgEnum("ai_voice", ["alloy", "ash", "ballad", "coral", "echo", "sage", "shimmer", "verse", "marin", "cedar"]);
 
-// AI Settings table - company-level settings for the AI assistant
+// AI Settings table
 export const aiSettings = pgTable("ai_settings", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  companyId: varchar("company_id").references(() => companies.id).unique().notNull(),
+  userId: varchar("user_id").references(() => users.id).unique().notNull(),
   customName: text("custom_name").default("Zero"),
   systemPrompt: text("system_prompt"),
-  greeting: text("greeting"), // Greeting text for AI to use when starting conversations
+  customIntro: text("custom_intro"),
+  greeting: text("greeting"), // Greeting text for voice AI to say when session starts
   personalityTraits: text("personality_traits"), // comma-separated keywords for AI personality
   allowZeroWrite: boolean("allow_zero_write").default(true),
+  defaultTeamId: varchar("default_team_id").references(() => teams.id), // nullable
   voice: aiVoiceEnum("voice").default("alloy"),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
