@@ -158,6 +158,13 @@ export function registerRoutes(app: Express): Server {
     });
   });
 
+  // Redirect legacy /public/goal/:token URLs to new /shared/goal/:token format
+  // This is needed server-side because Vite intercepts /public/* paths for static file serving
+  app.get("/public/goal/:token", (req, res) => {
+    const { token } = req.params;
+    res.redirect(301, `/shared/goal/${token}`);
+  });
+
   // Middleware to ensure user is authenticated
   const requireAuth = (req: any, res: any, next: any) => {
     if (!req.isAuthenticated()) {
