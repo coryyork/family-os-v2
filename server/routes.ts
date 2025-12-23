@@ -2224,6 +2224,34 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Public endpoint for team invite page - returns basic team info without requiring authentication
+  // This allows the invite link to display team name before user signs up/logs in
+  app.get("/api/teams/:teamId/public-info", async (req, res, next) => {
+    try {
+      const { teamId } = req.params;
+      const team = await storage.getTeam(teamId);
+      
+      if (!team) {
+        return res.status(404).json({ message: "Team not found" });
+      }
+      
+      // Don't expose personal spaces publicly
+      if (team.isPersonalSpace) {
+        return res.status(404).json({ message: "Team not found" });
+      }
+      
+      // Return only safe, public information
+      res.json({
+        id: team.id,
+        name: team.name,
+        description: team.description,
+        companyId: team.companyId,
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   app.get("/api/teams/:teamId/qr", requireAuth, async (req, res, next) => {
     try {
       const { teamId } = req.params;

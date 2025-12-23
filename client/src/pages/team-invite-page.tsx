@@ -29,9 +29,9 @@ export default function TeamInvitePage() {
   const { toast } = useToast();
   const [isJoined, setIsJoined] = useState(false);
 
-  // Fetch team information
+  // Fetch team information using public endpoint (doesn't require auth)
   const { data: team, isLoading: teamLoading, error: teamError } = useQuery<Team>({
-    queryKey: ["/api/teams", teamId],
+    queryKey: ["/api/teams", teamId, "public-info"],
     enabled: !!teamId,
   });
 
