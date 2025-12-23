@@ -1096,21 +1096,24 @@ export class DatabaseStorage implements IStorage {
   async getTeamsByCompany(companyId: string, forUserId?: string): Promise<Team[]> {
     const allTeams = await db.select().from(teams).where(eq(teams.companyId, companyId));
     
+    // SECURITY: Personal spaces are ONLY visible to their owner (leaderId)
     // If forUserId is provided, filter out personal spaces that don't belong to that user
-    // Personal spaces are ONLY visible to their owner (leaderId)
+    // If forUserId is NOT provided, exclude ALL personal spaces (safer default)
     if (forUserId) {
       return allTeams.filter(team => 
         !team.isPersonalSpace || team.leaderId === forUserId
       );
     }
     
-    return allTeams;
+    // No userId provided - exclude ALL personal spaces for safety
+    return allTeams.filter(team => !team.isPersonalSpace);
   }
 
   async getUserTeams(userId: string, companyId?: string): Promise<Team[]> {
     // SECURITY: Only return teams where the user is an actual member
     // AND that belong to the user's currently active company (if companyId is provided)
     // This ensures proper multi-organization isolation
+    // ALSO filters out other people's personal spaces (only owner can see their personal space)
     if (companyId) {
       const memberTeams = await db
         .select({ team: teams })
@@ -1121,7 +1124,10 @@ export class DatabaseStorage implements IStorage {
           eq(teams.companyId, companyId)
         ));
       
-      return memberTeams.map(r => r.team);
+      // Filter out personal spaces that don't belong to this user
+      return memberTeams
+        .map(r => r.team)
+        .filter(team => !team.isPersonalSpace || team.leaderId === userId);
     }
     
     // Fallback for backward compatibility (should not be used for team listing)
@@ -1131,7 +1137,10 @@ export class DatabaseStorage implements IStorage {
       .innerJoin(teams, eq(teamMembers.teamId, teams.id))
       .where(eq(teamMembers.userId, userId));
     
-    return memberTeams.map(r => r.team);
+    // Filter out personal spaces that don't belong to this user
+    return memberTeams
+      .map(r => r.team)
+      .filter(team => !team.isPersonalSpace || team.leaderId === userId);
   }
 
   async getAllVisibleTeams(userId: string, companyId?: string): Promise<Team[]> {
