@@ -217,6 +217,8 @@ const getNotificationUrl = (notification: Notification): string | null => {
       return `/goals/${notification.relatedEntityId}`;
     case 'scorecard':
       return '/dashboard';
+    case 'team_talk_recording':
+      return '/team-talk';
     default:
       return null;
   }
