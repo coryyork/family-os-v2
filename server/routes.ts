@@ -17891,10 +17891,9 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
       const bucketName = pathParts[0];
       const objectName = pathParts.slice(1).join('/');
       
-      // Use the storage client directly to stream the file
-      const { Storage } = await import('@google-cloud/storage');
-      const storageClient = new Storage();
-      const bucket = storageClient.bucket(bucketName);
+      // Use the Replit object storage client (already configured with proper auth)
+      const { objectStorageClient } = await import('./objectStorage');
+      const bucket = objectStorageClient.bucket(bucketName);
       const file = bucket.file(objectName);
       
       const [exists] = await file.exists();
