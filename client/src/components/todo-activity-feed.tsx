@@ -329,7 +329,7 @@ export default function TodoActivityFeed({ todoId }: TodoActivityFeedProps) {
                           </div>
                         </div>
                         {item.type === 'comment' && (
-                          <div className="mt-2 p-3 bg-muted/50 rounded-lg border overflow-hidden">
+                          <div className="mt-2 p-3 bg-muted/50 rounded-lg border overflow-hidden -ml-6 sm:ml-0">
                             <p className="text-sm whitespace-pre-wrap break-words overflow-wrap-anywhere" style={{ overflowWrap: 'anywhere', wordBreak: 'break-word' }}>{renderCommentContent(item.content)}</p>
                           </div>
                         )}

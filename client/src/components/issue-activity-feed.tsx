@@ -302,7 +302,7 @@ export default function IssueActivityFeed({ issueId }: IssueActivityFeedProps) {
                           </span>
                         </div>
                         {item.type === 'comment' && (
-                          <div className="bg-muted/50 rounded-lg p-3 mt-2 overflow-hidden">
+                          <div className="bg-muted/50 rounded-lg p-3 mt-2 overflow-hidden -ml-6 sm:ml-0">
                             <p className="text-sm leading-relaxed whitespace-pre-wrap break-words" style={{ overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
                               {renderCommentContent(item.content)}
                             </p>
