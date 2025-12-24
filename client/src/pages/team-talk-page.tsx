@@ -91,8 +91,12 @@ const getStatusBadge = (status: TeamTalkRecording["status"]) => {
   }
 };
 
-const formatDuration = (seconds: number | null) => {
-  if (!seconds) return "Processing...";
+const formatDuration = (seconds: number | null, status?: string) => {
+  if (!seconds) {
+    if (status === "ready") return "Video ready";
+    if (status === "failed") return "Failed";
+    return "Processing...";
+  }
   const minutes = Math.floor(seconds / 60);
   const remainingSeconds = seconds % 60;
   return `${minutes}:${remainingSeconds.toString().padStart(2, '0')}`;
@@ -154,7 +158,7 @@ function RecordingCard({
             <div className="flex items-center gap-4">
               <span className="flex items-center gap-1">
                 <Clock className="h-4 w-4" />
-                {formatDuration(recording.durationSeconds)}
+                {formatDuration(recording.durationSeconds, recording.status)}
               </span>
               {recording.fileSize && (
                 <span>{formatFileSize(recording.fileSize)}</span>
