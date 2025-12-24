@@ -249,6 +249,17 @@ function RecordingModal({
   const videoPreviewRef = useRef<HTMLVideoElement>(null);
   const recordedVideoRef = useRef<HTMLVideoElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const screenVideoRef = useRef<HTMLVideoElement>(null);
+  const pipCameraVideoRef = useRef<HTMLVideoElement>(null);
+  const animationFrameRef = useRef<number | null>(null);
+  const screenStreamRef = useRef<MediaStream | null>(null);
+  const pipCameraStreamRef = useRef<MediaStream | null>(null);
+  
+  const [pipCameraActive, setPipCameraActive] = useState(false);
+  const [pipPosition, setPipPosition] = useState<"bottom-right" | "bottom-left" | "top-right" | "top-left">("bottom-right");
+  const [pipSize, setPipSize] = useState<"small" | "medium" | "large">("medium");
 
   type CompanyUser = {
     id: string;
@@ -328,6 +339,7 @@ function RecordingModal({
       clearInterval(timerRef.current);
     }
     stopPreview();
+    stopPipCamera();
     onOpenChange(false);
   };
   
@@ -341,29 +353,144 @@ function RecordingModal({
     setRecordingTime(0);
   };
 
+  const stopPipCamera = () => {
+    if (animationFrameRef.current) {
+      cancelAnimationFrame(animationFrameRef.current);
+      animationFrameRef.current = null;
+    }
+    if (pipCameraStreamRef.current) {
+      pipCameraStreamRef.current.getTracks().forEach(track => track.stop());
+      pipCameraStreamRef.current = null;
+    }
+    if (screenStreamRef.current) {
+      screenStreamRef.current.getTracks().forEach(track => track.stop());
+      screenStreamRef.current = null;
+    }
+    if (pipCameraVideoRef.current) {
+      pipCameraVideoRef.current.srcObject = null;
+    }
+    if (screenVideoRef.current) {
+      screenVideoRef.current.srcObject = null;
+    }
+    setPipCameraActive(false);
+  };
+
+  const drawCompositeFrame = () => {
+    const canvas = canvasRef.current;
+    const screenVideo = screenVideoRef.current;
+    const pipVideo = pipCameraVideoRef.current;
+    
+    if (!canvas || !screenVideo) return;
+    
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    
+    ctx.drawImage(screenVideo, 0, 0, canvas.width, canvas.height);
+    
+    if (pipVideo && pipCameraStreamRef.current && pipVideo.readyState >= 2) {
+      const pipSizeMap = { small: 0.15, medium: 0.2, large: 0.25 };
+      const sizeRatio = pipSizeMap[pipSize];
+      const pipWidth = canvas.width * sizeRatio;
+      const pipHeight = (pipWidth * pipVideo.videoHeight) / pipVideo.videoWidth || pipWidth * 0.75;
+      const margin = 20;
+      
+      let pipX = 0, pipY = 0;
+      switch (pipPosition) {
+        case "bottom-right":
+          pipX = canvas.width - pipWidth - margin;
+          pipY = canvas.height - pipHeight - margin;
+          break;
+        case "bottom-left":
+          pipX = margin;
+          pipY = canvas.height - pipHeight - margin;
+          break;
+        case "top-right":
+          pipX = canvas.width - pipWidth - margin;
+          pipY = margin;
+          break;
+        case "top-left":
+          pipX = margin;
+          pipY = margin;
+          break;
+      }
+      
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(pipX + pipWidth / 2, pipY + pipHeight / 2, Math.min(pipWidth, pipHeight) / 2, 0, Math.PI * 2);
+      ctx.closePath();
+      ctx.clip();
+      
+      const scale = Math.max(pipWidth, pipHeight) / Math.min(pipVideo.videoWidth, pipVideo.videoHeight);
+      const scaledWidth = pipVideo.videoWidth * scale;
+      const scaledHeight = pipVideo.videoHeight * scale;
+      const offsetX = (pipWidth - scaledWidth) / 2;
+      const offsetY = (pipHeight - scaledHeight) / 2;
+      
+      ctx.drawImage(pipVideo, pipX + offsetX, pipY + offsetY, scaledWidth, scaledHeight);
+      ctx.restore();
+      
+      ctx.beginPath();
+      ctx.arc(pipX + pipWidth / 2, pipY + pipHeight / 2, Math.min(pipWidth, pipHeight) / 2, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.8)";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    }
+    
+    animationFrameRef.current = requestAnimationFrame(drawCompositeFrame);
+  };
+
   const startRecording = async () => {
     try {
       let stream: MediaStream;
       
       if (activeTab === "screen") {
         const displayStream = await navigator.mediaDevices.getDisplayMedia({
-          video: true,
+          video: { width: { ideal: 1920 }, height: { ideal: 1080 } },
           audio: micEnabled
         });
         
+        screenStreamRef.current = displayStream;
+        
         if (cameraEnabled) {
           const cameraStream = await navigator.mediaDevices.getUserMedia({
-            video: selectedVideoDevice ? { deviceId: selectedVideoDevice } : true,
+            video: selectedVideoDevice ? { deviceId: selectedVideoDevice } : { width: { ideal: 640 }, height: { ideal: 480 } },
             audio: false
           });
-          const tracks = [...displayStream.getTracks()];
+          pipCameraStreamRef.current = cameraStream;
+          
+          if (screenVideoRef.current) {
+            screenVideoRef.current.srcObject = displayStream;
+            await screenVideoRef.current.play();
+          }
+          if (pipCameraVideoRef.current) {
+            pipCameraVideoRef.current.srcObject = cameraStream;
+            await pipCameraVideoRef.current.play();
+          }
+          
+          const canvas = canvasRef.current;
+          if (canvas && screenVideoRef.current) {
+            const videoTrack = displayStream.getVideoTracks()[0];
+            const settings = videoTrack.getSettings();
+            canvas.width = settings.width || 1920;
+            canvas.height = settings.height || 1080;
+          }
+          
+          setPipCameraActive(true);
+          drawCompositeFrame();
+          
+          const canvasStream = canvas!.captureStream(30);
+          
           if (micEnabled) {
             const audioStream = await navigator.mediaDevices.getUserMedia({
               audio: selectedAudioDevice ? { deviceId: selectedAudioDevice } : true
             });
-            tracks.push(...audioStream.getAudioTracks());
+            audioStream.getAudioTracks().forEach(track => canvasStream.addTrack(track));
           }
-          stream = new MediaStream(tracks);
+          
+          const displayAudioTracks = displayStream.getAudioTracks();
+          displayAudioTracks.forEach(track => canvasStream.addTrack(track));
+          
+          stream = canvasStream;
         } else {
           stream = displayStream;
         }
@@ -396,6 +523,7 @@ function RecordingModal({
         setRecordedBlobUrl(blobUrl);
         setFinalRecordingDuration(recordingTime);
         stream.getTracks().forEach(track => track.stop());
+        stopPipCamera();
       };
 
       mediaRecorder.start(1000);
@@ -422,6 +550,7 @@ function RecordingModal({
     if (timerRef.current) {
       clearInterval(timerRef.current);
     }
+    stopPipCamera();
     setIsRecording(false);
   };
 
@@ -876,14 +1005,36 @@ function RecordingModal({
 
                   <TabsContent value="screen" className="mt-6 space-y-4">
                     {isRecording && (
-                      <div className="flex items-center justify-center py-8">
-                        <div className="text-center">
-                          <div className="flex items-center justify-center gap-2 text-red-500 mb-2">
-                            <Circle className="h-3 w-3 fill-current animate-pulse" />
-                            <span className="font-mono text-2xl">{formatTime(recordingTime)}</span>
+                      <div className="relative">
+                        <div className="flex items-center justify-center py-8">
+                          <div className="text-center">
+                            <div className="flex items-center justify-center gap-2 text-red-500 mb-2">
+                              <Circle className="h-3 w-3 fill-current animate-pulse" />
+                              <span className="font-mono text-2xl">{formatTime(recordingTime)}</span>
+                            </div>
+                            <p className="text-sm text-gray-400">Recording screen...</p>
                           </div>
-                          <p className="text-sm text-gray-400">Recording screen...</p>
                         </div>
+                        
+                        {pipCameraActive && (
+                          <div className={`absolute rounded-full overflow-hidden border-4 border-white/80 shadow-lg bg-black
+                            ${pipPosition === "bottom-right" ? "bottom-4 right-4" : ""}
+                            ${pipPosition === "bottom-left" ? "bottom-4 left-4" : ""}
+                            ${pipPosition === "top-right" ? "top-4 right-4" : ""}
+                            ${pipPosition === "top-left" ? "top-4 left-4" : ""}
+                            ${pipSize === "small" ? "w-20 h-20" : ""}
+                            ${pipSize === "medium" ? "w-32 h-32" : ""}
+                            ${pipSize === "large" ? "w-40 h-40" : ""}
+                          `}>
+                            <video 
+                              ref={pipCameraVideoRef}
+                              autoPlay 
+                              muted 
+                              playsInline
+                              className="w-full h-full object-cover scale-x-[-1]"
+                            />
+                          </div>
+                        )}
                       </div>
                     )}
                     
@@ -891,8 +1042,14 @@ function RecordingModal({
                       <div className="flex flex-col items-center justify-center py-8 text-gray-400">
                         <Monitor className="h-16 w-16 mb-4 opacity-50" />
                         <p>Click "Start recording" to share your screen</p>
+                        {cameraEnabled && (
+                          <p className="text-sm text-blue-400 mt-2">Camera will appear as picture-in-picture</p>
+                        )}
                       </div>
                     )}
+                    
+                    <video ref={screenVideoRef} autoPlay muted playsInline className="hidden" />
+                    <canvas ref={canvasRef} className="hidden" />
                   </TabsContent>
 
                   <TabsContent value="camera" className="mt-6 space-y-4">
@@ -1010,6 +1167,47 @@ function RecordingModal({
                         </Select>
                       </div>
                     </div>
+                    
+                    {activeTab === "screen" && cameraEnabled && (
+                      <div className="p-3 bg-gray-700/50 rounded-lg space-y-3">
+                        <p className="text-sm text-gray-300 font-medium">Picture-in-Picture Settings</p>
+                        <div className="flex items-center gap-4">
+                          <Label className="text-sm text-gray-400 w-16">Position</Label>
+                          <Select 
+                            value={pipPosition}
+                            onValueChange={(v) => setPipPosition(v as typeof pipPosition)}
+                            disabled={isRecording}
+                          >
+                            <SelectTrigger className="bg-gray-700 border-gray-600 flex-1" data-testid="select-pip-position">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="bottom-right">Bottom Right</SelectItem>
+                              <SelectItem value="bottom-left">Bottom Left</SelectItem>
+                              <SelectItem value="top-right">Top Right</SelectItem>
+                              <SelectItem value="top-left">Top Left</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div className="flex items-center gap-4">
+                          <Label className="text-sm text-gray-400 w-16">Size</Label>
+                          <Select 
+                            value={pipSize}
+                            onValueChange={(v) => setPipSize(v as typeof pipSize)}
+                            disabled={isRecording}
+                          >
+                            <SelectTrigger className="bg-gray-700 border-gray-600 flex-1" data-testid="select-pip-size">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="small">Small</SelectItem>
+                              <SelectItem value="medium">Medium</SelectItem>
+                              <SelectItem value="large">Large</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
 
