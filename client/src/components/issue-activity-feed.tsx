@@ -231,6 +231,33 @@ export default function IssueActivityFeed({ issueId }: IssueActivityFeedProps) {
     }
   };
 
+  // Helper to render comment content with clickable URLs
+  const renderCommentContent = (content: string) => {
+    // Split content by URLs and render them as clickable links
+    const urlRegex = /(https?:\/\/[^\s]+)/g;
+    const parts = content.split(urlRegex);
+    
+    return parts.map((part, index) => {
+      if (urlRegex.test(part)) {
+        // Reset regex lastIndex since test() advances it
+        urlRegex.lastIndex = 0;
+        return (
+          <a 
+            key={index}
+            href={part}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-blue-500 hover:text-blue-600 hover:underline break-all"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {part}
+          </a>
+        );
+      }
+      return <span key={index}>{part}</span>;
+    });
+  };
+
   // Filter users for mention suggestions
   const filteredUsers = companyUsers.filter((u: any) => 
     u.id !== user?.id && 
@@ -275,9 +302,9 @@ export default function IssueActivityFeed({ issueId }: IssueActivityFeedProps) {
                           </span>
                         </div>
                         {item.type === 'comment' && (
-                          <div className="bg-muted/50 rounded-lg p-3 mt-2">
-                            <p className="text-sm leading-relaxed whitespace-pre-wrap">
-                              {item.content}
+                          <div className="bg-muted/50 rounded-lg p-3 mt-2 overflow-hidden">
+                            <p className="text-sm leading-relaxed whitespace-pre-wrap break-words" style={{ overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
+                              {renderCommentContent(item.content)}
                             </p>
                           </div>
                         )}

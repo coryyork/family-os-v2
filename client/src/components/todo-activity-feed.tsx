@@ -156,7 +156,7 @@ export default function TodoActivityFeed({ todoId }: TodoActivityFeedProps) {
     }
   };
 
-  // Helper to render comment content with proper mention names
+  // Helper to render comment content with proper mention names and clickable URLs
   const renderCommentContent = (content: string) => {
     // Handle new format: @[userId:Name]
     const newFormatRegex = /@\[([^:]+):([^\]]+)\]/g;
@@ -169,7 +169,29 @@ export default function TodoActivityFeed({ todoId }: TodoActivityFeedProps) {
       return foundUser ? `@${foundUser.name}` : `@${email.split('@')[0]}`;
     });
     
-    return rendered;
+    // Split content by URLs and render them as clickable links
+    const urlRegex = /(https?:\/\/[^\s]+)/g;
+    const parts = rendered.split(urlRegex);
+    
+    return parts.map((part, index) => {
+      if (urlRegex.test(part)) {
+        // Reset regex lastIndex since test() advances it
+        urlRegex.lastIndex = 0;
+        return (
+          <a 
+            key={index}
+            href={part}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-blue-500 hover:text-blue-600 hover:underline break-all"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {part}
+          </a>
+        );
+      }
+      return <span key={index}>{part}</span>;
+    });
   };
 
   // Submit comment
@@ -307,8 +329,8 @@ export default function TodoActivityFeed({ todoId }: TodoActivityFeedProps) {
                           </div>
                         </div>
                         {item.type === 'comment' && (
-                          <div className="mt-2 p-3 bg-muted/50 rounded-lg border">
-                            <p className="text-sm whitespace-pre-wrap break-words">{renderCommentContent(item.content)}</p>
+                          <div className="mt-2 p-3 bg-muted/50 rounded-lg border overflow-hidden">
+                            <p className="text-sm whitespace-pre-wrap break-words overflow-wrap-anywhere" style={{ overflowWrap: 'anywhere', wordBreak: 'break-word' }}>{renderCommentContent(item.content)}</p>
                           </div>
                         )}
                       </div>
