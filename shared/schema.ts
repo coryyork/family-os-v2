@@ -3352,6 +3352,7 @@ export const teamTalkRecordings = pgTable("team_talk_recordings", {
   fileUrl: text("file_url"),
   thumbnailUrl: text("thumbnail_url"),
   fileSize: integer("file_size"), // In bytes
+  mentionedUserIds: text("mentioned_user_ids").array(), // Users tagged to notify when video is ready
   createdAt: timestamp("created_at").defaultNow(),
 });
 
