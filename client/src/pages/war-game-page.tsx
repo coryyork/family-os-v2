@@ -481,7 +481,11 @@ export default function WarGamePage() {
   const [orderDialogOpen, setOrderDialogOpen] = useState(false);
   const [claimDialogOpen, setClaimDialogOpen] = useState(false);
   const [expandDialogOpen, setExpandDialogOpen] = useState(false);
-  const [orderType, setOrderType] = useState<"reinforce" | "attack" | "support">("reinforce");
+  const [orderType, setOrderType] = useState<"reinforce" | "attack" | "support" | "transfer">("reinforce");
+  const [transferSourceId, setTransferSourceId] = useState<string>("");
+  const [transferTargetId, setTransferTargetId] = useState<string>("");
+  const [transferTroops, setTransferTroops] = useState(1);
+  const [transferDialogOpen, setTransferDialogOpen] = useState(false);
   const [troopsCommitted, setTroopsCommitted] = useState(1);
   const [expandTroops, setExpandTroops] = useState(1);
   const [expandSourceId, setExpandSourceId] = useState<string>("");
@@ -868,6 +872,32 @@ export default function WarGamePage() {
                                   Reinforce
                                 </Button>
                               )}
+                              
+                              {selectedTerritory.ownerId === user?.id && (selectedTerritory.defenseStrength || 0) > 1 && (() => {
+                                // Find adjacent territories that user also owns
+                                const adjacentOwnedByMe = myTerritories.filter(t => 
+                                  t.id !== selectedTerritory.id && (
+                                    t.adjacentTerritoryIds?.includes(selectedTerritory.id) ||
+                                    selectedTerritory.adjacentTerritoryIds?.includes(t.id)
+                                  )
+                                );
+                                return adjacentOwnedByMe.length > 0 ? (
+                                  <Button 
+                                    className="w-full" 
+                                    variant="outline"
+                                    onClick={() => {
+                                      setTransferSourceId(selectedTerritory.id);
+                                      setTransferTroops(1);
+                                      setTransferTargetId("");
+                                      setTransferDialogOpen(true);
+                                    }}
+                                    data-testid="btn-transfer"
+                                  >
+                                    <ArrowRightCircle className="h-4 w-4 mr-2" />
+                                    Transfer Troops
+                                  </Button>
+                                ) : null;
+                              })()}
                               
                               {selectedTerritory.ownerId && selectedTerritory.ownerId !== user?.id && myTerritories.length > 0 && (
                                 (() => {
@@ -1503,6 +1533,126 @@ export default function WarGamePage() {
                   {expandTerritoryMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
                   <ArrowRightCircle className="h-4 w-4 mr-2" />
                   Expand Territory
+                </Button>
+              );
+            })()}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Transfer Troops Dialog */}
+      <Dialog open={transferDialogOpen} onOpenChange={setTransferDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Transfer Troops</DialogTitle>
+            <DialogDescription>
+              Move troops between your adjacent territories. This uses 1 order.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            {(() => {
+              const sourceTerritory = myTerritories.find(t => t.id === transferSourceId);
+              const maxTroops = sourceTerritory ? Math.max(0, (sourceTerritory.defenseStrength || 0) - 1) : 0;
+              
+              // Find adjacent territories that user owns
+              const adjacentOwnedByMe = myTerritories.filter(t => 
+                t.id !== transferSourceId && (
+                  t.adjacentTerritoryIds?.includes(transferSourceId) ||
+                  sourceTerritory?.adjacentTerritoryIds?.includes(t.id)
+                )
+              );
+              
+              if (!sourceTerritory) {
+                return (
+                  <div className="p-3 rounded-lg bg-red-100 dark:bg-red-900/30 border border-red-300 dark:border-red-700">
+                    <p className="text-sm text-red-600 dark:text-red-400">
+                      No source territory selected.
+                    </p>
+                  </div>
+                );
+              }
+              
+              return (
+                <>
+                  <div className="p-3 rounded-lg bg-muted border">
+                    <p className="text-sm">
+                      <span className="font-medium">From:</span> {sourceTerritory.name} ({sourceTerritory.defenseStrength} troops)
+                    </p>
+                  </div>
+                  
+                  <div className="space-y-2">
+                    <Label>Transfer To</Label>
+                    <Select 
+                      value={transferTargetId}
+                      onValueChange={(v) => setTransferTargetId(v)}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select destination territory" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {adjacentOwnedByMe.map(t => (
+                          <SelectItem key={t.id} value={t.id}>
+                            {t.name} ({t.defenseStrength} troops)
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    {adjacentOwnedByMe.length === 0 && (
+                      <p className="text-xs text-amber-600 dark:text-amber-400">
+                        No adjacent territories you own to transfer to.
+                      </p>
+                    )}
+                  </div>
+                  
+                  <div className="space-y-2">
+                    <Label>Troops to Transfer</Label>
+                    <Input 
+                      type="number" 
+                      min={1} 
+                      max={maxTroops}
+                      value={transferTroops}
+                      onChange={(e) => setTransferTroops(Math.min(Math.max(1, parseInt(e.target.value) || 1), maxTroops))}
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      Available: {maxTroops} troops (must leave 1 behind to defend)
+                    </p>
+                  </div>
+                  
+                  <div className="p-3 rounded-lg bg-amber-100 dark:bg-amber-900/30 border border-amber-300 dark:border-amber-700">
+                    <p className="text-sm text-amber-700 dark:text-amber-400">
+                      <span className="font-medium">Cost:</span> 1 Order ({playerCountry?.orders || 0} available)
+                    </p>
+                  </div>
+                </>
+              );
+            })()}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setTransferDialogOpen(false)}>Cancel</Button>
+            {(() => {
+              const sourceTerritory = myTerritories.find(t => t.id === transferSourceId);
+              const maxTroops = sourceTerritory ? Math.max(0, (sourceTerritory.defenseStrength || 0) - 1) : 0;
+              const hasOrder = (playerCountry?.orders || 0) >= 1;
+              
+              return (
+                <Button 
+                  onClick={() => {
+                    if (transferSourceId && transferTargetId) {
+                      createOrderMutation.mutate({
+                        orderType: "transfer",
+                        sourceTerritoryId: transferSourceId,
+                        targetTerritoryId: transferTargetId,
+                        troopsCommitted: transferTroops,
+                      });
+                      setTransferDialogOpen(false);
+                    }
+                  }}
+                  disabled={createOrderMutation.isPending || !transferSourceId || !transferTargetId || maxTroops < 1 || transferTroops < 1 || !hasOrder}
+                  data-testid="btn-confirm-transfer"
+                >
+                  {createOrderMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+                  <ArrowRightCircle className="h-4 w-4 mr-2" />
+                  Transfer Troops
                 </Button>
               );
             })()}

@@ -3416,7 +3416,7 @@ export type InsertTeamTalkComment = z.infer<typeof insertTeamTalkCommentSchema>;
 // =============================================
 
 // War game enums
-export const warGameOrderTypeEnum = pgEnum("war_game_order_type", ["reinforce", "attack", "support"]);
+export const warGameOrderTypeEnum = pgEnum("war_game_order_type", ["reinforce", "attack", "support", "transfer"]);
 export const warGameSeasonStatusEnum = pgEnum("war_game_season_status", ["upcoming", "active", "completed"]);
 
 // War game seasons (quarterly)
