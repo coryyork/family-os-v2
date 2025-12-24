@@ -128,6 +128,7 @@ function sanitizeWithUsers<T extends { user: User }>(items: T[]): (Omit<T, 'user
 
 // Helper function to parse @mentions from content and resolve both user and team mentions
 // Returns an array of unique user IDs that should be notified
+// SECURITY: Only resolves mentions within the specified companyId to prevent cross-tenant leakage
 async function parseMentionsToUserIds(
   content: string, 
   companyId: string,
@@ -145,7 +146,7 @@ async function parseMentionsToUserIds(
   const mentionedTeamIds: string[] = [];
   const mentionedTeamNames: string[] = [];
   
-  // First check for team mentions (teams in the company)
+  // First check for team mentions (teams in the company only - enforced by getTeamsByNames)
   const teams = await storage.getTeamsByNames(mentionedNames, companyId);
   const teamNamesSet = new Set(teams.map(t => t.name.toLowerCase()));
   
@@ -155,8 +156,14 @@ async function parseMentionsToUserIds(
       mentionedTeamNames.push(team.name);
       
       // Get all team members and add them to mentionedUserIds
+      // SECURITY: Filter members to only include those in the same company
       const teamMembers = await storage.getTeamMembers(team.id);
       for (const member of teamMembers) {
+        // Only notify users in the same company (cross-tenant protection)
+        if (member.companyId !== companyId) {
+          continue;
+        }
+        
         if (!mentionedUserIds.includes(member.id)) {
           // If allowedUserIds is provided, only include users in that set
           if (!allowedUserIds || allowedUserIds.has(member.id)) {
@@ -174,6 +181,11 @@ async function parseMentionsToUserIds(
     const mentionedUsers = await storage.getUsersByUsernames(userMentionNames);
     
     for (const user of mentionedUsers) {
+      // SECURITY: Only notify users in the same company
+      if (user.companyId !== companyId) {
+        continue;
+      }
+      
       if (!mentionedUserIds.includes(user.id)) {
         // If allowedUserIds is provided, only include users in that set
         if (!allowedUserIds || allowedUserIds.has(user.id)) {
@@ -18132,8 +18144,9 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
         content: z.string().optional().nullable(),
         videoUrl: z.string().optional().nullable(),
         videoDurationSeconds: z.number().int().optional().nullable(),
-        timestampSeconds: z.number().int().min(0).default(0)
-      }).strict().refine(data => {
+        timestampSeconds: z.number().int().min(0).default(0),
+        mentionedUserIds: z.array(z.string()).optional().default([])
+      }).refine(data => {
         if (data.commentType === "text") {
           return data.content && data.content.trim().length > 0;
         }
@@ -18162,8 +18175,96 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
         timestampSeconds: parseResult.data.timestampSeconds
       });
       
+      // Process mentions for both text and video comments
+      // Track mentioned user IDs to avoid duplicate notifications to creator
+      const allMentionedUserIds: string[] = [];
+      const validatedMentionedUsers: Map<string, User> = new Map(); // Cache for validated users
+      
+      // Get frontend-provided mentions (from UI mention chips)
+      const frontendMentionedUserIds = parseResult.data.mentionedUserIds || [];
+      
+      // For text comments, also parse @mentions from the content
+      let parsedMentionedUserIds: string[] = [];
+      let mentionedTeamNames: string[] = [];
+      
+      if (parseResult.data.commentType === "text" && parseResult.data.content) {
+        const parsed = await parseMentionsToUserIds(
+          parseResult.data.content,
+          user.companyId
+        );
+        parsedMentionedUserIds = parsed.mentionedUserIds;
+        mentionedTeamNames = parsed.mentionedTeamNames;
+        
+        if (mentionedTeamNames.length > 0) {
+          console.log(`📢 Team mentions resolved in Team Talk comment: ${mentionedTeamNames.join(', ')}`);
+        }
+      }
+      
+      // Merge frontend mentions with parsed mentions (deduplicated)
+      const combinedMentions = [...new Set([...frontendMentionedUserIds, ...parsedMentionedUserIds])];
+      
+      // SECURITY: Filter to only include users in the same company
+      for (const mentionedId of combinedMentions) {
+        const mentionedUser = await storage.getUser(mentionedId);
+        if (mentionedUser && mentionedUser.companyId === user.companyId) {
+          if (!allMentionedUserIds.includes(mentionedId)) {
+            allMentionedUserIds.push(mentionedId);
+            validatedMentionedUsers.set(mentionedId, mentionedUser); // Cache for later use
+          }
+        }
+      }
+      
+      // Send notifications to mentioned users (works for both text and video comments)
+      for (const mentionedUserId of allMentionedUserIds) {
+        if (mentionedUserId !== user.id) { // Don't notify self
+          try {
+            // Create in-app notification
+            await storage.createNotification({
+              userId: mentionedUserId,
+              type: "team_talk_mention",
+              title: "You were mentioned in a Team Talk comment",
+              message: `${user.name} mentioned you in a comment on "${recording.title}"`,
+              relatedEntityId: id,
+              relatedEntityType: "team_talk_recording",
+              metadata: {
+                recordingId: id,
+                commentId: comment.id,
+                commenterId: user.id
+              }
+            });
+            
+            // Use cached user data for email notification
+            const mentionedUser = validatedMentionedUsers.get(mentionedUserId);
+            if (mentionedUser?.email && mentionedUser.emailNotificationsEnabled) {
+              const baseUrl = process.env.REPLIT_DEV_DOMAIN 
+                ? `https://${process.env.REPLIT_DEV_DOMAIN}` 
+                : process.env.REPLIT_DOMAINS?.split(',')[0] 
+                  ? `https://${process.env.REPLIT_DOMAINS.split(',')[0]}`
+                  : 'https://dayzero.team';
+              const videoUrl = `${baseUrl}/team-talk`;
+              
+              await sendTeamTalkCommentEmail({
+                recipientEmail: mentionedUser.email,
+                recipientName: mentionedUser.name,
+                commenterName: user.name,
+                videoTitle: recording.title,
+                commentContent: parseResult.data.commentType === 'text' 
+                  ? (parseResult.data.content || 'Video response') 
+                  : 'Video response',
+                timestampFormatted: `${Math.floor((parseResult.data.timestampSeconds || 0) / 60)}:${((parseResult.data.timestampSeconds || 0) % 60).toString().padStart(2, '0')}`,
+                videoUrl
+              });
+            }
+          } catch (mentionError) {
+            console.error("Error sending Team Talk mention notification:", mentionError);
+          }
+        }
+      }
+      
       // Notify the video creator when someone comments (unless they commented on their own video)
-      if (recording.createdById && recording.createdById !== user.id) {
+      // Skip if creator was already notified via mention to avoid duplicate notifications
+      const creatorWasMentioned = recording.createdById && allMentionedUserIds.includes(recording.createdById);
+      if (recording.createdById && recording.createdById !== user.id && !creatorWasMentioned) {
         // Format timestamp for display (MM:SS)
         const timestampSeconds = parseResult.data.timestampSeconds || 0;
         const minutes = Math.floor(timestampSeconds / 60);
