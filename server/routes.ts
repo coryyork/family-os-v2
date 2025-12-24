@@ -14,7 +14,7 @@ import { z } from "zod";
 import { scrypt, randomBytes, timingSafeEqual, createHmac } from "crypto";
 import { promisify } from "util";
 import * as QRCode from "qrcode";
-import { sendInvitationEmail, sendRingChallengeEmail, sendTeamAddedEmail, sendGoalVisitorActionEmail, sendBadgeNotificationEmail } from "./email";
+import { sendInvitationEmail, sendRingChallengeEmail, sendTeamAddedEmail, sendGoalVisitorActionEmail, sendBadgeNotificationEmail, sendTeamTalkCommentEmail } from "./email";
 import { notifyFollowers } from "./follower-notifications";
 import { milestoneReminderScheduler } from "./milestone-reminder-scheduler";
 import { metricReminderScheduler } from "./metric-reminder-scheduler";
@@ -17993,6 +17993,64 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
         videoDurationSeconds: parseResult.data.videoDurationSeconds ?? null,
         timestampSeconds: parseResult.data.timestampSeconds
       });
+      
+      // Notify the video creator when someone comments (unless they commented on their own video)
+      if (recording.createdById && recording.createdById !== user.id) {
+        // Format timestamp for display (MM:SS)
+        const timestampSeconds = parseResult.data.timestampSeconds || 0;
+        const minutes = Math.floor(timestampSeconds / 60);
+        const seconds = timestampSeconds % 60;
+        const timestampFormatted = `${minutes}:${seconds.toString().padStart(2, '0')}`;
+        
+        // Get video creator info for email
+        const videoCreator = await storage.getUser(recording.createdById);
+        
+        // Create in-app notification
+        try {
+          await storage.createNotification({
+            userId: recording.createdById,
+            type: "team_talk_comment",
+            title: "New comment on your Team Talk video",
+            message: `${user.name} commented on your video "${recording.title}"`,
+            relatedEntityId: id,
+            relatedEntityType: "team_talk_recording",
+            metadata: { 
+              recordingId: id, 
+              commentId: comment.id,
+              commenterId: user.id,
+              timestampSeconds: timestampSeconds
+            }
+          });
+        } catch (notificationError) {
+          console.error("Error creating Team Talk comment notification:", notificationError);
+        }
+        
+        // Send email notification
+        if (videoCreator?.email) {
+          try {
+            const baseUrl = process.env.REPLIT_DEV_DOMAIN 
+              ? `https://${process.env.REPLIT_DEV_DOMAIN}` 
+              : process.env.REPLIT_DOMAINS?.split(',')[0] 
+                ? `https://${process.env.REPLIT_DOMAINS.split(',')[0]}`
+                : 'https://dayzero.team';
+            const videoUrl = `${baseUrl}/team-talk`;
+            
+            await sendTeamTalkCommentEmail({
+              recipientEmail: videoCreator.email,
+              recipientName: videoCreator.name,
+              commenterName: user.name,
+              videoTitle: recording.title,
+              commentContent: parseResult.data.commentType === 'text' 
+                ? (parseResult.data.content || 'Video comment') 
+                : 'Video response',
+              timestampFormatted,
+              videoUrl
+            });
+          } catch (emailError) {
+            console.error("Error sending Team Talk comment email:", emailError);
+          }
+        }
+      }
       
       res.json(comment);
     } catch (error) {

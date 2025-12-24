@@ -1164,3 +1164,82 @@ Keep up the great work! Your achievements are being recognized.`;
     text: textContent,
   });
 }
+
+interface TeamTalkCommentNotificationParams {
+  recipientEmail: string;
+  recipientName: string;
+  commenterName: string;
+  videoTitle: string;
+  commentContent: string;
+  timestampFormatted: string;
+  videoUrl: string;
+}
+
+export async function sendTeamTalkCommentEmail(params: TeamTalkCommentNotificationParams): Promise<boolean> {
+  const { recipientEmail, recipientName, commenterName, videoTitle, commentContent, timestampFormatted, videoUrl } = params;
+  
+  const subject = `${commenterName} commented on your Team Talk video`;
+  
+  const htmlContent = `
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    </head>
+    <body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background-color: #f9fafb;">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width: 600px; margin: 0 auto; background-color: #ffffff;">
+        <tr>
+          <td style="padding: 32px 24px;">
+            <p style="margin: 0 0 16px 0; font-size: 16px; line-height: 24px; color: #374151;">Hi ${recipientName},</p>
+            
+            <p style="margin: 0 0 24px 0; font-size: 16px; line-height: 24px; color: #374151;">
+              <strong>${commenterName}</strong> left a comment on your Team Talk video <strong>"${videoTitle}"</strong> at timestamp <strong>${timestampFormatted}</strong>:
+            </p>
+            
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin: 0 0 24px 0;">
+              <tr>
+                <td style="padding: 16px 20px; background-color: #f3f4f6; border-left: 4px solid #3b82f6; border-radius: 0 8px 8px 0;">
+                  <p style="margin: 0; font-size: 15px; line-height: 22px; color: #374151; font-style: italic;">"${commentContent}"</p>
+                </td>
+              </tr>
+            </table>
+            
+            <table role="presentation" cellspacing="0" cellpadding="0" style="margin: 0 0 24px 0;">
+              <tr>
+                <td style="background-color: #3b82f6; border-radius: 6px;">
+                  <a href="${videoUrl}" style="display: inline-block; padding: 14px 28px; font-size: 16px; font-weight: 600; color: #ffffff; text-decoration: none;">View Video & Reply</a>
+                </td>
+              </tr>
+            </table>
+            
+            <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 24px 0;">
+            
+            <p style="margin: 0; font-size: 12px; line-height: 18px; color: #9ca3af;">
+              You received this email because someone commented on your Team Talk video. Team Talk helps you stay connected with your team through video updates.
+            </p>
+          </td>
+        </tr>
+      </table>
+    </body>
+    </html>
+  `;
+  
+  const textContent = `Hi ${recipientName},
+
+${commenterName} left a comment on your Team Talk video "${videoTitle}" at timestamp ${timestampFormatted}:
+
+"${commentContent}"
+
+View the video and reply: ${videoUrl}
+
+---
+You received this email because someone commented on your Team Talk video.`;
+
+  return sendEmail({
+    to: recipientEmail,
+    subject,
+    html: htmlContent,
+    text: textContent,
+  });
+}
