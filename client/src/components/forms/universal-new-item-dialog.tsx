@@ -1,4 +1,4 @@
-import { useState, useEffect, memo } from "react";
+import { useState, useEffect, memo, useRef } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -119,6 +119,8 @@ const UniversalNewItemDialog = memo(({
   const [selectedTeams, setSelectedTeams] = useState<string[]>([]);
   const [selectedTime, setSelectedTime] = useState({ hours: "5", minutes: "00", period: "PM" });
   const [makeRecurring, setMakeRecurring] = useState(false);
+  const titleInputRef = useRef<HTMLInputElement>(null);
+  const [dialogOpenedAt, setDialogOpenedAt] = useState<Date | null>(null);
   
   // Recurring configuration state
   const [recurringType, setRecurringType] = useState<"minute" | "hour" | "day" | "week" | "month" | "quarter" | "year">("day");
@@ -135,10 +137,15 @@ const UniversalNewItemDialog = memo(({
 
   // Form setup based on current type
   const getDefaultValues = (): FormDataMap[ItemType] => {
+    // Get default team: use selectedTeamId if provided, otherwise use first available team
+    const defaultTeamId = selectedTeamId || (teams.length > 0 ? teams[0].id : "");
+    // Use the time the dialog was opened as default due date
+    const defaultDueDate = dialogOpenedAt || new Date();
+    
     const commonDefaults = {
       title: "",
       description: "",
-      teamId: selectedTeamId || "",
+      teamId: defaultTeamId,
     };
 
     switch (itemType) {
@@ -149,7 +156,7 @@ const UniversalNewItemDialog = memo(({
           createdBy: user?.id || "",
           priority: "3",
           status: "not_started",
-          dueDate: null,
+          dueDate: defaultDueDate,
         } as TodoFormData;
       case "issue":
         return {
@@ -159,14 +166,14 @@ const UniversalNewItemDialog = memo(({
           createdBy: user?.id || "",
           priority: "3",
           status: "open",
-          dueDate: null,
+          dueDate: defaultDueDate,
           issueType: "short_term",
         } as IssueFormData;
       case "headline":
         return {
           title: "",
           description: "",
-          teamIds: selectedTeamId ? [selectedTeamId] : [],
+          teamIds: selectedTeamId ? [selectedTeamId] : (teams.length > 0 ? [teams[0].id] : []),
           createdBy: user?.id || "",
           status: "active",
         } as HeadlineFormData;
@@ -174,11 +181,11 @@ const UniversalNewItemDialog = memo(({
         return {
           title: "",
           description: "",
-          teamIds: selectedTeamId ? [selectedTeamId] : [],
+          teamIds: selectedTeamId ? [selectedTeamId] : (teams.length > 0 ? [teams[0].id] : []),
           assigneeId: defaultAssigneeId || user?.id || "",
           status: "on_track",
           priority: "personal",
-          dueDate: null,
+          dueDate: defaultDueDate,
         } as GoalFormData;
     }
   };
@@ -209,17 +216,31 @@ const UniversalNewItemDialog = memo(({
   // Reset form when type changes or dialog opens/closes
   useEffect(() => {
     if (isOpen) {
+      // Capture the time when dialog is opened for default due date
+      const openTime = new Date();
+      setDialogOpenedAt(openTime);
       setItemType(defaultType);
-      form.reset(getDefaultValues());
       // Only pre-select team if it's not the "ALL" option
       if ((itemType === "headline" || itemType === "goal") && selectedTeamId && selectedTeamId !== "ALL") {
         setSelectedTeams([selectedTeamId]);
       }
+      // Focus the title input after a short delay to ensure the dialog is rendered
+      setTimeout(() => {
+        titleInputRef.current?.focus();
+      }, 100);
     } else {
       form.reset();
       setSelectedTeams([]);
+      setDialogOpenedAt(null);
     }
   }, [isOpen, defaultType, selectedTeamId]);
+
+  // Update form defaults when teams are loaded, but only if form hasn't been touched
+  useEffect(() => {
+    if (isOpen && teams.length > 0 && dialogOpenedAt && !form.formState.isDirty) {
+      form.reset(getDefaultValues());
+    }
+  }, [teams, dialogOpenedAt, isOpen]);
 
   useEffect(() => {
     form.reset(getDefaultValues());
@@ -476,7 +497,10 @@ const UniversalNewItemDialog = memo(({
   return (
     <>
     <Dialog open={isOpen} onOpenChange={handleClose}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto" data-testid="dialog-universal-new-item">
+      <DialogContent 
+        className="max-w-2xl max-h-[90vh] overflow-y-auto transition-all duration-300 ease-out data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:slide-out-to-bottom-4 data-[state=open]:slide-in-from-bottom-4" 
+        data-testid="dialog-universal-new-item"
+      >
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             {getTypeIcon(itemType)}
@@ -490,48 +514,10 @@ const UniversalNewItemDialog = memo(({
         </DialogHeader>
 
         <div className="space-y-4">
-          {/* Type Selector */}
-          <div>
-            <label className="text-sm font-medium text-foreground mb-2 block">
-              Item Type
-            </label>
-            <Select value={itemType} onValueChange={(value) => setItemType(value as ItemType)} data-testid="select-item-type">
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="todo" data-testid="option-todo">
-                  <div className="flex items-center gap-2">
-                    <CheckCircle className="h-4 w-4 text-green-600" />
-                    Todo
-                  </div>
-                </SelectItem>
-                <SelectItem value="issue" data-testid="option-issue">
-                  <div className="flex items-center gap-2">
-                    <Bug className="h-4 w-4 text-red-600" />
-                    Issue
-                  </div>
-                </SelectItem>
-                <SelectItem value="headline" data-testid="option-headline">
-                  <div className="flex items-center gap-2">
-                    <AlertCircle className="h-4 w-4 text-blue-600" />
-                    Headline
-                  </div>
-                </SelectItem>
-                <SelectItem value="goal" data-testid="option-goal">
-                  <div className="flex items-center gap-2">
-                    <Target className="h-4 w-4 text-purple-600" />
-                    Goal
-                  </div>
-                </SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-
           {/* Form */}
           <Form {...form}>
             <form onSubmit={form.handleSubmit(handleSubmit)} className="space-y-4">
-              {/* Common Fields */}
+              {/* Title Field - First for immediate typing */}
               <FormField
                 control={form.control}
                 name="title"
@@ -543,12 +529,54 @@ const UniversalNewItemDialog = memo(({
                         placeholder={`Enter ${itemType} title...`}
                         data-testid="input-title"
                         {...field}
+                        ref={(el) => {
+                          field.ref(el);
+                          titleInputRef.current = el;
+                        }}
                       />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
                 )}
               />
+
+              {/* Type Selector - Second field */}
+              <div>
+                <label className="text-sm font-medium text-foreground mb-2 block">
+                  Item Type
+                </label>
+                <Select value={itemType} onValueChange={(value) => setItemType(value as ItemType)} data-testid="select-item-type">
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="todo" data-testid="option-todo">
+                      <div className="flex items-center gap-2">
+                        <CheckCircle className="h-4 w-4 text-green-600" />
+                        Todo
+                      </div>
+                    </SelectItem>
+                    <SelectItem value="issue" data-testid="option-issue">
+                      <div className="flex items-center gap-2">
+                        <Bug className="h-4 w-4 text-red-600" />
+                        Issue
+                      </div>
+                    </SelectItem>
+                    <SelectItem value="headline" data-testid="option-headline">
+                      <div className="flex items-center gap-2">
+                        <AlertCircle className="h-4 w-4 text-blue-600" />
+                        Headline
+                      </div>
+                    </SelectItem>
+                    <SelectItem value="goal" data-testid="option-goal">
+                      <div className="flex items-center gap-2">
+                        <Target className="h-4 w-4 text-purple-600" />
+                        Goal
+                      </div>
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
 
               <FormField
                 control={form.control}
