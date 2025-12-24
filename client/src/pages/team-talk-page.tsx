@@ -1126,20 +1126,20 @@ function VideoPlayerModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[1200px] h-[90vh] p-0" data-testid="dialog-video-player">
-        <div className="flex h-full">
-          <div className="flex-1 flex flex-col bg-black">
-            <DialogHeader className="p-4 bg-background">
+      <DialogContent className="max-w-[95vw] sm:max-w-[1200px] h-[95vh] sm:h-[90vh] p-0" data-testid="dialog-video-player">
+        <div className="flex flex-col md:flex-row h-full overflow-hidden">
+          <div className="flex-1 flex flex-col bg-black min-h-0">
+            <DialogHeader className="p-2 sm:p-4 bg-background shrink-0">
               <DialogTitle className="flex items-center gap-2">
-                <Avatar className="h-8 w-8">
+                <Avatar className="h-6 w-6 sm:h-8 sm:w-8">
                   <AvatarImage src={recording.creator.profilePhotoPath || undefined} />
-                  <AvatarFallback>
+                  <AvatarFallback className="text-xs sm:text-sm">
                     {recording.creator.name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2)}
                   </AvatarFallback>
                 </Avatar>
-                <div>
-                  <span>{recording.title}</span>
-                  <span className="text-sm font-normal text-muted-foreground ml-2">
+                <div className="min-w-0 flex-1">
+                  <span className="text-sm sm:text-base truncate block">{recording.title}</span>
+                  <span className="text-xs sm:text-sm font-normal text-muted-foreground">
                     by {recording.creator.name}
                   </span>
                 </div>
@@ -1172,8 +1172,8 @@ function VideoPlayerModal({
                     </div>
                   )}
                   
-                  <div className="absolute bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-black/80 to-transparent">
-                    <div className="text-white text-sm mb-2">
+                  <div className="absolute bottom-0 left-0 right-0 p-2 sm:p-4 bg-gradient-to-t from-black/80 to-transparent">
+                    <div className="text-white text-xs sm:text-sm mb-1 sm:mb-2">
                       {formatDuration(Math.floor(currentTime))} / {formatDuration(Math.floor(duration))}
                     </div>
                     <div 
@@ -1188,7 +1188,7 @@ function VideoPlayerModal({
                       {comments.map(comment => (
                         <div 
                           key={comment.id}
-                          className="absolute top-1/2 -translate-y-1/2 w-3 h-3 bg-yellow-400 rounded-full cursor-pointer hover:scale-125 transition-transform"
+                          className="absolute top-1/2 -translate-y-1/2 w-2 h-2 sm:w-3 sm:h-3 bg-yellow-400 rounded-full cursor-pointer hover:scale-125 transition-transform"
                           style={{ left: `${duration > 0 ? (comment.timestampSeconds / duration) * 100 : 0}%` }}
                           onClick={(e) => { e.stopPropagation(); jumpToTimestamp(comment.timestampSeconds); }}
                           title={`Comment at ${formatDuration(comment.timestampSeconds)}`}
@@ -1196,8 +1196,8 @@ function VideoPlayerModal({
                         />
                       ))}
                     </div>
-                    <p className="text-white/70 text-xs mt-2">
-                      Click video to pause and leave a comment
+                    <p className="text-white/70 text-[10px] sm:text-xs mt-1 sm:mt-2">
+                      Tap video to pause and comment
                     </p>
                   </div>
                 </div>
@@ -1209,7 +1209,7 @@ function VideoPlayerModal({
             </div>
             
             {showCommentDialog && (
-              <div className="absolute bottom-20 right-4 bg-background rounded-lg shadow-xl p-4 w-80 border" data-testid="comment-dialog">
+              <div className="absolute bottom-16 sm:bottom-20 left-2 right-2 sm:left-auto sm:right-4 bg-background rounded-lg shadow-xl p-3 sm:p-4 sm:w-80 border z-10" data-testid="comment-dialog">
                 <div className="flex items-center justify-between mb-3">
                   <div className="flex gap-1">
                     <Button
@@ -1312,10 +1312,10 @@ function VideoPlayerModal({
             )}
           </div>
           
-          <div className="w-80 border-l bg-background flex flex-col">
-            <Tabs defaultValue="conversation" className="flex-1 flex flex-col">
-              <TabsList className="w-full justify-start px-4 py-2 border-b rounded-none">
-                <TabsTrigger value="conversation">Conversation</TabsTrigger>
+          <div className="w-full md:w-80 border-t md:border-t-0 md:border-l bg-background flex flex-col max-h-[40vh] md:max-h-none shrink-0 md:shrink">
+            <Tabs defaultValue="conversation" className="flex-1 flex flex-col min-h-0">
+              <TabsList className="w-full justify-start px-2 sm:px-4 py-2 border-b rounded-none shrink-0">
+                <TabsTrigger value="conversation" className="text-sm">Conversation</TabsTrigger>
               </TabsList>
               
               <TabsContent value="conversation" className="flex-1 m-0">
