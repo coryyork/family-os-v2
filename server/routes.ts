@@ -126,6 +126,66 @@ function sanitizeWithUsers<T extends { user: User }>(items: T[]): (Omit<T, 'user
   return items.map(sanitizeWithUser);
 }
 
+// Helper function to parse @mentions from content and resolve both user and team mentions
+// Returns an array of unique user IDs that should be notified
+async function parseMentionsToUserIds(
+  content: string, 
+  companyId: string,
+  allowedUserIds?: Set<string> // Optional set to filter which users can be mentioned
+): Promise<{ mentionedUserIds: string[]; mentionedTeamIds: string[]; mentionedTeamNames: string[] }> {
+  const mentionPattern = /@([a-zA-Z0-9._@\s-]+?)(?=\s|$|[,.!?;:]|@)/g;
+  const matches = content.match(mentionPattern) || [];
+  const mentionedNames = matches.map((m: string) => m.substring(1).trim());
+  
+  if (mentionedNames.length === 0) {
+    return { mentionedUserIds: [], mentionedTeamIds: [], mentionedTeamNames: [] };
+  }
+  
+  const mentionedUserIds: string[] = [];
+  const mentionedTeamIds: string[] = [];
+  const mentionedTeamNames: string[] = [];
+  
+  // First check for team mentions (teams in the company)
+  const teams = await storage.getTeamsByNames(mentionedNames, companyId);
+  const teamNamesSet = new Set(teams.map(t => t.name.toLowerCase()));
+  
+  for (const team of teams) {
+    if (!mentionedTeamIds.includes(team.id)) {
+      mentionedTeamIds.push(team.id);
+      mentionedTeamNames.push(team.name);
+      
+      // Get all team members and add them to mentionedUserIds
+      const teamMembers = await storage.getTeamMembers(team.id);
+      for (const member of teamMembers) {
+        if (!mentionedUserIds.includes(member.id)) {
+          // If allowedUserIds is provided, only include users in that set
+          if (!allowedUserIds || allowedUserIds.has(member.id)) {
+            mentionedUserIds.push(member.id);
+          }
+        }
+      }
+    }
+  }
+  
+  // Filter out names that matched teams, then check for user mentions
+  const userMentionNames = mentionedNames.filter(name => !teamNamesSet.has(name.toLowerCase()));
+  
+  if (userMentionNames.length > 0) {
+    const mentionedUsers = await storage.getUsersByUsernames(userMentionNames);
+    
+    for (const user of mentionedUsers) {
+      if (!mentionedUserIds.includes(user.id)) {
+        // If allowedUserIds is provided, only include users in that set
+        if (!allowedUserIds || allowedUserIds.has(user.id)) {
+          mentionedUserIds.push(user.id);
+        }
+      }
+    }
+  }
+  
+  return { mentionedUserIds, mentionedTeamIds, mentionedTeamNames };
+}
+
 export function registerRoutes(app: Express): Server {
   // Configure multer for handling multipart/form-data from SendGrid
   const upload = multer({ 

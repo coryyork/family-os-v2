@@ -151,6 +151,7 @@ export interface IStorage {
   removeTeamMember(teamId: string, userId: string): Promise<void>;
   getTeamMembers(teamId: string): Promise<User[]>;
   getAllTeamMembers(userId: string): Promise<User[]>;
+  getTeamsByNames(names: string[], companyId: string): Promise<Team[]>;
   updateTeamQRCode(teamId: string, qrCode: string): Promise<Team>;
   updateTeam(teamId: string, updates: Partial<Team>): Promise<Team>;
   deleteTeam(teamId: string): Promise<void>;
@@ -1274,6 +1275,20 @@ export class DatabaseStorage implements IStorage {
     });
     
     return Array.from(uniqueUsers.values());
+  }
+
+  async getTeamsByNames(names: string[], companyId: string): Promise<Team[]> {
+    if (names.length === 0) return [];
+    
+    const lowerNames = names.map(n => n.toLowerCase());
+    const allTeams = await db
+      .select()
+      .from(teams)
+      .where(eq(teams.companyId, companyId));
+    
+    return allTeams.filter(team => 
+      lowerNames.includes(team.name.toLowerCase())
+    );
   }
 
   async updateTeamQRCode(teamId: string, qrCode: string): Promise<Team> {
