@@ -17880,24 +17880,42 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
         return res.status(404).json({ error: "Video not available" });
       }
       
-      // Extract the object path from the full URL
-      const { ObjectStorageService, ObjectNotFoundError } = await import('./objectStorage');
-      const objectStorageService = new ObjectStorageService();
-      
-      // Parse the object path from the full GCS URL
+      // Parse the GCS URL to get bucket name and object path
       // URL format: https://storage.googleapis.com/bucket-name/path/to/file
       const urlParts = new URL(recording.fileUrl);
-      const pathParts = urlParts.pathname.split('/');
-      // Remove empty first element and bucket name, keep the rest as object path
-      const objectPath = '/' + pathParts.slice(2).join('/');
-      
-      const objectFile = await objectStorageService.getObjectEntityFile(objectPath);
-      objectStorageService.downloadObject(objectFile, res);
-    } catch (error) {
-      const { ObjectNotFoundError } = await import('./objectStorage');
-      if (error instanceof ObjectNotFoundError) {
-        return res.status(404).json({ error: "Video file not found" });
+      const pathParts = urlParts.pathname.split('/').filter(p => p);
+      if (pathParts.length < 2) {
+        return res.status(404).json({ error: "Invalid video URL format" });
       }
+      
+      const bucketName = pathParts[0];
+      const objectName = pathParts.slice(1).join('/');
+      
+      // Use the storage client directly to stream the file
+      const { Storage } = await import('@google-cloud/storage');
+      const storageClient = new Storage();
+      const bucket = storageClient.bucket(bucketName);
+      const file = bucket.file(objectName);
+      
+      const [exists] = await file.exists();
+      if (!exists) {
+        return res.status(404).json({ error: "Video file not found in storage" });
+      }
+      
+      // Set appropriate headers for video streaming
+      res.setHeader('Content-Type', 'video/webm');
+      res.setHeader('Cache-Control', 'private, max-age=3600');
+      
+      // Stream the file to the response
+      const readStream = file.createReadStream();
+      readStream.on('error', (err) => {
+        console.error("Error streaming video:", err);
+        if (!res.headersSent) {
+          res.status(500).json({ error: "Error streaming video" });
+        }
+      });
+      readStream.pipe(res);
+    } catch (error) {
       console.error("Error serving Team Talk video:", error);
       next(error);
     }

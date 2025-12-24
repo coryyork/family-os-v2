@@ -102,6 +102,12 @@ const formatDuration = (seconds: number | null, status?: string) => {
   return `${minutes}:${remainingSeconds.toString().padStart(2, '0')}`;
 };
 
+const formatPlaybackTime = (seconds: number) => {
+  const mins = Math.floor(seconds / 60);
+  const secs = Math.floor(seconds % 60);
+  return `${mins}:${secs.toString().padStart(2, '0')}`;
+};
+
 const formatFileSize = (bytes: number | null) => {
   if (!bytes) return "";
   if (bytes < 1024) return `${bytes} B`;
@@ -1174,7 +1180,7 @@ function VideoPlayerModal({
                   
                   <div className="absolute bottom-0 left-0 right-0 p-2 sm:p-4 bg-gradient-to-t from-black/80 to-transparent">
                     <div className="text-white text-xs sm:text-sm mb-1 sm:mb-2">
-                      {formatDuration(Math.floor(currentTime))} / {formatDuration(Math.floor(duration))}
+                      {formatPlaybackTime(currentTime)} / {formatPlaybackTime(duration)}
                     </div>
                     <div 
                       className="h-2 bg-white/30 rounded-full cursor-pointer relative"
