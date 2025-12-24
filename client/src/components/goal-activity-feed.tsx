@@ -13,7 +13,8 @@ import {
   Edit,
   AtSign,
   Send,
-  RotateCcw
+  RotateCcw,
+  Users
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -31,7 +32,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem } from "@/components/ui/command";
-import type { GoalComment, User } from "@shared/schema";
+import type { GoalComment, User, Team } from "@shared/schema";
 
 interface GoalActivity {
   id: string;
@@ -92,6 +93,12 @@ export default function GoalActivityFeed({ goalId }: GoalActivityFeedProps) {
     refetchOnWindowFocus: false,
     refetchOnMount: false,
     staleTime: 5 * 60 * 1000, // 5 minutes - OK to cache user list longer
+  });
+
+  // Fetch company teams for team mentions
+  const { data: companyTeams = [] } = useQuery<Team[]>({
+    queryKey: ['/api/teams'],
+    enabled: !!user?.companyId,
   });
 
   // Create comment mutation (reusing existing endpoint)
@@ -265,6 +272,15 @@ export default function GoalActivityFeed({ goalId }: GoalActivityFeedProps) {
     u.name.toLowerCase().includes(mentionSearch.toLowerCase())
   );
 
+  // Filter teams for mention suggestions (exclude personal spaces)
+  const filteredTeams = companyTeams.filter((t: Team) => 
+    !t.isPersonalSpace &&
+    t.name.toLowerCase().includes(mentionSearch.toLowerCase())
+  );
+
+  // Check if we have any suggestions to show
+  const hasSuggestions = filteredUsers.length > 0 || filteredTeams.length > 0;
+
   return (
     <div className="space-y-4">
       {/* Add Comment Section */}
@@ -291,33 +307,62 @@ export default function GoalActivityFeed({ goalId }: GoalActivityFeedProps) {
           </Button>
 
           {/* Mentions Popover */}
-          {showMentions && filteredUsers.length > 0 && (
+          {showMentions && hasSuggestions && (
             <div className="absolute left-0 right-0 top-full mt-1 z-[9999]">
               <Card className="shadow-xl border bg-background">
                 <CardContent className="p-0">
-                  <ScrollArea className="max-h-48">
-                    {filteredUsers.slice(0, 5).map((user: any) => (
-                      <div
-                        key={user.id}
-                        className="flex items-center gap-2 p-2 hover:bg-muted cursor-pointer"
-                        onClick={() => handleMentionSelect(user.id, user.username)}
-                      >
-                        <Avatar className="h-6 w-6">
-                          <AvatarImage src={`/api/avatar/${user.id}`} alt={user.name} />
-                          <AvatarFallback className="text-xs">
-                            {user.name.substring(0, 2).toUpperCase()}
-                          </AvatarFallback>
-                        </Avatar>
-                        <div className="flex-1 min-w-0">
-                          <div className="text-sm font-medium text-foreground truncate">
-                            {user.name}
+                  <ScrollArea className="max-h-64">
+                    {filteredTeams.length > 0 && (
+                      <div>
+                        <div className="px-2 py-1 text-xs font-medium text-muted-foreground bg-muted/50">Teams</div>
+                        {filteredTeams.slice(0, 3).map((team: Team) => (
+                          <div
+                            key={`team-${team.id}`}
+                            className="flex items-center gap-2 p-2 hover:bg-muted cursor-pointer"
+                            onClick={() => handleMentionSelect(team.id, team.name)}
+                          >
+                            <div className="h-6 w-6 bg-primary/10 rounded-full flex items-center justify-center">
+                              <Users className="h-3.5 w-3.5 text-primary" />
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <div className="text-sm font-medium text-foreground truncate">
+                                {team.name}
+                              </div>
+                              <div className="text-xs text-muted-foreground truncate">
+                                Notify all team members
+                              </div>
+                            </div>
                           </div>
-                          <div className="text-xs text-muted-foreground truncate">
-                            @{user.username}
-                          </div>
-                        </div>
+                        ))}
                       </div>
-                    ))}
+                    )}
+                    {filteredUsers.length > 0 && (
+                      <div>
+                        <div className="px-2 py-1 text-xs font-medium text-muted-foreground bg-muted/50">Users</div>
+                        {filteredUsers.slice(0, 5).map((user: any) => (
+                          <div
+                            key={`user-${user.id}`}
+                            className="flex items-center gap-2 p-2 hover:bg-muted cursor-pointer"
+                            onClick={() => handleMentionSelect(user.id, user.username)}
+                          >
+                            <Avatar className="h-6 w-6">
+                              <AvatarImage src={`/api/avatar/${user.id}`} alt={user.name} />
+                              <AvatarFallback className="text-xs">
+                                {user.name.substring(0, 2).toUpperCase()}
+                              </AvatarFallback>
+                            </Avatar>
+                            <div className="flex-1 min-w-0">
+                              <div className="text-sm font-medium text-foreground truncate">
+                                {user.name}
+                              </div>
+                              <div className="text-xs text-muted-foreground truncate">
+                                @{user.username}
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </ScrollArea>
                 </CardContent>
               </Card>

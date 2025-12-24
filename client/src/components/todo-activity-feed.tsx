@@ -12,7 +12,8 @@ import {
   Edit,
   AtSign,
   Send,
-  RotateCcw
+  RotateCcw,
+  Users
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -30,7 +31,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem } from "@/components/ui/command";
-import type { TodoActivity, TodoComment, User } from "@shared/schema";
+import type { TodoActivity, TodoComment, User, Team } from "@shared/schema";
 
 interface TodoActivityFeedProps {
   todoId: string;
@@ -61,6 +62,12 @@ export default function TodoActivityFeed({ todoId }: TodoActivityFeedProps) {
   // Fetch company users for mentions
   const { data: companyUsers = [] } = useQuery<User[]>({
     queryKey: [`/api/companies/${user?.companyId}/users`],
+    enabled: !!user?.companyId,
+  });
+
+  // Fetch company teams for team mentions
+  const { data: companyTeams = [] } = useQuery<Team[]>({
+    queryKey: ['/api/teams'],
     enabled: !!user?.companyId,
   });
 
@@ -286,6 +293,15 @@ export default function TodoActivityFeed({ todoId }: TodoActivityFeedProps) {
      u.username.toLowerCase().includes(mentionSearch.toLowerCase()))
   );
 
+  // Filter teams for mention suggestions (exclude personal spaces)
+  const filteredTeams = companyTeams.filter((t: Team) => 
+    !t.isPersonalSpace &&
+    t.name.toLowerCase().includes(mentionSearch.toLowerCase())
+  );
+
+  // Check if we have any suggestions to show
+  const hasSuggestions = filteredUsers.length > 0 || filteredTeams.length > 0;
+
   return (
     <Card className="h-full flex flex-col">
       <CardHeader>
@@ -369,32 +385,53 @@ export default function TodoActivityFeed({ todoId }: TodoActivityFeedProps) {
             </Button>
             
             {/* Mention suggestions popover */}
-            {showMentions && filteredUsers.length > 0 && (
-              <div className="absolute bottom-full mb-2 w-full max-h-48 overflow-auto bg-background border rounded-md shadow-lg z-50">
+            {showMentions && hasSuggestions && (
+              <div className="absolute bottom-full mb-2 w-full max-h-64 overflow-auto bg-background border rounded-md shadow-lg z-50">
                 <Command>
                   <CommandInput 
-                    placeholder="Search users..." 
+                    placeholder="Search users or teams..." 
                     value={mentionSearch}
                     onValueChange={setMentionSearch}
                   />
-                  <CommandEmpty>No users found.</CommandEmpty>
-                  <CommandGroup>
-                    {filteredUsers.map((u: any) => (
-                      <CommandItem
-                        key={u.id}
-                        onSelect={() => handleMentionSelect(u.id, u.name)}
-                        className="cursor-pointer"
-                      >
-                        <Avatar className="h-6 w-6 mr-2">
-                          <AvatarImage src={u.profilePhotoPath} />
-                          <AvatarFallback>{u.name?.charAt(0) || 'U'}</AvatarFallback>
-                        </Avatar>
-                        <div className="flex flex-col">
-                          <span className="text-sm font-medium">{u.name}</span>
-                        </div>
-                      </CommandItem>
-                    ))}
-                  </CommandGroup>
+                  <CommandEmpty>No users or teams found.</CommandEmpty>
+                  {filteredTeams.length > 0 && (
+                    <CommandGroup heading="Teams">
+                      {filteredTeams.map((team: Team) => (
+                        <CommandItem
+                          key={`team-${team.id}`}
+                          onSelect={() => handleMentionSelect(team.id, team.name)}
+                          className="cursor-pointer"
+                        >
+                          <div className="h-6 w-6 mr-2 bg-primary/10 rounded-full flex items-center justify-center">
+                            <Users className="h-3.5 w-3.5 text-primary" />
+                          </div>
+                          <div className="flex flex-col">
+                            <span className="text-sm font-medium">{team.name}</span>
+                            <span className="text-xs text-muted-foreground">Notify all team members</span>
+                          </div>
+                        </CommandItem>
+                      ))}
+                    </CommandGroup>
+                  )}
+                  {filteredUsers.length > 0 && (
+                    <CommandGroup heading="Users">
+                      {filteredUsers.map((u: any) => (
+                        <CommandItem
+                          key={`user-${u.id}`}
+                          onSelect={() => handleMentionSelect(u.id, u.name)}
+                          className="cursor-pointer"
+                        >
+                          <Avatar className="h-6 w-6 mr-2">
+                            <AvatarImage src={u.profilePhotoPath} />
+                            <AvatarFallback>{u.name?.charAt(0) || 'U'}</AvatarFallback>
+                          </Avatar>
+                          <div className="flex flex-col">
+                            <span className="text-sm font-medium">{u.name}</span>
+                          </div>
+                        </CommandItem>
+                      ))}
+                    </CommandGroup>
+                  )}
                 </Command>
               </div>
             )}
