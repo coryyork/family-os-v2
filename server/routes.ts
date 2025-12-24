@@ -5235,26 +5235,18 @@ export function registerRoutes(app: Express): Server {
         });
       }
 
-      // Parse @mentions from content
-      const mentionPattern = /@([a-zA-Z0-9._@-]+)/g;
-      const mentions = content.match(mentionPattern) || [];
-      const mentionedUsernames = mentions.map((m: string) => m.substring(1)); // Remove @ symbol
+      // Parse @mentions from content (supports both user and team mentions)
+      const allowedUsers = await storage.getGoalTeamMembers(goalId);
+      const allowedUserIds = new Set(allowedUsers.map(u => u.id));
       
-      // Find user IDs for mentioned usernames, but only allow team members
-      const mentionedUserIds: string[] = [];
-      if (mentionedUsernames.length > 0) {
-        // Get allowed team members for this goal
-        const allowedUsers = await storage.getGoalTeamMembers(goalId);
-        const allowedUserIds = new Set(allowedUsers.map(u => u.id));
-        
-        const mentionedUsers = await storage.getUsersByUsernames(mentionedUsernames);
-        
-        // Only include users who are team members of this goal
-        for (const user of mentionedUsers) {
-          if (allowedUserIds.has(user.id) && !mentionedUserIds.includes(user.id)) {
-            mentionedUserIds.push(user.id);
-          }
-        }
+      const { mentionedUserIds, mentionedTeamNames } = await parseMentionsToUserIds(
+        content,
+        userCompanyId,
+        allowedUserIds
+      );
+      
+      if (mentionedTeamNames.length > 0) {
+        console.log(`📢 Team mentions resolved in goal comment: ${mentionedTeamNames.join(', ')}`);
       }
 
       const comment = await storage.createGoalComment({
@@ -5796,10 +5788,24 @@ export function registerRoutes(app: Express): Server {
   app.post("/api/todos/:todoId/comments", requireAuth, async (req, res, next) => {
     try {
       const { todoId } = req.params;
-      const { content, mentionedUserIds = [] } = req.body;
+      const { content, mentionedUserIds: frontendMentionedUserIds = [] } = req.body;
+      const userCompanyId = req.user!.companyId;
       
       if (!content || content.trim() === '') {
         return res.status(400).json({ error: "Comment content is required" });
+      }
+      
+      // Parse team mentions from content and merge with frontend-provided user mentions
+      const { mentionedUserIds: teamMentionedUserIds, mentionedTeamNames } = await parseMentionsToUserIds(
+        content,
+        userCompanyId
+      );
+      
+      // Merge frontend user mentions with team-resolved mentions (deduplicated)
+      const allMentionedUserIds = [...new Set([...frontendMentionedUserIds, ...teamMentionedUserIds])];
+      
+      if (mentionedTeamNames.length > 0) {
+        console.log(`📢 Team mentions resolved in todo comment: ${mentionedTeamNames.join(', ')}`);
       }
       
       // Create the comment
@@ -5807,18 +5813,18 @@ export function registerRoutes(app: Express): Server {
         todoId,
         userId: req.user!.id,
         content,
-        mentionedUserIds
+        mentionedUserIds: allMentionedUserIds
       });
       
       // Note: We no longer create a separate activity entry for comments
       // since the comment itself appears in the activity feed, avoiding duplicate entries
       
       // Send notifications to mentioned users
-      if (mentionedUserIds.length > 0) {
+      if (allMentionedUserIds.length > 0) {
         const todo = await storage.getTodo(todoId);
         const commenter = req.user!;
         
-        for (const mentionedUserId of mentionedUserIds) {
+        for (const mentionedUserId of allMentionedUserIds) {
           if (mentionedUserId !== req.user!.id) { // Don't notify self
             try {
               // Create in-app notification
@@ -5886,7 +5892,7 @@ export function registerRoutes(app: Express): Server {
             actorName: req.user!.name,
             actorId: req.user!.id,
             details: content.substring(0, 100) + (content.length > 100 ? '...' : ''),
-            excludeUserIds: [...mentionedUserIds, todo.assigneeId].filter(Boolean) as string[],
+            excludeUserIds: [...allMentionedUserIds, todo.assigneeId].filter(Boolean) as string[],
           });
         }
       } catch (notifyError) {
@@ -6957,10 +6963,24 @@ export function registerRoutes(app: Express): Server {
   app.post("/api/issues/:issueId/comments", requireAuth, async (req, res, next) => {
     try {
       const { issueId } = req.params;
-      const { content, mentionedUserIds = [] } = req.body;
+      const { content, mentionedUserIds: frontendMentionedUserIds = [] } = req.body;
+      const userCompanyId = req.user!.companyId;
       
       if (!content || content.trim() === '') {
         return res.status(400).json({ error: "Comment content is required" });
+      }
+      
+      // Parse team mentions from content and merge with frontend-provided user mentions
+      const { mentionedUserIds: teamMentionedUserIds, mentionedTeamNames } = await parseMentionsToUserIds(
+        content,
+        userCompanyId
+      );
+      
+      // Merge frontend user mentions with team-resolved mentions (deduplicated)
+      const allMentionedUserIds = [...new Set([...frontendMentionedUserIds, ...teamMentionedUserIds])];
+      
+      if (mentionedTeamNames.length > 0) {
+        console.log(`📢 Team mentions resolved in issue comment: ${mentionedTeamNames.join(', ')}`);
       }
       
       // Create the comment
@@ -6968,18 +6988,18 @@ export function registerRoutes(app: Express): Server {
         issueId,
         userId: req.user!.id,
         content,
-        mentionedUserIds
+        mentionedUserIds: allMentionedUserIds
       });
       
       // Note: We no longer create a separate activity entry for comments
       // since the comment itself appears in the activity feed, avoiding duplicate entries
       
       // Send notifications to mentioned users
-      if (mentionedUserIds.length > 0) {
+      if (allMentionedUserIds.length > 0) {
         const issue = await storage.getIssue(issueId);
         const commenter = req.user!;
         
-        for (const mentionedUserId of mentionedUserIds) {
+        for (const mentionedUserId of allMentionedUserIds) {
           if (mentionedUserId !== req.user!.id) { // Don't notify self
             try {
               // Create in-app notification
@@ -7046,7 +7066,7 @@ export function registerRoutes(app: Express): Server {
             actorName: req.user!.name,
             actorId: req.user!.id,
             details: content.substring(0, 100) + (content.length > 100 ? '...' : ''),
-            excludeUserIds: [...mentionedUserIds, issue.assigneeId, issue.reporterId].filter(Boolean) as string[],
+            excludeUserIds: [...allMentionedUserIds, issue.assigneeId, issue.reporterId].filter(Boolean) as string[],
           });
         }
       } catch (notifyError) {
