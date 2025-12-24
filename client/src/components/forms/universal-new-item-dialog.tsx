@@ -243,7 +243,22 @@ const UniversalNewItemDialog = memo(({
   }, [teams, dialogOpenedAt, isOpen]);
 
   useEffect(() => {
-    form.reset(getDefaultValues());
+    // Preserve user-entered values when switching item types
+    const currentValues = form.getValues();
+    const newDefaults = getDefaultValues();
+    
+    // Only preserve values that are defined/non-empty to avoid overwriting defaults with undefined
+    const preservedValues: Partial<typeof newDefaults> = {};
+    if (currentValues.title) preservedValues.title = currentValues.title;
+    if (currentValues.description) preservedValues.description = currentValues.description;
+    if (currentValues.teamId) preservedValues.teamId = currentValues.teamId;
+    if (currentValues.assigneeId) preservedValues.assigneeId = currentValues.assigneeId;
+    
+    form.reset({
+      ...newDefaults,
+      ...preservedValues,
+    });
+    
     if (itemType === "headline" || itemType === "goal") {
       // Only pre-select team if it's not the "ALL" option
       setSelectedTeams(selectedTeamId && selectedTeamId !== "ALL" ? [selectedTeamId] : []);
