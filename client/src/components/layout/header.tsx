@@ -1,7 +1,6 @@
 import { Button } from "@/components/ui/button";
-import { Plus, Download, Mic, MicOff, RefreshCw, Pause, Play, Calendar, Home, Bot } from "lucide-react";
+import { Plus, Download, Mic, RefreshCw, Pause, Play, Calendar, Home, Bot } from "lucide-react";
 import { NotificationsCenter } from "@/components/notifications/notifications-center";
-import { ThemeToggle } from "@/components/theme-toggle";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { usePWAInstall } from "@/hooks/use-pwa-install";
 import { Link } from "wouter";
@@ -115,8 +114,8 @@ export default function Header({ teams = [], selectedTeamId, onTeamChange, user,
             <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
           </Button>
           
-          {/* Mute Button replaces ThemeToggle when voice is active, otherwise show ThemeToggle */}
-          {isVoiceEnabled && isVoiceConnected ? (
+          {/* Mute Button - only when voice is active */}
+          {isVoiceEnabled && isVoiceConnected && (
             <Button
               onClick={() => setVoiceMuted(!isVoiceMuted)}
               variant={isVoiceMuted ? "secondary" : "outline"}
@@ -127,8 +126,6 @@ export default function Header({ teams = [], selectedTeamId, onTeamChange, user,
             >
               {isVoiceMuted ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
             </Button>
-          ) : (
-            <ThemeToggle />
           )}
           
           {/* Voice Assistant Toggle */}

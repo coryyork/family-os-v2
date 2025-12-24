@@ -4,8 +4,6 @@ type Theme = "light" | "dark";
 
 type ThemeProviderProps = {
   children: React.ReactNode;
-  defaultTheme?: Theme;
-  storageKey?: string;
 };
 
 type ThemeProviderState = {
@@ -20,34 +18,41 @@ const initialState: ThemeProviderState = {
 
 const ThemeProviderContext = createContext<ThemeProviderState>(initialState);
 
+function getThemeFromTime(): Theme {
+  const hour = new Date().getHours();
+  // Dark mode from 7 PM (19:00) to 6 AM (06:00)
+  return (hour >= 19 || hour < 6) ? "dark" : "light";
+}
+
 export function ThemeProvider({
   children,
-  defaultTheme = "light",
-  storageKey = "dayzero-ui-theme",
   ...props
 }: ThemeProviderProps) {
-  const [theme, setTheme] = useState<Theme>(
-    () => (localStorage.getItem(storageKey) as Theme) || defaultTheme
-  );
+  const [theme, setTheme] = useState<Theme>(getThemeFromTime);
 
+  // Apply theme to document
   useEffect(() => {
     const root = window.document.documentElement;
-
     root.classList.remove("light", "dark");
+    root.classList.add(theme);
+  }, [theme]);
 
-    if (theme === "dark") {
-      root.classList.add("dark");
-    } else {
-      root.classList.add("light");
-    }
+  // Check time every minute for automatic day/night transitions
+  useEffect(() => {
+    const checkTime = () => {
+      const newTheme = getThemeFromTime();
+      if (newTheme !== theme) {
+        setTheme(newTheme);
+      }
+    };
+
+    const interval = setInterval(checkTime, 60000); // Check every minute
+    return () => clearInterval(interval);
   }, [theme]);
 
   const value = {
     theme,
-    setTheme: (theme: Theme) => {
-      localStorage.setItem(storageKey, theme);
-      setTheme(theme);
-    },
+    setTheme,
   };
 
   return (
