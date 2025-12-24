@@ -17704,7 +17704,18 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
         return res.status(400).json({ error: "User must belong to a company" });
       }
       
-      const { title, description, recordingType, fileUrl, durationSeconds, fileSize, thumbnailUrl, status } = req.body;
+      const { title, description, recordingType, fileUrl, durationSeconds, fileSize, thumbnailUrl, status, mentionedUserIds } = req.body;
+      
+      // Filter and validate mentioned user IDs to only include users in the same company
+      let validatedMentionedUserIds: string[] | undefined = undefined;
+      if (mentionedUserIds && Array.isArray(mentionedUserIds) && mentionedUserIds.length > 0) {
+        const companyUsers = await storage.getUsersByCompany(user.companyId);
+        const companyUserIds = new Set(companyUsers.map(u => u.id));
+        validatedMentionedUserIds = [...new Set(mentionedUserIds)].filter(id => companyUserIds.has(id));
+        if (validatedMentionedUserIds.length === 0) {
+          validatedMentionedUserIds = undefined;
+        }
+      }
       
       const recording = await storage.createTeamTalkRecording({
         companyId: user.companyId,
@@ -17716,7 +17727,8 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
         durationSeconds,
         fileSize,
         thumbnailUrl,
-        status: status || "processing"
+        status: status || "processing",
+        mentionedUserIds: validatedMentionedUserIds
       });
       
       res.status(201).json(recording);
@@ -17730,11 +17742,34 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
   app.patch("/api/team-talk-recordings/:id", requireAuth, async (req, res, next) => {
     try {
       const { id } = req.params;
+      const user = req.user as User;
       const updates = req.body;
       
       const recording = await storage.getTeamTalkRecording(id);
       if (!recording) {
         return res.status(404).json({ error: "Recording not found" });
+      }
+      
+      // Must be same company and either creator or company admin
+      if (recording.companyId !== user.companyId) {
+        return res.status(403).json({ error: "Not authorized to update this recording" });
+      }
+      if (recording.creatorId !== user.id && user.role !== "company_admin") {
+        return res.status(403).json({ error: "Not authorized to update this recording" });
+      }
+      
+      // Filter and validate mentioned user IDs to only include users in the same company
+      if (updates.mentionedUserIds && Array.isArray(updates.mentionedUserIds)) {
+        if (updates.mentionedUserIds.length > 0 && user.companyId) {
+          const companyUsers = await storage.getUsersByCompany(user.companyId);
+          const companyUserIds = new Set(companyUsers.map(u => u.id));
+          updates.mentionedUserIds = [...new Set(updates.mentionedUserIds)].filter(id => companyUserIds.has(id));
+          if (updates.mentionedUserIds.length === 0) {
+            updates.mentionedUserIds = null;
+          }
+        } else {
+          updates.mentionedUserIds = null;
+        }
       }
       
       const updatedRecording = await storage.updateTeamTalkRecording(id, updates);
@@ -17854,6 +17889,59 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
         }
       } catch (emailError) {
         console.error("Error sending Team Talk ready email:", emailError);
+      }
+      
+      // Notify mentioned users that they were tagged in a video
+      if (recording.mentionedUserIds && recording.mentionedUserIds.length > 0) {
+        const creator = await storage.getUser(recording.creatorId);
+        const creatorName = creator?.name || "A team member";
+        
+        // Re-validate mentioned user IDs against company membership for security
+        const companyUsers = await storage.getUsersByCompany(recording.companyId);
+        const validCompanyUserIds = new Set(companyUsers.map(u => u.id));
+        const validMentionedUserIds = recording.mentionedUserIds.filter(id => validCompanyUserIds.has(id));
+        
+        for (const mentionedUserId of validMentionedUserIds) {
+          // Skip notifying the creator if they tagged themselves
+          if (mentionedUserId === recording.creatorId) continue;
+          
+          // Create in-app notification for mentioned user
+          try {
+            await storage.createNotification({
+              userId: mentionedUserId,
+              type: "team_talk_mention",
+              title: "You were tagged in a Team Talk video",
+              message: `${creatorName} tagged you in "${sanitizedTitle}"`,
+              relatedEntityId: id,
+              relatedEntityType: "team_talk_recording",
+              read: false,
+            });
+            console.log(`📹 Notified mentioned user ${mentionedUserId} about Team Talk "${sanitizedTitle}"`);
+          } catch (notifyError) {
+            console.error(`Error creating Team Talk mention notification for user ${mentionedUserId}:`, notifyError);
+          }
+          
+          // Send email notification to mentioned user
+          try {
+            const mentionedUser = await storage.getUser(mentionedUserId);
+            if (mentionedUser?.email && mentionedUser.emailNotificationsEnabled !== false) {
+              const { sendEmail } = await import("./email");
+              await sendEmail({
+                to: mentionedUser.email,
+                subject: `${creatorName} tagged you in a Team Talk video`,
+                html: `
+                  <p>Hi ${mentionedUser.name || 'there'},</p>
+                  <p><strong>${creatorName}</strong> tagged you in the Team Talk video <strong>"${sanitizedTitle}"</strong>.</p>
+                  <p>Log in to DayZero.TEAM to watch and respond.</p>
+                `,
+                text: `Hi ${mentionedUser.name || 'there'},\n\n${creatorName} tagged you in the Team Talk video "${sanitizedTitle}".\n\nLog in to DayZero.TEAM to watch and respond.`
+              });
+              console.log(`📧 Sent Team Talk mention email to ${mentionedUser.email}`);
+            }
+          } catch (emailError) {
+            console.error(`Error sending Team Talk mention email to user ${mentionedUserId}:`, emailError);
+          }
+        }
       }
       
       res.json(updatedRecording);

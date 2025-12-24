@@ -6,6 +6,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -31,7 +33,10 @@ import {
   MessageSquare,
   X,
   Type,
-  Headphones
+  Headphones,
+  AtSign,
+  Check,
+  Users
 } from "lucide-react";
 import { format } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
@@ -225,6 +230,7 @@ function RecordingModal({
   const [micEnabled, setMicEnabled] = useState(true);
   const [title, setTitle] = useState("");
   const [message, setMessage] = useState("");
+  const [mentionedUserIds, setMentionedUserIds] = useState<string[]>([]);
   const [videoDevices, setVideoDevices] = useState<MediaDeviceInfo[]>([]);
   const [audioDevices, setAudioDevices] = useState<MediaDeviceInfo[]>([]);
   const [selectedVideoDevice, setSelectedVideoDevice] = useState<string>("");
@@ -235,12 +241,25 @@ function RecordingModal({
   const [isSending, setIsSending] = useState(false);
   const [finalRecordingDuration, setFinalRecordingDuration] = useState(0);
   
+  const [mentionPopoverOpen, setMentionPopoverOpen] = useState(false);
+  
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
   const videoPreviewRef = useRef<HTMLVideoElement>(null);
   const recordedVideoRef = useRef<HTMLVideoElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  type CompanyUser = {
+    id: string;
+    name: string;
+    profilePhotoPath: string | null;
+  };
+
+  const { data: companyUsers = [] } = useQuery<CompanyUser[]>({
+    queryKey: ["/api/company-users"],
+    enabled: open,
+  });
 
   useEffect(() => {
     if (open) {
@@ -295,6 +314,7 @@ function RecordingModal({
     setFinalRecordingDuration(0);
     setTitle("");
     setMessage("");
+    setMentionedUserIds([]);
     setCameraEnabled(false);
     setMicEnabled(true);
     setRecordedBlob(null);
@@ -421,7 +441,8 @@ function RecordingModal({
           recordingType: activeTab,
           status: "processing",
           durationSeconds: finalRecordingDuration,
-          fileSize: recordedBlob.size
+          fileSize: recordedBlob.size,
+          mentionedUserIds: mentionedUserIds.length > 0 ? mentionedUserIds : undefined
         })
       });
       
@@ -536,7 +557,8 @@ function RecordingModal({
           recordingType: "upload",
           status: "processing",
           durationSeconds: finalRecordingDuration,
-          fileSize: recordedBlob.size
+          fileSize: recordedBlob.size,
+          mentionedUserIds: mentionedUserIds.length > 0 ? mentionedUserIds : undefined
         })
       });
       
@@ -646,6 +668,94 @@ function RecordingModal({
                   className="border-0 border-b rounded-none px-0 focus-visible:ring-0 text-muted-foreground"
                   data-testid="input-recording-message"
                 />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <Popover open={mentionPopoverOpen} onOpenChange={setMentionPopoverOpen}>
+                  <PopoverTrigger asChild>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-8 gap-1"
+                      data-testid="button-mention-users"
+                    >
+                      <AtSign className="h-4 w-4" />
+                      Tag people
+                      {mentionedUserIds.length > 0 && (
+                        <Badge variant="secondary" className="ml-1 px-1.5 py-0">
+                          {mentionedUserIds.length}
+                        </Badge>
+                      )}
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-64 p-0" align="start">
+                    <Command>
+                      <CommandInput placeholder="Search team members..." />
+                      <CommandList>
+                        <CommandEmpty>No team members found.</CommandEmpty>
+                        <CommandGroup>
+                          {companyUsers.map((user) => (
+                            <CommandItem
+                              key={user.id}
+                              value={user.name}
+                              onSelect={() => {
+                                setMentionedUserIds((prev) =>
+                                  prev.includes(user.id)
+                                    ? prev.filter((id) => id !== user.id)
+                                    : [...prev, user.id]
+                                );
+                              }}
+                              data-testid={`mention-user-${user.id}`}
+                            >
+                              <div className="flex items-center gap-2 flex-1">
+                                <Avatar className="h-6 w-6">
+                                  <AvatarImage src={user.profilePhotoPath || undefined} />
+                                  <AvatarFallback className="text-xs">
+                                    {user.name?.charAt(0)?.toUpperCase() || "?"}
+                                  </AvatarFallback>
+                                </Avatar>
+                                <span className="text-sm">{user.name}</span>
+                              </div>
+                              {mentionedUserIds.includes(user.id) && (
+                                <Check className="h-4 w-4 text-primary" />
+                              )}
+                            </CommandItem>
+                          ))}
+                        </CommandGroup>
+                      </CommandList>
+                    </Command>
+                  </PopoverContent>
+                </Popover>
+                
+                {mentionedUserIds.length > 0 && (
+                  <div className="flex flex-wrap gap-1">
+                    {mentionedUserIds.map((userId) => {
+                      const user = companyUsers.find((u) => u.id === userId);
+                      if (!user) return null;
+                      return (
+                        <Badge
+                          key={userId}
+                          variant="secondary"
+                          className="gap-1 pr-1"
+                        >
+                          <span className="text-xs">@{user.name}</span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setMentionedUserIds((prev) =>
+                                prev.filter((id) => id !== userId)
+                              )
+                            }
+                            className="ml-1 hover:bg-muted-foreground/20 rounded-full p-0.5"
+                            data-testid={`remove-mention-${userId}`}
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </Badge>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
 
               <div className="relative aspect-video bg-black rounded-lg overflow-hidden">
