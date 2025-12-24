@@ -311,34 +311,28 @@ const TodoFileAttachments = memo(({ todoId, userId }: { todoId: string; userId: 
           <input
             type="file"
             id="file-upload"
-            className="hidden"
+            className="sr-only"
             onChange={handleFileUpload}
             disabled={isUploading}
             data-testid="input-file-upload"
+            accept="*/*"
           />
-          <label htmlFor="file-upload">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={isUploading}
-              onClick={() => document.getElementById('file-upload')?.click()}
-              data-testid="button-upload-file"
-              asChild
-            >
-              <span className="cursor-pointer">
-                {isUploading ? (
-                  <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    Uploading...
-                  </>
-                ) : (
-                  <>
-                    <Upload className="mr-2 h-4 w-4" />
-                    Upload File
-                  </>
-                )}
-              </span>
-            </Button>
+          <label 
+            htmlFor="file-upload" 
+            className={`inline-flex items-center justify-center rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 border border-input bg-background hover:bg-accent hover:text-accent-foreground h-9 px-3 cursor-pointer ${isUploading ? 'opacity-50 pointer-events-none' : ''}`}
+            data-testid="button-upload-file"
+          >
+            {isUploading ? (
+              <>
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                Uploading...
+              </>
+            ) : (
+              <>
+                <Upload className="mr-2 h-4 w-4" />
+                Upload File
+              </>
+            )}
           </label>
         </div>
       </div>
