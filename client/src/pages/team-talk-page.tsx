@@ -1147,7 +1147,7 @@ function VideoPlayerModal({
                 <div className="relative w-full h-full">
                   <video 
                     ref={videoRef}
-                    src={recording.fileUrl}
+                    src={`/api/team-talk-recordings/${recording.id}/video`}
                     onClick={handleVideoClick}
                     onTimeUpdate={handleTimeUpdate}
                     onLoadedMetadata={handleLoadedMetadata}

@@ -17863,6 +17863,46 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
     }
   });
   
+  // Serve Team Talk video file (proxies from object storage)
+  app.get("/api/team-talk-recordings/:id/video", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const user = req.user as User;
+      
+      const recording = await storage.getTeamTalkRecording(id);
+      if (!recording) {
+        return res.status(404).json({ error: "Recording not found" });
+      }
+      if (recording.companyId !== user.companyId) {
+        return res.status(403).json({ error: "Not authorized to view this recording" });
+      }
+      if (!recording.fileUrl || recording.status !== "ready") {
+        return res.status(404).json({ error: "Video not available" });
+      }
+      
+      // Extract the object path from the full URL
+      const { ObjectStorageService, ObjectNotFoundError } = await import('./objectStorage');
+      const objectStorageService = new ObjectStorageService();
+      
+      // Parse the object path from the full GCS URL
+      // URL format: https://storage.googleapis.com/bucket-name/path/to/file
+      const urlParts = new URL(recording.fileUrl);
+      const pathParts = urlParts.pathname.split('/');
+      // Remove empty first element and bucket name, keep the rest as object path
+      const objectPath = '/' + pathParts.slice(2).join('/');
+      
+      const objectFile = await objectStorageService.getObjectEntityFile(objectPath);
+      objectStorageService.downloadObject(objectFile, res);
+    } catch (error) {
+      const { ObjectNotFoundError } = await import('./objectStorage');
+      if (error instanceof ObjectNotFoundError) {
+        return res.status(404).json({ error: "Video file not found" });
+      }
+      console.error("Error serving Team Talk video:", error);
+      next(error);
+    }
+  });
+  
   // Get comments for a Team Talk recording
   app.get("/api/team-talk-recordings/:id/comments", requireAuth, async (req, res, next) => {
     try {
