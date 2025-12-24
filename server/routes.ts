@@ -17816,6 +17816,46 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
         status: "ready"
       });
       
+      // Notify the creator that their video is ready
+      const sanitizedTitle = recording.title.replace(/[<>]/g, '');
+      
+      // Create in-app notification
+      try {
+        await storage.createNotification({
+          userId: recording.creatorId,
+          type: "team_talk_ready",
+          title: "Your Team Talk video is ready",
+          message: `"${sanitizedTitle}" has finished processing and is now available to view.`,
+          relatedEntityId: id,
+          relatedEntityType: "team_talk_recording",
+          read: false,
+        });
+        console.log(`📹 Notified user ${recording.creatorId} that Team Talk "${sanitizedTitle}" is ready`);
+      } catch (notifyError) {
+        console.error("Error creating Team Talk ready notification:", notifyError);
+      }
+      
+      // Send email notification (separate try-catch so it still runs if in-app fails)
+      try {
+        const creator = await storage.getUser(recording.creatorId);
+        if (creator?.email && creator.emailNotificationsEnabled !== false) {
+          const { sendEmail } = await import("./email");
+          await sendEmail({
+            to: creator.email,
+            subject: "Your Team Talk video is ready",
+            html: `
+              <p>Hi ${creator.name || 'there'},</p>
+              <p>Your Team Talk video <strong>"${sanitizedTitle}"</strong> has finished processing and is now available to view.</p>
+              <p>Log in to DayZero.TEAM to watch and share it with your team.</p>
+            `,
+            text: `Hi ${creator.name || 'there'},\n\nYour Team Talk video "${sanitizedTitle}" has finished processing and is now available to view.\n\nLog in to DayZero.TEAM to watch and share it with your team.`
+          });
+          console.log(`📧 Sent Team Talk ready email to ${creator.email}`);
+        }
+      } catch (emailError) {
+        console.error("Error sending Team Talk ready email:", emailError);
+      }
+      
       res.json(updatedRecording);
     } catch (error) {
       console.error("Error finalizing Team Talk recording:", error);
