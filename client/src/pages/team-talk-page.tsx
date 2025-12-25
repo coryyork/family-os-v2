@@ -1279,7 +1279,7 @@ function VideoPlayerModal({
   
   // Fetch company users for mentions
   const { data: companyUsers = [] } = useQuery<any[]>({
-    queryKey: ['/api/users'],
+    queryKey: ['/api/company-users'],
     enabled: !!user?.companyId && open,
   });
   
