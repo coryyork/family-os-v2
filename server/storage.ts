@@ -12043,7 +12043,7 @@ export class DatabaseStorage implements IStorage {
     .from(teamTalkComments)
     .innerJoin(users, eq(teamTalkComments.userId, users.id))
     .where(eq(teamTalkComments.recordingId, recordingId))
-    .orderBy(asc(teamTalkComments.timestampSeconds));
+    .orderBy(asc(teamTalkComments.createdAt));
     
     return results.map(r => ({
       ...r.comment,
