@@ -5470,7 +5470,13 @@ export function registerRoutes(app: Express): Server {
   });
 
   // Voice intake endpoint for transcribing audio and parsing into form fields
-  app.post("/api/voice-intake", requireAuth, upload.single('audio'), async (req, res, next) => {
+  // Use memory storage for audio uploads to get buffer directly
+  const voiceUpload = multer({ 
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 10 * 1024 * 1024 } // 10MB limit
+  });
+  
+  app.post("/api/voice-intake", requireAuth, voiceUpload.single('audio'), async (req, res, next) => {
     try {
       const file = req.file;
       if (!file) {
