@@ -916,8 +916,6 @@ const UniversalNewItemDialog = memo(({
                               disabled={(date) =>
                                 date < new Date(new Date().setHours(0, 0, 0, 0))
                               }
-                              fromYear={new Date().getFullYear()}
-                              toYear={new Date().getFullYear() + 5}
                               initialFocus
                               data-testid="calendar-due-date"
                             />
