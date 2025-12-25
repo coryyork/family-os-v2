@@ -1108,78 +1108,9 @@ export default function TodoDetailsPage() {
                       <div className="flex items-center gap-3">
                         <Calendar className="h-4 w-4 text-muted-foreground" />
                         <div className="flex-1">
-                          <div className="text-sm font-medium text-muted-foreground mb-1">Dates</div>
+                          <div className="text-sm font-medium text-muted-foreground mb-1">Due Date</div>
                           {isEditingDates ? (
                             <div className="flex items-center gap-1">
-                              <Popover open={startDatePopoverOpen} onOpenChange={setStartDatePopoverOpen}>
-                                <PopoverTrigger asChild>
-                                  <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    className={cn(
-                                      "h-8 px-2 text-sm font-normal",
-                                      !selectedStartDate && "text-muted-foreground"
-                                    )}
-                                  >
-                                    {selectedStartDate ? `${format(selectedStartDate, "MMM dd")} at ${startTime?.hours || "12"}:${startTime?.minutes || "00"} ${startTime?.period || "PM"}` : "Start"}
-                                  </Button>
-                                </PopoverTrigger>
-                                <PopoverContent className="w-72 p-0" align="start">
-                                  <div className="p-3">
-                                    <CalendarComponent
-                                      mode="single"
-                                      selected={selectedStartDate}
-                                      onSelect={(date) => {
-                                        setSelectedStartDate(date);
-                                        // Auto-close popover on mobile after date selection
-                                        if (date) setStartDatePopoverOpen(false);
-                                      }}
-                                      initialFocus
-                                      className="max-w-64"
-                                    />
-                                    <div className="border-t pt-3 mt-3">
-                                      <div className="flex items-center space-x-2">
-                                        <span className="text-sm font-medium">Time:</span>
-                                        <Select value={startTime?.hours || "12"} onValueChange={(value) => setStartTime(prev => ({ ...prev, hours: value }))}>
-                                          <SelectTrigger className="w-16">
-                                            <SelectValue />
-                                          </SelectTrigger>
-                                          <SelectContent>
-                                            {Array.from({ length: 12 }, (_, i) => (
-                                              <SelectItem key={i + 1} value={(i + 1).toString()}>
-                                                {i + 1}
-                                              </SelectItem>
-                                            ))}
-                                          </SelectContent>
-                                        </Select>
-                                        <span>:</span>
-                                        <Select value={startTime?.minutes || "00"} onValueChange={(value) => setStartTime(prev => ({ ...prev, minutes: value }))}>
-                                          <SelectTrigger className="w-16">
-                                            <SelectValue />
-                                          </SelectTrigger>
-                                          <SelectContent>
-                                            {Array.from({ length: 60 }, (_, i) => (
-                                              <SelectItem key={i} value={i.toString().padStart(2, '0')}>
-                                                {i.toString().padStart(2, '0')}
-                                              </SelectItem>
-                                            ))}
-                                          </SelectContent>
-                                        </Select>
-                                        <Select value={startTime?.period || "PM"} onValueChange={(value) => setStartTime(prev => ({ ...prev, period: value as "AM" | "PM" }))}>
-                                          <SelectTrigger className="w-16">
-                                            <SelectValue />
-                                          </SelectTrigger>
-                                          <SelectContent>
-                                            <SelectItem value="AM">AM</SelectItem>
-                                            <SelectItem value="PM">PM</SelectItem>
-                                          </SelectContent>
-                                        </Select>
-                                      </div>
-                                    </div>
-                                  </div>
-                                </PopoverContent>
-                              </Popover>
-                              <span className="text-muted-foreground">-</span>
                               <Popover open={dueDatePopoverOpen} onOpenChange={setDueDatePopoverOpen}>
                                 <PopoverTrigger asChild>
                                   <Button
@@ -1274,13 +1205,10 @@ export default function TodoDetailsPage() {
                               onClick={handleStartEditDates}
                               className="h-8 p-0 text-sm font-normal hover:bg-muted justify-start"
                             >
-                              {todo.startDate && (
-                                <span>{format(new Date(todo.startDate), "MMM dd 'at' h:mm a")} - </span>
-                              )}
                               {todo.dueDate ? (
                                 <span>{format(new Date(todo.dueDate), "MMM dd 'at' h:mm a")}</span>
                               ) : (
-                                <span className="text-muted-foreground">Add dates</span>
+                                <span className="text-muted-foreground">Set due date</span>
                               )}
                             </Button>
                           )}
