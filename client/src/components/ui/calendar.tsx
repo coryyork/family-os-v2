@@ -1,7 +1,7 @@
 import * as React from "react"
 import { ChevronLeft, ChevronRight } from "lucide-react"
 import { DayPicker, CaptionProps, useNavigation } from "react-day-picker"
-import { format } from "date-fns"
+import { format, addMonths } from "date-fns"
 
 import { cn } from "@/lib/utils"
 import { buttonVariants } from "@/components/ui/button"
@@ -9,17 +9,16 @@ import { buttonVariants } from "@/components/ui/button"
 export type CalendarProps = React.ComponentProps<typeof DayPicker>
 
 function CustomCaption({ displayMonth }: CaptionProps) {
-  const { goToMonth, previousMonth, nextMonth } = useNavigation()
+  const { goToMonth } = useNavigation()
   
   return (
     <div className="flex items-center justify-between w-full px-1 pt-1">
       <button
         type="button"
-        disabled={!previousMonth}
-        onClick={() => previousMonth && goToMonth(previousMonth)}
+        onClick={() => goToMonth(addMonths(displayMonth, -1))}
         className={cn(
           buttonVariants({ variant: "outline" }),
-          "h-8 w-8 bg-transparent p-0 hover:bg-muted disabled:opacity-50"
+          "h-8 w-8 bg-transparent p-0 hover:bg-muted"
         )}
         aria-label="Go to previous month"
       >
@@ -30,11 +29,10 @@ function CustomCaption({ displayMonth }: CaptionProps) {
       </span>
       <button
         type="button"
-        disabled={!nextMonth}
-        onClick={() => nextMonth && goToMonth(nextMonth)}
+        onClick={() => goToMonth(addMonths(displayMonth, 1))}
         className={cn(
           buttonVariants({ variant: "outline" }),
-          "h-8 w-8 bg-transparent p-0 hover:bg-muted disabled:opacity-50"
+          "h-8 w-8 bg-transparent p-0 hover:bg-muted"
         )}
         aria-label="Go to next month"
       >
