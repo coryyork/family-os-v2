@@ -9435,7 +9435,7 @@ export class DatabaseStorage implements IStorage {
     const result: any = {};
 
     for (const { quarter, start, end } of quarters) {
-      // Get goals that fall within this quarter's date range
+      // Get goals that fall within this quarter's date range - only company-level goals for Vision Map
       const quarterlyGoals = await db
         .select({
           goal: goals,
@@ -9447,6 +9447,7 @@ export class DatabaseStorage implements IStorage {
         .where(
           and(
             eq(teams.companyId, companyId),
+            eq(goals.priority, 'company'),
             gte(goals.dueDate, start),
             lte(goals.dueDate, end),
             ne(goals.status, 'archived')
