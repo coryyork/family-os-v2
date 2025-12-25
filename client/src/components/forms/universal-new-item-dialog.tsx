@@ -2,7 +2,8 @@ import { useState, useEffect, memo, useRef } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { CalendarIcon, CheckCircle, Clock, AlertCircle, Bug, RefreshCw, Target } from "lucide-react";
+import { CalendarIcon, CheckCircle, Clock, AlertCircle, Bug, RefreshCw, Target, Mic, Loader2 } from "lucide-react";
+import { useVoiceInput, type VoiceInputResult } from "@/hooks/use-voice-input";
 import { format } from "date-fns";
 import { z } from "zod";
 
@@ -121,6 +122,57 @@ const UniversalNewItemDialog = memo(({
   const [makeRecurring, setMakeRecurring] = useState(false);
   const titleInputRef = useRef<HTMLInputElement>(null);
   const [dialogOpenedAt, setDialogOpenedAt] = useState<Date | null>(null);
+  
+  const { isRecording, isProcessing, error: voiceError, startRecording, stopRecording, cancelRecording } = useVoiceInput();
+  
+  const handleVoiceResult = (result: VoiceInputResult | null) => {
+    if (!result) return;
+    
+    const { parsedData } = result;
+    
+    if (parsedData.title) {
+      form.setValue("title", parsedData.title);
+    }
+    if (parsedData.description) {
+      form.setValue("description", parsedData.description);
+    }
+    if (parsedData.itemType && ["todo", "issue", "headline", "goal"].includes(parsedData.itemType)) {
+      setItemType(parsedData.itemType as ItemType);
+    }
+    if (parsedData.priority && (itemType === "todo" || itemType === "issue")) {
+      form.setValue("priority", parsedData.priority);
+    }
+    if (parsedData.dueDate) {
+      try {
+        const dueDate = new Date(parsedData.dueDate);
+        if (!isNaN(dueDate.getTime())) {
+          form.setValue("dueDate", dueDate);
+        }
+      } catch (e) {
+        console.error("Failed to parse due date:", e);
+      }
+    }
+    
+    toast({
+      title: "Voice input processed",
+      description: `Captured: "${parsedData.title}"`,
+    });
+  };
+  
+  const handleMicMouseDown = async () => {
+    await startRecording();
+  };
+  
+  const handleMicMouseUp = async () => {
+    const result = await stopRecording();
+    handleVoiceResult(result);
+  };
+  
+  const handleMicMouseLeave = () => {
+    if (isRecording) {
+      cancelRecording();
+    }
+  };
   
   // Recurring configuration state
   const [recurringType, setRecurringType] = useState<"minute" | "hour" | "day" | "week" | "month" | "quarter" | "year">("day");
@@ -517,14 +569,49 @@ const UniversalNewItemDialog = memo(({
         data-testid="dialog-universal-new-item"
       >
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            {getTypeIcon(itemType)}
-            <span className={getTypeColor(itemType)}>
-              Create New {itemType.charAt(0).toUpperCase() + itemType.slice(1)}
-            </span>
-          </DialogTitle>
+          <div className="flex items-center justify-between">
+            <DialogTitle className="flex items-center gap-2">
+              {getTypeIcon(itemType)}
+              <span className={getTypeColor(itemType)}>
+                Create New {itemType.charAt(0).toUpperCase() + itemType.slice(1)}
+              </span>
+            </DialogTitle>
+            <Button
+              type="button"
+              variant={isRecording ? "destructive" : "outline"}
+              size="icon"
+              className={cn(
+                "relative transition-all",
+                isRecording && "animate-pulse ring-2 ring-red-500",
+                isProcessing && "opacity-75"
+              )}
+              onMouseDown={handleMicMouseDown}
+              onMouseUp={handleMicMouseUp}
+              onMouseLeave={handleMicMouseLeave}
+              onTouchStart={handleMicMouseDown}
+              onTouchEnd={handleMicMouseUp}
+              disabled={isProcessing}
+              data-testid="button-voice-input"
+              title="Hold to speak"
+            >
+              {isProcessing ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Mic className={cn("h-4 w-4", isRecording && "text-white")} />
+              )}
+              {isRecording && (
+                <span className="absolute -top-1 -right-1 flex h-3 w-3">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
+                  <span className="relative inline-flex rounded-full h-3 w-3 bg-red-500"></span>
+                </span>
+              )}
+            </Button>
+          </div>
           <DialogDescription>
             Fill in the details below to create your new {itemType}.
+            {voiceError && (
+              <span className="block text-red-500 text-sm mt-1">{voiceError}</span>
+            )}
           </DialogDescription>
         </DialogHeader>
 
