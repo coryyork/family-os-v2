@@ -32,8 +32,11 @@ const statusOptions = [
   { value: "off_track", label: "Off Track", color: "bg-amber-500", textColor: "text-amber-700" },
   { value: "completed", label: "Completed", color: "bg-emerald-500", textColor: "text-emerald-700" },
   { value: "failed", label: "Failed", color: "bg-rose-500", textColor: "text-rose-700" },
-  { value: "archived", label: "Archived", color: "bg-slate-500", textColor: "text-slate-700" }
+  { value: "cancelled", label: "Cancelled", color: "bg-slate-500", textColor: "text-slate-700" }
 ];
+
+// Terminal states that allow archiving
+const terminalStatuses = ["completed", "failed", "cancelled"];
 
 const priorityOptions = [
   { value: "personal", label: "Personal", color: "bg-cyan-500", textColor: "text-cyan-700" },
@@ -753,26 +756,29 @@ export default function GoalsPage() {
     }
   };
 
-  const archiveCompletedGoalsMutation = useMutation({
+  // Archive all goals in terminal states (completed, failed, cancelled)
+  const archiveTerminalGoalsMutation = useMutation({
     mutationFn: async () => {
-      const completedGoals = goals?.filter(goal => goal.status === 'completed' && !(goal as any).archived) || [];
-      const archivePromises = completedGoals.map(goal =>
+      const terminalGoals = goals?.filter(goal => 
+        terminalStatuses.includes(goal.status || '') && !(goal as any).archived
+      ) || [];
+      const archivePromises = terminalGoals.map(goal =>
         apiRequest("PATCH", `/api/goals/${goal.id}`, { archived: true })
       );
       await Promise.all(archivePromises);
-      return completedGoals.length;
+      return terminalGoals.length;
     },
     onSuccess: (count) => {
       queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "goals"] });
       toast({
         title: "Success",
-        description: `Archived ${count} completed goal${count !== 1 ? 's' : ''}`,
+        description: `Archived ${count} goal${count !== 1 ? 's' : ''} in final state`,
       });
     },
     onError: (error) => {
       toast({
         title: "Error",
-        description: "Failed to archive completed goals",
+        description: "Failed to archive goals",
         variant: "destructive",
       });
     },
@@ -896,7 +902,7 @@ export default function GoalsPage() {
           return aPriority - bPriority;
         
         case "status":
-          const statusOrder: Record<string, number> = { "off_track": 0, "on_track": 1, "completed": 2, "failed": 3, "cancelled": 4, "archived": 5 };
+          const statusOrder: Record<string, number> = { "off_track": 0, "on_track": 1, "completed": 2, "failed": 3, "cancelled": 4 };
           const aStatus = statusOrder[a.status || "on_track"] ?? 1;
           const bStatus = statusOrder[b.status || "on_track"] ?? 1;
           return aStatus - bStatus;
@@ -907,8 +913,10 @@ export default function GoalsPage() {
     });
   })();
 
-  // Count completed goals that are not archived
-  const completedGoalsCount = goals?.filter(goal => goal.status === 'completed' && !(goal as any).archived).length || 0;
+  // Count goals in terminal states (completed, failed, cancelled) that are not yet archived
+  const archivableGoalsCount = goals?.filter(goal => 
+    terminalStatuses.includes(goal.status || '') && !(goal as any).archived
+  ).length || 0;
 
   // Toggle owner section collapse
   const toggleOwnerCollapse = (ownerId: string) => {
@@ -1151,16 +1159,16 @@ export default function GoalsPage() {
                       </div>
                       
                       <div className="flex items-center space-x-3">
-                        {!showArchived && completedGoalsCount > 0 && (
+                        {!showArchived && archivableGoalsCount > 0 && (
                           <Button
-                            onClick={() => archiveCompletedGoalsMutation.mutate()}
-                            disabled={archiveCompletedGoalsMutation.isPending}
+                            onClick={() => archiveTerminalGoalsMutation.mutate()}
+                            disabled={archiveTerminalGoalsMutation.isPending}
                             variant="outline"
                             size="sm"
                             className="text-xs"
-                            data-testid="button-archive-completed-goals"
+                            data-testid="button-archive-terminal-goals"
                           >
-                            {archiveCompletedGoalsMutation.isPending ? 'Archiving...' : `Archive ${completedGoalsCount} Completed`}
+                            {archiveTerminalGoalsMutation.isPending ? 'Archiving...' : `Archive ${archivableGoalsCount} Final`}
                           </Button>
                         )}
                         
@@ -1487,7 +1495,7 @@ export default function GoalsPage() {
                                             goal.status === 'completed' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400' :
                                             goal.status === 'off_track' ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400' :
                                             goal.status === 'failed' ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400' :
-                                            goal.status === 'archived' ? 'bg-slate-100 text-slate-700 dark:bg-slate-900/30 dark:text-slate-400' :
+                                            goal.status === 'cancelled' ? 'bg-slate-100 text-slate-700 dark:bg-slate-900/30 dark:text-slate-400' :
                                             'bg-cyan-100 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400'
                                           }`}
                                           data-testid={`status-select-${goal.id}`}
@@ -1498,7 +1506,7 @@ export default function GoalsPage() {
                                           </div>
                                         </SelectTrigger>
                                         <SelectContent>
-                                          {statusOptions.filter(s => s.value !== 'archived').map(status => (
+                                          {statusOptions.map(status => (
                                             <SelectItem key={status.value} value={status.value}>
                                               <div className="flex items-center gap-2">
                                                 <div className={`w-2 h-2 rounded-full ${status.color}`} />
@@ -1824,7 +1832,7 @@ export default function GoalsPage() {
                                             goal.status === 'completed' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400' :
                                             goal.status === 'off_track' ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400' :
                                             goal.status === 'failed' ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400' :
-                                            goal.status === 'archived' ? 'bg-slate-100 text-slate-700 dark:bg-slate-900/30 dark:text-slate-400' :
+                                            goal.status === 'cancelled' ? 'bg-slate-100 text-slate-700 dark:bg-slate-900/30 dark:text-slate-400' :
                                             'bg-cyan-100 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400'
                                           }`}
                                           data-testid={`status-select-${goal.id}`}
@@ -1832,7 +1840,7 @@ export default function GoalsPage() {
                                           <SelectValue />
                                         </SelectTrigger>
                                         <SelectContent>
-                                          {statusOptions.filter(s => s.value !== 'archived').map(status => (
+                                          {statusOptions.map(status => (
                                             <SelectItem key={status.value} value={status.value}>
                                               <div className="flex items-center gap-2">
                                                 <div className={`w-2 h-2 rounded-full ${status.color}`} />

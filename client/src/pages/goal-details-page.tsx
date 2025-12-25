@@ -1506,7 +1506,7 @@ export default function GoalDetailsPage() {
       case "off_track": return "Off Track";
       case "completed": return "Completed";
       case "failed": return "Failed";
-      case "archived": return "Archived";
+      case "cancelled": return "Cancelled";
       default: return status;
     }
   };
@@ -1905,10 +1905,10 @@ export default function GoalDetailsPage() {
                           <span>Failed</span>
                         </div>
                       </SelectItem>
-                      <SelectItem value="archived" data-testid="select-status-archived">
+                      <SelectItem value="cancelled" data-testid="select-status-cancelled">
                         <div className="flex items-center gap-2">
                           <div className="w-2 h-2 rounded-full bg-gray-500"></div>
-                          <span>Archived</span>
+                          <span>Cancelled</span>
                         </div>
                       </SelectItem>
                     </SelectContent>
