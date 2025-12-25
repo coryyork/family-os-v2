@@ -234,6 +234,57 @@ function DroppableDay({
   );
 }
 
+function DroppableNoDueDate({
+  goals,
+  teamMembers,
+  onGoalClick,
+}: {
+  goals: GoalWithTeams[];
+  teamMembers?: User[];
+  onGoalClick: (goalId: string) => void;
+}) {
+  const { isOver, setNodeRef } = useDroppable({
+    id: "no-due-date",
+  });
+
+  return (
+    <Card
+      ref={setNodeRef}
+      className={cn(
+        "p-4 transition-colors",
+        isOver && "bg-amber-50 dark:bg-amber-950/30 ring-2 ring-amber-500"
+      )}
+      data-testid="droppable-no-due-date"
+    >
+      <h3 className="text-sm font-medium text-muted-foreground mb-3 flex items-center gap-2">
+        <Target className="h-4 w-4" />
+        No Due Date {goals.length > 0 && `(${goals.length})`}
+      </h3>
+      {goals.length > 0 ? (
+        <div className="flex flex-wrap gap-2">
+          {goals.map((goal) => (
+            <DraggableGoal
+              key={goal.id}
+              goal={goal}
+              teamMembers={teamMembers}
+              onGoalClick={onGoalClick}
+            />
+          ))}
+        </div>
+      ) : (
+        <p className="text-xs text-muted-foreground">
+          Drag goals here to remove their due date
+        </p>
+      )}
+      {goals.length > 0 && (
+        <p className="text-xs text-muted-foreground mt-2">
+          Drag goals to a date on the calendar to set their due date
+        </p>
+      )}
+    </Card>
+  );
+}
+
 export default function GoalsCalendarView({
   goals,
   teamMembers,
@@ -254,7 +305,7 @@ export default function GoalsCalendarView({
 
   // Update goal due date mutation
   const updateGoalDueDateMutation = useMutation({
-    mutationFn: async ({ goalId, dueDate }: { goalId: string; dueDate: string }) => {
+    mutationFn: async ({ goalId, dueDate }: { goalId: string; dueDate: string | null }) => {
       const res = await apiRequest("PATCH", `/api/goals/${goalId}`, { dueDate });
       return await res.json();
     },
@@ -319,20 +370,31 @@ export default function GoalsCalendarView({
     const goalId = active.id as string;
     const newDateStr = over.id as string;
 
+    const goal = goals.find((g) => g.id === goalId);
+    if (!goal) return;
+
+    // Check if dropped on "no-due-date" zone to remove due date
+    if (newDateStr === "no-due-date") {
+      if (goal.dueDate) {
+        updateGoalDueDateMutation.mutate({
+          goalId,
+          dueDate: null,
+        });
+      }
+      return;
+    }
+
     // Check if dropped on a valid date
     if (newDateStr.match(/^\d{4}-\d{2}-\d{2}$/)) {
-      const goal = goals.find((g) => g.id === goalId);
-      if (goal) {
-        const currentDateStr = goal.dueDate
-          ? format(new Date(goal.dueDate), "yyyy-MM-dd")
-          : null;
+      const currentDateStr = goal.dueDate
+        ? format(new Date(goal.dueDate), "yyyy-MM-dd")
+        : null;
 
-        if (currentDateStr !== newDateStr) {
-          updateGoalDueDateMutation.mutate({
-            goalId,
-            dueDate: new Date(newDateStr).toISOString(),
-          });
-        }
+      if (currentDateStr !== newDateStr) {
+        updateGoalDueDateMutation.mutate({
+          goalId,
+          dueDate: new Date(newDateStr).toISOString(),
+        });
       }
     }
   };
@@ -413,28 +475,12 @@ export default function GoalsCalendarView({
           </div>
         </Card>
 
-        {/* Goals without due dates */}
-        {goalsWithoutDates.length > 0 && (
-          <Card className="p-4">
-            <h3 className="text-sm font-medium text-muted-foreground mb-3 flex items-center gap-2">
-              <Target className="h-4 w-4" />
-              No Due Date ({goalsWithoutDates.length})
-            </h3>
-            <div className="flex flex-wrap gap-2">
-              {goalsWithoutDates.map((goal) => (
-                <DraggableGoal
-                  key={goal.id}
-                  goal={goal}
-                  teamMembers={teamMembers}
-                  onGoalClick={onGoalClick}
-                />
-              ))}
-            </div>
-            <p className="text-xs text-muted-foreground mt-2">
-              Drag goals to a date on the calendar to set their due date
-            </p>
-          </Card>
-        )}
+        {/* Goals without due dates - Droppable zone */}
+        <DroppableNoDueDate
+          goals={goalsWithoutDates}
+          teamMembers={teamMembers}
+          onGoalClick={onGoalClick}
+        />
       </div>
 
       {/* Drag Overlay */}
