@@ -166,7 +166,7 @@ const UniversalNewItemDialog = memo(({
           createdBy: user?.id || "",
           priority: "3",
           status: "open",
-          dueDate: defaultDueDate,
+          dueDate: null,
           issueType: "short_term",
         } as IssueFormData;
       case "headline":
@@ -916,9 +916,27 @@ const UniversalNewItemDialog = memo(({
                               disabled={(date) =>
                                 date < new Date(new Date().setHours(0, 0, 0, 0))
                               }
+                              fromYear={new Date().getFullYear()}
+                              toYear={new Date().getFullYear() + 5}
                               initialFocus
                               data-testid="calendar-due-date"
                             />
+                            
+                            {/* Remove due date button */}
+                            {field.value && (
+                              <div className="px-3 border-t pt-2">
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
+                                  className="w-full text-destructive hover:text-destructive hover:bg-destructive/10"
+                                  onClick={() => field.onChange(null)}
+                                  data-testid="button-remove-due-date"
+                                >
+                                  Remove due date
+                                </Button>
+                              </div>
+                            )}
                             
                             {/* Time Selection */}
                             <div className="px-3 pb-3 space-y-2 border-t">
