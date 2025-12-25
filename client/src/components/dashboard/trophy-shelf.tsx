@@ -109,7 +109,7 @@ function MiniBadgeCard({ userBadge }: { userBadge: UserBadgeData }) {
               <p className="text-xs font-medium truncate">{userBadge.badge.name}</p>
               {userBadge.awardedAt && (
                 <p className="text-[10px] text-muted-foreground">
-                  {format(new Date(userBadge.awardedAt), 'MMM d')}
+                  {format(new Date(userBadge.awardedAt), 'MMM d, yyyy')}
                 </p>
               )}
             </div>
@@ -160,7 +160,7 @@ function MiniTrophyCard({ trophy }: { trophy: TrophyData }) {
           vs {opponentFirstName}
         </p>
         <p className="text-[10px] text-muted-foreground">
-          {format(new Date(trophy.awardedAt), 'MMM d')}
+          {format(new Date(trophy.awardedAt), 'MMM d, yyyy')}
         </p>
       </div>
     </div>
