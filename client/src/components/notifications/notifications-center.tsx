@@ -220,7 +220,7 @@ const getNotificationUrl = (notification: Notification): string | null => {
     case 'team_talk_recording':
       return '/team-talk';
     case 'badge':
-      return '/?tab=trophy-case';
+      return '/trophy-case';
     default:
       return null;
   }
