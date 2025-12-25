@@ -93,7 +93,6 @@ function GoalDatePicker({ goalId, dueDate, onDateChange }: { goalId: number; due
           <DayPicker
             mode="single"
             month={month}
-            onMonthChange={setMonth}
             selected={dueDate ? new Date(dueDate) : undefined}
             onSelect={onDateChange}
             showOutsideDays
