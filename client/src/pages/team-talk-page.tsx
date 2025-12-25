@@ -1123,7 +1123,7 @@ function RecordingModal({
                           <SelectContent>
                             <SelectItem value="off">Camera off</SelectItem>
                             <SelectItem value="default">Default camera</SelectItem>
-                            {videoDevices.map(device => (
+                            {videoDevices.filter(d => d.deviceId).map(device => (
                               <SelectItem key={device.deviceId} value={device.deviceId}>
                                 {device.label || `Camera ${device.deviceId.slice(0, 8)}`}
                               </SelectItem>
@@ -1158,7 +1158,7 @@ function RecordingModal({
                           <SelectContent>
                             <SelectItem value="off">Microphone off</SelectItem>
                             <SelectItem value="default">Default microphone</SelectItem>
-                            {audioDevices.map(device => (
+                            {audioDevices.filter(d => d.deviceId).map(device => (
                               <SelectItem key={device.deviceId} value={device.deviceId}>
                                 {device.label || `Microphone ${device.deviceId.slice(0, 8)}`}
                               </SelectItem>
