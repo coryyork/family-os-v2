@@ -1501,7 +1501,7 @@ export default function GoalsPage() {
                                         {goal.dueDate ? format(new Date(goal.dueDate), 'MMM d') : '-'}
                                       </button>
                                     </PopoverTrigger>
-                                    <PopoverContent className="w-auto p-0" align="end">
+                                    <PopoverContent className="w-fit p-0" align="end">
                                       <CalendarComponent
                                         mode="single"
                                         selected={goal.dueDate ? new Date(goal.dueDate) : undefined}
@@ -1834,7 +1834,7 @@ export default function GoalsPage() {
                                             {goal.dueDate ? format(new Date(goal.dueDate), 'MMM d') : '-'}
                                           </button>
                                         </PopoverTrigger>
-                                        <PopoverContent className="w-auto p-0" align="end">
+                                        <PopoverContent className="w-fit p-0" align="end">
                                           <CalendarComponent
                                             mode="single"
                                             selected={goal.dueDate ? new Date(goal.dueDate) : undefined}
