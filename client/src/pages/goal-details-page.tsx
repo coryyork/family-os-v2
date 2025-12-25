@@ -1495,7 +1495,7 @@ export default function GoalDetailsPage() {
       case "off_track": return "bg-orange-500 hover:bg-orange-600 text-white";
       case "completed": return "bg-blue-500 hover:bg-blue-600 text-white";
       case "failed": return "bg-red-500 hover:bg-red-600 text-white";
-      case "archived": return "bg-gray-500 hover:bg-gray-600 text-white";
+      case "cancelled": return "bg-gray-500 hover:bg-gray-600 text-white";
       default: return "bg-gray-500 hover:bg-gray-600 text-white";
     }
   };
