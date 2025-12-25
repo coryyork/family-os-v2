@@ -91,6 +91,7 @@ interface GoalCardProps {
   selectedTeamId: string;
   teamMembers: User[] | undefined;
   getAssigneeName: (assigneeId: string) => string;
+  getAssigneePhotoUrl: (assigneeId: string) => string | undefined;
   setLocation: (path: string) => void;
   handleDeleteClick: (goal: GoalWithMilestones) => void;
   updateGoalStatusMutation: any;
@@ -110,6 +111,7 @@ function GoalCard({
   selectedTeamId,
   teamMembers,
   getAssigneeName,
+  getAssigneePhotoUrl,
   setLocation,
   handleDeleteClick,
   updateGoalStatusMutation,
@@ -268,11 +270,13 @@ function GoalCard({
             {goal.assigneeId ? (
               <>
                 <Avatar className="h-7 w-7">
-                  <AvatarImage 
-                    src={`/api/avatar/${goal.assigneeId}`} 
-                    alt={getAssigneeName(goal.assigneeId)} 
-                    data-testid={`img-avatar-${goal.assigneeId}`}
-                  />
+                  {getAssigneePhotoUrl(goal.assigneeId || '') && (
+                    <AvatarImage 
+                      src={getAssigneePhotoUrl(goal.assigneeId || '')} 
+                      alt={getAssigneeName(goal.assigneeId || '')} 
+                      data-testid={`img-avatar-${goal.assigneeId}`}
+                    />
+                  )}
                   <AvatarFallback className="text-xs">
                     {getAssigneeName(goal.assigneeId)?.substring(0, 2).toUpperCase() || 'UN'}
                   </AvatarFallback>
@@ -838,6 +842,16 @@ export default function GoalsPage() {
     if (!assigneeId) return "Unassigned";
     const member = teamMembers?.find(m => m.id === assigneeId);
     return member?.name || "Unknown";
+  };
+
+  // Helper function to get assignee profile photo URL
+  const getAssigneePhotoUrl = (assigneeId: string): string | undefined => {
+    if (!assigneeId) return undefined;
+    const member = teamMembers?.find(m => m.id === assigneeId);
+    if (member?.profilePhotoPath) {
+      return `/api/files/${encodeURIComponent(member.profilePhotoPath)}`;
+    }
+    return undefined;
   };
 
   // Filter and sort goals based on search, filters, and sorting
@@ -1520,7 +1534,9 @@ export default function GoalsPage() {
                                 {/* Owner */}
                                 <div className="col-span-2 flex items-center gap-2">
                                   <Avatar className="h-6 w-6">
-                                    <AvatarImage src={`/api/avatar/${goal.assigneeId}`} alt={getAssigneeName(goal.assigneeId || '')} />
+                                    {getAssigneePhotoUrl(goal.assigneeId || '') && (
+                                      <AvatarImage src={getAssigneePhotoUrl(goal.assigneeId || '')} alt={getAssigneeName(goal.assigneeId || '')} />
+                                    )}
                                     <AvatarFallback className="text-xs">
                                       {goal.assigneeId ? getAssigneeName(goal.assigneeId).substring(0, 2).toUpperCase() : <UserIcon className="h-3 w-3" />}
                                     </AvatarFallback>
@@ -1635,7 +1651,9 @@ export default function GoalsPage() {
                                               {milestone.assigneeId ? (
                                                 <>
                                                   <Avatar className="h-4 w-4">
-                                                    <AvatarImage src={`/api/avatar/${milestone.assigneeId}`} alt="" />
+                                                    {getAssigneePhotoUrl(milestone.assigneeId) && (
+                                                      <AvatarImage src={getAssigneePhotoUrl(milestone.assigneeId)} alt="" />
+                                                    )}
                                                     <AvatarFallback className="text-[8px]">
                                                       {getAssigneeName(milestone.assigneeId).substring(0, 2).toUpperCase()}
                                                     </AvatarFallback>
@@ -1698,10 +1716,12 @@ export default function GoalsPage() {
                     >
                       <div className="flex items-center gap-3">
                         <Avatar className="h-10 w-10 border-2 border-muted">
-                          <AvatarImage 
-                            src={group.owner.profilePhoto || `/api/avatar/${group.owner.id}`} 
-                            alt={group.owner.name}
-                          />
+                          {(group.owner.profilePhoto || getAssigneePhotoUrl(group.owner.id)) && (
+                            <AvatarImage 
+                              src={group.owner.profilePhoto || getAssigneePhotoUrl(group.owner.id)} 
+                              alt={group.owner.name}
+                            />
+                          )}
                           <AvatarFallback className="bg-muted text-muted-foreground font-semibold">
                             {group.owner.id === 'unassigned' ? (
                               <UserIcon className="h-5 w-5" />
@@ -1951,7 +1971,9 @@ export default function GoalsPage() {
                                                   {milestone.assigneeId ? (
                                                     <>
                                                       <Avatar className="h-4 w-4">
-                                                        <AvatarImage src={`/api/avatar/${milestone.assigneeId}`} alt="" />
+                                                        {getAssigneePhotoUrl(milestone.assigneeId) && (
+                                                          <AvatarImage src={getAssigneePhotoUrl(milestone.assigneeId)} alt="" />
+                                                        )}
                                                         <AvatarFallback className="text-[8px]">
                                                           {getAssigneeName(milestone.assigneeId).substring(0, 2).toUpperCase()}
                                                         </AvatarFallback>
@@ -2073,6 +2095,7 @@ export default function GoalsPage() {
                   selectedTeamId={selectedTeamId}
                   teamMembers={teamMembers}
                   getAssigneeName={getAssigneeName}
+                  getAssigneePhotoUrl={getAssigneePhotoUrl}
                   setLocation={setLocation}
                   handleDeleteClick={handleDeleteClick}
                   updateGoalStatusMutation={updateGoalStatusMutation}
