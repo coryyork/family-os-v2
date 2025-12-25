@@ -4766,12 +4766,12 @@ export function registerRoutes(app: Express): Server {
         
         // Auto-generate trophy badge when rock is completed
         if (originalGoal.status !== 'completed' && goal.status === 'completed' && goal.assigneeId) {
+          // Get the company ID from the goal's teams - needed for both badge and war game
+          const goalTeams = await storage.getGoalTeams(id);
+          const goalCompanyId = goalTeams.length > 0 ? goalTeams[0].companyId : null;
+          
           try {
-            // Get the company ID from the goal's teams
-            const goalTeams = await storage.getGoalTeams(id);
-            const companyId = goalTeams.length > 0 ? goalTeams[0].companyId : null;
-            
-            if (companyId) {
+            if (goalCompanyId) {
               // Calculate quarter and year from completion date
               const now = new Date();
               const quarter = Math.ceil((now.getMonth() + 1) / 3);
@@ -4783,7 +4783,7 @@ export function registerRoutes(app: Express): Server {
                 description: `Rock completed successfully - Q${quarter} ${year}`,
                 icon: 'mountain',
                 color: '#FFD700', // Gold color for trophies
-                companyId: companyId,
+                companyId: goalCompanyId,
                 createdBy: req.user.id,
                 category: 'rock_completion',
                 goalId: goal.id,
@@ -4846,7 +4846,7 @@ export function registerRoutes(app: Express): Server {
           }
           
           // Award war game bonus for completing goal
-          const warGameCompanyId = companyId || req.user!.companyId;
+          const warGameCompanyId = goalCompanyId || req.user!.companyId;
           if (warGameCompanyId) {
             try {
               const goalLevel: "company" | "team" | "personal" = 
