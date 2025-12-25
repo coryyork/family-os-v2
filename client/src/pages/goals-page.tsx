@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { Goal, User, Team, GoalMilestone } from "../../../shared/schema";
@@ -17,15 +18,17 @@ import { Goal, User, Team, GoalMilestone } from "../../../shared/schema";
 // Extended goal interface to include milestones
 interface GoalWithMilestones extends Goal {
   milestones?: GoalMilestone[];
+  teams?: { id: string; name: string }[];
 }
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
-import { Target, Search, Plus, Calendar, User as UserIcon, CheckCircle2, Circle, Trash2, Eye, ChevronDown, ChevronRight, Building2, TrendingUp, Filter, Sparkles, RefreshCw } from "lucide-react";
+import { Target, Search, Plus, Calendar, User as UserIcon, CheckCircle2, Circle, Trash2, Eye, ChevronDown, ChevronRight, Building2, TrendingUp, Filter, Sparkles, RefreshCw, List, CalendarDays } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar as CalendarComponent } from "@/components/ui/calendar";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { format } from "date-fns";
 import UniversalNewItemDialog from "@/components/forms/universal-new-item-dialog";
+import GoalsCalendarView from "@/components/goals/goals-calendar-view";
 
 const statusOptions = [
   { value: "on_track", label: "On Track", color: "bg-cyan-500", textColor: "text-cyan-700" },
@@ -512,6 +515,7 @@ export default function GoalsPage() {
   const [aiSummaryExpanded, setAiSummaryExpanded] = useState<boolean>(false);
   const [aiSummary, setAiSummary] = useState<string>("");
   const [aiSummaryGeneratedAt, setAiSummaryGeneratedAt] = useState<Date | null>(null);
+  const [viewMode, setViewMode] = useState<"list" | "calendar">("list");
 
 
   // Get team members for current team
@@ -1172,19 +1176,34 @@ export default function GoalsPage() {
                           </Button>
                         )}
                         
-                        <div className="flex items-center space-x-2">
-                          <label htmlFor="goal-group-toggle" className="text-sm text-muted-foreground cursor-pointer">
-                            Group by Owner
-                          </label>
-                          <input
-                            id="goal-group-toggle"
-                            type="checkbox"
-                            checked={groupByOwner}
-                            onChange={(e) => setGroupByOwner(e.target.checked)}
-                            className="w-4 h-4 text-blue-600 bg-gray-100 border-gray-300 rounded focus:ring-blue-500 focus:ring-2 cursor-pointer"
-                            data-testid="toggle-group-by-owner"
-                          />
-                        </div>
+                        {viewMode === "list" && (
+                          <div className="flex items-center space-x-2">
+                            <label htmlFor="goal-group-toggle" className="text-sm text-muted-foreground cursor-pointer">
+                              Group by Owner
+                            </label>
+                            <input
+                              id="goal-group-toggle"
+                              type="checkbox"
+                              checked={groupByOwner}
+                              onChange={(e) => setGroupByOwner(e.target.checked)}
+                              className="w-4 h-4 text-blue-600 bg-gray-100 border-gray-300 rounded focus:ring-blue-500 focus:ring-2 cursor-pointer"
+                              data-testid="toggle-group-by-owner"
+                            />
+                          </div>
+                        )}
+                        
+                        <Tabs value={viewMode} onValueChange={(v) => setViewMode(v as "list" | "calendar")}>
+                          <TabsList className="h-8">
+                            <TabsTrigger value="list" className="h-7 px-2 text-xs" data-testid="tab-list-view">
+                              <List className="h-3.5 w-3.5 mr-1" />
+                              List
+                            </TabsTrigger>
+                            <TabsTrigger value="calendar" className="h-7 px-2 text-xs" data-testid="tab-calendar-view">
+                              <CalendarDays className="h-3.5 w-3.5 mr-1" />
+                              Calendar
+                            </TabsTrigger>
+                          </TabsList>
+                        </Tabs>
                         
                       </div>
                     </div>
@@ -1266,20 +1285,33 @@ export default function GoalsPage() {
                   </Collapsible>
                 )}
 
-        {/* Search */}
-        <div className="relative">
-          <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground h-4 w-4" />
-          <Input
-            placeholder="Search goals..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-10"
-            data-testid="input-search-goals"
+        {/* Calendar View */}
+        {viewMode === "calendar" && (
+          <GoalsCalendarView
+            goals={filteredGoals as any}
+            teamMembers={teamMembers}
+            selectedTeamId={selectedTeamId}
+            onGoalClick={(goalId) => setLocation(`/goals/${goalId}`)}
           />
-        </div>
+        )}
 
-        {/* Quick Goal Creation - Collapsible */}
-        {!showArchived && (
+        {/* List View */}
+        {viewMode === "list" && (
+          <>
+            {/* Search */}
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground h-4 w-4" />
+              <Input
+                placeholder="Search goals..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-10"
+                data-testid="input-search-goals"
+              />
+            </div>
+
+            {/* Quick Goal Creation - Collapsible */}
+            {!showArchived && (
           <Collapsible open={quickGoalExpanded} onOpenChange={setQuickGoalExpanded}>
             <Card className="border-dashed border-2 border-muted-foreground/20 bg-muted/10 hover:bg-muted/20 transition-colors">
               <CollapsibleTrigger asChild>
@@ -2118,6 +2150,8 @@ export default function GoalsPage() {
             })
           )}
                 </div>
+          </>
+        )}
               </div>
             ) : (
               <div className="flex items-center justify-center py-12">
