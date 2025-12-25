@@ -1255,6 +1255,7 @@ function VideoPlayerModal({
   onOpenChange: (open: boolean) => void;
 }) {
   const { toast } = useToast();
+  const { user } = useAuth();
   const videoRef = useRef<HTMLVideoElement>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -1270,6 +1271,23 @@ function VideoPlayerModal({
   const replyChunksRef = useRef<Blob[]>([]);
   const replyVideoPreviewRef = useRef<HTMLVideoElement>(null);
   const replyStreamRef = useRef<MediaStream | null>(null);
+  
+  // Mention autocomplete state
+  const [showMentions, setShowMentions] = useState(false);
+  const [mentionSearch, setMentionSearch] = useState("");
+  const commentInputRef = useRef<HTMLInputElement>(null);
+  
+  // Fetch company users for mentions
+  const { data: companyUsers = [] } = useQuery<any[]>({
+    queryKey: ['/api/users'],
+    enabled: !!user?.companyId && open,
+  });
+  
+  // Fetch company teams for team mentions
+  const { data: companyTeams = [] } = useQuery<any[]>({
+    queryKey: ['/api/teams'],
+    enabled: !!user?.companyId && open,
+  });
   
   const { data: comments = [], isLoading: commentsLoading } = useQuery<TeamTalkComment[]>({
     queryKey: ["/api/team-talk-recordings", recording?.id, "comments"],
@@ -1400,6 +1418,62 @@ function VideoPlayerModal({
     }
   };
   
+  // Handle comment input change for @ mentions
+  const handleCommentInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const value = e.target.value;
+    setCommentText(value);
+    
+    // Check for @ trigger
+    const cursorPos = e.target.selectionStart || 0;
+    const textBeforeCursor = value.slice(0, cursorPos);
+    const atMatch = textBeforeCursor.match(/@(\w*)$/);
+    
+    if (atMatch) {
+      setShowMentions(true);
+      setMentionSearch(atMatch[1]);
+    } else {
+      setShowMentions(false);
+      setMentionSearch("");
+    }
+  };
+  
+  // Handle selecting a mention from autocomplete
+  const handleMentionSelect = (name: string) => {
+    if (!commentInputRef.current) return;
+    
+    const cursorPos = commentInputRef.current.selectionStart || 0;
+    const textBeforeCursor = commentText.slice(0, cursorPos);
+    const textAfterCursor = commentText.slice(cursorPos);
+    
+    // Replace @partial with @name
+    const newTextBefore = textBeforeCursor.replace(/@\w*$/, `@${name} `);
+    const newText = newTextBefore + textAfterCursor;
+    
+    setCommentText(newText);
+    setShowMentions(false);
+    setMentionSearch("");
+    
+    // Focus back on input
+    setTimeout(() => {
+      commentInputRef.current?.focus();
+    }, 0);
+  };
+  
+  // Filter users and teams for mention suggestions
+  const filteredUsers = companyUsers.filter((u: any) =>
+    u.id !== user?.id &&
+    (u.username?.toLowerCase().includes(mentionSearch.toLowerCase()) ||
+     u.name?.toLowerCase().includes(mentionSearch.toLowerCase()) ||
+     u.email?.toLowerCase().includes(mentionSearch.toLowerCase()))
+  );
+  
+  const filteredTeams = companyTeams.filter((t: any) =>
+    !t.isPersonalSpace &&
+    t.name?.toLowerCase().includes(mentionSearch.toLowerCase())
+  );
+  
+  const hasMentionSuggestions = filteredUsers.length > 0 || filteredTeams.length > 0;
+
   const handleSubmitComment = async () => {
     if (commentType === "text") {
       if (!commentText.trim()) {
@@ -1550,12 +1624,66 @@ function VideoPlayerModal({
                 
                 {commentType === "text" ? (
                   <div className="space-y-3">
-                    <Input
-                      placeholder="Type @ to mention anyone by name or email"
-                      value={commentText}
-                      onChange={(e) => setCommentText(e.target.value)}
-                      data-testid="input-comment-text"
-                    />
+                    <div className="relative">
+                      <Input
+                        ref={commentInputRef}
+                        placeholder="Type @ to mention anyone by name or email"
+                        value={commentText}
+                        onChange={handleCommentInputChange}
+                        data-testid="input-comment-text"
+                      />
+                      
+                      {/* Mention Autocomplete Dropdown */}
+                      {showMentions && hasMentionSuggestions && (
+                        <div className="absolute left-0 right-0 top-full mt-1 z-50 bg-background border rounded-md shadow-lg max-h-48 overflow-y-auto">
+                          {filteredTeams.length > 0 && (
+                            <div>
+                              <div className="px-2 py-1 text-xs font-medium text-muted-foreground bg-muted/50">Teams</div>
+                              {filteredTeams.slice(0, 3).map((team: any) => (
+                                <div
+                                  key={`team-${team.id}`}
+                                  className="flex items-center gap-2 px-2 py-1.5 hover:bg-muted cursor-pointer"
+                                  onClick={() => handleMentionSelect(team.name)}
+                                >
+                                  <div className="h-6 w-6 bg-primary/10 rounded-full flex items-center justify-center">
+                                    <Users className="h-3.5 w-3.5 text-primary" />
+                                  </div>
+                                  <div className="flex-1 min-w-0">
+                                    <div className="text-sm font-medium truncate">{team.name}</div>
+                                    <div className="text-xs text-muted-foreground">Notify all members</div>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                          {filteredUsers.length > 0 && (
+                            <div>
+                              <div className="px-2 py-1 text-xs font-medium text-muted-foreground bg-muted/50">Users</div>
+                              {filteredUsers.slice(0, 5).map((u: any) => (
+                                <div
+                                  key={`user-${u.id}`}
+                                  className="flex items-center gap-2 px-2 py-1.5 hover:bg-muted cursor-pointer"
+                                  onClick={() => handleMentionSelect(u.username || u.name)}
+                                >
+                                  <Avatar className="h-6 w-6">
+                                    <AvatarImage src={u.profilePhotoPath || undefined} />
+                                    <AvatarFallback className="text-xs">
+                                      {u.name?.substring(0, 2).toUpperCase()}
+                                    </AvatarFallback>
+                                  </Avatar>
+                                  <div className="flex-1 min-w-0">
+                                    <div className="text-sm font-medium truncate">{u.name}</div>
+                                    <div className="text-xs text-muted-foreground truncate">
+                                      {u.username ? `@${u.username}` : u.email}
+                                    </div>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
                     <div className="flex items-center gap-2 text-sm text-muted-foreground">
                       <input type="checkbox" checked className="rounded" readOnly />
                       <span>Insert at {formatDuration(commentTimestamp)}</span>
