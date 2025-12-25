@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { Bell, BellRing, X, Check, Clock, ArrowRight, BarChart3 } from "lucide-react";
+import { Bell, BellRing, X, Check, Clock, ArrowRight, BarChart3, Trophy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Popover,
@@ -219,6 +219,8 @@ const getNotificationUrl = (notification: Notification): string | null => {
       return '/dashboard';
     case 'team_talk_recording':
       return '/team-talk';
+    case 'badge':
+      return '/?tab=trophy-case';
     default:
       return null;
   }
@@ -282,6 +284,17 @@ function NotificationItem({ notification, onMarkAsRead, isMarking }: Notificatio
               <BarChart3 className="h-3 w-3" />
               <span>Go to Scorecard</span>
               <ArrowRight className="h-3 w-3" />
+            </div>
+          )}
+          {notification.type === 'badge_awarded' && (
+            <div className="flex items-center gap-2 mb-2 p-2 rounded-lg bg-gradient-to-r from-amber-500/20 to-yellow-500/10 border border-amber-500/30">
+              <div className="w-10 h-10 bg-gradient-to-br from-amber-400 to-yellow-500 rounded-full flex items-center justify-center shadow-lg">
+                <Trophy className="h-5 w-5 text-white" />
+              </div>
+              <div className="flex items-center gap-1.5 text-xs text-amber-400 hover:text-amber-300 font-medium">
+                <span>View Trophy Case</span>
+                <ArrowRight className="h-3 w-3" />
+              </div>
             </div>
           )}
           <div className="flex items-center gap-2 text-xs text-gray-500">
