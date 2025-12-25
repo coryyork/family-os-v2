@@ -5469,6 +5469,101 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Voice intake endpoint for transcribing audio and parsing into form fields
+  app.post("/api/voice-intake", requireAuth, upload.single('audio'), async (req, res, next) => {
+    try {
+      const file = req.file;
+      if (!file) {
+        return res.status(400).json({ message: 'No audio file provided' });
+      }
+
+      console.log('Voice intake: Received audio file', { size: file.size, mimeType: file.mimetype });
+
+      // Transcribe audio using Whisper
+      const audioBuffer = file.buffer;
+      const audioFile = new File([audioBuffer], 'audio.webm', { type: file.mimetype || 'audio/webm' });
+      
+      const transcriptionResponse = await openai.audio.transcriptions.create({
+        file: audioFile,
+        model: 'whisper-1',
+        language: 'en',
+      });
+      
+      const transcript = transcriptionResponse.text;
+      console.log('Voice intake: Transcription:', transcript);
+
+      if (!transcript || transcript.trim().length === 0) {
+        return res.status(400).json({ message: 'Could not transcribe audio. Please try speaking more clearly.' });
+      }
+
+      // Parse the transcript using GPT to extract form fields
+      const parseResponse = await openai.chat.completions.create({
+        model: 'gpt-4o-mini',
+        messages: [
+          {
+            role: 'system',
+            content: `You are a helpful assistant that extracts structured data from natural language descriptions of tasks or items. 
+            
+Extract the following fields from the user's description:
+- title: A concise title for the task/item (required, max 100 characters)
+- description: Any additional details or context (optional)
+- itemType: The type of item - one of "todo", "issue", "headline", or "goal". Default to "todo" if unclear.
+- priority: Priority level - "1" (highest), "2" (high), "3" (normal/default), "4" (low), "5" (lowest). Default to "3" if not mentioned.
+- dueDate: If a date or time is mentioned (like "tomorrow", "next week", "Friday"), return it as an ISO date string. If no date mentioned, return null.
+
+Return ONLY a valid JSON object with these fields. Do not include any other text or explanation.`
+          },
+          {
+            role: 'user',
+            content: transcript
+          }
+        ],
+        temperature: 0.1,
+        response_format: { type: 'json_object' }
+      });
+
+      let parsedData: {
+        title?: string;
+        description?: string;
+        itemType?: string;
+        priority?: string;
+        dueDate?: string | null;
+      } = {};
+
+      try {
+        const content = parseResponse.choices[0]?.message?.content;
+        if (content) {
+          parsedData = JSON.parse(content);
+        }
+      } catch (parseError) {
+        console.error('Voice intake: Failed to parse GPT response:', parseError);
+        // Fall back to using transcript as title
+        parsedData = { title: transcript };
+      }
+
+      // Ensure title exists
+      if (!parsedData.title) {
+        parsedData.title = transcript.slice(0, 100);
+      }
+
+      console.log('Voice intake: Parsed data:', parsedData);
+
+      res.json({
+        transcript,
+        parsedData: {
+          title: parsedData.title,
+          description: parsedData.description || '',
+          itemType: parsedData.itemType || 'todo',
+          priority: parsedData.priority || '3',
+          dueDate: parsedData.dueDate || null,
+        }
+      });
+    } catch (error) {
+      console.error('Voice intake error:', error);
+      next(error);
+    }
+  });
+
   app.post("/api/todos", requireAuth, async (req, res, next) => {
     try {
       // Transform dates from string to Date if present, or remove if empty
