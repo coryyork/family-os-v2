@@ -4764,6 +4764,32 @@ export function registerRoutes(app: Express): Server {
           }
         }
         
+        // Create activity feed entries when goal status changes
+        if (originalGoal.status !== goal.status) {
+          try {
+            const goalTeams = await storage.getGoalTeams(id);
+            const statusDisplay = goal.status.replace('_', ' ');
+            const activityAction = goal.status === 'completed' ? 'completed_goal' : 
+                                   goal.status === 'failed' ? 'failed_goal' :
+                                   goal.status === 'cancelled' ? 'cancelled_goal' : 'updated_goal';
+            
+            const activityPromises = goalTeams.map(team => 
+              storage.createTeamActivity({
+                teamId: team.id,
+                userId: req.user!.id,
+                action: activityAction,
+                entityType: 'goal',
+                entityId: goal.id,
+                entityTitle: goal.title,
+                details: `Status changed to ${statusDisplay}`,
+              })
+            );
+            await Promise.all(activityPromises);
+          } catch (activityError) {
+            console.error('Failed to create goal status change activity entries:', activityError);
+          }
+        }
+        
         // Auto-generate trophy badge when rock is completed
         if (originalGoal.status !== 'completed' && goal.status === 'completed' && goal.assigneeId) {
           // Get the company ID from the goal's teams - needed for both badge and war game
