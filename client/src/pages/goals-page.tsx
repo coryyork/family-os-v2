@@ -801,7 +801,10 @@ export default function GoalsPage() {
 
   // Filter and sort goals based on search, filters, and sorting
   const filteredGoals = (() => {
-    const filtered = goals?.filter(goal => {
+    // First deduplicate goals by ID (multi-team goals may appear multiple times)
+    const uniqueGoals = goals ? Array.from(new Map(goals.map(g => [g.id, g])).values()) : [];
+    
+    const filtered = uniqueGoals.filter(goal => {
       const matchesSearch = goal.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
                            (goal.description || '').toLowerCase().includes(searchQuery.toLowerCase());
       const matchesStatus = statusFilter === "all" || goal.status === statusFilter;
@@ -814,7 +817,7 @@ export default function GoalsPage() {
         : !isArchived; // Show only non-archived goals (includes undefined/null archived values)
       
       return matchesSearch && matchesStatus && matchesPriority && matchesArchiveView;
-    }) || [];
+    });
 
     // Apply sorting
     if (sortBy === "none") return filtered;
