@@ -41,6 +41,47 @@ const priorityOptions = [
   { value: "company", label: "Company", color: "bg-indigo-500", textColor: "text-indigo-700" }
 ];
 
+// Inline Date Picker wrapper with proper state management
+function InlineDatePicker({ 
+  goalId, 
+  dueDate, 
+  onDateChange 
+}: { 
+  goalId: number; 
+  dueDate: string | null; 
+  onDateChange: (date: Date | undefined) => void 
+}) {
+  const [month, setMonth] = useState(dueDate ? new Date(dueDate) : new Date());
+  
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <button 
+          className={`text-sm hover:underline ${
+            dueDate && new Date(dueDate) < new Date() 
+              ? 'text-orange-500 font-medium' 
+              : 'text-muted-foreground'
+          }`}
+          data-testid={`due-date-${goalId}`}
+        >
+          {dueDate ? format(new Date(dueDate), 'MMM d') : '-'}
+        </button>
+      </PopoverTrigger>
+      <PopoverContent className="w-auto p-0" align="end">
+        <CalendarComponent
+          mode="single"
+          month={month}
+          onMonthChange={setMonth}
+          selected={dueDate ? new Date(dueDate) : undefined}
+          onSelect={onDateChange}
+          className="w-[280px] rounded-md border"
+          initialFocus
+        />
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 // GoalCard Component for reusable goal rendering
 interface GoalCardProps {
   goal: GoalWithMilestones;
@@ -1488,33 +1529,16 @@ export default function GoalsPage() {
                                 
                                 {/* Due date with inline calendar picker */}
                                 <div className="col-span-2 text-right" onClick={(e) => e.stopPropagation()}>
-                                  <Popover>
-                                    <PopoverTrigger asChild>
-                                      <button 
-                                        className={`text-sm hover:underline ${
-                                          goal.dueDate && new Date(goal.dueDate) < new Date() 
-                                            ? 'text-orange-500 font-medium' 
-                                            : 'text-muted-foreground'
-                                        }`}
-                                        data-testid={`due-date-${goal.id}`}
-                                      >
-                                        {goal.dueDate ? format(new Date(goal.dueDate), 'MMM d') : '-'}
-                                      </button>
-                                    </PopoverTrigger>
-                                    <PopoverContent className="w-auto p-0" align="end">
-                                      <CalendarComponent
-                                        mode="single"
-                                        selected={goal.dueDate ? new Date(goal.dueDate) : undefined}
-                                        onSelect={(date) => {
-                                          updateGoalTargetDateMutation.mutate({ 
-                                            goalId: goal.id, 
-                                            dueDate: date ? format(date, 'yyyy-MM-dd') : null 
-                                          });
-                                        }}
-                                        initialFocus
-                                      />
-                                    </PopoverContent>
-                                  </Popover>
+                                  <InlineDatePicker 
+                                    goalId={goal.id}
+                                    dueDate={goal.dueDate}
+                                    onDateChange={(date) => {
+                                      updateGoalTargetDateMutation.mutate({ 
+                                        goalId: goal.id, 
+                                        dueDate: date ? format(date, 'yyyy-MM-dd') : null 
+                                      });
+                                    }}
+                                  />
                                 </div>
                               </div>
                               
@@ -1821,33 +1845,16 @@ export default function GoalsPage() {
                                     
                                     {/* Due date with inline calendar picker */}
                                     <div className="col-span-2 text-right" onClick={(e) => e.stopPropagation()}>
-                                      <Popover>
-                                        <PopoverTrigger asChild>
-                                          <button 
-                                            className={`text-sm hover:underline ${
-                                              goal.dueDate && new Date(goal.dueDate) < new Date() 
-                                                ? 'text-orange-500 font-medium' 
-                                                : 'text-muted-foreground'
-                                            }`}
-                                            data-testid={`due-date-${goal.id}`}
-                                          >
-                                            {goal.dueDate ? format(new Date(goal.dueDate), 'MMM d') : '-'}
-                                          </button>
-                                        </PopoverTrigger>
-                                        <PopoverContent className="w-auto p-0" align="end">
-                                          <CalendarComponent
-                                            mode="single"
-                                            selected={goal.dueDate ? new Date(goal.dueDate) : undefined}
-                                            onSelect={(date) => {
-                                              updateGoalTargetDateMutation.mutate({ 
-                                                goalId: goal.id, 
-                                                dueDate: date ? format(date, 'yyyy-MM-dd') : null 
-                                              });
-                                            }}
-                                            initialFocus
-                                          />
-                                        </PopoverContent>
-                                      </Popover>
+                                      <InlineDatePicker 
+                                        goalId={goal.id}
+                                        dueDate={goal.dueDate}
+                                        onDateChange={(date) => {
+                                          updateGoalTargetDateMutation.mutate({ 
+                                            goalId: goal.id, 
+                                            dueDate: date ? format(date, 'yyyy-MM-dd') : null 
+                                          });
+                                        }}
+                                      />
                                     </div>
                                   </div>
                                   
