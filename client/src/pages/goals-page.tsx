@@ -1486,19 +1486,35 @@ export default function GoalsPage() {
                                   </Avatar>
                                 </div>
                                 
-                                {/* Due date - click to go to goal detail */}
-                                <div className="col-span-2 text-right">
-                                  <button 
-                                    onClick={() => setLocation(`/goals/${goal.id}`)}
-                                    className={`text-sm hover:underline ${
-                                      goal.dueDate && new Date(goal.dueDate) < new Date() 
-                                        ? 'text-orange-500 font-medium' 
-                                        : 'text-muted-foreground'
-                                    }`}
-                                    data-testid={`due-date-${goal.id}`}
-                                  >
-                                    {goal.dueDate ? format(new Date(goal.dueDate), 'MMM d') : '-'}
-                                  </button>
+                                {/* Due date with inline calendar picker */}
+                                <div className="col-span-2 text-right" onClick={(e) => e.stopPropagation()}>
+                                  <Popover>
+                                    <PopoverTrigger asChild>
+                                      <button 
+                                        className={`text-sm hover:underline ${
+                                          goal.dueDate && new Date(goal.dueDate) < new Date() 
+                                            ? 'text-orange-500 font-medium' 
+                                            : 'text-muted-foreground'
+                                        }`}
+                                        data-testid={`due-date-${goal.id}`}
+                                      >
+                                        {goal.dueDate ? format(new Date(goal.dueDate), 'MMM d') : '-'}
+                                      </button>
+                                    </PopoverTrigger>
+                                    <PopoverContent className="w-auto p-0" align="end">
+                                      <CalendarComponent
+                                        mode="single"
+                                        selected={goal.dueDate ? new Date(goal.dueDate) : undefined}
+                                        onSelect={(date) => {
+                                          updateGoalTargetDateMutation.mutate({ 
+                                            goalId: goal.id, 
+                                            dueDate: date ? format(date, 'yyyy-MM-dd') : null 
+                                          });
+                                        }}
+                                        initialFocus
+                                      />
+                                    </PopoverContent>
+                                  </Popover>
                                 </div>
                               </div>
                               
@@ -1803,19 +1819,35 @@ export default function GoalsPage() {
                                       )}
                                     </div>
                                     
-                                    {/* Due date - click to go to goal detail */}
-                                    <div className="col-span-2 text-right">
-                                      <button 
-                                        onClick={() => setLocation(`/goals/${goal.id}`)}
-                                        className={`text-sm hover:underline ${
-                                          goal.dueDate && new Date(goal.dueDate) < new Date() 
-                                            ? 'text-orange-500 font-medium' 
-                                            : 'text-muted-foreground'
-                                        }`}
-                                        data-testid={`due-date-${goal.id}`}
-                                      >
-                                        {goal.dueDate ? format(new Date(goal.dueDate), 'MMM d') : '-'}
-                                      </button>
+                                    {/* Due date with inline calendar picker */}
+                                    <div className="col-span-2 text-right" onClick={(e) => e.stopPropagation()}>
+                                      <Popover>
+                                        <PopoverTrigger asChild>
+                                          <button 
+                                            className={`text-sm hover:underline ${
+                                              goal.dueDate && new Date(goal.dueDate) < new Date() 
+                                                ? 'text-orange-500 font-medium' 
+                                                : 'text-muted-foreground'
+                                            }`}
+                                            data-testid={`due-date-${goal.id}`}
+                                          >
+                                            {goal.dueDate ? format(new Date(goal.dueDate), 'MMM d') : '-'}
+                                          </button>
+                                        </PopoverTrigger>
+                                        <PopoverContent className="w-auto p-0" align="end">
+                                          <CalendarComponent
+                                            mode="single"
+                                            selected={goal.dueDate ? new Date(goal.dueDate) : undefined}
+                                            onSelect={(date) => {
+                                              updateGoalTargetDateMutation.mutate({ 
+                                                goalId: goal.id, 
+                                                dueDate: date ? format(date, 'yyyy-MM-dd') : null 
+                                              });
+                                            }}
+                                            initialFocus
+                                          />
+                                        </PopoverContent>
+                                      </Popover>
                                     </div>
                                   </div>
                                   
