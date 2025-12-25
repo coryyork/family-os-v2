@@ -17,20 +17,15 @@ function Calendar({
     <DayPicker
       showOutsideDays={showOutsideDays}
       className={cn("p-3", className)}
-      captionLayout="dropdown-buttons"
       classNames={{
         months: "flex flex-col sm:flex-row space-y-4 sm:space-x-4 sm:space-y-0",
         month: "space-y-4",
-        caption: "flex justify-between pt-1 items-center px-1 gap-1",
-        caption_label: "text-sm font-medium",
-        caption_dropdowns: "flex justify-center gap-1 flex-1",
-        dropdown: "appearance-none bg-transparent border border-input rounded-md px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2",
-        dropdown_month: "min-w-[90px]",
-        dropdown_year: "min-w-[65px]",
-        nav: "flex items-center gap-1",
+        caption: "flex justify-between pt-1 items-center px-2",
+        caption_label: "text-base font-medium",
+        nav: "space-x-1 flex items-center",
         nav_button: cn(
           buttonVariants({ variant: "outline" }),
-          "h-8 w-8 bg-transparent p-0 opacity-70 hover:opacity-100"
+          "h-8 w-8 bg-transparent p-0 hover:bg-muted"
         ),
         nav_button_previous: "",
         nav_button_next: "",
