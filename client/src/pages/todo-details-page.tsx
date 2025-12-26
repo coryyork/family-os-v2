@@ -182,16 +182,24 @@ const IsolatedTodoTitle = memo(({
 });
 
 // Todo File Attachments Component
-const TodoFileAttachments = memo(({ todoId, userId }: { todoId: string; userId: string }) => {
+const TodoFileAttachments = memo(({ todoId, userId, linkedIssueId }: { todoId: string; userId: string; linkedIssueId?: string | null }) => {
   const [isUploading, setIsUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  const [, setLocation] = useLocation();
   
   // Fetch files for this todo
   const { data: files = [], isLoading } = useQuery<any[]>({
     queryKey: ['/api/todos', todoId, 'files'],
     queryFn: () => fetch(`/api/todos/${todoId}/files`).then(res => res.json()),
+  });
+  
+  // Fetch files from linked issue if present
+  const { data: linkedIssueFiles = [], isLoading: isLoadingIssueFiles } = useQuery<any[]>({
+    queryKey: ['/api/issues', linkedIssueId, 'files'],
+    queryFn: () => fetch(`/api/issues/${linkedIssueId}/files`).then(res => res.json()),
+    enabled: !!linkedIssueId,
   });
 
   // File upload handler
