@@ -4790,6 +4790,50 @@ export function registerRoutes(app: Express): Server {
           }
         }
         
+        // Create activity feed entries for title changes
+        if (originalGoal.title !== goal.title) {
+          try {
+            const goalTeams = await storage.getGoalTeams(id);
+            const activityPromises = goalTeams.map(team => 
+              storage.createTeamActivity({
+                teamId: team.id,
+                userId: req.user!.id,
+                action: 'updated_goal_title',
+                entityType: 'goal',
+                entityId: goal.id,
+                entityTitle: goal.title,
+                details: `Title changed from "${originalGoal.title}" to "${goal.title}"`,
+              })
+            );
+            await Promise.all(activityPromises);
+          } catch (activityError) {
+            console.error('Failed to create goal title change activity entries:', activityError);
+          }
+        }
+        
+        // Create activity feed entries for due date changes
+        if (originalGoal.dueDate?.toString() !== goal.dueDate?.toString()) {
+          try {
+            const goalTeams = await storage.getGoalTeams(id);
+            const oldDate = originalGoal.dueDate ? new Date(originalGoal.dueDate).toLocaleDateString() : 'none';
+            const newDate = goal.dueDate ? new Date(goal.dueDate).toLocaleDateString() : 'none';
+            const activityPromises = goalTeams.map(team => 
+              storage.createTeamActivity({
+                teamId: team.id,
+                userId: req.user!.id,
+                action: 'updated_goal_due_date',
+                entityType: 'goal',
+                entityId: goal.id,
+                entityTitle: goal.title,
+                details: `Due date changed from ${oldDate} to ${newDate}`,
+              })
+            );
+            await Promise.all(activityPromises);
+          } catch (activityError) {
+            console.error('Failed to create goal due date change activity entries:', activityError);
+          }
+        }
+        
         // Auto-generate trophy badge when rock is completed
         if (originalGoal.status !== 'completed' && goal.status === 'completed' && goal.assigneeId) {
           // Get the company ID from the goal's teams - needed for both badge and war game
@@ -5396,6 +5440,28 @@ export function registerRoutes(app: Express): Server {
         dueDate: dueDate ? new Date(dueDate) : null,
       });
       
+      // Create activity for milestone creation
+      try {
+        const goal = await storage.getGoal(goalId);
+        if (goal) {
+          const goalTeams = await storage.getGoalTeams(goalId);
+          const activityPromises = goalTeams.map(team => 
+            storage.createTeamActivity({
+              teamId: team.id,
+              userId: req.user!.id,
+              action: 'added_milestone',
+              entityType: 'goal',
+              entityId: goalId,
+              entityTitle: goal.title,
+              details: `Added milestone "${title.trim()}"`,
+            })
+          );
+          await Promise.all(activityPromises);
+        }
+      } catch (activityError) {
+        console.error('Failed to create milestone addition activity:', activityError);
+      }
+      
       res.status(201).json(milestone);
     } catch (error) {
       next(error);
@@ -5406,6 +5472,9 @@ export function registerRoutes(app: Express): Server {
     try {
       const { milestoneId } = req.params;
       const updates = req.body;
+      
+      // Get original milestone to track changes
+      const originalMilestone = await storage.getMilestone(milestoneId);
       
       // Convert dueDate string to Date object if present
       if (updates.dueDate !== undefined) {
@@ -5418,6 +5487,41 @@ export function registerRoutes(app: Express): Server {
       }
       
       const milestone = await storage.updateGoalMilestone(milestoneId, updates);
+      
+      // Create activity for milestone update
+      if (originalMilestone && originalMilestone.goal) {
+        try {
+          const goalTeams = await storage.getGoalTeams(originalMilestone.goalId);
+          
+          // Determine what changed
+          let changeDetails = '';
+          if (updates.completed !== undefined && updates.completed !== originalMilestone.completed) {
+            changeDetails = updates.completed ? `Completed milestone "${originalMilestone.title}"` : `Reopened milestone "${originalMilestone.title}"`;
+          } else if (updates.title !== undefined && updates.title !== originalMilestone.title) {
+            changeDetails = `Updated milestone "${originalMilestone.title}"`;
+          } else {
+            changeDetails = `Updated milestone "${originalMilestone.title}"`;
+          }
+          
+          const activityAction = updates.completed ? 'completed_milestone' : 'updated_milestone';
+          
+          const activityPromises = goalTeams.map(team => 
+            storage.createTeamActivity({
+              teamId: team.id,
+              userId: req.user!.id,
+              action: activityAction,
+              entityType: 'goal',
+              entityId: originalMilestone.goalId,
+              entityTitle: originalMilestone.goal.title,
+              details: changeDetails,
+            })
+          );
+          await Promise.all(activityPromises);
+        } catch (activityError) {
+          console.error('Failed to create milestone update activity:', activityError);
+        }
+      }
+      
       res.json(milestone);
     } catch (error) {
       next(error);
@@ -5427,7 +5531,33 @@ export function registerRoutes(app: Express): Server {
   app.delete("/api/milestones/:milestoneId", requireAuth, async (req, res, next) => {
     try {
       const { milestoneId } = req.params;
+      
+      // Get milestone info before deletion for activity logging
+      const milestone = await storage.getMilestone(milestoneId);
+      
       await storage.deleteGoalMilestone(milestoneId);
+      
+      // Create activity for milestone deletion
+      if (milestone && milestone.goal) {
+        try {
+          const goalTeams = await storage.getGoalTeams(milestone.goalId);
+          const activityPromises = goalTeams.map(team => 
+            storage.createTeamActivity({
+              teamId: team.id,
+              userId: req.user!.id,
+              action: 'removed_milestone',
+              entityType: 'goal',
+              entityId: milestone.goalId,
+              entityTitle: milestone.goal.title,
+              details: `Removed milestone "${milestone.title}"`,
+            })
+          );
+          await Promise.all(activityPromises);
+        } catch (activityError) {
+          console.error('Failed to create milestone deletion activity:', activityError);
+        }
+      }
+      
       res.status(204).send();
     } catch (error) {
       next(error);
@@ -5841,6 +5971,59 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
       
       if (originalTodo.dueDate?.getTime() !== todo.dueDate?.getTime()) {
         changes.dueDate = { from: originalTodo.dueDate, to: todo.dueDate };
+      }
+      
+      // Track goalId changes and create goal activity
+      if (originalTodo.goalId !== todo.goalId) {
+        changes.goalId = { from: originalTodo.goalId, to: todo.goalId };
+        
+        // Create goal activity when todo is linked to a goal
+        if (todo.goalId) {
+          try {
+            const goal = await storage.getGoal(todo.goalId);
+            if (goal) {
+              const goalTeams = await storage.getGoalTeams(todo.goalId);
+              const activityPromises = goalTeams.map(team => 
+                storage.createTeamActivity({
+                  teamId: team.id,
+                  userId: req.user!.id,
+                  action: 'linked_todo',
+                  entityType: 'goal',
+                  entityId: todo.goalId!,
+                  entityTitle: goal.title,
+                  details: `Linked todo "${todo.title}"`,
+                })
+              );
+              await Promise.all(activityPromises);
+            }
+          } catch (goalActivityError) {
+            console.error('Failed to create goal-todo link activity:', goalActivityError);
+          }
+        }
+        
+        // Create goal activity when todo is unlinked from a goal
+        if (originalTodo.goalId && !todo.goalId) {
+          try {
+            const goal = await storage.getGoal(originalTodo.goalId);
+            if (goal) {
+              const goalTeams = await storage.getGoalTeams(originalTodo.goalId);
+              const activityPromises = goalTeams.map(team => 
+                storage.createTeamActivity({
+                  teamId: team.id,
+                  userId: req.user!.id,
+                  action: 'unlinked_todo',
+                  entityType: 'goal',
+                  entityId: originalTodo.goalId!,
+                  entityTitle: goal.title,
+                  details: `Unlinked todo "${todo.title}"`,
+                })
+              );
+              await Promise.all(activityPromises);
+            }
+          } catch (goalActivityError) {
+            console.error('Failed to create goal-todo unlink activity:', goalActivityError);
+          }
+        }
       }
       
       // Create todo activity entry
@@ -6842,6 +7025,59 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
       if (originalIssue.issueType !== issue.issueType) {
         action = 'issue_type_changed';
         changes.issueType = { from: originalIssue.issueType, to: issue.issueType };
+      }
+      
+      // Track goalId changes and create goal activity
+      if (originalIssue.goalId !== issue.goalId) {
+        changes.goalId = { from: originalIssue.goalId, to: issue.goalId };
+        
+        // Create goal activity when issue is linked to a goal
+        if (issue.goalId) {
+          try {
+            const goal = await storage.getGoal(issue.goalId);
+            if (goal) {
+              const goalTeams = await storage.getGoalTeams(issue.goalId);
+              const activityPromises = goalTeams.map(team => 
+                storage.createTeamActivity({
+                  teamId: team.id,
+                  userId: req.user!.id,
+                  action: 'linked_issue',
+                  entityType: 'goal',
+                  entityId: issue.goalId!,
+                  entityTitle: goal.title,
+                  details: `Linked issue "${issue.title}"`,
+                })
+              );
+              await Promise.all(activityPromises);
+            }
+          } catch (goalActivityError) {
+            console.error('Failed to create goal-issue link activity:', goalActivityError);
+          }
+        }
+        
+        // Create goal activity when issue is unlinked from a goal
+        if (originalIssue.goalId && !issue.goalId) {
+          try {
+            const goal = await storage.getGoal(originalIssue.goalId);
+            if (goal) {
+              const goalTeams = await storage.getGoalTeams(originalIssue.goalId);
+              const activityPromises = goalTeams.map(team => 
+                storage.createTeamActivity({
+                  teamId: team.id,
+                  userId: req.user!.id,
+                  action: 'unlinked_issue',
+                  entityType: 'goal',
+                  entityId: originalIssue.goalId!,
+                  entityTitle: goal.title,
+                  details: `Unlinked issue "${issue.title}"`,
+                })
+              );
+              await Promise.all(activityPromises);
+            }
+          } catch (goalActivityError) {
+            console.error('Failed to create goal-issue unlink activity:', goalActivityError);
+          }
+        }
       }
       
       // Create issue activity entry

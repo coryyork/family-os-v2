@@ -34,12 +34,23 @@ function getActivityIcon(action: string) {
   switch (action) {
     case 'created_todo':
     case 'completed_todo':
+    case 'linked_todo':
+    case 'unlinked_todo':
       return CheckCircle;
     case 'created_goal':
     case 'completed_goal':
+    case 'updated_goal':
+    case 'updated_goal_title':
+    case 'updated_goal_due_date':
+    case 'added_milestone':
+    case 'updated_milestone':
+    case 'completed_milestone':
+    case 'removed_milestone':
       return Target;
     case 'created_issue':
     case 'resolved_issue':
+    case 'linked_issue':
+    case 'unlinked_issue':
       return AlertCircle;
     case 'joined_team':
       return Users;
@@ -51,17 +62,39 @@ function getActivityIcon(action: string) {
 }
 
 function getActivityMessage(activity: ActivityWithUser): string {
-  const { action, entityTitle, user } = activity;
+  const { action, entityTitle, details } = activity;
   
   switch (action) {
     case 'created_todo':
       return `created todo "${entityTitle}"`;
     case 'completed_todo':
       return `completed todo "${entityTitle}"`;
+    case 'linked_todo':
+      return details || `linked todo to goal "${entityTitle}"`;
+    case 'unlinked_todo':
+      return details || `unlinked todo from goal "${entityTitle}"`;
     case 'created_goal':
       return `created goal "${entityTitle}"`;
     case 'completed_goal':
       return `completed goal "${entityTitle}"`;
+    case 'updated_goal':
+      return details || `updated goal "${entityTitle}"`;
+    case 'updated_goal_title':
+      return details || `updated title for goal "${entityTitle}"`;
+    case 'updated_goal_due_date':
+      return details || `updated due date for goal "${entityTitle}"`;
+    case 'added_milestone':
+      return details || `added milestone to goal "${entityTitle}"`;
+    case 'updated_milestone':
+      return details || `updated milestone on goal "${entityTitle}"`;
+    case 'completed_milestone':
+      return details || `completed milestone on goal "${entityTitle}"`;
+    case 'removed_milestone':
+      return details || `removed milestone from goal "${entityTitle}"`;
+    case 'linked_issue':
+      return details || `linked issue to goal "${entityTitle}"`;
+    case 'unlinked_issue':
+      return details || `unlinked issue from goal "${entityTitle}"`;
     case 'created_issue':
       return `reported issue "${entityTitle}"`;
     case 'resolved_issue':
@@ -79,12 +112,24 @@ function getActivityColor(action: string): string {
   switch (action) {
     case 'completed_todo':
     case 'completed_goal':
+    case 'completed_milestone':
     case 'resolved_issue':
       return 'text-green-600';
     case 'created_todo':
     case 'created_goal':
+    case 'added_milestone':
+    case 'linked_todo':
+    case 'linked_issue':
       return 'text-blue-600';
+    case 'updated_goal':
+    case 'updated_goal_title':
+    case 'updated_goal_due_date':
+    case 'updated_milestone':
+      return 'text-amber-600';
     case 'created_issue':
+    case 'removed_milestone':
+    case 'unlinked_todo':
+    case 'unlinked_issue':
       return 'text-red-600';
     case 'joined_team':
     case 'user_login':

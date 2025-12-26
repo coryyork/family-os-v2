@@ -191,6 +191,7 @@ export interface IStorage {
   
   // Goal milestones methods  
   createGoalMilestone(milestone: any): Promise<any>;
+  getMilestone(milestoneId: string): Promise<any>;
   updateGoalMilestone(milestoneId: string, updates: any): Promise<any>;
   deleteGoalMilestone(milestoneId: string): Promise<void>;
   getTeamMilestones(teamId: string): Promise<any[]>;
@@ -2044,6 +2045,26 @@ export class DatabaseStorage implements IStorage {
       .values(milestone)
       .returning();
     return newMilestone;
+  }
+
+  async getMilestone(milestoneId: string) {
+    const [result] = await db
+      .select({
+        milestone: goalMilestones,
+        goal: {
+          id: goals.id,
+          title: goals.title
+        }
+      })
+      .from(goalMilestones)
+      .leftJoin(goals, eq(goalMilestones.goalId, goals.id))
+      .where(eq(goalMilestones.id, milestoneId));
+    
+    if (!result) return null;
+    return {
+      ...result.milestone,
+      goal: result.goal
+    };
   }
 
   async updateGoalMilestone(milestoneId: string, updates: any) {
