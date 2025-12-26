@@ -16778,7 +16778,7 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
       if (!teamId) {
         const goalTeams = await storage.getGoalTeams(goal.id);
         if (goalTeams.length > 0) {
-          teamId = goalTeams[0].teamId;
+          teamId = goalTeams[0].id;
         }
       }
 
@@ -16852,7 +16852,7 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
       if (!teamId) {
         const goalTeams = await storage.getGoalTeams(goal.id);
         if (goalTeams.length > 0) {
-          teamId = goalTeams[0].teamId;
+          teamId = goalTeams[0].id;
         }
       }
 
