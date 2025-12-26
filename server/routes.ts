@@ -16900,9 +16900,36 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
         goalId: goal.id,
       }, visitorId);
 
-      // Notify goal owner
+      // Notify goal owner and create a review todo
       if (goal.assigneeId) {
         await notifyGoalOwnerOfVisitorAction(goal, visitor, 'issue', issue.title);
+        
+        // Create a todo for the goal owner to review the issue, due today
+        try {
+          const today = new Date();
+          today.setHours(23, 59, 59, 999);
+          
+          const visitorInfo = visitor.email || 'Anonymous visitor';
+          let todoDescription = `A visitor (${visitorInfo}) submitted an issue on the public goal "${goal.title}". Please review and address this issue.\n\nIssue: ${issue.title}`;
+          if (issue.description && issue.description.trim()) {
+            todoDescription += `\n\nDetails: ${issue.description}`;
+          }
+          
+          await storage.createTodo({
+            title: `Review issue: ${issue.title}`,
+            description: todoDescription,
+            priority: '2' as const,
+            status: 'not_started' as const,
+            createdBy: goal.assigneeId,
+            assigneeId: goal.assigneeId,
+            teamId: teamId,
+            goalId: goal.id,
+            dueDate: today,
+            issueId: issue.id,
+          });
+        } catch (todoError) {
+          console.error("Error creating review todo for visitor issue:", todoError);
+        }
       }
       
       res.json({ 
