@@ -101,6 +101,12 @@ export default function GoalActivityFeed({ goalId }: GoalActivityFeedProps) {
     enabled: !!user?.companyId,
   });
 
+  // Fetch company users for mention resolution in comments
+  const { data: companyUsers = [] } = useQuery<User[]>({
+    queryKey: [`/api/companies/${user?.companyId}/users`],
+    enabled: !!user?.companyId,
+  });
+
   // Create comment mutation (reusing existing endpoint)
   const createCommentMutation = useMutation({
     mutationFn: async (data: { content: string; mentionedUserIds: string[] }) => {
@@ -136,6 +142,43 @@ export default function GoalActivityFeed({ goalId }: GoalActivityFeedProps) {
       });
     },
   });
+
+  // Render comment content with hyperlinks and proper formatting
+  const renderCommentContent = (content: string) => {
+    // Handle new format: @[userId:Name]
+    const newFormatRegex = /@\[([^:]+):([^\]]+)\]/g;
+    let rendered = content.replace(newFormatRegex, '@$2');
+    
+    // Handle legacy format: @email@domain.com -> try to find user name
+    const legacyEmailRegex = /@([a-zA-Z0-9._-]+@[a-zA-Z0-9._-]+\.[a-zA-Z]+)/g;
+    rendered = rendered.replace(legacyEmailRegex, (match, email) => {
+      const foundUser = companyUsers.find((u: any) => u.username === email || u.email === email);
+      return foundUser ? `@${foundUser.name}` : `@${email.split('@')[0]}`;
+    });
+    
+    // Split content by URLs and render them as clickable links
+    const urlRegex = /(https?:\/\/[^\s]+)/g;
+    const parts = rendered.split(urlRegex);
+    
+    return parts.map((part, index) => {
+      if (urlRegex.test(part)) {
+        // Reset regex lastIndex since test() advances it
+        urlRegex.lastIndex = 0;
+        return (
+          <a 
+            key={index}
+            href={part}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 underline break-all"
+          >
+            {part}
+          </a>
+        );
+      }
+      return <span key={index}>{part}</span>;
+    });
+  };
 
   // Combine activities and comments into a single timeline
   const timeline = [
@@ -414,8 +457,10 @@ export default function GoalActivityFeed({ goalId }: GoalActivityFeedProps) {
                       <span className="font-medium">{item.user.name}</span>
                       <span className="text-muted-foreground">commented</span>
                     </div>
-                    <div className="bg-muted/30 rounded-md p-3 text-sm leading-relaxed">
-                      {(item as any).content}
+                    <div className="bg-muted/30 rounded-md p-3 text-sm leading-relaxed overflow-hidden">
+                      <p className="whitespace-pre-wrap break-words" style={{ overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
+                        {renderCommentContent((item as any).content)}
+                      </p>
                     </div>
                   </div>
                 )}
