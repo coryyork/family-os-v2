@@ -2602,56 +2602,88 @@ export default function IssueDetailsPage() {
                         <h4 className="text-sm font-medium text-gray-700 dark:text-gray-300">
                           Uploaded Files ({issueFiles.length})
                         </h4>
-                        <ScrollArea className="max-h-64">
-                          <div className="space-y-2">
-                            {issueFiles.map((file) => (
-                              <div 
-                                key={file.id} 
-                                className="flex items-center gap-3 p-3 bg-gray-50 dark:bg-gray-800/50 rounded-lg border border-gray-200 dark:border-gray-700"
-                                data-testid={`file-item-${file.id}`}
-                              >
-                                <FileText className="h-5 w-5 text-blue-500 flex-shrink-0" />
-                                <div className="flex-1 min-w-0">
-                                  <p className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">
-                                    {file.originalFileName}
-                                  </p>
-                                  <p className="text-xs text-gray-500 dark:text-gray-400">
-                                    {(file.fileSize / 1024 / 1024).toFixed(2)} MB • {file.uploadedBy.name} • {file.createdAt ? format(new Date(file.createdAt), 'MMM d, yyyy') : 'Unknown'}
-                                  </p>
-                                </div>
-                                <div className="flex gap-1">
-                                  <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    onClick={() => window.open(`/objects${file.objectPath}`, '_blank')}
-                                    data-testid={`button-download-${file.id}`}
-                                  >
-                                    <Download className="h-4 w-4" />
-                                  </Button>
-                                  <DropdownMenu>
-                                    <DropdownMenuTrigger asChild>
-                                      <Button variant="ghost" size="sm" data-testid={`button-file-menu-${file.id}`}>
-                                        <MoreVertical className="h-4 w-4" />
-                                      </Button>
-                                    </DropdownMenuTrigger>
-                                    <DropdownMenuContent align="end" className="z-50">
-                                      <DropdownMenuItem
-                                        className="text-red-600 dark:text-red-400"
-                                        onClick={() => {
-                                          if (confirm('Are you sure you want to delete this file?')) {
-                                            deleteFileMutation.mutate(file.id);
-                                          }
-                                        }}
-                                        data-testid={`button-delete-${file.id}`}
+                        <ScrollArea className="max-h-[500px]">
+                          <div className="space-y-3">
+                            {issueFiles.map((file) => {
+                              const isVideo = file.mimeType?.startsWith('video/');
+                              const isImage = file.mimeType?.startsWith('image/');
+                              const objectPath = file.objectPath || '';
+                              const fileUrl = objectPath.startsWith('/objects') 
+                                ? objectPath 
+                                : `/objects${objectPath}`;
+                              
+                              return (
+                                <div 
+                                  key={file.id} 
+                                  className="p-3 bg-gray-50 dark:bg-gray-800/50 rounded-lg border border-gray-200 dark:border-gray-700"
+                                  data-testid={`file-item-${file.id}`}
+                                >
+                                  {isVideo && (
+                                    <div className="mb-3 rounded-lg overflow-hidden bg-black">
+                                      <video 
+                                        controls 
+                                        className="w-full max-h-64"
+                                        src={fileUrl}
+                                        preload="metadata"
                                       >
-                                        <Trash2 className="h-4 w-4 mr-2" />
-                                        Delete
-                                      </DropdownMenuItem>
-                                    </DropdownMenuContent>
-                                  </DropdownMenu>
+                                        Your browser does not support video playback.
+                                      </video>
+                                    </div>
+                                  )}
+                                  {isImage && (
+                                    <div className="mb-3 rounded-lg overflow-hidden">
+                                      <img 
+                                        src={fileUrl}
+                                        alt={file.originalFileName}
+                                        className="w-full max-h-64 object-contain bg-gray-100 dark:bg-gray-900"
+                                      />
+                                    </div>
+                                  )}
+                                  <div className="flex items-center gap-3">
+                                    <FileText className="h-5 w-5 text-blue-500 flex-shrink-0" />
+                                    <div className="flex-1 min-w-0">
+                                      <p className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">
+                                        {file.originalFileName}
+                                      </p>
+                                      <p className="text-xs text-gray-500 dark:text-gray-400">
+                                        {(file.fileSize / 1024 / 1024).toFixed(2)} MB • {file.uploadedBy?.name || 'Visitor'} • {file.createdAt ? format(new Date(file.createdAt), 'MMM d, yyyy') : 'Unknown'}
+                                      </p>
+                                    </div>
+                                    <div className="flex gap-1">
+                                      <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        onClick={() => window.open(fileUrl, '_blank')}
+                                        data-testid={`button-download-${file.id}`}
+                                      >
+                                        <Download className="h-4 w-4" />
+                                      </Button>
+                                      <DropdownMenu>
+                                        <DropdownMenuTrigger asChild>
+                                          <Button variant="ghost" size="sm" data-testid={`button-file-menu-${file.id}`}>
+                                            <MoreVertical className="h-4 w-4" />
+                                          </Button>
+                                        </DropdownMenuTrigger>
+                                        <DropdownMenuContent align="end" className="z-50">
+                                          <DropdownMenuItem
+                                            className="text-red-600 dark:text-red-400"
+                                            onClick={() => {
+                                              if (confirm('Are you sure you want to delete this file?')) {
+                                                deleteFileMutation.mutate(file.id);
+                                              }
+                                            }}
+                                            data-testid={`button-delete-${file.id}`}
+                                          >
+                                            <Trash2 className="h-4 w-4 mr-2" />
+                                            Delete
+                                          </DropdownMenuItem>
+                                        </DropdownMenuContent>
+                                      </DropdownMenu>
+                                    </div>
+                                  </div>
                                 </div>
-                              </div>
-                            ))}
+                              );
+                            })}
                           </div>
                         </ScrollArea>
                       </div>

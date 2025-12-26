@@ -16840,7 +16840,7 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
   app.post("/api/public/goals/:token/issues", async (req, res, next) => {
     try {
       const { token } = req.params;
-      const { visitorId, title, description, priority } = req.body;
+      const { visitorId, title, description, priority, attachments } = req.body;
       
       if (!visitorId || !title) {
         return res.status(400).json({ error: "visitorId and title are required" });
@@ -16899,6 +16899,27 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
         teamId: teamId,
         goalId: goal.id,
       }, visitorId);
+
+      // Save attachments as issue_files records
+      if (attachments && Array.isArray(attachments) && attachments.length > 0 && reporterId) {
+        for (const attachment of attachments) {
+          try {
+            if (attachment.fileName && attachment.objectPath && attachment.mimeType) {
+              await storage.createIssueFile({
+                issueId: issue.id,
+                fileName: attachment.fileName,
+                originalFileName: attachment.originalFileName || attachment.fileName,
+                fileSize: attachment.fileSize || 0,
+                mimeType: attachment.mimeType,
+                objectPath: attachment.objectPath,
+                uploadedBy: reporterId,
+              });
+            }
+          } catch (fileError) {
+            console.error("Error saving visitor issue attachment:", fileError);
+          }
+        }
+      }
 
       // Notify goal owner and create a review todo
       if (goal.assigneeId) {

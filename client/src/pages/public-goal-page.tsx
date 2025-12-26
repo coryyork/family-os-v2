@@ -278,20 +278,15 @@ export default function PublicGoalPage() {
 
   const createIssueMutation = useMutation({
     mutationFn: async () => {
-      // Build description with attachment info in a structured format
-      let fullDescription = issueDescription || '';
-      if (issueAttachment) {
-        // Add a structured attachment section at the end
-        const attachmentInfo = [
-          '',
-          '---',
-          `📎 Attached ${issueAttachment.attachmentType === 'video' ? 'Screen Recording' : 'Screenshot'}:`,
-          `• File: ${issueAttachment.fileName}`,
-          `• Type: ${issueAttachment.mimeType}`,
-          `• Path: ${issueAttachment.objectPath}`,
-        ].join('\n');
-        fullDescription = fullDescription.trim() + attachmentInfo;
-      }
+      // Build attachments array for proper file storage
+      const attachments = issueAttachment ? [{
+        fileName: issueAttachment.fileName,
+        originalFileName: issueAttachment.fileName,
+        fileSize: issueAttachment.fileSize || 0,
+        mimeType: issueAttachment.mimeType,
+        objectPath: issueAttachment.objectPath,
+        attachmentType: issueAttachment.attachmentType,
+      }] : [];
       
       const res = await fetch(`/api/public/goals/${token}/issues`, {
         method: "POST",
@@ -299,8 +294,9 @@ export default function PublicGoalPage() {
         body: JSON.stringify({
           visitorId: visitorInfo?.visitorId,
           title: issueTitle,
-          description: fullDescription,
+          description: issueDescription || '',
           priority: issuePriority,
+          attachments,
         }),
       });
       if (!res.ok) {
