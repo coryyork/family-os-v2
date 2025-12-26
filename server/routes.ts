@@ -16799,11 +16799,21 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
         return res.status(400).json({ error: "Cannot create todo - no valid user found" });
       }
 
+      // Map text priority values to numeric enum values
+      const priorityMap: Record<string, string> = {
+        'low': '4',
+        'medium': '3',
+        'high': '2',
+        'critical': '1',
+        'urgent': '1',
+      };
+      const numericPriority = priorityMap[priority?.toLowerCase()] || priority || '3';
+
       // Create the todo and link it to the goal
       const todo = await storage.createVisitorTodo({
         title: title.trim(),
         description: description?.trim() || '',
-        priority: priority || '3',
+        priority: numericPriority,
         status: 'not_started',
         createdBy: createdByUserId,
         teamId: teamId,
@@ -16869,11 +16879,21 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
         }
       }
 
+      // Map text priority values to numeric enum values
+      const priorityMap: Record<string, string> = {
+        'low': '4',
+        'medium': '3',
+        'high': '2',
+        'critical': '1',
+        'urgent': '1',
+      };
+      const numericPriority = priorityMap[priority?.toLowerCase()] || priority || '3';
+
       // Create the issue
       const issue = await storage.createVisitorIssue({
         title: title.trim(),
         description: description?.trim() || '',
-        priority: priority || '3',
+        priority: numericPriority,
         status: 'open',
         reporterId: reporterId,
         teamId: teamId,
