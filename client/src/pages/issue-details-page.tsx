@@ -71,6 +71,37 @@ interface IssueWithDetails extends Issue {
   updatedAt?: string;
 }
 
+interface LegacyAttachment {
+  id: string;
+  fileName: string;
+  mimeType: string;
+  objectPath: string;
+  isLegacy: true;
+}
+
+function parseLegacyAttachments(description: string): LegacyAttachment[] {
+  if (!description) return [];
+  
+  const attachments: LegacyAttachment[] = [];
+  const regex = /(?:Attached (?:Screenshot|Video|Recording)|---\s*"\s*Attached\s+\w+):\s*•?\s*File:\s*([^\s•]+)\s*•?\s*Type:\s*([^\s•]+)\s*•?\s*Path:\s*([^\s\n]+)/gi;
+  
+  let match;
+  while ((match = regex.exec(description)) !== null) {
+    const [, fileName, mimeType, objectPath] = match;
+    if (fileName && mimeType && objectPath) {
+      attachments.push({
+        id: `legacy-${objectPath}`,
+        fileName: fileName.trim(),
+        mimeType: mimeType.trim(),
+        objectPath: objectPath.trim(),
+        isLegacy: true,
+      });
+    }
+  }
+  
+  return attachments;
+}
+
 interface WhyAnswer {
   question: string;
   answer: string;
@@ -2597,14 +2628,25 @@ export default function IssueDetailsPage() {
                       </ObjectUploader>
                     </div>
 
-                    {issueFiles && issueFiles.length > 0 && (
+                    {(() => {
+                      const legacyAttachments = issue?.description ? parseLegacyAttachments(issue.description) : [];
+                      const allFiles = [
+                        ...(issueFiles || []).map(f => ({ ...f, isLegacy: false as const })),
+                        ...legacyAttachments.filter(la => 
+                          !(issueFiles || []).some(f => f.objectPath === la.objectPath)
+                        ),
+                      ];
+                      
+                      if (allFiles.length === 0) return null;
+                      
+                      return (
                       <div className="space-y-2">
                         <h4 className="text-sm font-medium text-gray-700 dark:text-gray-300">
-                          Uploaded Files ({issueFiles.length})
+                          Uploaded Files ({allFiles.length})
                         </h4>
                         <ScrollArea className="max-h-[500px]">
                           <div className="space-y-3">
-                            {issueFiles.map((file) => {
+                            {allFiles.map((file) => {
                               const isVideo = file.mimeType?.startsWith('video/');
                               const isImage = file.mimeType?.startsWith('image/');
                               const objectPath = file.objectPath || '';
@@ -2634,7 +2676,7 @@ export default function IssueDetailsPage() {
                                     <div className="mb-3 rounded-lg overflow-hidden">
                                       <img 
                                         src={fileUrl}
-                                        alt={file.originalFileName}
+                                        alt={'originalFileName' in file ? file.originalFileName : file.fileName}
                                         className="w-full max-h-64 object-contain bg-gray-100 dark:bg-gray-900"
                                       />
                                     </div>
@@ -2643,10 +2685,13 @@ export default function IssueDetailsPage() {
                                     <FileText className="h-5 w-5 text-blue-500 flex-shrink-0" />
                                     <div className="flex-1 min-w-0">
                                       <p className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">
-                                        {file.originalFileName}
+                                        {'originalFileName' in file ? file.originalFileName : file.fileName}
+                                        {file.isLegacy && <Badge variant="outline" className="ml-2 text-xs">Legacy</Badge>}
                                       </p>
                                       <p className="text-xs text-gray-500 dark:text-gray-400">
-                                        {(file.fileSize / 1024 / 1024).toFixed(2)} MB • {file.uploadedBy?.name || 'Visitor'} • {file.createdAt ? format(new Date(file.createdAt), 'MMM d, yyyy') : 'Unknown'}
+                                        {'fileSize' in file && file.fileSize ? `${(file.fileSize / 1024 / 1024).toFixed(2)} MB • ` : ''}
+                                        {'uploadedBy' in file ? (file.uploadedBy?.name || 'Visitor') : 'Visitor'}
+                                        {'createdAt' in file && file.createdAt ? ` • ${format(new Date(file.createdAt), 'MMM d, yyyy')}` : ''}
                                       </p>
                                     </div>
                                     <div className="flex gap-1">
@@ -2658,6 +2703,7 @@ export default function IssueDetailsPage() {
                                       >
                                         <Download className="h-4 w-4" />
                                       </Button>
+                                      {!file.isLegacy && (
                                       <DropdownMenu>
                                         <DropdownMenuTrigger asChild>
                                           <Button variant="ghost" size="sm" data-testid={`button-file-menu-${file.id}`}>
@@ -2679,6 +2725,7 @@ export default function IssueDetailsPage() {
                                           </DropdownMenuItem>
                                         </DropdownMenuContent>
                                       </DropdownMenu>
+                                      )}
                                     </div>
                                   </div>
                                 </div>
@@ -2687,7 +2734,8 @@ export default function IssueDetailsPage() {
                           </div>
                         </ScrollArea>
                       </div>
-                    )}
+                      );
+                    })()}
                   </CardContent>
                 </Card>
 
