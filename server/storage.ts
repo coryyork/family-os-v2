@@ -187,7 +187,7 @@ export interface IStorage {
   
   // Goal comments methods
   createGoalComment(comment: any): Promise<any>;
-  getGoalComments(goalId: string): Promise<(GoalComment & { user: User })[]>;
+  getGoalComments(goalId: string): Promise<(GoalComment & { user: User | null; visitor: GoalPublicVisitor | null })[]>;
   
   // Goal milestones methods  
   createGoalMilestone(milestone: any): Promise<any>;
@@ -2022,20 +2022,23 @@ export class DatabaseStorage implements IStorage {
     return newComment;
   }
 
-  async getGoalComments(goalId: string): Promise<(GoalComment & { user: User })[]> {
+  async getGoalComments(goalId: string): Promise<(GoalComment & { user: User | null; visitor: GoalPublicVisitor | null })[]> {
     const results = await db
       .select({
         comment: goalComments,
-        user: users
+        user: users,
+        visitor: goalPublicVisitors
       })
       .from(goalComments)
-      .innerJoin(users, eq(goalComments.userId, users.id))
+      .leftJoin(users, eq(goalComments.userId, users.id))
+      .leftJoin(goalPublicVisitors, eq(goalComments.createdByVisitorId, goalPublicVisitors.id))
       .where(eq(goalComments.goalId, goalId))
       .orderBy(desc(goalComments.createdAt));
     
     return results.map(r => ({
       ...r.comment,
-      user: r.user
+      user: r.user,
+      visitor: r.visitor
     }));
   }
 

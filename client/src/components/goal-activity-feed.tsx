@@ -32,7 +32,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem } from "@/components/ui/command";
-import type { GoalComment, User, Team } from "@shared/schema";
+import type { GoalComment, User, Team, GoalPublicVisitor } from "@shared/schema";
 
 interface GoalActivity {
   id: string;
@@ -68,7 +68,7 @@ export default function GoalActivityFeed({ goalId }: GoalActivityFeedProps) {
   });
 
   // Fetch comments (reusing existing endpoint from goal details)
-  const { data: comments = [], isLoading: commentsLoading } = useQuery<(GoalComment & { user: User })[]>({
+  const { data: comments = [], isLoading: commentsLoading } = useQuery<(GoalComment & { user: User | null; visitor: GoalPublicVisitor | null })[]>({
     queryKey: [`/api/goals/${goalId}/comments`],
     enabled: !!goalId,
     refetchOnWindowFocus: true,
@@ -180,6 +180,31 @@ export default function GoalActivityFeed({ goalId }: GoalActivityFeedProps) {
     });
   };
 
+  // Helper to get display info for comments (handles both users and visitors)
+  const getCommentAuthorInfo = (comment: GoalComment & { user: User | null; visitor: GoalPublicVisitor | null }) => {
+    if (comment.user) {
+      return {
+        name: comment.user.name,
+        id: comment.user.id,
+        isVisitor: false,
+        email: comment.user.email || comment.user.username,
+      };
+    } else if (comment.visitor) {
+      return {
+        name: comment.visitor.name,
+        id: comment.visitor.id,
+        isVisitor: true,
+        email: comment.visitor.email,
+      };
+    }
+    return {
+      name: 'Unknown',
+      id: 'unknown',
+      isVisitor: false,
+      email: '',
+    };
+  };
+
   // Combine activities and comments into a single timeline
   const timeline = [
     ...activities.map((activity) => ({
@@ -191,6 +216,7 @@ export default function GoalActivityFeed({ goalId }: GoalActivityFeedProps) {
       ...comment,
       type: 'comment' as const,
       timestamp: comment.createdAt,
+      authorInfo: getCommentAuthorInfo(comment),
     })),
   ].sort((a, b) => {
     const aTime = a.timestamp ? new Date(a.timestamp).getTime() : 0;
@@ -427,55 +453,73 @@ export default function GoalActivityFeed({ goalId }: GoalActivityFeedProps) {
             </div>
           )}
 
-          {timeline.map((item, index) => (
-            <div key={`${item.type}-${item.id}`} className="flex gap-3">
-              <Avatar className="h-8 w-8 flex-shrink-0">
-                <AvatarImage src={`/api/avatar/${item.user.id}`} alt={item.user.name} />
-                <AvatarFallback className="text-xs">
-                  {item.user.name.substring(0, 2).toUpperCase()}
-                </AvatarFallback>
-              </Avatar>
+          {timeline.map((item, index) => {
+            // For comments, use authorInfo; for activities, use user directly
+            const isComment = item.type === 'comment';
+            const authorInfo = isComment ? (item as any).authorInfo : null;
+            const activityUser = !isComment ? (item as GoalActivity).user : null;
+            
+            const displayName = isComment ? authorInfo?.name : activityUser?.name;
+            const avatarId = isComment ? (authorInfo?.isVisitor ? null : authorInfo?.id) : activityUser?.id;
+            const isVisitor = isComment && authorInfo?.isVisitor;
+            
+            return (
+              <div key={`${item.type}-${item.id}`} className="flex gap-3">
+                <Avatar className="h-8 w-8 flex-shrink-0">
+                  {avatarId ? (
+                    <AvatarImage src={`/api/avatar/${avatarId}`} alt={displayName || 'User'} />
+                  ) : null}
+                  <AvatarFallback className="text-xs">
+                    {displayName ? displayName.substring(0, 2).toUpperCase() : '??'}
+                  </AvatarFallback>
+                </Avatar>
 
-              <div className="flex-1 min-w-0">
-                <div className="flex items-start gap-2">
-                  {item.type === 'activity' ? (
-                    <div className="flex items-center gap-2 text-sm">
-                      {getActivityIcon((item as GoalActivity).action)}
-                      <span className="font-medium">{item.user.name}</span>
-                      <span className="text-muted-foreground">
-                        {formatActivityMessage(item as GoalActivity)}
-                      </span>
-                    </div>
-                  ) : (
-                    <MessageSquare className="h-4 w-4 text-blue-500 mt-0.5 flex-shrink-0" />
-                  )}
-                </div>
-
-                {item.type === 'comment' && (
-                  <div className="mt-1">
-                    <div className="flex items-center gap-2 text-sm mb-1">
-                      <span className="font-medium">{item.user.name}</span>
-                      <span className="text-muted-foreground">commented</span>
-                    </div>
-                    <div className="bg-muted/30 rounded-md p-3 text-sm leading-relaxed overflow-hidden">
-                      <p className="whitespace-pre-wrap break-words" style={{ overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
-                        {renderCommentContent((item as any).content)}
-                      </p>
-                    </div>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-start gap-2">
+                    {item.type === 'activity' ? (
+                      <div className="flex items-center gap-2 text-sm">
+                        {getActivityIcon((item as GoalActivity).action)}
+                        <span className="font-medium">{displayName}</span>
+                        <span className="text-muted-foreground">
+                          {formatActivityMessage(item as GoalActivity)}
+                        </span>
+                      </div>
+                    ) : (
+                      <MessageSquare className="h-4 w-4 text-blue-500 mt-0.5 flex-shrink-0" />
+                    )}
                   </div>
-                )}
 
-                <div className="flex items-center gap-2 mt-1 text-xs text-muted-foreground">
-                  <time dateTime={item.timestamp?.toString()}>
-                    {item.timestamp 
-                      ? formatDistanceToNow(new Date(item.timestamp), { addSuffix: true })
-                      : 'Unknown time'
-                    }
-                  </time>
+                  {item.type === 'comment' && (
+                    <div className="mt-1">
+                      <div className="flex items-center gap-2 text-sm mb-1">
+                        <span className="font-medium">{displayName}</span>
+                        {isVisitor && (
+                          <Badge variant="outline" className="text-xs py-0 px-1.5">
+                            Visitor
+                          </Badge>
+                        )}
+                        <span className="text-muted-foreground">commented</span>
+                      </div>
+                      <div className="bg-muted/30 rounded-md p-3 text-sm leading-relaxed overflow-hidden">
+                        <p className="whitespace-pre-wrap break-words" style={{ overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
+                          {renderCommentContent((item as any).content)}
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="flex items-center gap-2 mt-1 text-xs text-muted-foreground">
+                    <time dateTime={item.timestamp?.toString()}>
+                      {item.timestamp 
+                        ? formatDistanceToNow(new Date(item.timestamp), { addSuffix: true })
+                        : 'Unknown time'
+                      }
+                    </time>
+                  </div>
                 </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </ScrollArea>
     </div>
