@@ -16670,8 +16670,8 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
         return res.status(404).json({ error: "Goal not found or no longer available" });
       }
 
-      // Get owner info
-      const owner = goalData.ownerId ? await storage.getUser(goalData.ownerId) : null;
+      // Get owner info (goals use assigneeId as the owner)
+      const owner = goalData.assigneeId ? await storage.getUser(goalData.assigneeId) : null;
       
       res.json({
         goal: {
