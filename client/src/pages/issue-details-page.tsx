@@ -2335,7 +2335,138 @@ export default function IssueDetailsPage() {
               </Accordion>
             </div>
 
-            {/* Rest of the page: Activity Feed, Files, Todos, Properties */}
+            {/* Files Section - Full Width for Better Preview */}
+            <Card className="mb-6">
+              <CardHeader className="flex flex-row items-center justify-between">
+                <CardTitle className="flex items-center gap-2">
+                  <Paperclip className="h-5 w-5 text-indigo-500" />
+                  Files & Attachments
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="border-2 border-dashed border-gray-300 dark:border-gray-600 rounded-lg p-4">
+                  <ObjectUploader
+                    onGetUploadParameters={getUploadParameters}
+                    onComplete={handleFileUploadComplete}
+                    maxFileSize={50 * 1024 * 1024}
+                    maxNumberOfFiles={10}
+                    buttonClassName="w-full"
+                  >
+                    <Upload className="h-4 w-4 mr-2" />
+                    Upload Files
+                  </ObjectUploader>
+                </div>
+
+                {(() => {
+                  const legacyAttachments = issue?.description ? parseLegacyAttachments(issue.description) : [];
+                  const allFiles = [
+                    ...(issueFiles || []).map(f => ({ ...f, isLegacy: false as const })),
+                    ...legacyAttachments.filter(la => 
+                      !(issueFiles || []).some(f => f.objectPath === la.objectPath)
+                    ),
+                  ];
+                  
+                  if (allFiles.length === 0) return null;
+                  
+                  return (
+                  <div className="space-y-4">
+                    <h4 className="text-sm font-medium text-gray-700 dark:text-gray-300">
+                      Uploaded Files ({allFiles.length})
+                    </h4>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {allFiles.map((file) => {
+                        const isVideo = file.mimeType?.startsWith('video/');
+                        const isImage = file.mimeType?.startsWith('image/');
+                        const objectPath = file.objectPath || '';
+                        const fileUrl = objectPath.startsWith('/objects') 
+                          ? objectPath 
+                          : `/objects${objectPath}`;
+                        
+                        return (
+                          <div 
+                            key={file.id} 
+                            className="p-4 bg-gray-50 dark:bg-gray-800/50 rounded-lg border border-gray-200 dark:border-gray-700"
+                            data-testid={`file-item-${file.id}`}
+                          >
+                            {isVideo && (
+                              <div className="mb-3 rounded-lg overflow-hidden bg-black aspect-video">
+                                <video 
+                                  controls 
+                                  className="w-full h-full object-contain"
+                                  src={fileUrl}
+                                  preload="metadata"
+                                >
+                                  Your browser does not support video playback.
+                                </video>
+                              </div>
+                            )}
+                            {isImage && (
+                              <div className="mb-3 rounded-lg overflow-hidden aspect-video bg-gray-100 dark:bg-gray-900">
+                                <img 
+                                  src={fileUrl}
+                                  alt={'originalFileName' in file ? file.originalFileName : file.fileName}
+                                  className="w-full h-full object-contain"
+                                />
+                              </div>
+                            )}
+                            <div className="flex items-center gap-3">
+                              <FileText className="h-5 w-5 text-blue-500 flex-shrink-0" />
+                              <div className="flex-1 min-w-0">
+                                <p className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">
+                                  {'originalFileName' in file ? file.originalFileName : file.fileName}
+                                  {file.isLegacy && <Badge variant="outline" className="ml-2 text-xs">Legacy</Badge>}
+                                </p>
+                                <p className="text-xs text-gray-500 dark:text-gray-400">
+                                  {'fileSize' in file && file.fileSize ? `${(file.fileSize / 1024 / 1024).toFixed(2)} MB • ` : ''}
+                                  {'uploadedBy' in file ? (file.uploadedBy?.name || 'Visitor') : 'Visitor'}
+                                  {'createdAt' in file && file.createdAt ? ` • ${format(new Date(file.createdAt), 'MMM d, yyyy')}` : ''}
+                                </p>
+                              </div>
+                              <div className="flex gap-1">
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => window.open(fileUrl, '_blank')}
+                                  data-testid={`button-download-${file.id}`}
+                                >
+                                  <Download className="h-4 w-4" />
+                                </Button>
+                                {!file.isLegacy && (
+                                <DropdownMenu>
+                                  <DropdownMenuTrigger asChild>
+                                    <Button variant="ghost" size="sm" data-testid={`button-file-menu-${file.id}`}>
+                                      <MoreVertical className="h-4 w-4" />
+                                    </Button>
+                                  </DropdownMenuTrigger>
+                                  <DropdownMenuContent align="end" className="z-50">
+                                    <DropdownMenuItem
+                                      className="text-red-600 dark:text-red-400"
+                                      onClick={() => {
+                                        if (confirm('Are you sure you want to delete this file?')) {
+                                          deleteFileMutation.mutate(file.id);
+                                        }
+                                      }}
+                                      data-testid={`button-delete-${file.id}`}
+                                    >
+                                      <Trash2 className="h-4 w-4 mr-2" />
+                                      Delete
+                                    </DropdownMenuItem>
+                                  </DropdownMenuContent>
+                                </DropdownMenu>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  );
+                })()}
+              </CardContent>
+            </Card>
+
+            {/* Rest of the page: Activity Feed and Properties */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               {/* Left column - Activity Feed */}
               <div className="lg:col-span-2">
@@ -2605,139 +2736,6 @@ export default function IssueDetailsPage() {
                     </CardContent>
                   </Card>
                 )}
-
-                {/* Files */}
-                <Card>
-                  <CardHeader className="flex flex-row items-center justify-between">
-                    <CardTitle className="flex items-center gap-2">
-                      <Paperclip className="h-5 w-5 text-indigo-500" />
-                      Files
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className="space-y-4">
-                    <div className="border-2 border-dashed border-gray-300 dark:border-gray-600 rounded-lg p-4">
-                      <ObjectUploader
-                        onGetUploadParameters={getUploadParameters}
-                        onComplete={handleFileUploadComplete}
-                        maxFileSize={50 * 1024 * 1024}
-                        maxNumberOfFiles={10}
-                        buttonClassName="w-full"
-                      >
-                        <Upload className="h-4 w-4 mr-2" />
-                        Upload Files
-                      </ObjectUploader>
-                    </div>
-
-                    {(() => {
-                      const legacyAttachments = issue?.description ? parseLegacyAttachments(issue.description) : [];
-                      const allFiles = [
-                        ...(issueFiles || []).map(f => ({ ...f, isLegacy: false as const })),
-                        ...legacyAttachments.filter(la => 
-                          !(issueFiles || []).some(f => f.objectPath === la.objectPath)
-                        ),
-                      ];
-                      
-                      if (allFiles.length === 0) return null;
-                      
-                      return (
-                      <div className="space-y-2">
-                        <h4 className="text-sm font-medium text-gray-700 dark:text-gray-300">
-                          Uploaded Files ({allFiles.length})
-                        </h4>
-                        <ScrollArea className="max-h-[500px]">
-                          <div className="space-y-3">
-                            {allFiles.map((file) => {
-                              const isVideo = file.mimeType?.startsWith('video/');
-                              const isImage = file.mimeType?.startsWith('image/');
-                              const objectPath = file.objectPath || '';
-                              const fileUrl = objectPath.startsWith('/objects') 
-                                ? objectPath 
-                                : `/objects${objectPath}`;
-                              
-                              return (
-                                <div 
-                                  key={file.id} 
-                                  className="p-3 bg-gray-50 dark:bg-gray-800/50 rounded-lg border border-gray-200 dark:border-gray-700"
-                                  data-testid={`file-item-${file.id}`}
-                                >
-                                  {isVideo && (
-                                    <div className="mb-3 rounded-lg overflow-hidden bg-black">
-                                      <video 
-                                        controls 
-                                        className="w-full max-h-64"
-                                        src={fileUrl}
-                                        preload="metadata"
-                                      >
-                                        Your browser does not support video playback.
-                                      </video>
-                                    </div>
-                                  )}
-                                  {isImage && (
-                                    <div className="mb-3 rounded-lg overflow-hidden">
-                                      <img 
-                                        src={fileUrl}
-                                        alt={'originalFileName' in file ? file.originalFileName : file.fileName}
-                                        className="w-full max-h-64 object-contain bg-gray-100 dark:bg-gray-900"
-                                      />
-                                    </div>
-                                  )}
-                                  <div className="flex items-center gap-3">
-                                    <FileText className="h-5 w-5 text-blue-500 flex-shrink-0" />
-                                    <div className="flex-1 min-w-0">
-                                      <p className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">
-                                        {'originalFileName' in file ? file.originalFileName : file.fileName}
-                                        {file.isLegacy && <Badge variant="outline" className="ml-2 text-xs">Legacy</Badge>}
-                                      </p>
-                                      <p className="text-xs text-gray-500 dark:text-gray-400">
-                                        {'fileSize' in file && file.fileSize ? `${(file.fileSize / 1024 / 1024).toFixed(2)} MB • ` : ''}
-                                        {'uploadedBy' in file ? (file.uploadedBy?.name || 'Visitor') : 'Visitor'}
-                                        {'createdAt' in file && file.createdAt ? ` • ${format(new Date(file.createdAt), 'MMM d, yyyy')}` : ''}
-                                      </p>
-                                    </div>
-                                    <div className="flex gap-1">
-                                      <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        onClick={() => window.open(fileUrl, '_blank')}
-                                        data-testid={`button-download-${file.id}`}
-                                      >
-                                        <Download className="h-4 w-4" />
-                                      </Button>
-                                      {!file.isLegacy && (
-                                      <DropdownMenu>
-                                        <DropdownMenuTrigger asChild>
-                                          <Button variant="ghost" size="sm" data-testid={`button-file-menu-${file.id}`}>
-                                            <MoreVertical className="h-4 w-4" />
-                                          </Button>
-                                        </DropdownMenuTrigger>
-                                        <DropdownMenuContent align="end" className="z-50">
-                                          <DropdownMenuItem
-                                            className="text-red-600 dark:text-red-400"
-                                            onClick={() => {
-                                              if (confirm('Are you sure you want to delete this file?')) {
-                                                deleteFileMutation.mutate(file.id);
-                                              }
-                                            }}
-                                            data-testid={`button-delete-${file.id}`}
-                                          >
-                                            <Trash2 className="h-4 w-4 mr-2" />
-                                            Delete
-                                          </DropdownMenuItem>
-                                        </DropdownMenuContent>
-                                      </DropdownMenu>
-                                      )}
-                                    </div>
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </ScrollArea>
-                      </div>
-                      );
-                    })()}
-                  </CardContent>
-                </Card>
 
                 {/* Issue Properties */}
                 <Card>
