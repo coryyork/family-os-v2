@@ -26,6 +26,7 @@ import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { 
   ArrowLeft, 
@@ -57,7 +58,8 @@ import {
   ThumbsUp,
   Star,
   ArrowRight,
-  Share2
+  Share2,
+  Maximize2
 } from "lucide-react";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
@@ -650,6 +652,9 @@ export default function IssueDetailsPage() {
 
   // File upload state
   const [isUploadingFile, setIsUploadingFile] = useState(false);
+  
+  // Image lightbox state
+  const [lightboxImage, setLightboxImage] = useState<string | null>(null);
 
   // Fetch user's teams for sidebar
   const { data: teams } = useQuery<Team[]>({
@@ -2401,12 +2406,21 @@ export default function IssueDetailsPage() {
                               </div>
                             )}
                             {isImage && (
-                              <div className="mb-3 rounded-lg overflow-hidden aspect-video bg-gray-100 dark:bg-gray-900">
+                              <div 
+                                className="mb-3 rounded-lg overflow-hidden aspect-video bg-gray-100 dark:bg-gray-900 cursor-pointer group relative"
+                                onClick={() => setLightboxImage(fileUrl)}
+                                data-testid={`image-preview-${file.id}`}
+                              >
                                 <img 
                                   src={fileUrl}
                                   alt={'originalFileName' in file ? file.originalFileName : file.fileName}
                                   className="w-full h-full object-contain"
                                 />
+                                <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors flex items-center justify-center">
+                                  <div className="opacity-0 group-hover:opacity-100 transition-opacity bg-black/60 rounded-full p-2">
+                                    <Maximize2 className="h-5 w-5 text-white" />
+                                  </div>
+                                </div>
                               </div>
                             )}
                             <div className="flex items-center gap-3">
@@ -2783,6 +2797,31 @@ export default function IssueDetailsPage() {
           </div>
         </main>
       </div>
+      
+      {/* Image Lightbox Modal */}
+      <Dialog open={!!lightboxImage} onOpenChange={(open) => !open && setLightboxImage(null)}>
+        <DialogContent className="max-w-[90vw] max-h-[90vh] p-0 bg-black/95 border-0">
+          <div className="relative w-full h-full flex items-center justify-center p-4">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="absolute top-2 right-2 z-10 text-white hover:bg-white/20"
+              onClick={() => setLightboxImage(null)}
+              data-testid="button-close-lightbox"
+            >
+              <X className="h-6 w-6" />
+            </Button>
+            {lightboxImage && (
+              <img 
+                src={lightboxImage}
+                alt="Full size preview"
+                className="max-w-full max-h-[85vh] object-contain"
+                data-testid="image-lightbox-full"
+              />
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
