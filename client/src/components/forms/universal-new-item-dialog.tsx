@@ -396,8 +396,8 @@ const UniversalNewItemDialog = memo(({
       
       // If openAfterCreate is set, navigate to the todo details page
       if (openAfterCreate) {
-        handleClose();
         setLocation(`/todos/${todo.id}`);
+        handleClose();
       } else {
         handleClose();
       }
@@ -425,7 +425,14 @@ const UniversalNewItemDialog = memo(({
         description: "Issue created successfully",
       });
       onSuccess?.("issue", issue);
-      handleClose();
+      
+      // If openAfterCreate is set, navigate to the issue details page
+      if (openAfterCreate) {
+        setLocation(`/issues/${issue.id}`);
+        handleClose();
+      } else {
+        handleClose();
+      }
     },
     onError: (error) => {
       toast({
@@ -482,7 +489,14 @@ const UniversalNewItemDialog = memo(({
         description: "Goal created successfully",
       });
       onSuccess?.("goal", goal);
-      handleClose();
+      
+      // If openAfterCreate is set, navigate to the goal details page
+      if (openAfterCreate) {
+        setLocation(`/goals/${goal.id}`);
+        handleClose();
+      } else {
+        handleClose();
+      }
     },
     onError: (error) => {
       toast({
@@ -1304,14 +1318,15 @@ const UniversalNewItemDialog = memo(({
                 >
                   Cancel
                 </Button>
-                {itemType === "todo" && (
+                {(itemType === "todo" || itemType === "issue" || itemType === "goal") && (
                   <Button
                     type="button"
                     variant="secondary"
                     onClick={handleCreateAndOpen}
                     disabled={
                       isLoading || 
-                      (makeRecurring && creationStrategy === "all_at_once" && !recurringEndDate)
+                      (itemType === "todo" && makeRecurring && creationStrategy === "all_at_once" && !recurringEndDate) ||
+                      (itemType === "goal" && selectedTeams.length === 0 && !selectedTeamId)
                     }
                     data-testid="button-create-and-open"
                   >
@@ -1323,7 +1338,7 @@ const UniversalNewItemDialog = memo(({
                     ) : (
                       <>
                         <ExternalLink className="mr-2 h-4 w-4" />
-                        Create Todo and Open
+                        Create {itemType.charAt(0).toUpperCase() + itemType.slice(1)} and Open
                       </>
                     )}
                   </Button>
