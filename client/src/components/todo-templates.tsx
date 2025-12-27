@@ -1202,12 +1202,89 @@ interface AiResearchAgentTemplateProps {
   onRemove: () => void;
 }
 
+interface TodoContext {
+  id: string;
+  title: string;
+  description?: string | null;
+  goalId?: string | null;
+  issueId?: string | null;
+}
+
+interface GoalContext {
+  id: string;
+  title: string;
+  description?: string | null;
+}
+
+interface IssueContext {
+  id: string;
+  title: string;
+  description?: string | null;
+}
+
+// Generate a suggested research prompt based on todo context
+function generateSuggestedPrompt(
+  todo: TodoContext | undefined,
+  goal: GoalContext | undefined,
+  issue: IssueContext | undefined
+): string {
+  if (!todo) return "";
+
+  const parts: string[] = [];
+  
+  // Add main research context from todo
+  parts.push(`Research about: "${todo.title}"`);
+  
+  if (todo.description) {
+    parts.push(`\nContext: ${todo.description}`);
+  }
+  
+  // Add goal context if available
+  if (goal) {
+    parts.push(`\nThis is related to goal: "${goal.title}"`);
+    if (goal.description) {
+      parts.push(`Goal details: ${goal.description}`);
+    }
+  }
+  
+  // Add issue context if available
+  if (issue) {
+    parts.push(`\nThis is to help resolve issue: "${issue.title}"`);
+    if (issue.description) {
+      parts.push(`Issue details: ${issue.description}`);
+    }
+  }
+  
+  // Add helpful instruction
+  parts.push("\n\nPlease provide actionable insights, best practices, and relevant resources.");
+  
+  return parts.join("");
+}
+
 export function AiResearchAgentTemplate({ assignment, todoId, onRemove }: AiResearchAgentTemplateProps) {
   const { toast } = useToast();
   const [isExpanded, setIsExpanded] = useState(true);
   const [query, setQuery] = useState("");
   const [includeAttachments, setIncludeAttachments] = useState(true);
   const [pollingQueryId, setPollingQueryId] = useState<string | null>(null);
+  const [hasSuggestedPrompt, setHasSuggestedPrompt] = useState(false);
+
+  // Fetch todo data for context
+  const { data: todo } = useQuery<TodoContext>({
+    queryKey: ["/api/todos", todoId],
+  });
+
+  // Fetch related goal if todoId has goalId
+  const { data: goal } = useQuery<GoalContext>({
+    queryKey: ["/api/goals", todo?.goalId],
+    enabled: !!todo?.goalId,
+  });
+
+  // Fetch related issue if todo has issueId
+  const { data: issue } = useQuery<IssueContext>({
+    queryKey: ["/api/issues", todo?.issueId],
+    enabled: !!todo?.issueId,
+  });
 
   // Fetch research history
   const { data: queries = [], isLoading, refetch } = useQuery<TodoAiResearchQueryWithAuthor[]>({
@@ -1219,6 +1296,25 @@ export function AiResearchAgentTemplate({ assignment, todoId, onRemove }: AiRese
   const { data: attachments = [] } = useQuery<TodoFile[]>({
     queryKey: ["/api/todos", todoId, "attachments-context"],
   });
+
+  // Auto-suggest prompt when todo context is loaded and no queries exist yet
+  // Wait for queries to finish loading before deciding to auto-suggest
+  useEffect(() => {
+    // Don't auto-suggest while loading queries - wait until we know history is empty
+    if (isLoading) return;
+    // Don't auto-suggest if we already suggested or if there's existing history
+    if (hasSuggestedPrompt || queries.length > 0) return;
+    // Don't overwrite user input
+    if (query !== "") return;
+    // Need todo data to generate suggestion
+    if (!todo) return;
+    
+    const suggestedPrompt = generateSuggestedPrompt(todo, goal, issue);
+    if (suggestedPrompt) {
+      setQuery(suggestedPrompt);
+      setHasSuggestedPrompt(true);
+    }
+  }, [todo, goal, issue, queries.length, query, hasSuggestedPrompt, isLoading]);
 
   // Check if any query is still processing
   useEffect(() => {
@@ -1305,12 +1401,31 @@ export function AiResearchAgentTemplate({ assignment, todoId, onRemove }: AiRese
         <CardContent className="space-y-4">
           {/* Query Input */}
           <div className="space-y-3">
+            {hasSuggestedPrompt && queries.length === 0 && (
+              <div className="flex items-center gap-2 text-xs text-blue-600 dark:text-blue-400">
+                <Sparkles className="h-3 w-3" />
+                <span>Suggested prompt based on todo context - edit as needed</span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-6 px-2 text-xs"
+                  onClick={() => {
+                    const newPrompt = generateSuggestedPrompt(todo, goal, issue);
+                    setQuery(newPrompt);
+                  }}
+                  data-testid="button-regenerate-suggestion"
+                >
+                  <RefreshCw className="h-3 w-3 mr-1" />
+                  Regenerate
+                </Button>
+              </div>
+            )}
             <div className="flex gap-2">
               <Textarea
-                placeholder="Ask a research question... (e.g., 'What are the best practices for project management?')"
+                placeholder={todo ? "Edit the suggested prompt above, or write your own research question..." : "Loading todo context..."}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                className="min-h-[60px] text-sm resize-none"
+                className="min-h-[80px] text-sm resize-none"
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !e.shiftKey) {
                     e.preventDefault();
