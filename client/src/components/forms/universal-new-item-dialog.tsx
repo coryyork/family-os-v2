@@ -2,10 +2,11 @@ import { useState, useEffect, memo, useRef } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { CalendarIcon, CheckCircle, Clock, AlertCircle, Bug, RefreshCw, Target, Mic, Loader2 } from "lucide-react";
+import { CalendarIcon, CheckCircle, Clock, AlertCircle, Bug, RefreshCw, Target, Mic, Loader2, ExternalLink } from "lucide-react";
 import { useVoiceInput, type VoiceInputResult } from "@/hooks/use-voice-input";
 import { format } from "date-fns";
 import { z } from "zod";
+import { useLocation } from "wouter";
 
 import {
   Dialog,
@@ -116,12 +117,14 @@ const UniversalNewItemDialog = memo(({
 }: UniversalNewItemDialogProps) => {
   const { user } = useAuth();
   const { toast } = useToast();
+  const [, setLocation] = useLocation();
   const [itemType, setItemType] = useState<ItemType>(defaultType);
   const [selectedTeams, setSelectedTeams] = useState<string[]>([]);
   const [selectedTime, setSelectedTime] = useState({ hours: "5", minutes: "00", period: "PM" });
   const [makeRecurring, setMakeRecurring] = useState(false);
   const titleInputRef = useRef<HTMLInputElement>(null);
   const [dialogOpenedAt, setDialogOpenedAt] = useState<Date | null>(null);
+  const [openAfterCreate, setOpenAfterCreate] = useState(false);
   
   const { isRecording, isProcessing, error: voiceError, startRecording, stopRecording, cancelRecording } = useVoiceInput();
   
@@ -390,7 +393,14 @@ const UniversalNewItemDialog = memo(({
       }
       
       onSuccess?.("todo", todo);
-      handleClose();
+      
+      // If openAfterCreate is set, navigate to the todo details page
+      if (openAfterCreate) {
+        handleClose();
+        setLocation(`/todos/${todo.id}`);
+      } else {
+        handleClose();
+      }
     },
     onError: (error) => {
       toast({
@@ -492,7 +502,19 @@ const UniversalNewItemDialog = memo(({
     setCreationStrategy("spawn_at_due_date");
     setWeekdaysOnly(false);
     setRecurringEndDate(null);
+    setOpenAfterCreate(false);
     onClose();
+  };
+  
+  const handleCreateAndOpen = () => {
+    setOpenAfterCreate(true);
+    form.handleSubmit(handleSubmit)();
+  };
+  
+  const handleRegularSubmit = (data: FormDataMap[ItemType]) => {
+    // Ensure openAfterCreate is false for regular submit
+    setOpenAfterCreate(false);
+    handleSubmit(data);
   };
 
   const handleSubmit = (data: FormDataMap[ItemType]) => {
@@ -618,7 +640,7 @@ const UniversalNewItemDialog = memo(({
         <div className="space-y-4">
           {/* Form */}
           <Form {...form}>
-            <form onSubmit={form.handleSubmit(handleSubmit)} className="space-y-4">
+            <form onSubmit={form.handleSubmit(handleRegularSubmit)} className="space-y-4">
               {/* Title Field - First for immediate typing */}
               <FormField
                 control={form.control}
@@ -1282,6 +1304,30 @@ const UniversalNewItemDialog = memo(({
                 >
                   Cancel
                 </Button>
+                {itemType === "todo" && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={handleCreateAndOpen}
+                    disabled={
+                      isLoading || 
+                      (makeRecurring && creationStrategy === "all_at_once" && !recurringEndDate)
+                    }
+                    data-testid="button-create-and-open"
+                  >
+                    {isLoading && openAfterCreate ? (
+                      <>
+                        <Clock className="mr-2 h-4 w-4 animate-spin" />
+                        Creating...
+                      </>
+                    ) : (
+                      <>
+                        <ExternalLink className="mr-2 h-4 w-4" />
+                        Create Todo and Open
+                      </>
+                    )}
+                  </Button>
+                )}
                 <Button
                   type="submit"
                   disabled={
@@ -1291,7 +1337,7 @@ const UniversalNewItemDialog = memo(({
                   }
                   data-testid="button-create"
                 >
-                  {isLoading ? (
+                  {isLoading && !openAfterCreate ? (
                     <>
                       <Clock className="mr-2 h-4 w-4 animate-spin" />
                       Creating...
