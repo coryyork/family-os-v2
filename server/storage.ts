@@ -11781,6 +11781,21 @@ export class DatabaseStorage implements IStorage {
       .innerJoin(issues, eq(goalIssues.issueId, issues.id))
       .leftJoin(goalPublicVisitors, eq(issues.createdByVisitorId, goalPublicVisitors.id))
       .where(eq(goalIssues.goalId, goal.id));
+    
+    // Get files for each issue
+    const issueIds = linkedIssues.map(i => i.issue.id);
+    const allIssueFiles = issueIds.length > 0 ? await db.select()
+      .from(issueFiles)
+      .where(inArray(issueFiles.issueId, issueIds))
+      .orderBy(desc(issueFiles.createdAt)) : [];
+    
+    // Group files by issue ID
+    const filesByIssueId = new Map<string, typeof allIssueFiles>();
+    for (const file of allIssueFiles) {
+      const existing = filesByIssueId.get(file.issueId) || [];
+      existing.push(file);
+      filesByIssueId.set(file.issueId, existing);
+    }
 
     // Get comments with user or visitor info
     const comments = await db.select({
@@ -11818,6 +11833,7 @@ export class DatabaseStorage implements IStorage {
       issues: linkedIssues.map(i => ({
         ...i.issue,
         createdByVisitor: i.visitor || undefined,
+        files: filesByIssueId.get(i.issue.id) || [],
       })),
       comments: comments.map(c => ({
         ...c.comment,

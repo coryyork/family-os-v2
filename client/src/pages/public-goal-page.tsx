@@ -27,10 +27,14 @@ import {
   Camera,
   X,
   FileVideo,
-  Image as ImageIcon
+  Image as ImageIcon,
+  ChevronDown,
+  ChevronRight,
+  Play
 } from "lucide-react";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Helmet } from "react-helmet-async";
-import { format } from "date-fns";
+import { format, differenceInDays } from "date-fns";
 import ScreenCapture from "@/components/screen-capture/ScreenCapture";
 
 interface PublicGoalData {
@@ -56,12 +60,24 @@ interface PublicGoalData {
     status: string;
     priority: string;
     dueDate: string | null;
+    createdAt: string | null;
   }>;
   issues: Array<{
     id: string;
     title: string;
+    description: string | null;
     status: string;
     priority: string;
+    createdAt: string | null;
+    createdByVisitorName: string | null;
+    files: Array<{
+      id: string;
+      fileName: string;
+      originalFileName: string;
+      fileSize: number;
+      mimeType: string;
+      objectPath: string;
+    }>;
   }>;
   comments: Array<{
     id: string;
@@ -105,6 +121,28 @@ export default function PublicGoalPage() {
   const [isUploadingAttachment, setIsUploadingAttachment] = useState(false);
   
   const [commentContent, setCommentContent] = useState("");
+  const [expandedIssues, setExpandedIssues] = useState<Set<string>>(new Set());
+  
+  // Helper function to calculate days since creation (Day 0, Day 1, etc.)
+  const getDaysSinceCreation = (createdAt: string | null) => {
+    if (!createdAt) return null;
+    const days = differenceInDays(new Date(), new Date(createdAt));
+    // Clamp to 0 to handle clock skew or future timestamps
+    return `Day ${Math.max(0, days)}`;
+  };
+  
+  // Toggle issue expansion
+  const toggleIssueExpanded = (issueId: string) => {
+    setExpandedIssues(prev => {
+      const newSet = new Set(prev);
+      if (newSet.has(issueId)) {
+        newSet.delete(issueId);
+      } else {
+        newSet.add(issueId);
+      }
+      return newSet;
+    });
+  };
 
   useEffect(() => {
     const savedVisitor = localStorage.getItem(`public_goal_${token}_visitor`);
@@ -803,22 +841,30 @@ export default function PublicGoalPage() {
               </CardHeader>
               <CardContent>
                 <div className="space-y-3">
-                  {todos.map((todo) => (
-                    <div key={todo.id} className="flex items-center justify-between p-3 bg-muted/50 rounded-lg">
-                      <div className="flex-1">
-                        <p className="font-medium">{todo.title}</p>
-                        {todo.dueDate && (
-                          <p className="text-sm text-muted-foreground">
-                            Due: {format(new Date(todo.dueDate), 'MMM d, yyyy')}
-                          </p>
-                        )}
+                  {todos.map((todo) => {
+                    const dayLabel = getDaysSinceCreation(todo.createdAt);
+                    return (
+                      <div key={todo.id} className="flex items-center justify-between p-3 bg-muted/50 rounded-lg">
+                        <div className="flex-1 min-w-0">
+                          <p className="font-medium truncate">{todo.title}</p>
+                          {todo.dueDate && (
+                            <p className="text-sm text-muted-foreground">
+                              Due: {format(new Date(todo.dueDate), 'MMM d, yyyy')}
+                            </p>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2 flex-shrink-0">
+                          {dayLabel && (
+                            <Badge variant="secondary" className="text-xs">
+                              {dayLabel}
+                            </Badge>
+                          )}
+                          {getPriorityBadge(todo.priority)}
+                          {getStatusBadge(todo.status)}
+                        </div>
                       </div>
-                      <div className="flex items-center gap-2">
-                        {getPriorityBadge(todo.priority)}
-                        {getStatusBadge(todo.status)}
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </CardContent>
             </Card>
@@ -834,15 +880,119 @@ export default function PublicGoalPage() {
               </CardHeader>
               <CardContent>
                 <div className="space-y-3">
-                  {issues.map((issue) => (
-                    <div key={issue.id} className="flex items-center justify-between p-3 bg-muted/50 rounded-lg">
-                      <p className="font-medium flex-1">{issue.title}</p>
-                      <div className="flex items-center gap-2">
-                        {getPriorityBadge(issue.priority)}
-                        {getStatusBadge(issue.status)}
-                      </div>
-                    </div>
-                  ))}
+                  {issues.map((issue) => {
+                    const isExpanded = expandedIssues.has(issue.id);
+                    const dayLabel = getDaysSinceCreation(issue.createdAt);
+                    const hasContent = issue.description || issue.files.length > 0;
+                    
+                    return (
+                      <Collapsible 
+                        key={issue.id} 
+                        open={isExpanded}
+                        onOpenChange={() => toggleIssueExpanded(issue.id)}
+                      >
+                        <div className="p-3 bg-muted/50 rounded-lg">
+                          <CollapsibleTrigger asChild>
+                            <div 
+                              className={`flex items-center justify-between ${hasContent ? 'cursor-pointer hover:bg-muted/70' : ''} -m-3 p-3 rounded-lg transition-colors`}
+                            >
+                              <div className="flex items-center gap-2 flex-1 min-w-0">
+                                {hasContent && (
+                                  isExpanded ? (
+                                    <ChevronDown className="h-4 w-4 text-muted-foreground flex-shrink-0" />
+                                  ) : (
+                                    <ChevronRight className="h-4 w-4 text-muted-foreground flex-shrink-0" />
+                                  )
+                                )}
+                                <p className="font-medium truncate">{issue.title}</p>
+                              </div>
+                              <div className="flex items-center gap-2 flex-shrink-0">
+                                {dayLabel && (
+                                  <Badge variant="secondary" className="text-xs">
+                                    {dayLabel}
+                                  </Badge>
+                                )}
+                                {getPriorityBadge(issue.priority)}
+                                {getStatusBadge(issue.status)}
+                              </div>
+                            </div>
+                          </CollapsibleTrigger>
+                          
+                          <CollapsibleContent>
+                            <div className="mt-3 pt-3 border-t space-y-3">
+                              {issue.createdByVisitorName && (
+                                <p className="text-sm text-muted-foreground">
+                                  Reported by: <span className="font-medium">{issue.createdByVisitorName}</span>
+                                </p>
+                              )}
+                              
+                              {issue.description && (
+                                <div>
+                                  <p className="text-sm font-medium text-muted-foreground mb-1">Description:</p>
+                                  <p className="text-sm whitespace-pre-wrap">{issue.description}</p>
+                                </div>
+                              )}
+                              
+                              {issue.files.length > 0 && (
+                                <div>
+                                  <p className="text-sm font-medium text-muted-foreground mb-2">Attachments:</p>
+                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    {issue.files.map((file) => {
+                                      const isVideo = file.mimeType.startsWith('video/');
+                                      const isImage = file.mimeType.startsWith('image/');
+                                      const fileUrl = file.objectPath.startsWith('http') 
+                                        ? file.objectPath 
+                                        : `/api/public/attachments${file.objectPath}`;
+                                      
+                                      return (
+                                        <div key={file.id} className="rounded-lg overflow-hidden border bg-background">
+                                          {isImage && (
+                                            <a href={fileUrl} target="_blank" rel="noopener noreferrer">
+                                              <img 
+                                                src={fileUrl} 
+                                                alt={file.originalFileName}
+                                                className="w-full h-32 object-cover hover:opacity-80 transition-opacity"
+                                              />
+                                            </a>
+                                          )}
+                                          {isVideo && (
+                                            <div className="relative">
+                                              <video 
+                                                src={fileUrl}
+                                                className="w-full h-32 object-cover"
+                                                controls
+                                                preload="metadata"
+                                              />
+                                            </div>
+                                          )}
+                                          {!isImage && !isVideo && (
+                                            <a 
+                                              href={fileUrl} 
+                                              target="_blank" 
+                                              rel="noopener noreferrer"
+                                              className="flex items-center gap-2 p-3 hover:bg-muted transition-colors"
+                                            >
+                                              <FileVideo className="h-8 w-8 text-muted-foreground" />
+                                              <div className="flex-1 min-w-0">
+                                                <p className="text-sm font-medium truncate">{file.originalFileName}</p>
+                                                <p className="text-xs text-muted-foreground">
+                                                  {(file.fileSize / 1024).toFixed(1)} KB
+                                                </p>
+                                              </div>
+                                            </a>
+                                          )}
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          </CollapsibleContent>
+                        </div>
+                      </Collapsible>
+                    );
+                  })}
                 </div>
               </CardContent>
             </Card>
