@@ -16,6 +16,7 @@ import { promisify } from "util";
 import * as QRCode from "qrcode";
 import { sendInvitationEmail, sendRingChallengeEmail, sendTeamAddedEmail, sendGoalVisitorActionEmail, sendBadgeNotificationEmail, sendTeamTalkCommentEmail } from "./email";
 import { notifyFollowers } from "./follower-notifications";
+import { notifyPublicGoalEvent } from "./public-goal-notifications";
 import { milestoneReminderScheduler } from "./milestone-reminder-scheduler";
 import { metricReminderScheduler } from "./metric-reminder-scheduler";
 import { ringChallengeScheduler } from "./ring-challenge-scheduler";
@@ -5412,6 +5413,20 @@ export function registerRoutes(app: Express): Server {
             details: content.substring(0, 100) + (content.length > 100 ? '...' : ''),
             excludeUserIds: mentionedUserIds,
           });
+          
+          // Notify public goal visitors when authenticated user comments
+          if (goal.isPublic && goal.publicShareToken) {
+            notifyPublicGoalEvent({
+              goalId: goal.id,
+              publicToken: goal.publicShareToken,
+              goalTitle: goal.title,
+              eventType: 'comment_added',
+              actorName: req.user!.name,
+              actorId: req.user!.id,
+              content: content.substring(0, 100) + (content.length > 100 ? '...' : ''),
+              eventSourceId: comment.id,
+            }).catch(err => console.error('Error notifying public goal visitors of comment:', err));
+          }
         }
       } catch (notifyError) {
         console.error('Failed to notify goal followers about comment:', notifyError);
@@ -6076,6 +6091,28 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
           });
         } catch (notifyError) {
           console.error('Failed to notify followers:', notifyError);
+        }
+      }
+      
+      // Notify public goal visitors when todo status changes
+      if (originalTodo.status !== todo.status && todo.goalId && req.user) {
+        try {
+          const linkedGoal = await storage.getGoal(todo.goalId);
+          if (linkedGoal && linkedGoal.isPublic && linkedGoal.publicShareToken) {
+            notifyPublicGoalEvent({
+              goalId: linkedGoal.id,
+              publicToken: linkedGoal.publicShareToken,
+              goalTitle: linkedGoal.title,
+              eventType: 'todo_status_changed',
+              actorName: req.user.name,
+              actorId: req.user.id,
+              content: todo.title,
+              newStatus: todo.status,
+              eventSourceId: todo.id,
+            }).catch(err => console.error('Error notifying public goal visitors of todo status change:', err));
+          }
+        } catch (goalError) {
+          console.error('Failed to check goal for public visitor notifications:', goalError);
         }
       }
       
@@ -7111,6 +7148,28 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
           });
         } catch (notifyError) {
           console.error('Failed to notify issue followers:', notifyError);
+        }
+      }
+      
+      // Notify public goal visitors when issue status changes
+      if (originalIssue.status !== issue.status && issue.goalId && req.user) {
+        try {
+          const linkedGoal = await storage.getGoal(issue.goalId);
+          if (linkedGoal && linkedGoal.isPublic && linkedGoal.publicShareToken) {
+            notifyPublicGoalEvent({
+              goalId: linkedGoal.id,
+              publicToken: linkedGoal.publicShareToken,
+              goalTitle: linkedGoal.title,
+              eventType: 'issue_status_changed',
+              actorName: req.user.name,
+              actorId: req.user.id,
+              content: issue.title,
+              newStatus: issue.status,
+              eventSourceId: issue.id,
+            }).catch(err => console.error('Error notifying public goal visitors of issue status change:', err));
+          }
+        } catch (goalError) {
+          console.error('Failed to check goal for public visitor notifications:', goalError);
         }
       }
       
@@ -17113,8 +17172,22 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
       }, visitorId);
 
       // Notify goal owner
-      if (goal.ownerId) {
+      if (goal.assigneeId) {
         await notifyGoalOwnerOfVisitorAction(goal, visitor, 'comment', content.substring(0, 50) + (content.length > 50 ? '...' : ''));
+      }
+      
+      // Notify other visitors (excluding the commenter)
+      if (goal.publicShareToken) {
+        notifyPublicGoalEvent({
+          goalId: goal.id,
+          publicToken: goal.publicShareToken,
+          goalTitle: goal.title,
+          eventType: 'comment_added',
+          actorName: visitor.name,
+          actorVisitorId: visitorId,
+          content: content.substring(0, 100) + (content.length > 100 ? '...' : ''),
+          eventSourceId: comment.id,
+        }).catch(err => console.error('Error notifying visitors of comment:', err));
       }
       
       res.json({ 
@@ -17124,6 +17197,59 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
       });
     } catch (error) {
       console.error("Error creating visitor comment:", error);
+      next(error);
+    }
+  });
+
+  // Unsubscribe a visitor from goal notifications
+  app.get("/api/public-goals/unsubscribe/:token", async (req, res, next) => {
+    try {
+      const { token } = req.params;
+      
+      // Find visitor by unsubscribe token - import at top of file
+      const { goalPublicVisitors } = await import('@shared/schema');
+      const visitors = await db.select()
+        .from(goalPublicVisitors)
+        .where(eq(goalPublicVisitors.unsubscribeToken, token));
+      
+      if (visitors.length === 0) {
+        return res.status(404).send(`
+          <!DOCTYPE html>
+          <html>
+          <head><title>Unsubscribe</title><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
+          <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; background: #f9fafb;">
+            <div style="text-align: center; padding: 40px; background: white; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); max-width: 400px;">
+              <h2 style="color: #1f2937; margin-bottom: 16px;">Invalid Link</h2>
+              <p style="color: #6b7280;">This unsubscribe link is invalid or has expired.</p>
+            </div>
+          </body>
+          </html>
+        `);
+      }
+      
+      const visitor = visitors[0];
+      
+      // Update preferences to disable notifications
+      await storage.updateVisitorNotificationPreferences(visitor.id, {
+        notifyOnComment: false,
+        notifyOnStatusChange: false,
+      });
+      
+      res.send(`
+        <!DOCTYPE html>
+        <html>
+        <head><title>Unsubscribed</title><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
+        <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; background: #f9fafb;">
+          <div style="text-align: center; padding: 40px; background: white; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); max-width: 400px;">
+            <h2 style="color: #1f2937; margin-bottom: 16px;">Unsubscribed Successfully</h2>
+            <p style="color: #6b7280; margin-bottom: 24px;">You've been unsubscribed from notifications for this goal.</p>
+            <p style="color: #9ca3af; font-size: 14px;">You won't receive any more email notifications about activity on this goal.</p>
+          </div>
+        </body>
+        </html>
+      `);
+    } catch (error) {
+      console.error("Error unsubscribing visitor:", error);
       next(error);
     }
   });
