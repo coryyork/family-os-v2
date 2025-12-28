@@ -5438,6 +5438,147 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Goal updates endpoints - weekly status updates from goal owners
+  app.get("/api/goals/:goalId/updates", requireAuth, async (req, res, next) => {
+    try {
+      const { goalId } = req.params;
+      const updates = await storage.getGoalUpdates(goalId);
+      // Sanitize createdBy user object to remove sensitive fields
+      const sanitized = updates.map(u => {
+        const { createdBy, ...rest } = u;
+        return {
+          ...rest,
+          createdBy: createdBy ? sanitizeUser(createdBy) : null
+        };
+      });
+      res.json(sanitized);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/goals/:goalId/updates/latest", requireAuth, async (req, res, next) => {
+    try {
+      const { goalId } = req.params;
+      const update = await storage.getLatestGoalUpdate(goalId);
+      if (!update) {
+        return res.json(null);
+      }
+      const { createdBy, ...rest } = update;
+      res.json({
+        ...rest,
+        createdBy: createdBy ? sanitizeUser(createdBy) : null
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/goals/:goalId/updates", requireAuth, async (req, res, next) => {
+    try {
+      const { goalId } = req.params;
+      const { content, videoUrl, videoThumbnailUrl } = req.body;
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
+      
+      if (!content?.trim() && !videoUrl) {
+        return res.status(400).json({ error: 'Update content or video is required' });
+      }
+
+      // Verify user has access to this goal
+      const goalWithDetails = await storage.getGoalWithDetails(goalId, userCompanyId);
+      if (!goalWithDetails) {
+        return res.status(404).json({ error: 'Goal not found' });
+      }
+
+      // Goal owner/assignee can always post updates
+      const isGoalOwner = goalWithDetails.goal?.assigneeId === userId;
+      
+      // Team members can also post updates
+      const goalTeams = goalWithDetails.teams || [];
+      const userTeams = await storage.getUserTeams(userId);
+      const userTeamIds = new Set(userTeams.map((t: any) => t.id));
+      const hasTeamAccess = goalTeams.some((team: any) => userTeamIds.has(team.id));
+      
+      if (!isGoalOwner && !hasTeamAccess) {
+        return res.status(403).json({ 
+          error: 'Access denied',
+          message: 'You must be the goal owner or a member of at least one of the teams associated with this goal'
+        });
+      }
+
+      const update = await storage.createGoalUpdate({
+        goalId,
+        content: content?.trim() || '',
+        videoUrl: videoUrl || null,
+        videoThumbnailUrl: videoThumbnailUrl || null,
+        createdById: userId,
+      });
+      
+      // Create activity for update
+      try {
+        const goal = await storage.getGoal(goalId);
+        if (goal) {
+          const activityPromises = goalTeams.map((team: any) => 
+            storage.createTeamActivity({
+              teamId: team.id,
+              userId,
+              action: 'added_update',
+              entityType: 'goal',
+              entityId: goalId,
+              entityTitle: goal.title,
+              details: content ? content.substring(0, 100) + (content.length > 100 ? '...' : '') : 'Video update',
+            })
+          );
+          await Promise.all(activityPromises);
+        }
+      } catch (activityError) {
+        console.error('Failed to create goal update activity:', activityError);
+      }
+      
+      // Fetch the user who created the update for the response
+      const createdByUser = await storage.getUser(userId);
+      res.status(201).json({
+        ...update,
+        createdBy: createdByUser ? sanitizeUser(createdByUser) : null
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.delete("/api/goals/:goalId/updates/:updateId", requireAuth, async (req, res, next) => {
+    try {
+      const { goalId, updateId } = req.params;
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
+
+      // Verify user has access to this goal
+      const goalWithDetails = await storage.getGoalWithDetails(goalId, userCompanyId);
+      if (!goalWithDetails) {
+        return res.status(404).json({ error: 'Goal not found' });
+      }
+
+      // Get the update to verify ownership
+      const updates = await storage.getGoalUpdates(goalId);
+      const updateToDelete = updates.find(u => u.id === updateId);
+      
+      if (!updateToDelete) {
+        return res.status(404).json({ error: 'Update not found' });
+      }
+
+      // Only the creator of the update can delete it
+      if (updateToDelete.createdById !== userId) {
+        return res.status(403).json({ error: 'You can only delete your own updates' });
+      }
+
+      await storage.deleteGoalUpdate(updateId);
+      res.status(204).send();
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Goal milestones endpoints
   app.post("/api/goals/:goalId/milestones", requireAuth, async (req, res, next) => {
     try {

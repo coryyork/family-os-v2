@@ -169,6 +169,17 @@ export const goalPublicVisitorEvents = pgTable("goal_public_visitor_events", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+// Goal Updates table - weekly status updates from goal owners
+export const goalUpdates = pgTable("goal_updates", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  goalId: varchar("goal_id").references(() => goals.id, { onDelete: "cascade" }).notNull(),
+  content: text("content").notNull(), // Text content of the update
+  videoUrl: text("video_url"), // Optional video recording URL
+  videoThumbnailUrl: text("video_thumbnail_url"), // Optional video thumbnail
+  createdById: varchar("created_by_id").references(() => users.id).notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 // Todo status enum
 export const todoStatusEnum = pgEnum("todo_status", ["not_started", "in_progress", "completed", "on_hold", "blocked"]);
 
@@ -811,6 +822,18 @@ export const goalsRelations = relations(goals, ({ one, many }) => ({
   goalIssues: many(goalIssues),
   milestones: many(goalMilestones),
   files: many(goalFiles),
+  updates: many(goalUpdates),
+}));
+
+export const goalUpdatesRelations = relations(goalUpdates, ({ one }) => ({
+  goal: one(goals, {
+    fields: [goalUpdates.goalId],
+    references: [goals.id],
+  }),
+  createdBy: one(users, {
+    fields: [goalUpdates.createdById],
+    references: [users.id],
+  }),
 }));
 
 export const goalMilestonesRelations = relations(goalMilestones, ({ one }) => ({
@@ -3759,3 +3782,12 @@ export type WarGameResourceAward = typeof warGameResourceAwards.$inferSelect;
 export type InsertWarGameResourceAward = z.infer<typeof insertWarGameResourceAwardSchema>;
 export type WarGameAnnualSeason = typeof warGameAnnualSeasons.$inferSelect;
 export type InsertWarGameAnnualSeason = z.infer<typeof insertWarGameAnnualSeasonSchema>;
+
+// Goal Updates schemas and types
+export const insertGoalUpdateSchema = createInsertSchema(goalUpdates).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type GoalUpdate = typeof goalUpdates.$inferSelect;
+export type InsertGoalUpdate = z.infer<typeof insertGoalUpdateSchema>;

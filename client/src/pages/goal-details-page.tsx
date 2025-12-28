@@ -64,6 +64,7 @@ import GoalActivityFeed from "@/components/goal-activity-feed";
 import { ObjectUploader } from "@/components/ObjectUploader";
 import { IsolatedGoalDescription } from "@/components/IsolatedGoalDescription";
 import GoalScorecardSection from "@/components/goal-scorecard-section";
+import { GoalUpdates } from "@/components/GoalUpdates";
 import { useUIInteraction, useEditingGuard } from "@/contexts/ui-interaction-context";
 import { useTeam } from "@/contexts/team-context";
 import { FollowButton } from "@/components/follow-button";
@@ -2275,6 +2276,14 @@ export default function GoalDetailsPage() {
             <div className="space-y-6">
               {/* Main Content */}
               <div className="space-y-6">
+                {/* Goal Updates Section */}
+                <GoalUpdates
+                  goalId={goalId || ""}
+                  goalPriority={goal?.priority || "personal"}
+                  isOwner={goal?.assigneeId === user?.id || (teamMembers?.some(m => m.id === user?.id) ?? false)}
+                  currentUserId={user?.id || ""}
+                />
+
                 {/* Description */}
                 <IsolatedGoalDescription 
                   goalId={goalId || ""} 

@@ -1,5 +1,5 @@
 import { 
-  companies, teams, teamMembers, userCompanies, goals, goalTeams, goalPublicVisitors, goalPublicVisitorEvents, todos, issues, users, dashboardPreferences, notifications, followers,
+  companies, teams, teamMembers, userCompanies, goals, goalTeams, goalPublicVisitors, goalPublicVisitorEvents, goalUpdates, todos, issues, users, dashboardPreferences, notifications, followers,
   goalComments, goalTodos, goalIssues, goalMilestones, goalFiles, issueFiles, todoFiles, teamActivities, activityLikes, activityComments, userWorldClocks,
   todoActivities, todoComments, issueActivities, issueComments, timeEntries, scorecards, scorecardLineItems, scorecardLineItemAssignments, scorecardEntries, headlines,
   orgChartSeats, orgChartRoles, aiKnowledgeItems, aiKnowledgeItemTeams, aiKnowledgeItemVersions, aiKnowledgeItemComments, aiKnowledgeFiles, aiKnowledgeItemViews, aiSettings, aiConversations, googleCalendarConnections,
@@ -21,6 +21,7 @@ import {
   type GoalTodo, type InsertGoalTodo,
   type GoalIssue, type InsertGoalIssue,
   type GoalMilestone, type InsertGoalMilestone,
+  type GoalUpdate, type InsertGoalUpdate,
   type Todo, type InsertTodo,
   type Issue, type InsertIssue,
   type User, type InsertUser,
@@ -196,6 +197,12 @@ export interface IStorage {
   deleteGoalMilestone(milestoneId: string): Promise<void>;
   getTeamMilestones(teamId: string): Promise<any[]>;
   getMilestonesByUser(userId: string, companyId: string): Promise<any[]>;
+  
+  // Goal updates methods
+  createGoalUpdate(update: InsertGoalUpdate): Promise<GoalUpdate>;
+  getGoalUpdates(goalId: string): Promise<(GoalUpdate & { createdBy: User })[]>;
+  getLatestGoalUpdate(goalId: string): Promise<(GoalUpdate & { createdBy: User }) | undefined>;
+  deleteGoalUpdate(updateId: string): Promise<void>;
   
   // Vision Map methods
   getVisionMaps(companyId: string, teamId?: string): Promise<VisionMap[]>;
@@ -2140,6 +2147,58 @@ export class DatabaseStorage implements IStorage {
       assignee: m.assignee,
       goal: m.goal
     }));
+  }
+
+  // Goal Updates methods
+  async createGoalUpdate(update: InsertGoalUpdate): Promise<GoalUpdate> {
+    const [newUpdate] = await db
+      .insert(goalUpdates)
+      .values(update)
+      .returning();
+    return newUpdate;
+  }
+
+  async getGoalUpdates(goalId: string): Promise<(GoalUpdate & { createdBy: User })[]> {
+    const updates = await db
+      .select({
+        update: goalUpdates,
+        createdBy: users
+      })
+      .from(goalUpdates)
+      .leftJoin(users, eq(goalUpdates.createdById, users.id))
+      .where(eq(goalUpdates.goalId, goalId))
+      .orderBy(desc(goalUpdates.createdAt));
+
+    return updates.map(u => ({
+      ...u.update,
+      createdBy: u.createdBy!
+    }));
+  }
+
+  async getLatestGoalUpdate(goalId: string): Promise<(GoalUpdate & { createdBy: User }) | undefined> {
+    const [update] = await db
+      .select({
+        update: goalUpdates,
+        createdBy: users
+      })
+      .from(goalUpdates)
+      .leftJoin(users, eq(goalUpdates.createdById, users.id))
+      .where(eq(goalUpdates.goalId, goalId))
+      .orderBy(desc(goalUpdates.createdAt))
+      .limit(1);
+
+    if (!update) return undefined;
+    
+    return {
+      ...update.update,
+      createdBy: update.createdBy!
+    };
+  }
+
+  async deleteGoalUpdate(updateId: string): Promise<void> {
+    await db
+      .delete(goalUpdates)
+      .where(eq(goalUpdates.id, updateId));
   }
 
   async getGoal(id: string): Promise<Goal | undefined> {
