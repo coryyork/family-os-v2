@@ -148,8 +148,25 @@ export const goalPublicVisitors = pgTable("goal_public_visitors", {
   name: text("name").notNull(),
   email: text("email").notNull(),
   emailHash: text("email_hash").notNull(), // For deduplication
+  notifyOnComment: boolean("notify_on_comment").default(true), // Receive notifications when comments are added
+  notifyOnStatusChange: boolean("notify_on_status_change").default(true), // Receive notifications when todo/issue status changes
+  unsubscribeToken: text("unsubscribe_token"), // Token for email unsubscribe links
   createdAt: timestamp("created_at").defaultNow(),
   lastSeenAt: timestamp("last_seen_at").defaultNow(),
+});
+
+// Goal Public Visitor Notification Events - tracks notifications sent to visitors
+export const publicGoalNotificationEventTypeEnum = pgEnum("public_goal_notification_event_type", ["comment_added", "todo_status_changed", "issue_status_changed"]);
+
+export const goalPublicVisitorEvents = pgTable("goal_public_visitor_events", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  goalId: varchar("goal_id").references(() => goals.id, { onDelete: "cascade" }).notNull(),
+  visitorId: varchar("visitor_id").references(() => goalPublicVisitors.id, { onDelete: "cascade" }).notNull(),
+  eventType: publicGoalNotificationEventTypeEnum("event_type").notNull(),
+  eventSourceId: varchar("event_source_id"), // ID of the comment, todo, or issue that triggered the event
+  emailSent: boolean("email_sent").default(false),
+  errorMessage: text("error_message"),
+  createdAt: timestamp("created_at").defaultNow(),
 });
 
 // Todo status enum
@@ -1208,6 +1225,11 @@ export const insertGoalPublicVisitorSchema = createInsertSchema(goalPublicVisito
   lastSeenAt: true,
 });
 
+export const insertGoalPublicVisitorEventSchema = createInsertSchema(goalPublicVisitorEvents).omit({
+  id: true,
+  createdAt: true,
+});
+
 // Types
 export type Company = typeof companies.$inferSelect;
 export type InsertCompany = z.infer<typeof insertCompanySchema>;
@@ -1225,6 +1247,8 @@ export type GoalTeam = typeof goalTeams.$inferSelect;
 export type InsertGoalTeam = z.infer<typeof insertGoalTeamSchema>;
 export type GoalPublicVisitor = typeof goalPublicVisitors.$inferSelect;
 export type InsertGoalPublicVisitor = z.infer<typeof insertGoalPublicVisitorSchema>;
+export type GoalPublicVisitorEvent = typeof goalPublicVisitorEvents.$inferSelect;
+export type InsertGoalPublicVisitorEvent = z.infer<typeof insertGoalPublicVisitorEventSchema>;
 export type Todo = typeof todos.$inferSelect;
 export type InsertTodo = z.infer<typeof insertTodoSchema>;
 export type Issue = typeof issues.$inferSelect;
