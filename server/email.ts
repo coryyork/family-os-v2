@@ -1077,6 +1077,114 @@ To manage your notification preferences, visit: ${settingsUrl}`;
   });
 }
 
+interface PublicGoalVisitorNotificationParams {
+  toEmail: string;
+  toName: string;
+  goalTitle: string;
+  publicToken: string;
+  unsubscribeToken: string;
+  eventType: 'comment_added' | 'todo_status_changed' | 'issue_status_changed';
+  actorName: string;
+  content: string;
+  newStatus?: string;
+}
+
+export async function sendPublicGoalVisitorNotificationEmail(params: PublicGoalVisitorNotificationParams): Promise<boolean> {
+  const { toEmail, toName, goalTitle, publicToken, unsubscribeToken, eventType, actorName, content, newStatus } = params;
+  const baseUrl = getBaseUrl();
+  const goalUrl = `${baseUrl}/public/goal/${publicToken}`;
+  const unsubscribeUrl = `${baseUrl}/api/public-goals/unsubscribe/${unsubscribeToken}`;
+  
+  const eventLabels: Record<string, string> = {
+    comment_added: 'added a comment',
+    todo_status_changed: 'changed a todo status',
+    issue_status_changed: 'changed an issue status',
+  };
+  
+  const subject = eventType === 'comment_added'
+    ? `${actorName} commented on a goal you contributed to`
+    : `${actorName} ${eventLabels[eventType]} on a goal you contributed to`;
+  
+  const actionDescription = eventType === 'comment_added'
+    ? 'left a comment'
+    : `changed the status to "${newStatus}"`;
+  
+  const htmlContent = `
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    </head>
+    <body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background-color: #f9fafb;">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width: 600px; margin: 0 auto; background-color: #ffffff;">
+        <tr>
+          <td style="padding: 32px 24px;">
+            <h2 style="margin: 0 0 16px 0; font-size: 24px; color: #1f2937;">Goal Activity Update</h2>
+            
+            <p style="margin: 0 0 16px 0; font-size: 16px; line-height: 24px; color: #374151;">Hi ${toName},</p>
+            
+            <p style="margin: 0 0 16px 0; font-size: 16px; line-height: 24px; color: #374151;">
+              <strong>${actorName}</strong> ${actionDescription} on a goal you contributed to:
+            </p>
+            
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin: 0 0 24px 0;">
+              <tr>
+                <td style="padding: 16px; background-color: #f3f4f6; border-radius: 8px;">
+                  <p style="margin: 0 0 8px 0; font-size: 12px; font-weight: 600; color: #6b7280; text-transform: uppercase;">Goal</p>
+                  <p style="margin: 0 0 16px 0; font-size: 16px; font-weight: 600; color: #1f2937;">${goalTitle}</p>
+                  ${eventType === 'comment_added' ? `
+                    <p style="margin: 0 0 8px 0; font-size: 12px; font-weight: 600; color: #6b7280; text-transform: uppercase;">Comment</p>
+                    <p style="margin: 0; font-size: 14px; color: #374151;">${content}</p>
+                  ` : `
+                    <p style="margin: 0 0 8px 0; font-size: 12px; font-weight: 600; color: #6b7280; text-transform: uppercase;">${eventType.includes('todo') ? 'Todo' : 'Issue'}</p>
+                    <p style="margin: 0; font-size: 14px; color: #374151;">${content} → <strong>${newStatus}</strong></p>
+                  `}
+                </td>
+              </tr>
+            </table>
+            
+            <table role="presentation" cellspacing="0" cellpadding="0" style="margin: 0 0 24px 0;">
+              <tr>
+                <td style="background-color: #3b82f6; border-radius: 6px;">
+                  <a href="${goalUrl}" style="display: inline-block; padding: 14px 28px; font-size: 16px; font-weight: 600; color: #ffffff; text-decoration: none;">View Goal</a>
+                </td>
+              </tr>
+            </table>
+            
+            <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 24px 0;">
+            
+            <p style="margin: 0; font-size: 12px; line-height: 18px; color: #9ca3af;">
+              You received this email because you contributed to a publicly shared goal.<br>
+              <a href="${unsubscribeUrl}" style="color: #6b7280;">Unsubscribe from goal notifications</a>
+            </p>
+          </td>
+        </tr>
+      </table>
+    </body>
+    </html>
+  `;
+  
+  const textContent = `Hi ${toName},
+
+${actorName} ${actionDescription} on a goal you contributed to: "${goalTitle}"
+
+${eventType === 'comment_added' ? `Comment: ${content}` : `${eventType.includes('todo') ? 'Todo' : 'Issue'}: ${content} → ${newStatus}`}
+
+View the goal: ${goalUrl}
+
+---
+You received this email because you contributed to a publicly shared goal.
+To unsubscribe from notifications, visit: ${unsubscribeUrl}`;
+
+  return sendEmail({
+    to: toEmail,
+    subject,
+    html: htmlContent,
+    text: textContent,
+  });
+}
+
 interface BadgeNotificationParams {
   recipientEmail: string;
   recipientName: string;
