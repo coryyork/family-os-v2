@@ -1270,24 +1270,24 @@ export function AiResearchAgentTemplate({ assignment, todoId, onRemove }: AiRese
   const [hasSuggestedPrompt, setHasSuggestedPrompt] = useState(false);
 
   // Fetch todo data for context
-  const { data: todo } = useQuery<TodoContext>({
+  const { data: todo, isLoading: todoLoading } = useQuery<TodoContext>({
     queryKey: ["/api/todos", todoId],
   });
 
-  // Fetch related goal if todoId has goalId
-  const { data: goal } = useQuery<GoalContext>({
+  // Fetch related goal if todo has goalId
+  const { data: goal, isLoading: goalLoading } = useQuery<GoalContext>({
     queryKey: ["/api/goals", todo?.goalId],
     enabled: !!todo?.goalId,
   });
 
   // Fetch related issue if todo has issueId
-  const { data: issue } = useQuery<IssueContext>({
+  const { data: issue, isLoading: issueLoading } = useQuery<IssueContext>({
     queryKey: ["/api/issues", todo?.issueId],
     enabled: !!todo?.issueId,
   });
 
   // Fetch research history
-  const { data: queries = [], isLoading, refetch } = useQuery<TodoAiResearchQueryWithAuthor[]>({
+  const { data: queries = [], isLoading: queriesLoading, refetch } = useQuery<TodoAiResearchQueryWithAuthor[]>({
     queryKey: ["/api/todo-template-assignments", assignment.id, "ai-research"],
     refetchInterval: pollingQueryId ? 2000 : false, // Poll while waiting for response
   });
@@ -1297,11 +1297,16 @@ export function AiResearchAgentTemplate({ assignment, todoId, onRemove }: AiRese
     queryKey: ["/api/todos", todoId, "attachments-context"],
   });
 
+  // Determine if all context data is ready (goal/issue only if they exist)
+  const contextReady = todo && !todoLoading && !queriesLoading && 
+    (!todo.goalId || !goalLoading) && 
+    (!todo.issueId || !issueLoading);
+
   // Auto-suggest prompt when todo context is loaded and no queries exist yet
-  // Wait for queries to finish loading before deciding to auto-suggest
+  // Wait for all context to finish loading before deciding to auto-suggest
   useEffect(() => {
-    // Don't auto-suggest while loading queries - wait until we know history is empty
-    if (isLoading) return;
+    // Don't auto-suggest while still loading context data
+    if (!contextReady) return;
     // Don't auto-suggest if we already suggested or if there's existing history
     if (hasSuggestedPrompt || queries.length > 0) return;
     // Don't overwrite user input
@@ -1314,7 +1319,7 @@ export function AiResearchAgentTemplate({ assignment, todoId, onRemove }: AiRese
       setQuery(suggestedPrompt);
       setHasSuggestedPrompt(true);
     }
-  }, [todo, goal, issue, queries.length, query, hasSuggestedPrompt, isLoading]);
+  }, [todo, goal, issue, queries.length, query, hasSuggestedPrompt, contextReady]);
 
   // Check if any query is still processing
   useEffect(() => {
@@ -1492,7 +1497,7 @@ export function AiResearchAgentTemplate({ assignment, todoId, onRemove }: AiRese
           <div className="space-y-3">
             <Label className="text-xs text-muted-foreground">Research History</Label>
             
-            {isLoading ? (
+            {queriesLoading ? (
               <div className="flex items-center justify-center p-4">
                 <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
               </div>
