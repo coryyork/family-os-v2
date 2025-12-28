@@ -1269,20 +1269,23 @@ export function AiResearchAgentTemplate({ assignment, todoId, onRemove }: AiRese
   const [pollingQueryId, setPollingQueryId] = useState<string | null>(null);
   const [hasSuggestedPrompt, setHasSuggestedPrompt] = useState(false);
 
-  // Fetch todo data for context
+  // Fetch todo data for context - use explicit queryFn to ensure it fetches
   const { data: todo, isLoading: todoLoading } = useQuery<TodoContext>({
     queryKey: ["/api/todos", todoId],
+    queryFn: () => fetch(`/api/todos/${todoId}`).then(res => res.json()),
   });
 
   // Fetch related goal if todo has goalId
   const { data: goal, isLoading: goalLoading } = useQuery<GoalContext>({
     queryKey: ["/api/goals", todo?.goalId],
+    queryFn: () => fetch(`/api/goals/${todo?.goalId}`).then(res => res.json()),
     enabled: !!todo?.goalId,
   });
 
   // Fetch related issue if todo has issueId
   const { data: issue, isLoading: issueLoading } = useQuery<IssueContext>({
     queryKey: ["/api/issues", todo?.issueId],
+    queryFn: () => fetch(`/api/issues/${todo?.issueId}`).then(res => res.json()),
     enabled: !!todo?.issueId,
   });
 
