@@ -1,6 +1,5 @@
 import { storage } from "./storage";
 import { sendPublicGoalVisitorNotificationEmail, sendGoalVisitorActionEmail } from "./email";
-import { notifyFollowers } from "./follower-notifications";
 
 interface NotifyPublicGoalEventParams {
   goalId: string;
@@ -18,48 +17,47 @@ interface NotifyPublicGoalEventParams {
 export async function notifyPublicGoalEvent(params: NotifyPublicGoalEventParams): Promise<{ 
   ownerNotified: boolean;
   visitorsNotified: number;
-  followersNotified: number;
 }> {
   const { goalId, publicToken, goalTitle, eventType, actorName, actorId, actorVisitorId, content, newStatus, eventSourceId } = params;
   
   let ownerNotified = false;
   let visitorsNotified = 0;
-  let followersNotified = 0;
   
   try {
     const goal = await storage.getGoal(goalId);
     if (!goal) {
       console.error(`[PublicGoalNotifications] Goal ${goalId} not found`);
-      return { ownerNotified, visitorsNotified, followersNotified };
+      return { ownerNotified, visitorsNotified };
     }
     
-    if (goal.assigneeId) {
+    // Notify goal owner with in-app notification (if not the actor and owner exists)
+    // Note: Email notifications for owner are handled separately:
+    // - When visitors create content: notifyGoalOwnerOfVisitorAction() in routes.ts
+    // - When authenticated users act: They're known to the owner, in-app notification is sufficient
+    if (goal.assigneeId && actorId !== goal.assigneeId) {
       const owner = await storage.getUser(goal.assigneeId);
-      if (owner && owner.email) {
-        const excludeOwner = actorId === owner.id;
-        
-        if (!excludeOwner) {
-          try {
-            await storage.createNotification({
-              userId: owner.id,
-              type: `public_goal_${eventType}`,
-              title: eventType === 'comment_added' 
-                ? `${actorName} commented on your shared goal`
-                : `${actorName} changed a ${eventType.includes('todo') ? 'todo' : 'issue'} status`,
-              message: `${goalTitle}: ${content}${newStatus ? ` → ${newStatus}` : ''}`,
-              relatedEntityId: goalId,
-              relatedEntityType: 'goal',
-              read: false,
-            });
-            ownerNotified = true;
-            console.log(`📢 [PublicGoalNotifications] In-app notification sent to goal owner ${owner.id}`);
-          } catch (error) {
-            console.error(`[PublicGoalNotifications] Failed to create notification for owner:`, error);
-          }
+      if (owner) {
+        try {
+          await storage.createNotification({
+            userId: owner.id,
+            type: `public_goal_${eventType}`,
+            title: eventType === 'comment_added' 
+              ? `${actorName} commented on your shared goal`
+              : `${actorName} changed a ${eventType.includes('todo') ? 'todo' : 'issue'} status`,
+            message: `${goalTitle}: ${content}${newStatus ? ` → ${newStatus}` : ''}`,
+            relatedEntityId: goalId,
+            relatedEntityType: 'goal',
+            read: false,
+          });
+          ownerNotified = true;
+          console.log(`📢 [PublicGoalNotifications] In-app notification sent to goal owner ${owner.id}`);
+        } catch (error) {
+          console.error(`[PublicGoalNotifications] Failed to create notification for owner:`, error);
         }
       }
     }
     
+    // Notify visitors who have opted in
     const visitors = await storage.getGoalVisitors(goalId);
     
     for (const visitor of visitors) {
@@ -114,34 +112,14 @@ export async function notifyPublicGoalEvent(params: NotifyPublicGoalEventParams)
       }
     }
     
-    if (actorId) {
-      try {
-        const entityType = eventType.includes('todo') ? 'todo' : eventType.includes('issue') ? 'issue' : 'goal';
-        const action = eventType === 'comment_added' ? 'commented' : 'status_changed';
-        
-        const result = await notifyFollowers({
-          entityType: 'goal',
-          entityId: goalId,
-          entityTitle: goalTitle,
-          action,
-          actorName,
-          actorId,
-          details: content,
-          excludeUserIds: goal.assigneeId ? [goal.assigneeId] : [],
-        });
-        
-        followersNotified = result.notified;
-      } catch (error) {
-        console.error(`[PublicGoalNotifications] Failed to notify followers:`, error);
-      }
-    }
+    // Note: Follower notifications are handled by the calling routes - don't duplicate here
     
-    console.log(`📢 [PublicGoalNotifications] Summary for goal ${goalId}: owner=${ownerNotified}, visitors=${visitorsNotified}, followers=${followersNotified}`);
-    return { ownerNotified, visitorsNotified, followersNotified };
+    console.log(`📢 [PublicGoalNotifications] Summary for goal ${goalId}: owner=${ownerNotified}, visitors=${visitorsNotified}`);
+    return { ownerNotified, visitorsNotified };
     
   } catch (error) {
     console.error(`[PublicGoalNotifications] Error processing notifications for goal ${goalId}:`, error);
-    return { ownerNotified, visitorsNotified, followersNotified };
+    return { ownerNotified, visitorsNotified };
   }
 }
 
