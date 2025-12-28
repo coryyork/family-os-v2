@@ -1524,7 +1524,7 @@ export function AiResearchAgentTemplate({ assignment, todoId, onRemove }: AiRese
           <Separator />
 
           {/* Research History */}
-          <div className="space-y-3">
+          <div className="space-y-3 overflow-hidden">
             <Label className="text-xs text-muted-foreground">Research History</Label>
             
             {queriesLoading ? (
@@ -1532,8 +1532,8 @@ export function AiResearchAgentTemplate({ assignment, todoId, onRemove }: AiRese
                 <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
               </div>
             ) : queries.length > 0 ? (
-              <ScrollArea className="h-[300px]">
-                <div className="space-y-4 pr-4">
+              <ScrollArea className="h-[300px] w-full">
+                <div className="space-y-4 pr-4 min-w-0">
                   {queries.map((q) => (
                     <div key={q.id} className="space-y-2">
                       {/* Query */}
@@ -1545,7 +1545,7 @@ export function AiResearchAgentTemplate({ assignment, todoId, onRemove }: AiRese
                           </AvatarFallback>
                         </Avatar>
                         <div className="flex-1 min-w-0">
-                          <p className="text-sm font-medium">{q.prompt}</p>
+                          <p className="text-sm font-medium break-words">{q.prompt}</p>
                           <p className="text-xs text-muted-foreground">
                             {q.createdAt ? new Date(q.createdAt).toLocaleString() : ''}
                             {q.includeAttachments && (
@@ -1558,7 +1558,7 @@ export function AiResearchAgentTemplate({ assignment, todoId, onRemove }: AiRese
                       </div>
                       
                       {/* Response */}
-                      <div className="ml-8 p-3 bg-background rounded-lg border">
+                      <div className="ml-4 sm:ml-8 p-3 bg-background rounded-lg border overflow-hidden">
                         {q.status === 'processing' ? (
                           <div className="flex items-center gap-2 text-muted-foreground">
                             <Loader2 className="h-4 w-4 animate-spin" />
@@ -1567,11 +1567,11 @@ export function AiResearchAgentTemplate({ assignment, todoId, onRemove }: AiRese
                         ) : q.status === 'error' ? (
                           <div className="flex items-center gap-2 text-destructive">
                             <AlertCircle className="h-4 w-4" />
-                            <span className="text-sm">{q.errorMessage || 'Research failed'}</span>
+                            <span className="text-sm break-words">{q.errorMessage || 'Research failed'}</span>
                           </div>
                         ) : (
                           <>
-                            <p className="text-sm whitespace-pre-wrap">{q.responseContent}</p>
+                            <p className="text-sm whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{q.responseContent}</p>
                             
                             {/* Citations */}
                             {q.citations && Array.isArray(q.citations) && q.citations.length > 0 && (
