@@ -1305,19 +1305,46 @@ export function AiResearchAgentTemplate({ assignment, todoId, onRemove }: AiRese
     (!todo.goalId || !goalLoading) && 
     (!todo.issueId || !issueLoading);
 
+  // Debug logging
+  console.log('[AI Research] State:', {
+    todoId,
+    todo: todo ? { title: todo.title, goalId: todo.goalId, issueId: todo.issueId } : null,
+    todoLoading,
+    queriesLoading,
+    queriesLength: queries.length,
+    contextReady,
+    hasSuggestedPrompt,
+    currentQuery: query.substring(0, 50)
+  });
+
   // Auto-suggest prompt when todo context is loaded and no queries exist yet
   // Wait for all context to finish loading before deciding to auto-suggest
   useEffect(() => {
+    console.log('[AI Research] Effect running:', { contextReady, hasSuggestedPrompt, queriesLength: queries.length, queryEmpty: query === "", hasTodo: !!todo });
+    
     // Don't auto-suggest while still loading context data
-    if (!contextReady) return;
+    if (!contextReady) {
+      console.log('[AI Research] Skipping: context not ready');
+      return;
+    }
     // Don't auto-suggest if we already suggested or if there's existing history
-    if (hasSuggestedPrompt || queries.length > 0) return;
+    if (hasSuggestedPrompt || queries.length > 0) {
+      console.log('[AI Research] Skipping: already suggested or has history');
+      return;
+    }
     // Don't overwrite user input
-    if (query !== "") return;
+    if (query !== "") {
+      console.log('[AI Research] Skipping: query not empty');
+      return;
+    }
     // Need todo data to generate suggestion
-    if (!todo) return;
+    if (!todo) {
+      console.log('[AI Research] Skipping: no todo');
+      return;
+    }
     
     const suggestedPrompt = generateSuggestedPrompt(todo, goal, issue);
+    console.log('[AI Research] Generated prompt:', suggestedPrompt.substring(0, 100));
     if (suggestedPrompt) {
       setQuery(suggestedPrompt);
       setHasSuggestedPrompt(true);
