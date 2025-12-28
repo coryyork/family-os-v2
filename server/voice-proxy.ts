@@ -19,6 +19,8 @@ interface VoiceSession {
   lastPongTime: number; // Track last pong received from client
   sessionStartTime: number; // Track when session started for logging
   greetingSent: boolean; // Track if auto-greeting has been sent (only once per session)
+  hasUncommittedAudio: boolean; // Track if audio has been appended since last commit
+  pendingCommit: boolean; // Track if a commit is already in progress
 }
 
 const activeSessions = new Map<string, VoiceSession>();
@@ -265,7 +267,9 @@ export async function handleVoiceWebSocket(clientWs: WebSocket, request: any, us
     heartbeatInterval: null,
     lastPongTime: Date.now(),
     sessionStartTime: Date.now(),
-    greetingSent: false
+    greetingSent: false,
+    hasUncommittedAudio: false,
+    pendingCommit: false
   };
   
   activeSessions.set(sessionId, session);
@@ -492,6 +496,10 @@ CONVERSATION GUIDELINES:
             }));
           }
         } else if (message.type === 'input_audio_buffer.speech_started') {
+          // Reset audio tracking for new speech segment
+          session.hasUncommittedAudio = true; // We're now receiving audio
+          session.pendingCommit = false; // New speech cancels any pending commit
+          
           // Only cancel if there's an active response in progress
           if (session.hasActiveResponse) {
             console.log('🚫 User interrupted - cancelling AI response');
@@ -597,18 +605,54 @@ CONVERSATION GUIDELINES:
             }));
           }
         } else if (message.type === 'input_audio_buffer.speech_stopped') {
-          openaiWs.send(JSON.stringify({
-            type: 'input_audio_buffer.commit'
-          }));
-          
-          openaiWs.send(JSON.stringify({
-            type: 'response.create'
-          }));
+          // Only commit if we have uncommitted audio and no commit is pending
+          if (session.hasUncommittedAudio && !session.pendingCommit) {
+            session.pendingCommit = true;
+            session.hasUncommittedAudio = false;
+            
+            openaiWs.send(JSON.stringify({
+              type: 'input_audio_buffer.commit'
+            }));
+            
+            openaiWs.send(JSON.stringify({
+              type: 'response.create'
+            }));
+          } else {
+            console.log('⚠️ Skipping commit - no uncommitted audio or commit already pending');
+            // Still try to create a response in case VAD already committed
+            openaiWs.send(JSON.stringify({
+              type: 'response.create'
+            }));
+          }
+        } else if (message.type === 'input_audio_buffer.committed') {
+          // Buffer was successfully committed (either by us or auto by VAD)
+          session.pendingCommit = false;
+          session.hasUncommittedAudio = false;
+          console.log('✅ Audio buffer committed successfully');
         } else if (message.type === 'error') {
+          const errorCode = message.error?.code;
+          const errorMessage = message.error?.message || 'Unknown error';
+          
+          // Ignore benign errors that don't affect functionality
+          if (errorCode === 'input_audio_buffer_commit_empty') {
+            // This happens when we try to commit an already-empty buffer (e.g., VAD auto-committed it)
+            // It's benign and doesn't affect functionality - just log at debug level
+            console.log('⚠️ Benign error (ignored): input_audio_buffer_commit_empty - buffer was already processed');
+            session.pendingCommit = false;
+            return;
+          }
+          
+          if (errorCode === 'conversation_already_has_active_response') {
+            // This happens when we try to create a response while one is in progress
+            // It's benign - the existing response will continue
+            console.log('⚠️ Benign error (ignored): conversation_already_has_active_response');
+            return;
+          }
+          
           console.error('OpenAI error:', message.error);
           clientWs.send(JSON.stringify({
             type: 'error',
-            error: message.error.message || 'Unknown error'
+            error: errorMessage
           }));
         }
       } catch (error) {
@@ -639,6 +683,11 @@ CONVERSATION GUIDELINES:
           const sessionDuration = Math.floor((session.lastPongTime - session.sessionStartTime) / 1000);
           console.log(`💓 Voice session ${sessionId}: Pong received (session duration: ${sessionDuration}s)`);
           return; // Don't forward pong to OpenAI
+        }
+        
+        // Track when audio is being appended
+        if (message.type === 'input_audio_buffer.append') {
+          session.hasUncommittedAudio = true;
         }
         
         if (openaiWs.readyState === WebSocket.OPEN) {
