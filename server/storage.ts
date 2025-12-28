@@ -1,5 +1,5 @@
 import { 
-  companies, teams, teamMembers, userCompanies, goals, goalTeams, goalPublicVisitors, todos, issues, users, dashboardPreferences, notifications, followers,
+  companies, teams, teamMembers, userCompanies, goals, goalTeams, goalPublicVisitors, goalPublicVisitorEvents, todos, issues, users, dashboardPreferences, notifications, followers,
   goalComments, goalTodos, goalIssues, goalMilestones, goalFiles, issueFiles, todoFiles, teamActivities, activityLikes, activityComments, userWorldClocks,
   todoActivities, todoComments, issueActivities, issueComments, timeEntries, scorecards, scorecardLineItems, scorecardLineItemAssignments, scorecardEntries, headlines,
   orgChartSeats, orgChartRoles, aiKnowledgeItems, aiKnowledgeItemTeams, aiKnowledgeItemVersions, aiKnowledgeItemComments, aiKnowledgeFiles, aiKnowledgeItemViews, aiSettings, aiConversations, googleCalendarConnections,
@@ -798,6 +798,9 @@ export interface IStorage {
   createOrUpdateGoalVisitor(goalId: string, name: string, email: string): Promise<GoalPublicVisitor>;
   getGoalVisitor(visitorId: string): Promise<GoalPublicVisitor | undefined>;
   getGoalVisitorByEmailHash(goalId: string, emailHash: string): Promise<GoalPublicVisitor | undefined>;
+  getGoalVisitors(goalId: string): Promise<GoalPublicVisitor[]>;
+  updateVisitorNotificationPreferences(visitorId: string, preferences: { notifyOnComment?: boolean; notifyOnStatusChange?: boolean }): Promise<GoalPublicVisitor>;
+  logVisitorNotificationEvent(event: { goalId: string; visitorId: string; eventType: 'comment_added' | 'todo_status_changed' | 'issue_status_changed'; eventSourceId?: string; emailSent: boolean; errorMessage?: string }): Promise<void>;
   
   // Visitor-created items
   createVisitorTodo(todo: InsertTodo, visitorId: string): Promise<Todo>;
@@ -11888,6 +11891,32 @@ export class DatabaseStorage implements IStorage {
         eq(goalPublicVisitors.emailHash, emailHash)
       ));
     return visitor;
+  }
+
+  async getGoalVisitors(goalId: string): Promise<GoalPublicVisitor[]> {
+    return await db.select()
+      .from(goalPublicVisitors)
+      .where(eq(goalPublicVisitors.goalId, goalId));
+  }
+
+  async updateVisitorNotificationPreferences(visitorId: string, preferences: { notifyOnComment?: boolean; notifyOnStatusChange?: boolean }): Promise<GoalPublicVisitor> {
+    const [updated] = await db.update(goalPublicVisitors)
+      .set(preferences)
+      .where(eq(goalPublicVisitors.id, visitorId))
+      .returning();
+    return updated;
+  }
+
+  async logVisitorNotificationEvent(event: { goalId: string; visitorId: string; eventType: 'comment_added' | 'todo_status_changed' | 'issue_status_changed'; eventSourceId?: string; emailSent: boolean; errorMessage?: string }): Promise<void> {
+    await db.insert(goalPublicVisitorEvents)
+      .values({
+        goalId: event.goalId,
+        visitorId: event.visitorId,
+        eventType: event.eventType,
+        eventSourceId: event.eventSourceId || null,
+        emailSent: event.emailSent,
+        errorMessage: event.errorMessage || null,
+      });
   }
 
   // Visitor-created items
