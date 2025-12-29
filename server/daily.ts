@@ -610,6 +610,11 @@ export async function getBatchProcessorJobStatus(jobId: string): Promise<{ statu
       return { status: 'finished' };
     }
     
+    // Log error details if job failed
+    if (data.status === 'failed' || data.status === 'error') {
+      console.error(`❌ Batch job ${jobId} failed with error:`, JSON.stringify(data.error || data, null, 2));
+    }
+    
     return { status: data.status };
   } catch (error) {
     console.error('❌ Error getting batch processor job status:', error);
