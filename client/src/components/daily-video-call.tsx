@@ -307,7 +307,8 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
     const joinWithToken = async () => {
       try {
         setIsJoining(true);
-        const tokenResponse: MeetingTokenResponse = await apiRequest("POST", `/api/rooms/${roomId}/meeting-token`, {});
+        const response = await apiRequest("POST", `/api/rooms/${roomId}/meeting-token`, {});
+        const tokenResponse: MeetingTokenResponse = await response.json();
         
         // Store user identity for AI features
         setUserIdentity({
