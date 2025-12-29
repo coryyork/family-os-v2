@@ -317,6 +317,23 @@ export default function TodosPage() {
     },
   });
 
+  // Helper function for getting assignee name - must be defined before sortTodos
+  const getAssigneeName = (assigneeId: string | null) => {
+    if (!assigneeId) return "Unassigned";
+    
+    // Try to find in all available users (team + fetched)
+    const assignee = allUsers?.find(user => user.id === assigneeId);
+    if (assignee) return assignee.name;
+    
+    // If not found and still loading team members, show loading
+    if (!teamMembers || teamMembers.length === 0) return "Loading...";
+    
+    // If we're still fetching missing users, show loading
+    if (missingAssigneeIds.length > 0 && !missingUsers.length) return "Loading...";
+    
+    return "Unknown User";
+  };
+
   // Sorting functions
   const sortTodos = (todos: Todo[]) => {
     return [...todos].sort((a, b) => {
@@ -380,22 +397,6 @@ export default function TodosPage() {
       case "5": return { text: "Lowest", variant: "outline" as const };
       default: return { text: "Medium", variant: "secondary" as const };
     }
-  };
-
-  const getAssigneeName = (assigneeId: string | null) => {
-    if (!assigneeId) return "Unassigned";
-    
-    // Try to find in all available users (team + fetched)
-    const assignee = allUsers?.find(user => user.id === assigneeId);
-    if (assignee) return assignee.name;
-    
-    // If not found and still loading team members, show loading
-    if (!teamMembers || teamMembers.length === 0) return "Loading...";
-    
-    // If we're still fetching missing users, show loading
-    if (missingAssigneeIds.length > 0 && !missingUsers.length) return "Loading...";
-    
-    return "Unknown User";
   };
 
   const getAssignee = (assigneeId: string | null) => {
