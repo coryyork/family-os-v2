@@ -191,7 +191,7 @@ type TranscriptSegment = {
 };
 
 function RecordingPlaybackDialog({ 
-  recording, 
+  recording: initialRecording, 
   open, 
   onClose 
 }: { 
@@ -206,15 +206,41 @@ function RecordingPlaybackDialog({
   const [freshVideoUrl, setFreshVideoUrl] = useState<string | null>(null);
   const [isLoadingVideo, setIsLoadingVideo] = useState(false);
   const [videoError, setVideoError] = useState<string | null>(null);
+  const [freshRecording, setFreshRecording] = useState<Recording | null>(null);
 
-  // Fetch a fresh video URL when dialog opens (Daily.co links expire after ~24 hours)
+  // Use fresh recording data if available, otherwise use initial
+  const recording = freshRecording || initialRecording;
+
+  // Fetch fresh recording data and video URL when dialog opens
   useEffect(() => {
-    if (open && recording?.id) {
+    if (open && initialRecording?.id) {
       setIsLoadingVideo(true);
       setVideoError(null);
       setFreshVideoUrl(null);
+      setFreshRecording(null);
       
-      fetch(`/api/recordings/${recording.id}/video-url`)
+      // Fetch fresh recording data (includes updated transcript URL)
+      fetch(`/api/recordings/${initialRecording.id}`)
+        .then(res => {
+          if (!res.ok) {
+            throw new Error(`Failed to get recording: ${res.status}`);
+          }
+          return res.json();
+        })
+        .then(data => {
+          // The API returns { recording, room } - transform to Recording type
+          const updatedRecording: Recording = {
+            ...data.recording,
+            room: data.room,
+          };
+          setFreshRecording(updatedRecording);
+        })
+        .catch(err => {
+          console.error('Failed to get fresh recording data:', err);
+        });
+      
+      // Also fetch fresh video URL
+      fetch(`/api/recordings/${initialRecording.id}/video-url`)
         .then(res => {
           if (!res.ok) {
             throw new Error(`Failed to get video URL: ${res.status}`);
@@ -233,8 +259,9 @@ function RecordingPlaybackDialog({
     } else {
       setFreshVideoUrl(null);
       setVideoError(null);
+      setFreshRecording(null);
     }
-  }, [open, recording?.id]);
+  }, [open, initialRecording?.id]);
 
   // Parse VTT format transcript
   const parseVTT = (vttText: string): TranscriptSegment[] => {
