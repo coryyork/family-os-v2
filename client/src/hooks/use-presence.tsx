@@ -21,16 +21,45 @@ interface CacheInvalidateMessage {
   timestamp: string;
 }
 
+interface ZeroPresenceMessage {
+  type: 'zero_presence';
+  sessionId: string;
+  isPresent: boolean;
+  state: 'idle' | 'listening' | 'thinking' | 'suggesting';
+  hasSuggestions?: boolean;
+  timestamp: string;
+}
+
+interface AISuggestionMessage {
+  type: 'ai_suggestion';
+  sessionId: string;
+  suggestion: {
+    id: string;
+    type: string;
+    title: string;
+    description?: string;
+  };
+  timestamp: string;
+}
+
+export interface ZeroPresenceState {
+  isPresent: boolean;
+  state: 'idle' | 'listening' | 'thinking' | 'suggesting';
+  hasSuggestions: boolean;
+}
+
 interface UsePresenceReturn {
   onlineUsers: Set<string>;
   connect: () => void;
   disconnect: () => void;
   isConnected: boolean;
+  zeroPresence: Map<string, ZeroPresenceState>;
 }
 
 export function usePresence(): UsePresenceReturn {
   const { user } = useAuth();
   const [onlineUsers, setOnlineUsers] = useState<Set<string>>(new Set());
+  const [zeroPresence, setZeroPresence] = useState<Map<string, ZeroPresenceState>>(new Map());
   const [isConnected, setIsConnected] = useState(false);
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimeoutRef = useRef<number | null>(null);
@@ -156,7 +185,7 @@ export function usePresence(): UsePresenceReturn {
 
       ws.onmessage = (event) => {
         try {
-          const data: PresenceUpdate | CacheInvalidateMessage | { type: 'pong' } = JSON.parse(event.data);
+          const data: PresenceUpdate | CacheInvalidateMessage | ZeroPresenceMessage | AISuggestionMessage | { type: 'pong' } = JSON.parse(event.data);
           
           if (data.type === 'pong') {
             lastPongRef.current = Date.now();
@@ -185,6 +214,27 @@ export function usePresence(): UsePresenceReturn {
             
             // Log the successful cache invalidation
             console.log(`✅ [CACHE] Successfully invalidated ${cacheData.queryKeys.length} queries for ${cacheData.metadata.entityType} ${cacheData.metadata.action} by user ${cacheData.metadata.userId}`);
+          } else if (data.type === 'zero_presence') {
+            const zeroData = data as ZeroPresenceMessage;
+            console.log('🤖 [ZERO] Received Zero presence update:', zeroData);
+            
+            setZeroPresence(prev => {
+              const newMap = new Map(prev);
+              newMap.set(zeroData.sessionId, {
+                isPresent: zeroData.isPresent,
+                state: zeroData.state,
+                hasSuggestions: zeroData.hasSuggestions || false,
+              });
+              return newMap;
+            });
+          } else if (data.type === 'ai_suggestion') {
+            const suggestionData = data as AISuggestionMessage;
+            console.log('💡 [ZERO] Received AI suggestion:', suggestionData.suggestion.title);
+            
+            // Invalidate the suggestions query for this session
+            queryClient.invalidateQueries({ 
+              queryKey: ['/api/meeting-sessions', suggestionData.sessionId, 'suggestions'] 
+            });
           }
         } catch (error) {
           console.error('Error parsing WebSocket message:', error);
@@ -260,5 +310,6 @@ export function usePresence(): UsePresenceReturn {
     connect,
     disconnect,
     isConnected,
+    zeroPresence,
   };
 }

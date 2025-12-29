@@ -4,11 +4,140 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Circle, Square, Bot, Loader2, Sparkles, Check, X, ChevronRight, AlertTriangle, Lightbulb, ListTodo, MessageSquare } from "lucide-react";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { Circle, Square, Bot, Loader2, Sparkles, Check, X, ChevronRight, AlertTriangle, Lightbulb, ListTodo, MessageSquare, Mic, Brain, Zap } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { motion, AnimatePresence } from "framer-motion";
+import { usePresence, ZeroPresenceState } from "@/hooks/use-presence";
+
+type ZeroState = 'idle' | 'listening' | 'thinking' | 'suggesting';
+
+function ZeroParticipantTile({ 
+  isEnabled, 
+  hasPendingSuggestions,
+  onTogglePanel,
+  wsState 
+}: { 
+  isEnabled: boolean;
+  hasPendingSuggestions: boolean;
+  onTogglePanel: () => void;
+  wsState?: ZeroPresenceState;
+}) {
+  const [localState, setLocalState] = useState<ZeroState>('idle');
+  
+  // Use WebSocket state if available, otherwise fall back to local state
+  const zeroState: ZeroState = wsState?.state || localState;
+  
+  useEffect(() => {
+    // Only run local state cycling if no WebSocket state is available
+    if (wsState) return;
+    
+    if (!isEnabled) {
+      setLocalState('idle');
+      return;
+    }
+    
+    if (hasPendingSuggestions) {
+      setLocalState('suggesting');
+      return;
+    }
+    
+    const cycleInterval = setInterval(() => {
+      setLocalState(prev => {
+        if (prev === 'listening') return Math.random() > 0.7 ? 'thinking' : 'listening';
+        if (prev === 'thinking') return 'listening';
+        return 'listening';
+      });
+    }, 3000);
+    
+    setLocalState('listening');
+    return () => clearInterval(cycleInterval);
+  }, [isEnabled, hasPendingSuggestions, wsState]);
+
+  const getStateConfig = () => {
+    switch (zeroState) {
+      case 'listening':
+        return {
+          icon: <Mic className="h-5 w-5" />,
+          label: 'Listening',
+          color: 'from-blue-500 to-cyan-500',
+          pulse: true,
+        };
+      case 'thinking':
+        return {
+          icon: <Brain className="h-5 w-5" />,
+          label: 'Thinking',
+          color: 'from-purple-500 to-pink-500',
+          pulse: true,
+        };
+      case 'suggesting':
+        return {
+          icon: <Zap className="h-5 w-5" />,
+          label: 'New Suggestion!',
+          color: 'from-amber-500 to-orange-500',
+          pulse: true,
+        };
+      default:
+        return {
+          icon: <Bot className="h-5 w-5" />,
+          label: 'Zero AI',
+          color: 'from-gray-500 to-gray-600',
+          pulse: false,
+        };
+    }
+  };
+
+  const config = getStateConfig();
+
+  return (
+    <TooltipProvider>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <motion.div
+            initial={{ opacity: 0, scale: 0.8 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.8 }}
+            className="absolute top-4 right-4 z-10 cursor-pointer"
+            onClick={onTogglePanel}
+            data-testid="zero-participant-tile"
+          >
+            <div className={`relative w-16 h-16 rounded-xl bg-gradient-to-br ${config.color} shadow-lg flex items-center justify-center`}>
+              {config.pulse && (
+                <motion.div
+                  className="absolute inset-0 rounded-xl bg-white"
+                  initial={{ opacity: 0.3 }}
+                  animate={{ opacity: 0, scale: 1.2 }}
+                  transition={{ duration: 1.5, repeat: Infinity }}
+                />
+              )}
+              <div className="relative z-10 text-white">
+                {config.icon}
+              </div>
+              {hasPendingSuggestions && (
+                <motion.div
+                  initial={{ scale: 0 }}
+                  animate={{ scale: 1 }}
+                  className="absolute -top-1 -right-1 w-5 h-5 bg-red-500 rounded-full flex items-center justify-center text-white text-xs font-bold shadow-lg"
+                >
+                  !
+                </motion.div>
+              )}
+            </div>
+            <div className="mt-1 text-center">
+              <p className="text-xs font-medium text-white drop-shadow-lg">Zero</p>
+              <p className="text-[10px] text-white/80 drop-shadow-md">{config.label}</p>
+            </div>
+          </motion.div>
+        </TooltipTrigger>
+        <TooltipContent side="left">
+          <p>Click to open AI panel</p>
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
+}
 
 interface DailyVideoCallProps {
   roomUrl: string;
@@ -59,6 +188,7 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
   const [showAIPanel, setShowAIPanel] = useState(false);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const { toast } = useToast();
+  const { zeroPresence } = usePresence();
 
   const { data: session } = useQuery<MeetingSession>({
     queryKey: ['/api/rooms', roomId, 'meeting-session'],
@@ -399,8 +529,20 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
         </div>
       )}
 
+      {/* Zero AI Participant Tile - Shows when AI is enabled */}
+      <AnimatePresence>
+        {!isJoining && sessionId && session?.aiAssistantEnabled && !showAIPanel && (
+          <ZeroParticipantTile
+            isEnabled={session?.aiAssistantEnabled || false}
+            hasPendingSuggestions={pendingSuggestions.length > 0}
+            onTogglePanel={() => setShowAIPanel(true)}
+            wsState={sessionId ? zeroPresence.get(sessionId) : undefined}
+          />
+        )}
+      </AnimatePresence>
+
       {/* Zero AI Button - Summon the AI assistant */}
-      {!isJoining && sessionId && (
+      {!isJoining && sessionId && !session?.aiAssistantEnabled && (
         <div className="absolute bottom-20 right-4 z-10">
           <Button
             onClick={() => setShowAIPanel(!showAIPanel)}
@@ -432,29 +574,45 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
             <Card className="h-full flex flex-col bg-background/95 backdrop-blur shadow-xl border-2">
               <CardHeader className="pb-2">
                 <div className="flex items-center justify-between">
-                  <CardTitle className="text-sm flex items-center gap-2">
-                    <Bot className="h-4 w-4" />
-                    Zero AI Assistant
-                  </CardTitle>
-                  <Button
-                    variant={session?.aiAssistantEnabled ? "default" : "outline"}
-                    size="sm"
-                    onClick={() => toggleAIMutation.mutate(!session?.aiAssistantEnabled)}
-                    disabled={toggleAIMutation.isPending}
-                    className="h-7 text-xs"
-                    data-testid="button-toggle-ai-listening"
-                  >
-                    {toggleAIMutation.isPending ? (
-                      <Loader2 className="h-3 w-3 animate-spin" />
-                    ) : session?.aiAssistantEnabled ? (
-                      <>
-                        <Sparkles className="h-3 w-3 mr-1" />
-                        Listening
-                      </>
-                    ) : (
-                      "Enable"
-                    )}
-                  </Button>
+                  <div className="flex items-center gap-2">
+                    <div className={`w-8 h-8 rounded-lg bg-gradient-to-br ${session?.aiAssistantEnabled ? 'from-blue-500 to-cyan-500' : 'from-gray-400 to-gray-500'} flex items-center justify-center`}>
+                      <Bot className="h-4 w-4 text-white" />
+                    </div>
+                    <div>
+                      <CardTitle className="text-sm">Zero</CardTitle>
+                      <p className="text-[10px] text-muted-foreground">AI Assistant</p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <Button
+                      variant={session?.aiAssistantEnabled ? "default" : "outline"}
+                      size="sm"
+                      onClick={() => toggleAIMutation.mutate(!session?.aiAssistantEnabled)}
+                      disabled={toggleAIMutation.isPending}
+                      className="h-7 text-xs"
+                      data-testid="button-toggle-ai-listening"
+                    >
+                      {toggleAIMutation.isPending ? (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      ) : session?.aiAssistantEnabled ? (
+                        <>
+                          <Sparkles className="h-3 w-3 mr-1" />
+                          Active
+                        </>
+                      ) : (
+                        "Enable"
+                      )}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setShowAIPanel(false)}
+                      className="h-7 w-7 p-0"
+                      data-testid="button-close-ai-panel"
+                    >
+                      <X className="h-4 w-4" />
+                    </Button>
+                  </div>
                 </div>
                 {!session?.aiAssistantEnabled && (
                   <p className="text-xs text-muted-foreground mt-1">

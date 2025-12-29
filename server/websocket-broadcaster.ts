@@ -78,6 +78,55 @@ class WebSocketBroadcaster {
       .filter(user => user.companyId === companyId)
       .map(user => user.userId);
   }
+
+  // Broadcast Zero AI presence state to meeting participants
+  broadcastZeroPresence(companyId: string, sessionId: string, data: {
+    isPresent: boolean;
+    state: 'idle' | 'listening' | 'thinking' | 'suggesting';
+    hasSuggestions?: boolean;
+  }) {
+    const message = JSON.stringify({
+      type: 'zero_presence',
+      sessionId,
+      ...data,
+      timestamp: new Date().toISOString()
+    });
+    
+    console.log(`🤖 [ZERO] Broadcasting Zero presence to company ${companyId}:`, data);
+    
+    let messagesSent = 0;
+    this.connectedUsers.forEach(({ ws, companyId: userCompanyId }) => {
+      if (userCompanyId === companyId && ws.readyState === WebSocket.OPEN) {
+        ws.send(message);
+        messagesSent++;
+      }
+    });
+    
+    console.log(`📡 [ZERO] Sent Zero presence to ${messagesSent} connected users`);
+  }
+
+  // Broadcast new AI suggestion to meeting participants
+  broadcastAISuggestion(companyId: string, sessionId: string, suggestion: {
+    id: string;
+    type: string;
+    title: string;
+    description?: string;
+  }) {
+    const message = JSON.stringify({
+      type: 'ai_suggestion',
+      sessionId,
+      suggestion,
+      timestamp: new Date().toISOString()
+    });
+    
+    console.log(`💡 [ZERO] Broadcasting AI suggestion to company ${companyId}`);
+    
+    this.connectedUsers.forEach(({ ws, companyId: userCompanyId }) => {
+      if (userCompanyId === companyId && ws.readyState === WebSocket.OPEN) {
+        ws.send(message);
+      }
+    });
+  }
 }
 
 // Export singleton instance

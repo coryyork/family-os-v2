@@ -47,6 +47,7 @@ class MeetingAssistantService {
     sessionId: string;
     roomId: string;
     dailyRoomName: string;
+    companyId: string | null;
     participants: Map<string, { userId?: string; userName: string }>;
     transcriptBuffer: TranscriptMessage[];
     config: MeetingAssistantConfig;
@@ -67,6 +68,16 @@ class MeetingAssistantService {
       throw new Error(`Room not found: ${dailyRoomName}`);
     }
 
+    // Get companyId from room's team or owner
+    let companyId: string | null = null;
+    if (room.teamId) {
+      const [team] = await db.select().from(teams).where(eq(teams.id, room.teamId)).limit(1);
+      companyId = team?.companyId || null;
+    } else if (room.ownerId) {
+      const [owner] = await db.select().from(users).where(eq(users.id, room.ownerId)).limit(1);
+      companyId = owner?.companyId || null;
+    }
+
     const existing = await db
       .select()
       .from(liveMeetingSessions)
@@ -78,6 +89,24 @@ class MeetingAssistantService {
 
     if (existing.length > 0) {
       console.log(`📍 Reusing existing session for room ${dailyRoomName}: ${existing[0].id}`);
+      // Ensure active session has company context
+      if (!this.activeSessions.has(existing[0].id)) {
+        this.activeSessions.set(existing[0].id, {
+          sessionId: existing[0].id,
+          roomId: room.id,
+          dailyRoomName: dailyRoomName,
+          companyId: companyId,
+          participants: new Map(),
+          transcriptBuffer: [],
+          config: {
+            enableAI: existing[0].aiAssistantEnabled,
+            autoSuggestTodos: true,
+            autoSuggestIssues: true,
+            suggestFollowUps: true,
+          },
+          lastProcessedAt: Date.now(),
+        });
+      }
       return existing[0].id;
     }
 
@@ -98,6 +127,7 @@ class MeetingAssistantService {
       sessionId: session.id,
       roomId: room.id,
       dailyRoomName: dailyRoomName,
+      companyId: companyId,
       participants: new Map(),
       transcriptBuffer: [],
       config: {
@@ -246,6 +276,15 @@ class MeetingAssistantService {
     const sessionData = this.activeSessions.get(sessionId);
     if (sessionData) {
       sessionData.config.enableAI = enable;
+      
+      // Broadcast Zero's presence to all meeting participants
+      if (sessionData.companyId) {
+        webSocketBroadcaster.broadcastZeroPresence(sessionData.companyId, sessionId, {
+          isPresent: enable,
+          state: enable ? 'listening' : 'idle',
+          hasSuggestions: false,
+        });
+      }
     }
 
     await db
@@ -401,6 +440,22 @@ Only include items you're confident about (confidence > 0.6). If nothing actiona
     console.log(`📡 Broadcasting suggestion to session ${sessionId}: ${suggestion.title}`);
     
     if (companyId) {
+      // Broadcast Zero's "suggesting" state to show new suggestion notification
+      webSocketBroadcaster.broadcastZeroPresence(companyId, sessionId, {
+        isPresent: true,
+        state: 'suggesting',
+        hasSuggestions: true,
+      });
+
+      // Broadcast the actual suggestion details
+      webSocketBroadcaster.broadcastAISuggestion(companyId, sessionId, {
+        id: suggestion.id,
+        type: suggestion.type,
+        title: suggestion.title,
+        description: suggestion.description,
+      });
+
+      // Also invalidate the cache so queries refetch
       webSocketBroadcaster.broadcastCacheInvalidation(companyId, [
         `/api/meeting-sessions/${sessionId}/suggestions`,
       ], {
