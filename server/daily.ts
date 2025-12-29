@@ -350,6 +350,37 @@ export async function listDailyRooms(): Promise<DailyRoom[]> {
 }
 
 /**
+ * List recordings for a specific room
+ */
+export async function listRecordingsForRoom(roomName: string): Promise<Array<{ id: string; room_name: string; status: string; start_ts: number; duration?: number }>> {
+  const apiKey = getDailyApiKey();
+  if (!apiKey) {
+    return [];
+  }
+
+  try {
+    const response = await fetch(`${DAILY_API_BASE_URL}/recordings?room_name=${encodeURIComponent(roomName)}&limit=20`, {
+      method: 'GET',
+      headers: {
+        'Authorization': `Bearer ${apiKey}`,
+      },
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json();
+      console.error('❌ Failed to list recordings for room:', errorData);
+      return [];
+    }
+
+    const data = await response.json();
+    return data.data || [];
+  } catch (error) {
+    console.error('❌ Error listing recordings for room:', error);
+    return [];
+  }
+}
+
+/**
  * Start recording in a Daily.co room
  * Returns the recording ID
  */
