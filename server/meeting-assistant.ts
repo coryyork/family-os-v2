@@ -112,7 +112,7 @@ class MeetingAssistantService {
     return session.id;
   }
 
-  async endSession(sessionIdOrRoomName: string): Promise<void> {
+  async endSession(sessionIdOrRoomName: string, generateSummary: boolean = true): Promise<void> {
     let sessionId = sessionIdOrRoomName;
     
     if (!this.activeSessions.has(sessionIdOrRoomName)) {
@@ -143,6 +143,26 @@ class MeetingAssistantService {
 
     this.activeSessions.delete(sessionId);
     console.log(`🔚 Ended meeting session: ${sessionId}`);
+
+    if (generateSummary) {
+      setTimeout(async () => {
+        try {
+          const segments = await db
+            .select()
+            .from(liveTranscriptSegments)
+            .where(eq(liveTranscriptSegments.sessionId, sessionId))
+            .limit(1);
+          
+          if (segments.length > 0) {
+            await this.generateMeetingSummary(sessionId);
+          } else {
+            console.log(`⏳ No transcript segments found yet for session ${sessionId}, skipping summary`);
+          }
+        } catch (error) {
+          console.error('Error generating meeting summary:', error);
+        }
+      }, 10000);
+    }
   }
 
   async addParticipant(event: ParticipantJoinedEvent): Promise<void> {
@@ -450,6 +470,132 @@ Only include items you're confident about (confidence > 0.6). If nothing actiona
       .limit(1);
 
     return session;
+  }
+
+  async generateMeetingSummary(sessionId: string): Promise<string | null> {
+    console.log(`📝 Generating meeting summary for session ${sessionId}...`);
+
+    try {
+      const segments = await db
+        .select()
+        .from(liveTranscriptSegments)
+        .where(eq(liveTranscriptSegments.sessionId, sessionId))
+        .orderBy(liveTranscriptSegments.startTime);
+
+      if (segments.length === 0) {
+        console.log('⚠️ No transcript segments found for summary generation');
+        return null;
+      }
+
+      const suggestions = await db
+        .select()
+        .from(aiMeetingSuggestions)
+        .where(eq(aiMeetingSuggestions.sessionId, sessionId));
+
+      const acceptedSuggestions = suggestions.filter(s => s.status === 'accepted');
+      const totalSuggestions = suggestions.length;
+
+      const transcriptText = segments
+        .map(s => `${s.speakerName || 'Unknown'}: ${s.text}`)
+        .join('\n');
+
+      const actionItems = acceptedSuggestions.map(s => ({
+        type: s.type,
+        title: s.title,
+        description: s.description,
+        assignee: s.suggestedAssigneeName,
+      }));
+
+      const systemPrompt = `You are an AI assistant that generates concise meeting summaries.
+Given a meeting transcript and a list of action items that were created during the meeting, generate a structured summary.
+
+Your summary should include:
+1. **Overview**: A brief 2-3 sentence summary of what the meeting was about
+2. **Key Discussion Points**: Bullet points of main topics discussed
+3. **Decisions Made**: Any decisions that were agreed upon
+4. **Action Items**: List the action items with their assignees if available
+5. **Follow-ups**: Any items that need follow-up but weren't converted to tasks
+
+Keep the summary concise but comprehensive. Use markdown formatting.`;
+
+      const userPrompt = `Generate a meeting summary based on:
+
+TRANSCRIPT:
+${transcriptText.substring(0, 15000)}
+
+ACTION ITEMS CREATED (${actionItems.length}):
+${actionItems.map(a => `- [${a.type}] ${a.title}${a.assignee ? ` (assigned to ${a.assignee})` : ''}`).join('\n') || 'None'}
+
+Generate a structured meeting summary.`;
+
+      const response = await openai.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userPrompt }
+        ],
+        temperature: 0.5,
+        max_tokens: 2000,
+      });
+
+      const summary = response.choices[0]?.message?.content;
+
+      if (summary) {
+        await db
+          .update(liveMeetingSessions)
+          .set({
+            summary: summary,
+            summaryGeneratedAt: new Date(),
+            totalTranscriptSegments: segments.length,
+            totalSuggestions: totalSuggestions,
+            acceptedSuggestions: acceptedSuggestions.length,
+          })
+          .where(eq(liveMeetingSessions.id, sessionId));
+
+        console.log(`✅ Meeting summary generated for session ${sessionId}`);
+        return summary;
+      }
+
+      return null;
+    } catch (error) {
+      console.error('Error generating meeting summary:', error);
+      return null;
+    }
+  }
+
+  async linkRecordingToSession(sessionId: string, recordingId: string): Promise<void> {
+    await db
+      .update(liveMeetingSessions)
+      .set({ recordingId })
+      .where(eq(liveMeetingSessions.id, sessionId));
+
+    console.log(`🎬 Linked recording ${recordingId} to session ${sessionId}`);
+  }
+
+  async getSessionSummary(sessionId: string): Promise<{
+    summary: string | null;
+    stats: {
+      totalSegments: number;
+      totalSuggestions: number;
+      acceptedSuggestions: number;
+    };
+  } | null> {
+    const [session] = await db
+      .select()
+      .from(liveMeetingSessions)
+      .where(eq(liveMeetingSessions.id, sessionId))
+      .limit(1);
+
+    if (!session) return null;
+
+    return {
+      summary: session.summary,
+      stats: {
+        totalSegments: session.totalTranscriptSegments || 0,
+        totalSuggestions: session.totalSuggestions || 0,
+        acceptedSuggestions: session.acceptedSuggestions || 0,
+      },
+    };
   }
 }
 

@@ -3528,35 +3528,45 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
-  // Helper to verify meeting session access
-  async function verifySessionAccess(sessionId: string, userId: string): Promise<{ allowed: boolean; message?: string }> {
-    const [session] = await db
-      .select()
+  // Helper to verify meeting session access with tenant isolation
+  async function verifySessionAccess(sessionId: string, userId: string, userCompanyId: string): Promise<{ allowed: boolean; message?: string }> {
+    if (!userCompanyId) {
+      return { allowed: false, message: "Company context required" };
+    }
+
+    const sessionWithContext = await db
+      .select({
+        session: liveMeetingSessions,
+        room: rooms,
+        team: teams,
+        roomOwner: users,
+      })
       .from(liveMeetingSessions)
+      .innerJoin(rooms, eq(liveMeetingSessions.roomId, rooms.id))
+      .leftJoin(teams, eq(rooms.teamId, teams.id))
+      .leftJoin(users, eq(rooms.createdBy, users.id))
       .where(eq(liveMeetingSessions.id, sessionId))
       .limit(1);
     
-    if (!session) {
+    if (sessionWithContext.length === 0) {
       return { allowed: false, message: "Session not found" };
     }
 
-    const [room] = await db
-      .select()
-      .from(rooms)
-      .where(eq(rooms.id, session.roomId))
-      .limit(1);
-
-    if (!room) {
-      return { allowed: false, message: "Room not found" };
-    }
+    const { session, room, team, roomOwner } = sessionWithContext[0];
 
     if (room.isPersonal) {
       if (room.createdBy !== userId) {
         return { allowed: false, message: "Access denied to this personal room session" };
       }
+      if (roomOwner && roomOwner.companyId !== userCompanyId) {
+        return { allowed: false, message: "Access denied - session belongs to different organization" };
+      }
     } else {
+      if (team && team.companyId !== userCompanyId) {
+        return { allowed: false, message: "Access denied - session belongs to different organization" };
+      }
       const userTeams = await storage.getUserTeams(userId);
-      const hasAccess = userTeams.some(team => team.id === room.teamId);
+      const hasAccess = userTeams.some(t => t.id === room.teamId);
       if (!hasAccess && room.createdBy !== userId) {
         return { allowed: false, message: "Access denied - you must be a team member" };
       }
@@ -3571,8 +3581,9 @@ export function registerRoutes(app: Express): Server {
       const { sessionId } = req.params;
       const { enabled } = req.body;
       const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
 
-      const accessCheck = await verifySessionAccess(sessionId, userId);
+      const accessCheck = await verifySessionAccess(sessionId, userId, userCompanyId);
       if (!accessCheck.allowed) {
         return res.status(403).json({ message: accessCheck.message });
       }
@@ -3590,8 +3601,9 @@ export function registerRoutes(app: Express): Server {
     try {
       const { sessionId } = req.params;
       const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
 
-      const accessCheck = await verifySessionAccess(sessionId, userId);
+      const accessCheck = await verifySessionAccess(sessionId, userId, userCompanyId);
       if (!accessCheck.allowed) {
         return res.status(403).json({ message: accessCheck.message });
       }
@@ -3604,12 +3616,61 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Meeting Assistant - Get session summary
+  app.get("/api/meeting-sessions/:sessionId/summary", requireAuth, async (req, res, next) => {
+    try {
+      const { sessionId } = req.params;
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
+
+      const accessCheck = await verifySessionAccess(sessionId, userId, userCompanyId);
+      if (!accessCheck.allowed) {
+        return res.status(403).json({ message: accessCheck.message });
+      }
+
+      const summaryData = await meetingAssistant.getSessionSummary(sessionId);
+      
+      if (!summaryData) {
+        return res.status(404).json({ message: "Session not found" });
+      }
+
+      res.json(summaryData);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Meeting Assistant - Regenerate session summary
+  app.post("/api/meeting-sessions/:sessionId/summary/regenerate", requireAuth, async (req, res, next) => {
+    try {
+      const { sessionId } = req.params;
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
+
+      const accessCheck = await verifySessionAccess(sessionId, userId, userCompanyId);
+      if (!accessCheck.allowed) {
+        return res.status(403).json({ message: accessCheck.message });
+      }
+
+      const summary = await meetingAssistant.generateMeetingSummary(sessionId);
+      
+      if (!summary) {
+        return res.status(400).json({ message: "Failed to generate summary - no transcript found" });
+      }
+
+      res.json({ summary });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Meeting Assistant - Update suggestion status (accept/reject/modify)
   app.patch("/api/meeting-suggestions/:suggestionId", requireAuth, async (req, res, next) => {
     try {
       const { suggestionId } = req.params;
       const { status, createdItemId } = req.body;
       const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
       
       if (!['accepted', 'rejected', 'modified'].includes(status)) {
         return res.status(400).json({ message: "Invalid status" });
@@ -3626,7 +3687,7 @@ export function registerRoutes(app: Express): Server {
         return res.status(404).json({ message: "Suggestion not found" });
       }
 
-      const accessCheck = await verifySessionAccess(suggestion.sessionId, userId);
+      const accessCheck = await verifySessionAccess(suggestion.sessionId, userId, userCompanyId);
       if (!accessCheck.allowed) {
         return res.status(403).json({ message: accessCheck.message });
       }
@@ -3680,7 +3741,7 @@ export function registerRoutes(app: Express): Server {
         return res.status(403).json({ message: "Access denied - team belongs to different organization" });
       }
 
-      const accessCheck = await verifySessionAccess(session.id, userId);
+      const accessCheck = await verifySessionAccess(session.id, userId, userCompanyId);
       if (!accessCheck.allowed) {
         return res.status(403).json({ message: accessCheck.message });
       }
@@ -3818,6 +3879,7 @@ export function registerRoutes(app: Express): Server {
     try {
       const { suggestionId } = req.params;
       const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
 
       const [suggestion] = await db
         .select()
@@ -3829,7 +3891,7 @@ export function registerRoutes(app: Express): Server {
         return res.status(404).json({ message: "Suggestion not found" });
       }
 
-      const accessCheck = await verifySessionAccess(suggestion.sessionId, userId);
+      const accessCheck = await verifySessionAccess(suggestion.sessionId, userId, userCompanyId);
       if (!accessCheck.allowed) {
         return res.status(403).json({ message: accessCheck.message });
       }
@@ -3847,8 +3909,9 @@ export function registerRoutes(app: Express): Server {
     try {
       const { sessionId } = req.params;
       const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
 
-      const accessCheck = await verifySessionAccess(sessionId, userId);
+      const accessCheck = await verifySessionAccess(sessionId, userId, userCompanyId);
       if (!accessCheck.allowed) {
         return res.status(403).json({ message: accessCheck.message });
       }

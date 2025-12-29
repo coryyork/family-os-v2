@@ -1,8 +1,9 @@
 import cron from 'node-cron';
 import { db } from './db';
-import { recordings, rooms } from '@shared/schema';
-import { eq, or, and, lt, isNotNull, isNull } from 'drizzle-orm';
+import { recordings, rooms, liveMeetingSessions } from '@shared/schema';
+import { eq, or, and, lt, isNotNull, isNull, desc } from 'drizzle-orm';
 import { getRecording, getRecordingAccessLink, startBatchTranscription, getBatchProcessorJobStatus } from './daily';
+import { meetingAssistant } from './meeting-assistant';
 
 const POLL_INTERVAL_MINUTES = 10;
 const MAX_PROCESSING_AGE_HOURS = 24;
@@ -253,6 +254,43 @@ async function processStuckRecordings(): Promise<void> {
           
           updated++;
           console.log(`✅ Recording ${recording.id} updated to ready with video URL`);
+
+          try {
+            const [room] = await db
+              .select()
+              .from(rooms)
+              .where(eq(rooms.id, recording.roomId))
+              .limit(1);
+
+            if (room?.dailyRoomName && recording.startedAt) {
+              const recordingStart = new Date(recording.startedAt);
+              const oneHourBefore = new Date(recordingStart.getTime() - 60 * 60 * 1000);
+              const oneHourAfter = new Date(recordingStart.getTime() + 60 * 60 * 1000);
+
+              const [session] = await db
+                .select()
+                .from(liveMeetingSessions)
+                .where(and(
+                  eq(liveMeetingSessions.roomId, recording.roomId),
+                  eq(liveMeetingSessions.dailyRoomName, room.dailyRoomName),
+                  eq(liveMeetingSessions.isActive, false)
+                ))
+                .orderBy(desc(liveMeetingSessions.startedAt))
+                .limit(1);
+
+              if (session && session.startedAt) {
+                const sessionStart = new Date(session.startedAt);
+                if (sessionStart >= oneHourBefore && sessionStart <= oneHourAfter) {
+                  await meetingAssistant.linkRecordingToSession(session.id, recording.id);
+                  console.log(`🔗 Linked recording ${recording.id} to session ${session.id}`);
+                } else {
+                  console.log(`⏭️ Session ${session.id} timeframe mismatch, skipping link`);
+                }
+              }
+            }
+          } catch (linkError) {
+            console.error(`⚠️ Error linking recording to session:`, linkError);
+          }
         }
       } else if (dailyRecording.status === 'failed' || dailyRecording.status === 'error') {
         await db

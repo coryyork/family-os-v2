@@ -758,6 +758,12 @@ export const liveMeetingSessions = pgTable("live_meeting_sessions", {
   isActive: boolean("is_active").default(true),
   aiAssistantEnabled: boolean("ai_assistant_enabled").default(false),
   participantIds: text("participant_ids").array(), // Array of DayZero user IDs in the meeting
+  recordingId: varchar("recording_id").references(() => recordings.id), // Link to recording if captured
+  summary: text("summary"), // AI-generated meeting summary
+  summaryGeneratedAt: timestamp("summary_generated_at"),
+  totalTranscriptSegments: integer("total_transcript_segments"), // Stats
+  totalSuggestions: integer("total_suggestions"),
+  acceptedSuggestions: integer("accepted_suggestions"),
 });
 
 // Live Transcription Segments - Individual transcript chunks for real-time processing
