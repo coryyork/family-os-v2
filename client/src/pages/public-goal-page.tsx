@@ -1035,7 +1035,9 @@ export default function PublicGoalPage() {
           )}
 
           <div className="text-center text-sm text-muted-foreground py-4">
-            Powered by DayZero
+            <a href="https://dayzero.replit.app" target="_blank" rel="noopener noreferrer" className="hover:text-primary transition-colors">
+              Powered by DayZero
+            </a>
           </div>
         </div>
       </div>
