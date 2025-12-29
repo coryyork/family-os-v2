@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Video, Play, Clock, FileText, RefreshCw, CheckCircle2, Circle } from "lucide-react";
+import { Video, Play, Clock, FileText, RefreshCw, CheckCircle2, Circle, VolumeX, AlertCircle } from "lucide-react";
 import { format } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient } from "@/lib/queryClient";
@@ -437,10 +437,16 @@ function RecordingPlaybackDialog({
     return segments;
   };
 
+  // Transcript status state for displaying appropriate messages
+  const [transcriptStatus, setTranscriptStatus] = useState<'loading' | 'ready' | 'pending' | 'no_audio' | 'failed' | 'none'>('loading');
+  const [transcriptMessage, setTranscriptMessage] = useState<string | null>(null);
+  
   // Fetch transcript when dialog opens - prioritize locally stored content
   useEffect(() => {
     if (open && recording?.id) {
       setIsLoadingTranscript(true);
+      setTranscriptStatus('loading');
+      setTranscriptMessage(null);
       
       // Get transcript from API (may return content directly or URL)
       fetch(`/api/recordings/${recording.id}/transcript-url`)
@@ -457,6 +463,32 @@ function RecordingPlaybackDialog({
           if (!data) {
             // No transcript available yet
             setTranscript(null);
+            setTranscriptStatus('none');
+            setIsLoadingTranscript(false);
+            return;
+          }
+          
+          // Handle different status types
+          if (data.status === 'no_audio') {
+            setTranscript(null);
+            setTranscriptStatus('no_audio');
+            setTranscriptMessage(data.message || 'This recording has no audio to transcribe');
+            setIsLoadingTranscript(false);
+            return;
+          }
+          
+          if (data.status === 'failed') {
+            setTranscript(null);
+            setTranscriptStatus('failed');
+            setTranscriptMessage(data.message || 'Transcription failed');
+            setIsLoadingTranscript(false);
+            return;
+          }
+          
+          if (data.status === 'pending') {
+            setTranscript(null);
+            setTranscriptStatus('pending');
+            setTranscriptMessage(data.message || 'Transcript is being processed...');
             setIsLoadingTranscript(false);
             return;
           }
@@ -481,6 +513,7 @@ function RecordingPlaybackDialog({
           
           if (!content) {
             setTranscript(null);
+            setTranscriptStatus('none');
             setIsLoadingTranscript(false);
             return;
           }
@@ -488,15 +521,19 @@ function RecordingPlaybackDialog({
           // Parse the transcript content
           const segments = parseTranscriptContent(content);
           setTranscript(segments);
+          setTranscriptStatus('ready');
           setIsLoadingTranscript(false);
         })
         .catch(err => {
           console.error('Failed to load transcript:', err);
           setTranscript(null);
+          setTranscriptStatus('failed');
+          setTranscriptMessage('Failed to load transcript');
           setIsLoadingTranscript(false);
         });
     } else {
       setTranscript(null);
+      setTranscriptStatus('loading');
     }
   }, [open, recording?.id]);
 
@@ -577,14 +614,49 @@ function RecordingPlaybackDialog({
                   <Skeleton className="h-4 w-4/5" />
                 </div>
               )}
-              {!isLoadingTranscript && transcript && transcript.length === 0 && (
+              {!isLoadingTranscript && transcriptStatus === 'no_audio' && (
+                <div className="text-center py-8">
+                  <div className="h-12 w-12 rounded-full bg-muted flex items-center justify-center mx-auto mb-3">
+                    <VolumeX className="h-6 w-6 text-muted-foreground" />
+                  </div>
+                  <p className="text-sm font-medium text-muted-foreground mb-1">No Audio Detected</p>
+                  <p className="text-xs text-muted-foreground">
+                    {transcriptMessage || 'This recording has no voice content to transcribe.'}
+                  </p>
+                </div>
+              )}
+              {!isLoadingTranscript && transcriptStatus === 'failed' && (
+                <div className="text-center py-8">
+                  <div className="h-12 w-12 rounded-full bg-destructive/10 flex items-center justify-center mx-auto mb-3">
+                    <AlertCircle className="h-6 w-6 text-destructive" />
+                  </div>
+                  <p className="text-sm font-medium text-destructive mb-1">Transcription Failed</p>
+                  <p className="text-xs text-muted-foreground">
+                    {transcriptMessage || 'There was an error processing the transcript.'}
+                  </p>
+                </div>
+              )}
+              {!isLoadingTranscript && transcriptStatus === 'pending' && (
+                <div className="text-center py-8">
+                  <div className="h-12 w-12 rounded-full bg-primary/10 flex items-center justify-center mx-auto mb-3">
+                    <Clock className="h-6 w-6 text-primary animate-pulse" />
+                  </div>
+                  <p className="text-sm font-medium text-muted-foreground mb-1">Processing Transcript</p>
+                  <p className="text-xs text-muted-foreground">
+                    {transcriptMessage || 'The transcript is being generated. Please check back in a few minutes.'}
+                  </p>
+                </div>
+              )}
+              {!isLoadingTranscript && transcriptStatus === 'none' && (
+                <div className="text-center py-8">
+                  <p className="text-sm text-muted-foreground">
+                    No transcript available for this recording.
+                  </p>
+                </div>
+              )}
+              {!isLoadingTranscript && transcriptStatus === 'ready' && transcript && transcript.length === 0 && (
                 <p className="text-sm text-muted-foreground">
                   No transcript data found in the file.
-                </p>
-              )}
-              {!isLoadingTranscript && !transcript && (
-                <p className="text-sm text-muted-foreground">
-                  Transcript is being processed. Please check back later.
                 </p>
               )}
               {!isLoadingTranscript && transcript && transcript.length > 0 && (

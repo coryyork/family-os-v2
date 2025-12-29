@@ -3860,11 +3860,32 @@ export function registerRoutes(app: Express): Server {
         }
       }
 
-      // First, check if we have transcript content stored locally (preferred - never expires)
+      // Check transcript status first
+      const transcriptStatus = result.recording.transcriptStatus;
+      
+      // If marked as no_audio, return that status
+      if (transcriptStatus === 'no_audio') {
+        console.log(`🔇 Recording ${id} has no audio - returning no_audio status`);
+        return res.json({ 
+          status: 'no_audio',
+          message: 'This recording has no audio content to transcribe'
+        });
+      }
+      
+      // If marked as failed, return that status
+      if (transcriptStatus === 'failed') {
+        console.log(`❌ Recording ${id} transcript failed - returning failed status`);
+        return res.json({ 
+          status: 'failed',
+          message: result.recording.transcriptError || 'Transcription failed'
+        });
+      }
+
+      // If we have transcript content stored locally (preferred - never expires)
       if (result.recording.transcriptContent) {
         console.log(`✅ Serving locally stored transcript for recording ${id}`);
-        // Return a special flag indicating content is available locally
         return res.json({ 
+          status: 'ready',
           transcriptContent: result.recording.transcriptContent,
           source: 'local'
         });
@@ -3873,7 +3894,11 @@ export function registerRoutes(app: Express): Server {
       // Fallback: Check if we have a batch job ID to get fresh URL from Daily.co
       const batchJobId = result.recording.batchTranscriptJobId;
       if (!batchJobId) {
-        return res.status(404).json({ message: "No transcript available for this recording" });
+        // No batch job yet - transcript is pending
+        return res.json({ 
+          status: 'pending',
+          message: "Transcript is being processed, please check back later"
+        });
       }
 
       // Get a fresh access link from Daily.co
@@ -3893,12 +3918,14 @@ export function registerRoutes(app: Express): Server {
             .update(recordings)
             .set({ 
               transcriptUrl: freshTranscriptUrl,
-              transcriptContent: transcriptContent
+              transcriptContent: transcriptContent,
+              transcriptStatus: 'ready'
             })
             .where(eq(recordings.id, id));
           
           console.log(`✅ Downloaded and stored transcript for recording ${id}`);
           return res.json({ 
+            status: 'ready',
             transcriptContent: transcriptContent,
             source: 'downloaded'
           });
@@ -3914,7 +3941,7 @@ export function registerRoutes(app: Express): Server {
         .where(eq(recordings.id, id));
 
       console.log(`✅ Fresh transcript URL obtained for recording ${id} (content not stored)`);
-      res.json({ transcriptUrl: freshTranscriptUrl, source: 'url' });
+      res.json({ status: 'ready', transcriptUrl: freshTranscriptUrl, source: 'url' });
     } catch (error) {
       next(error);
     }
