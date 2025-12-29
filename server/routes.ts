@@ -3694,95 +3694,121 @@ export function registerRoutes(app: Express): Server {
       const title = modifiedTitle || suggestion.title;
       const description = modifiedDescription !== undefined ? modifiedDescription : suggestion.description;
 
-      let createdItem: any;
+      let result: { type: string; item: any } | null = null;
 
-      if (suggestion.type === 'todo') {
-        createdItem = await storage.createTodo({
-          title,
-          description,
-          teamId,
-          createdBy: userId,
-          assigneeId: assigneeId || null,
-          status: 'pending',
-          priority: suggestion.priority || 'medium',
-        });
+      await db.transaction(async (tx) => {
+        const lockResult = await tx.execute(sql`
+          SELECT * FROM ai_meeting_suggestions 
+          WHERE id = ${suggestionId} AND status = 'pending'
+          FOR UPDATE SKIP LOCKED
+        `);
 
-        try {
-          await storage.createTodoActivity({
-            todoId: createdItem.id,
-            userId: userId,
-            action: 'created',
-            changes: JSON.stringify({ created: true, source: 'ai_meeting_assistant' })
-          });
-        } catch (activityError) {
-          console.error('Failed to create todo activity:', activityError);
+        if (!lockResult.rows || lockResult.rows.length === 0) {
+          throw new Error('Suggestion already processed');
         }
 
+        const lockedSuggestion = lockResult.rows[0] as any;
+
+        if (suggestion.type === 'todo') {
+          const [createdTodo] = await tx
+            .insert(todos)
+            .values({
+              title,
+              description,
+              teamId,
+              createdBy: userId,
+              assigneeId: assigneeId || null,
+              status: 'pending',
+              priority: suggestion.priority || 'medium',
+            })
+            .returning();
+
+          await tx
+            .update(aiMeetingSuggestions)
+            .set({
+              status: 'accepted',
+              respondedAt: new Date(),
+              respondedByUserId: userId,
+              createdTodoId: createdTodo.id,
+            })
+            .where(eq(aiMeetingSuggestions.id, suggestionId));
+
+          result = { type: 'todo', item: createdTodo };
+
+        } else if (suggestion.type === 'issue') {
+          const [createdIssue] = await tx
+            .insert(issues)
+            .values({
+              title,
+              description,
+              teamId,
+              reporterId: userId,
+              assigneeId: assigneeId || null,
+              status: 'open',
+              priority: suggestion.priority || 'medium',
+            })
+            .returning();
+
+          await tx
+            .update(aiMeetingSuggestions)
+            .set({
+              status: 'accepted',
+              respondedAt: new Date(),
+              respondedByUserId: userId,
+              createdIssueId: createdIssue.id,
+            })
+            .where(eq(aiMeetingSuggestions.id, suggestionId));
+
+          result = { type: 'issue', item: createdIssue };
+
+        } else {
+          await tx
+            .update(aiMeetingSuggestions)
+            .set({
+              status: 'accepted',
+              respondedAt: new Date(),
+              respondedByUserId: userId,
+            })
+            .where(eq(aiMeetingSuggestions.id, suggestionId));
+
+          result = { type: suggestion.type, item: null };
+        }
+      });
+
+      if (result?.item) {
         try {
+          if (result.type === 'todo') {
+            await storage.createTodoActivity({
+              todoId: result.item.id,
+              userId: userId,
+              action: 'created',
+              changes: JSON.stringify({ created: true, source: 'ai_meeting_assistant' })
+            });
+          }
           await storage.createTeamActivity({
             teamId,
             userId,
-            action: 'created_todo',
-            entityType: 'todo',
-            entityId: createdItem.id,
+            action: result.type === 'todo' ? 'created_todo' : 'created_issue',
+            entityType: result.type as 'todo' | 'issue',
+            entityId: result.item.id,
             entityTitle: title,
             details: 'Created from AI Meeting Assistant suggestion',
           });
         } catch (activityError) {
-          console.error('Failed to create team activity:', activityError);
+          console.error('Failed to create activity:', activityError);
         }
-
-        await meetingAssistant.updateSuggestionStatus(suggestionId, 'accepted', userId, createdItem.id);
-
-        res.json({ 
-          success: true, 
-          type: 'todo',
-          item: createdItem 
-        });
-
-      } else if (suggestion.type === 'issue') {
-        createdItem = await storage.createIssue({
-          title,
-          description,
-          teamId,
-          reporterId: userId,
-          assigneeId: assigneeId || null,
-          status: 'open',
-          priority: suggestion.priority || 'medium',
-        });
-
-        try {
-          await storage.createTeamActivity({
-            teamId,
-            userId,
-            action: 'created_issue',
-            entityType: 'issue',
-            entityId: createdItem.id,
-            entityTitle: title,
-            details: 'Created from AI Meeting Assistant suggestion',
-          });
-        } catch (activityError) {
-          console.error('Failed to create issue activity:', activityError);
-        }
-
-        await meetingAssistant.updateSuggestionStatus(suggestionId, 'accepted', userId, createdItem.id);
-
-        res.json({ 
-          success: true, 
-          type: 'issue',
-          item: createdItem 
-        });
-
-      } else {
-        await meetingAssistant.updateSuggestionStatus(suggestionId, 'accepted', userId);
-        res.json({ 
-          success: true, 
-          type: suggestion.type,
-          item: null 
-        });
       }
 
-    } catch (error) {
+      res.json({ 
+        success: true, 
+        type: result?.type,
+        item: result?.item 
+      });
+
+    } catch (error: any) {
+      if (error.message === 'Suggestion already processed') {
+        return res.status(400).json({ message: error.message });
+      }
       next(error);
     }
   });
