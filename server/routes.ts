@@ -9,7 +9,7 @@ import { storage } from "./storage";
 import { db } from "./db";
 import { eq, and, inArray, ne, desc, sql, or, isNull } from "drizzle-orm";
 import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, delegateIssueSchema, sendBackIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema, updateOrgChartSeatSchema, updateOrgChartRoleSchema, insertAIKnowledgeItemSchema, insertAIKnowledgeFileSchema, insertAISettingsSchema, insertAIConversationSchema, insertMeetingTypeSchema, insertMeetingSchema, insertMeetingSessionSchema, insertMeetingAttendeeSchema, insertVisionMapSchema, visionMaps, visionAnnuals, visionQuarterlies, visionAnnualGoalSlots, visionQuarterlyGoalSlots, insertProcessMapSchema, insertProcessStageSchema, insertRoomSchema, insertRecordingSchema, User, issues, teams, meetings, meetingAttendees, meetingSessions, todos, todoComments, todoActivities, goals, goalTeams, goalMilestones, dailyPulseReports, scorecardEntries, scorecardLineItems, timeEntries, processMaps, processStages, teamMembers, aiKnowledgeItems, dashboardPreferences, aiSettings, users, companies, rooms, recordings, todoIceIdeas, peopleAnalyzerEntries, peopleAnalyzerRatings, userCompanies, quizQuestions, peopleAnalyzerReports, quarterlyDiscussions, quarterlyDiscussionFeedback, warGamePlayerCountries, warGameOrders, warGameResourceAwards, insertTeamTalkCommentSchema } from "@shared/schema";
-import { createDailyRoom, deleteDailyRoom, getDailyRoom, testDailyApiKey, DailyAPIError, startRecording, stopRecording, getRecording, getRecordingAccessLink, updateDailyRoom, getTranscriptsForRoom, getTranscriptAccessLink, getBatchProcessorAccessLink, listRecordingsForRoom } from "./daily";
+import { createDailyRoom, deleteDailyRoom, getDailyRoom, testDailyApiKey, DailyAPIError, startRecording, stopRecording, getRecording, getRecordingAccessLink, updateDailyRoom, getTranscriptsForRoom, getTranscriptAccessLink, getBatchProcessorAccessLink, listRecordingsForRoom, createMeetingToken } from "./daily";
 import { z } from "zod";
 import { scrypt, randomBytes, timingSafeEqual, createHmac } from "crypto";
 import { promisify } from "util";
@@ -50,6 +50,8 @@ import {
 } from "./wallet-pass-service";
 import { getTeamGoalAnalytics, getGoalAnalysis, generateTeamGoalAISummary, generateGoalAIAnalysis } from "./goal-analytics";
 import * as warGameEngine from "./war-game-engine";
+import { meetingAssistant } from "./meeting-assistant";
+import { liveMeetingSessions, liveTranscriptSegments, aiMeetingSuggestions } from "@shared/schema";
 
 const scryptAsync = promisify(scrypt);
 
@@ -3396,6 +3398,76 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Meeting Token - Get a Daily.co meeting token for joining a room with user identity
+  app.post("/api/rooms/:id/meeting-token", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const userId = req.user!.id;
+      
+      // Get user details for the token
+      const user = await storage.getUser(userId);
+      if (!user) {
+        return res.status(404).json({ message: "User not found" });
+      }
+      
+      // Get the room
+      const [room] = await db
+        .select()
+        .from(rooms)
+        .where(eq(rooms.id, id))
+        .limit(1);
+      
+      if (!room) {
+        return res.status(404).json({ message: "Room not found" });
+      }
+      
+      // Verify user has access to the room
+      if (room.isPersonal) {
+        // For personal rooms, only the creator can join
+        if (room.createdBy !== userId) {
+          return res.status(403).json({ message: "Access denied to this personal room" });
+        }
+      } else {
+        // For team rooms, user must be a member of the team
+        const userTeams = await storage.getUserTeams(userId);
+        const hasAccess = userTeams.some(team => team.id === room.teamId);
+        if (!hasAccess) {
+          return res.status(403).json({ message: "Access denied - you must be a team member" });
+        }
+      }
+      
+      // Generate meeting token with user identity
+      const isOwner = room.createdBy === userId;
+      const userName = user.username || user.email?.split('@')[0] || 'Guest';
+      
+      const token = await createMeetingToken({
+        roomName: room.dailyRoomName,
+        userId: userId,
+        userName: userName,
+        userEmail: user.email || undefined,
+        isOwner: isOwner,
+        enableRecording: true,
+        enableTranscription: true,
+        expirationMinutes: 240, // 4 hours
+      });
+      
+      if (!token) {
+        return res.status(500).json({ message: "Failed to create meeting token" });
+      }
+      
+      res.json({ 
+        token,
+        roomUrl: room.dailyRoomUrl,
+        roomName: room.dailyRoomName,
+        userName,
+        userId,
+        isOwner
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Daily.co API key validation endpoint (admin only)
   app.get("/api/daily/validate", requireAuth, async (req, res, next) => {
     try {
@@ -3409,6 +3481,182 @@ export function registerRoutes(app: Express): Server {
       
       const validationResult = await testDailyApiKey();
       res.json(validationResult);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Meeting Assistant - Get active session for a room
+  app.get("/api/rooms/:id/meeting-session", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const userId = req.user!.id;
+      
+      // Get the room
+      const [room] = await db
+        .select()
+        .from(rooms)
+        .where(eq(rooms.id, id))
+        .limit(1);
+      
+      if (!room) {
+        return res.status(404).json({ message: "Room not found" });
+      }
+
+      // Verify access - must be room creator or team member
+      if (room.isPersonal) {
+        if (room.createdBy !== userId) {
+          return res.status(403).json({ message: "Access denied to this personal room" });
+        }
+      } else {
+        const userTeams = await storage.getUserTeams(userId);
+        const hasAccess = userTeams.some(team => team.id === room.teamId);
+        if (!hasAccess && room.createdBy !== userId) {
+          return res.status(403).json({ message: "Access denied - you must be a team member" });
+        }
+      }
+      
+      const session = await meetingAssistant.getSessionByRoomName(room.dailyRoomName);
+      
+      if (!session) {
+        return res.status(404).json({ message: "No active meeting session" });
+      }
+      
+      res.json(session);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Helper to verify meeting session access
+  async function verifySessionAccess(sessionId: string, userId: string): Promise<{ allowed: boolean; message?: string }> {
+    const [session] = await db
+      .select()
+      .from(liveMeetingSessions)
+      .where(eq(liveMeetingSessions.id, sessionId))
+      .limit(1);
+    
+    if (!session) {
+      return { allowed: false, message: "Session not found" };
+    }
+
+    const [room] = await db
+      .select()
+      .from(rooms)
+      .where(eq(rooms.id, session.roomId))
+      .limit(1);
+
+    if (!room) {
+      return { allowed: false, message: "Room not found" };
+    }
+
+    if (room.isPersonal) {
+      if (room.createdBy !== userId) {
+        return { allowed: false, message: "Access denied to this personal room session" };
+      }
+    } else {
+      const userTeams = await storage.getUserTeams(userId);
+      const hasAccess = userTeams.some(team => team.id === room.teamId);
+      if (!hasAccess && room.createdBy !== userId) {
+        return { allowed: false, message: "Access denied - you must be a team member" };
+      }
+    }
+
+    return { allowed: true };
+  }
+
+  // Meeting Assistant - Enable/disable AI assistant for a session
+  app.post("/api/meeting-sessions/:sessionId/ai-assistant", requireAuth, async (req, res, next) => {
+    try {
+      const { sessionId } = req.params;
+      const { enabled } = req.body;
+      const userId = req.user!.id;
+
+      const accessCheck = await verifySessionAccess(sessionId, userId);
+      if (!accessCheck.allowed) {
+        return res.status(403).json({ message: accessCheck.message });
+      }
+      
+      await meetingAssistant.enableAIAssistant(sessionId, enabled === true);
+      
+      res.json({ success: true, aiAssistantEnabled: enabled === true });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Meeting Assistant - Get suggestions for a session
+  app.get("/api/meeting-sessions/:sessionId/suggestions", requireAuth, async (req, res, next) => {
+    try {
+      const { sessionId } = req.params;
+      const userId = req.user!.id;
+
+      const accessCheck = await verifySessionAccess(sessionId, userId);
+      if (!accessCheck.allowed) {
+        return res.status(403).json({ message: accessCheck.message });
+      }
+      
+      const suggestions = await meetingAssistant.getSessionSuggestions(sessionId);
+      
+      res.json(suggestions);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Meeting Assistant - Update suggestion status (accept/reject/modify)
+  app.patch("/api/meeting-suggestions/:suggestionId", requireAuth, async (req, res, next) => {
+    try {
+      const { suggestionId } = req.params;
+      const { status, createdItemId } = req.body;
+      const userId = req.user!.id;
+      
+      if (!['accepted', 'rejected', 'modified'].includes(status)) {
+        return res.status(400).json({ message: "Invalid status" });
+      }
+
+      // Get the suggestion's session and verify access
+      const [suggestion] = await db
+        .select()
+        .from(aiMeetingSuggestions)
+        .where(eq(aiMeetingSuggestions.id, suggestionId))
+        .limit(1);
+
+      if (!suggestion) {
+        return res.status(404).json({ message: "Suggestion not found" });
+      }
+
+      const accessCheck = await verifySessionAccess(suggestion.sessionId, userId);
+      if (!accessCheck.allowed) {
+        return res.status(403).json({ message: accessCheck.message });
+      }
+      
+      await meetingAssistant.updateSuggestionStatus(suggestionId, status, userId, createdItemId);
+      
+      res.json({ success: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Meeting Assistant - Get transcript segments for a session
+  app.get("/api/meeting-sessions/:sessionId/transcript", requireAuth, async (req, res, next) => {
+    try {
+      const { sessionId } = req.params;
+      const userId = req.user!.id;
+
+      const accessCheck = await verifySessionAccess(sessionId, userId);
+      if (!accessCheck.allowed) {
+        return res.status(403).json({ message: accessCheck.message });
+      }
+      
+      const segments = await db
+        .select()
+        .from(liveTranscriptSegments)
+        .where(eq(liveTranscriptSegments.sessionId, sessionId))
+        .orderBy(liveTranscriptSegments.createdAt);
+      
+      res.json(segments);
     } catch (error) {
       next(error);
     }
@@ -4121,6 +4369,70 @@ export function registerRoutes(app: Express): Server {
 
             console.log(`⚠️ Marked recording ${recording.id} as failed`);
           }
+        }
+      } else if (eventType === 'meeting.started') {
+        const payload = body.payload;
+        const roomName = payload.room;
+        
+        console.log(`🎬 Meeting started in room: ${roomName}`);
+        
+        try {
+          await meetingAssistant.startSession(roomName);
+        } catch (error) {
+          console.error('Error starting meeting session:', error);
+        }
+      } else if (eventType === 'meeting.ended') {
+        const payload = body.payload;
+        const roomName = payload.room;
+        
+        console.log(`🔚 Meeting ended in room: ${roomName}`);
+        
+        try {
+          await meetingAssistant.endSession(roomName);
+        } catch (error) {
+          console.error('Error ending meeting session:', error);
+        }
+      } else if (eventType === 'participant.joined') {
+        const payload = body.payload;
+        const roomName = payload.room;
+        const participant = payload.participant;
+        
+        console.log(`👤 Participant joined ${roomName}: ${participant.user_name || 'Anonymous'}`);
+        
+        const session = await meetingAssistant.getSessionByRoomName(roomName);
+        if (session) {
+          await meetingAssistant.addParticipant({
+            sessionId: session.id,
+            participantId: participant.participant_id || participant.session_id,
+            userId: participant.user_id, // From meeting token
+            userName: participant.user_name || 'Anonymous',
+          });
+        }
+      } else if (eventType === 'participant.left') {
+        const payload = body.payload;
+        const roomName = payload.room;
+        const participant = payload.participant;
+        
+        console.log(`👋 Participant left ${roomName}: ${participant.user_name || 'Anonymous'}`);
+        
+        const session = await meetingAssistant.getSessionByRoomName(roomName);
+        if (session) {
+          await meetingAssistant.removeParticipant(session.id, participant.participant_id || participant.session_id);
+        }
+      } else if (eventType === 'transcription-message') {
+        const payload = body.payload;
+        const roomName = payload.room;
+        
+        const session = await meetingAssistant.getSessionByRoomName(roomName);
+        if (session) {
+          await meetingAssistant.processTranscriptMessage(session.id, {
+            userId: payload.user_id,
+            userName: payload.user_name || 'Speaker',
+            text: payload.text || '',
+            timestamp: payload.timestamp || Date.now() / 1000,
+            confidence: payload.confidence,
+            isFinal: payload.is_final || true,
+          });
         }
       }
     } catch (error) {

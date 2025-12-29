@@ -746,6 +746,79 @@ export async function getBatchProcessorStatus(recordingId: string): Promise<{ st
 }
 
 /**
+ * Meeting token properties for user identification
+ */
+interface MeetingTokenParams {
+  roomName: string;
+  userId: string;
+  userName: string;
+  userEmail?: string;
+  isOwner?: boolean;
+  enableRecording?: boolean;
+  enableTranscription?: boolean;
+  expirationMinutes?: number;
+}
+
+/**
+ * Create a meeting token for a user to join a Daily.co room
+ * This token embeds user identity for participant tracking
+ */
+export async function createMeetingToken(params: MeetingTokenParams): Promise<string | null> {
+  const apiKey = getDailyApiKey();
+  if (!apiKey) {
+    console.warn('⚠️ Cannot create meeting token - Daily.co API key not configured');
+    return null;
+  }
+
+  try {
+    const expirationTime = Math.floor(Date.now() / 1000) + (params.expirationMinutes || 120) * 60;
+    
+    const tokenProperties: Record<string, any> = {
+      room_name: params.roomName,
+      user_id: params.userId,
+      user_name: params.userName,
+      exp: expirationTime,
+      is_owner: params.isOwner ?? false,
+      enable_recording: params.enableRecording ?? 'cloud',
+      enable_transcription: params.enableTranscription ?? true,
+      start_cloud_recording: false,
+      start_video_off: false,
+      start_audio_off: false,
+    };
+
+    if (params.userEmail) {
+      tokenProperties.user_email = params.userEmail;
+    }
+
+    console.log(`🎫 Creating meeting token for user ${params.userName} (${params.userId}) in room ${params.roomName}`);
+
+    const response = await fetch(`${DAILY_API_BASE_URL}/meeting-tokens`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        properties: tokenProperties,
+      }),
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json();
+      console.error('❌ Failed to create meeting token:', errorData);
+      return null;
+    }
+
+    const data = await response.json();
+    console.log(`✅ Meeting token created for user ${params.userName}`);
+    return data.token;
+  } catch (error) {
+    console.error('❌ Error creating meeting token:', error);
+    return null;
+  }
+}
+
+/**
  * Get access link for a transcript
  */
 export async function getTranscriptAccessLink(transcriptId: string): Promise<string | null> {

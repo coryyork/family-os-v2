@@ -1,5 +1,5 @@
 import { sql, relations } from "drizzle-orm";
-import { pgTable, text, varchar, timestamp, integer, boolean, pgEnum, json, jsonb, bigint, unique, date } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, timestamp, integer, boolean, pgEnum, json, jsonb, bigint, unique, date, real } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -746,6 +746,56 @@ export const recordings = pgTable("recordings", {
   transcriptError: text("transcript_error"), // Error details if transcript failed
   createdAt: timestamp("created_at").defaultNow(),
   batchTranscriptJobId: text("batch_transcript_job_id"), // Daily.co batch processor job ID for transcription
+});
+
+// Live Meeting Sessions - Tracks active meetings for real-time AI assistance
+export const liveMeetingSessions = pgTable("live_meeting_sessions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  roomId: varchar("room_id").references(() => rooms.id).notNull(),
+  dailyRoomName: text("daily_room_name").notNull(),
+  startedAt: timestamp("started_at").defaultNow(),
+  endedAt: timestamp("ended_at"),
+  isActive: boolean("is_active").default(true),
+  aiAssistantEnabled: boolean("ai_assistant_enabled").default(false),
+  participantIds: text("participant_ids").array(), // Array of DayZero user IDs in the meeting
+});
+
+// Live Transcription Segments - Individual transcript chunks for real-time processing
+export const liveTranscriptSegments = pgTable("live_transcript_segments", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  sessionId: varchar("session_id").references(() => liveMeetingSessions.id).notNull(),
+  speakerId: varchar("speaker_id"), // DayZero user ID if identified
+  speakerName: text("speaker_name"), // Display name from Daily.co
+  text: text("text").notNull(),
+  startTime: real("start_time"), // Timestamp in seconds from meeting start
+  endTime: real("end_time"),
+  confidence: real("confidence"), // Transcription confidence score
+  createdAt: timestamp("created_at").defaultNow(),
+  processedByAi: boolean("processed_by_ai").default(false),
+});
+
+// AI Meeting Suggestions - Real-time suggestions from the AI assistant
+export const aiMeetingSuggestionStatusEnum = pgEnum("ai_meeting_suggestion_status", ["pending", "accepted", "rejected", "modified"]);
+export const aiMeetingSuggestionTypeEnum = pgEnum("ai_meeting_suggestion_type", ["todo", "issue", "insight", "follow_up", "decision"]);
+
+export const aiMeetingSuggestions = pgTable("ai_meeting_suggestions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  sessionId: varchar("session_id").references(() => liveMeetingSessions.id).notNull(),
+  type: aiMeetingSuggestionTypeEnum("type").notNull(),
+  title: text("title").notNull(),
+  description: text("description"),
+  suggestedAssigneeId: varchar("suggested_assignee_id").references(() => users.id),
+  suggestedAssigneeName: text("suggested_assignee_name"),
+  status: aiMeetingSuggestionStatusEnum("status").default("pending"),
+  sourceSegmentIds: text("source_segment_ids").array(), // Transcript segments that triggered this suggestion
+  createdTodoId: varchar("created_todo_id").references(() => todos.id),
+  createdIssueId: varchar("created_issue_id").references(() => issues.id),
+  priority: text("priority"),
+  dueDate: timestamp("due_date"),
+  confidence: real("confidence"), // AI confidence in the suggestion
+  createdAt: timestamp("created_at").defaultNow(),
+  respondedAt: timestamp("responded_at"),
+  respondedByUserId: varchar("responded_by_user_id").references(() => users.id),
 });
 
 // Relations

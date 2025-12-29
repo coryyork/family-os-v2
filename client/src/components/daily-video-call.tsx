@@ -1,14 +1,49 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import DailyIframe, { DailyCall, DailyEventObjectRecordingStarted, DailyEventObjectRecordingStopped } from "@daily-co/daily-js";
 import { Button } from "@/components/ui/button";
-import { Circle, Square } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Circle, Square, Bot, Loader2, Sparkles, Check, X, ChevronRight, AlertTriangle, Lightbulb, ListTodo, MessageSquare } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import { apiRequest } from "@/lib/queryClient";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { motion, AnimatePresence } from "framer-motion";
 
 interface DailyVideoCallProps {
   roomUrl: string;
   roomId: string;
   onRecordingStateChange?: (isRecording: boolean, recordingId?: string) => void;
+}
+
+interface MeetingTokenResponse {
+  token: string;
+  roomUrl: string;
+  roomName: string;
+  userName: string;
+  userId: string;
+  isOwner: boolean;
+}
+
+interface MeetingSession {
+  id: string;
+  roomId: string;
+  dailyRoomName: string;
+  isActive: boolean;
+  aiAssistantEnabled: boolean;
+}
+
+interface AISuggestion {
+  id: string;
+  sessionId: string;
+  type: 'todo' | 'issue' | 'insight' | 'follow_up' | 'decision';
+  title: string;
+  description?: string;
+  suggestedAssigneeName?: string;
+  status: 'pending' | 'accepted' | 'rejected' | 'modified';
+  priority?: string;
+  confidence: number;
+  createdAt: string;
 }
 
 export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: DailyVideoCallProps) {
@@ -19,7 +54,80 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
   const [isStartingRecording, setIsStartingRecording] = useState(false);
   const [isStoppingRecording, setIsStoppingRecording] = useState(false);
   const [currentRecordingId, setCurrentRecordingId] = useState<string | null>(null);
+  const [isJoining, setIsJoining] = useState(true);
+  const [userIdentity, setUserIdentity] = useState<{ userId: string; userName: string } | null>(null);
+  const [showAIPanel, setShowAIPanel] = useState(false);
+  const [sessionId, setSessionId] = useState<string | null>(null);
   const { toast } = useToast();
+
+  const { data: session } = useQuery<MeetingSession>({
+    queryKey: ['/api/rooms', roomId, 'meeting-session'],
+    enabled: !isJoining && !!roomId,
+    refetchInterval: 10000,
+  });
+
+  useEffect(() => {
+    if (session?.id) {
+      setSessionId(session.id);
+    }
+  }, [session?.id]);
+
+  const { data: suggestions = [] } = useQuery<AISuggestion[]>({
+    queryKey: ['/api/meeting-sessions', sessionId, 'suggestions'],
+    enabled: !!sessionId && session?.aiAssistantEnabled,
+    refetchInterval: 5000,
+  });
+
+  const toggleAIMutation = useMutation({
+    mutationFn: async (enabled: boolean) => {
+      if (!sessionId) return { aiAssistantEnabled: enabled };
+      return apiRequest("POST", `/api/meeting-sessions/${sessionId}/ai-assistant`, { enabled });
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/rooms', roomId, 'meeting-session'] });
+      const newState = (data as any)?.aiAssistantEnabled;
+      toast({
+        title: newState ? "Zero AI enabled" : "Zero AI disabled",
+        description: newState 
+          ? "Zero is now listening and will suggest action items" 
+          : "AI assistant is now off",
+      });
+    }
+  });
+
+  const respondToSuggestionMutation = useMutation({
+    mutationFn: async ({ suggestionId, status }: { suggestionId: string; status: 'accepted' | 'rejected' }) => {
+      return apiRequest("PATCH", `/api/meeting-suggestions/${suggestionId}`, { status });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/meeting-sessions', sessionId, 'suggestions'] });
+    }
+  });
+
+  const pendingSuggestions = suggestions.filter(s => s.status === 'pending');
+  const recentSuggestion = pendingSuggestions[0];
+
+  const getSuggestionIcon = (type: AISuggestion['type']) => {
+    switch (type) {
+      case 'todo': return <ListTodo className="h-4 w-4" />;
+      case 'issue': return <AlertTriangle className="h-4 w-4" />;
+      case 'insight': return <Lightbulb className="h-4 w-4" />;
+      case 'follow_up': return <MessageSquare className="h-4 w-4" />;
+      case 'decision': return <Check className="h-4 w-4" />;
+      default: return <Sparkles className="h-4 w-4" />;
+    }
+  };
+
+  const getSuggestionColor = (type: AISuggestion['type']) => {
+    switch (type) {
+      case 'todo': return 'bg-blue-500';
+      case 'issue': return 'bg-red-500';
+      case 'insight': return 'bg-yellow-500';
+      case 'follow_up': return 'bg-purple-500';
+      case 'decision': return 'bg-green-500';
+      default: return 'bg-gray-500';
+    }
+  };
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -44,15 +152,48 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
 
     callObjectRef.current = callObject;
 
-    // Join the room
-    callObject.join({ url: roomUrl }).catch((error) => {
-      console.error("Failed to join room:", error);
-      toast({
-        title: "Failed to join room",
-        description: "Could not connect to the video call. Please try again.",
-        variant: "destructive",
-      });
-    });
+    // Fetch meeting token with user identity, then join
+    const joinWithToken = async () => {
+      try {
+        setIsJoining(true);
+        const tokenResponse: MeetingTokenResponse = await apiRequest("POST", `/api/rooms/${roomId}/meeting-token`, {});
+        
+        // Store user identity for AI features
+        setUserIdentity({
+          userId: tokenResponse.userId,
+          userName: tokenResponse.userName,
+        });
+        
+        console.log(`🎫 Joining room as ${tokenResponse.userName} (${tokenResponse.userId})`);
+        
+        // Join with the authenticated token
+        await callObject.join({ 
+          url: roomUrl,
+          token: tokenResponse.token,
+        });
+        
+        console.log("✅ Successfully joined room with authenticated token");
+      } catch (error) {
+        console.error("Failed to get meeting token, falling back to unauthenticated join:", error);
+        
+        // Fallback to unauthenticated join if token fails
+        try {
+          await callObject.join({ url: roomUrl });
+          console.log("✅ Joined room without token (fallback)");
+        } catch (joinError) {
+          console.error("Failed to join room:", joinError);
+          toast({
+            title: "Failed to join room",
+            description: "Could not connect to the video call. Please try again.",
+            variant: "destructive",
+          });
+        }
+      } finally {
+        setIsJoining(false);
+      }
+    };
+
+    joinWithToken();
 
     // Listen for recording events - add detailed logging
     console.log("Setting up recording event listeners for room:", roomId);
@@ -217,6 +358,223 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
     <div className="relative w-full h-full">
       <div ref={containerRef} className="w-full h-full" data-testid="daily-video-container" />
       
+      {/* Loading overlay when joining */}
+      {isJoining && (
+        <div className="absolute inset-0 flex items-center justify-center bg-background/80 z-20">
+          <div className="flex flex-col items-center gap-3">
+            <Loader2 className="h-8 w-8 animate-spin text-primary" />
+            <span className="text-sm text-muted-foreground">Connecting to meeting...</span>
+          </div>
+        </div>
+      )}
+      
+      {/* User Identity Badge - Shows who you're joining as */}
+      {userIdentity && !isJoining && (
+        <div className="absolute top-4 left-4 z-10">
+          <div className="flex items-center gap-2 bg-black/50 px-3 py-1.5 rounded-full text-white text-xs">
+            <span>Joined as:</span>
+            <span className="font-medium">{userIdentity.userName}</span>
+          </div>
+        </div>
+      )}
+
+      {/* Zero AI Button - Summon the AI assistant */}
+      {!isJoining && sessionId && (
+        <div className="absolute bottom-20 right-4 z-10">
+          <Button
+            onClick={() => setShowAIPanel(!showAIPanel)}
+            variant={showAIPanel ? "default" : "outline"}
+            size="sm"
+            className={`shadow-lg ${showAIPanel ? 'bg-primary' : 'bg-white hover:bg-gray-100 text-gray-900'}`}
+            data-testid="button-toggle-ai"
+          >
+            <Bot className="h-4 w-4 mr-2" />
+            Zero AI
+            {pendingSuggestions.length > 0 && (
+              <Badge variant="destructive" className="ml-2 h-5 w-5 p-0 flex items-center justify-center text-xs">
+                {pendingSuggestions.length}
+              </Badge>
+            )}
+          </Button>
+        </div>
+      )}
+
+      {/* AI Suggestions Panel */}
+      <AnimatePresence>
+        {showAIPanel && sessionId && (
+          <motion.div
+            initial={{ opacity: 0, x: 300 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: 300 }}
+            className="absolute top-4 right-4 bottom-28 w-80 z-10"
+          >
+            <Card className="h-full flex flex-col bg-background/95 backdrop-blur shadow-xl border-2">
+              <CardHeader className="pb-2">
+                <div className="flex items-center justify-between">
+                  <CardTitle className="text-sm flex items-center gap-2">
+                    <Bot className="h-4 w-4" />
+                    Zero AI Assistant
+                  </CardTitle>
+                  <Button
+                    variant={session?.aiAssistantEnabled ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => toggleAIMutation.mutate(!session?.aiAssistantEnabled)}
+                    disabled={toggleAIMutation.isPending}
+                    className="h-7 text-xs"
+                    data-testid="button-toggle-ai-listening"
+                  >
+                    {toggleAIMutation.isPending ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : session?.aiAssistantEnabled ? (
+                      <>
+                        <Sparkles className="h-3 w-3 mr-1" />
+                        Listening
+                      </>
+                    ) : (
+                      "Enable"
+                    )}
+                  </Button>
+                </div>
+                {!session?.aiAssistantEnabled && (
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Enable Zero to listen and suggest action items during your meeting.
+                  </p>
+                )}
+              </CardHeader>
+              <CardContent className="flex-1 overflow-hidden pt-0">
+                {session?.aiAssistantEnabled ? (
+                  <ScrollArea className="h-full">
+                    <div className="space-y-2">
+                      {suggestions.length === 0 ? (
+                        <div className="text-center py-8 text-muted-foreground text-sm">
+                          <Sparkles className="h-8 w-8 mx-auto mb-2 opacity-50" />
+                          <p>Zero is listening...</p>
+                          <p className="text-xs mt-1">Suggestions will appear here</p>
+                        </div>
+                      ) : (
+                        suggestions.map((suggestion) => (
+                          <motion.div
+                            key={suggestion.id}
+                            initial={{ opacity: 0, y: 20 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            className={`p-3 rounded-lg border ${suggestion.status === 'pending' ? 'bg-muted/50' : 'opacity-60'}`}
+                          >
+                            <div className="flex items-start gap-2">
+                              <div className={`p-1.5 rounded ${getSuggestionColor(suggestion.type)} text-white`}>
+                                {getSuggestionIcon(suggestion.type)}
+                              </div>
+                              <div className="flex-1 min-w-0">
+                                <div className="flex items-center gap-2">
+                                  <Badge variant="outline" className="text-xs capitalize">
+                                    {suggestion.type.replace('_', ' ')}
+                                  </Badge>
+                                  {suggestion.priority && (
+                                    <Badge variant="secondary" className="text-xs">
+                                      {suggestion.priority}
+                                    </Badge>
+                                  )}
+                                </div>
+                                <p className="font-medium text-sm mt-1">{suggestion.title}</p>
+                                {suggestion.description && (
+                                  <p className="text-xs text-muted-foreground mt-1 line-clamp-2">
+                                    {suggestion.description}
+                                  </p>
+                                )}
+                                {suggestion.suggestedAssigneeName && (
+                                  <p className="text-xs text-muted-foreground mt-1">
+                                    Suggested for: {suggestion.suggestedAssigneeName}
+                                  </p>
+                                )}
+                              </div>
+                            </div>
+                            {suggestion.status === 'pending' && (
+                              <div className="flex justify-end gap-2 mt-2">
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className="h-7 text-xs"
+                                  onClick={() => respondToSuggestionMutation.mutate({ suggestionId: suggestion.id, status: 'rejected' })}
+                                  disabled={respondToSuggestionMutation.isPending}
+                                  data-testid={`button-reject-suggestion-${suggestion.id}`}
+                                >
+                                  <X className="h-3 w-3 mr-1" />
+                                  Dismiss
+                                </Button>
+                                <Button
+                                  variant="default"
+                                  size="sm"
+                                  className="h-7 text-xs"
+                                  onClick={() => respondToSuggestionMutation.mutate({ suggestionId: suggestion.id, status: 'accepted' })}
+                                  disabled={respondToSuggestionMutation.isPending}
+                                  data-testid={`button-accept-suggestion-${suggestion.id}`}
+                                >
+                                  <Check className="h-3 w-3 mr-1" />
+                                  Add to DayZero
+                                </Button>
+                              </div>
+                            )}
+                            {suggestion.status !== 'pending' && (
+                              <div className="flex justify-end mt-2">
+                                <Badge variant={suggestion.status === 'accepted' ? 'default' : 'secondary'} className="text-xs">
+                                  {suggestion.status === 'accepted' ? 'Added' : 'Dismissed'}
+                                </Badge>
+                              </div>
+                            )}
+                          </motion.div>
+                        ))
+                      )}
+                    </div>
+                  </ScrollArea>
+                ) : (
+                  <div className="text-center py-8 text-muted-foreground text-sm">
+                    <Bot className="h-8 w-8 mx-auto mb-2 opacity-50" />
+                    <p>Click "Enable" to start</p>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Pop-up notification for new suggestions */}
+      <AnimatePresence>
+        {recentSuggestion && !showAIPanel && session?.aiAssistantEnabled && (
+          <motion.div
+            initial={{ opacity: 0, y: 50, scale: 0.9 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 50, scale: 0.9 }}
+            className="absolute bottom-20 left-4 right-20 md:left-auto md:right-24 md:w-80 z-10"
+          >
+            <Card className="bg-background/95 backdrop-blur shadow-xl border-2 border-primary">
+              <CardContent className="p-3">
+                <div className="flex items-start gap-2">
+                  <div className={`p-1.5 rounded ${getSuggestionColor(recentSuggestion.type)} text-white flex-shrink-0`}>
+                    {getSuggestionIcon(recentSuggestion.type)}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-1">
+                      <Sparkles className="h-3 w-3 text-primary" />
+                      <span className="text-xs text-primary font-medium">Zero suggests</span>
+                    </div>
+                    <p className="font-medium text-sm mt-0.5 line-clamp-2">{recentSuggestion.title}</p>
+                  </div>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 w-7 p-0 flex-shrink-0"
+                    onClick={() => setShowAIPanel(true)}
+                    data-testid="button-view-suggestion"
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          </motion.div>
+        )}
+      </AnimatePresence>
+      
       {/* Recording Controls Overlay - Bottom on mobile, top-right on desktop */}
       <div className="absolute bottom-4 left-1/2 -translate-x-1/2 md:bottom-auto md:top-4 md:left-auto md:right-4 md:translate-x-0 z-10 flex items-center gap-2">
         {isRecording && (
@@ -229,7 +587,7 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
         {!isRecording ? (
           <Button
             onClick={handleStartRecording}
-            disabled={isStartingRecording}
+            disabled={isStartingRecording || isJoining}
             variant="default"
             size="sm"
             data-testid="button-start-recording"
