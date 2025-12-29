@@ -176,31 +176,7 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
         console.warn("⚠️ Could not start transcription:", transcriptionError);
       }
       
-      // Create recording record immediately as a fallback
-      // in case recording-started event doesn't fire
-      setTimeout(async () => {
-        if (!currentRecordingIdRef.current) {
-          console.log("🎬 Recording-started event not received, creating record manually");
-          try {
-            const response = await apiRequest("POST", "/api/recordings/create", {
-              roomId,
-              dailyRecordingId: null,
-            });
-            currentRecordingIdRef.current = response.id;
-            setCurrentRecordingId(response.id);
-            setIsRecording(true);
-            setIsStartingRecording(false);
-            onRecordingStateChange?.(true, response.id);
-            
-            toast({
-              title: "Recording started",
-              description: "The meeting is now being recorded.",
-            });
-          } catch (error) {
-            console.error("Failed to create recording record:", error);
-          }
-        }
-      }, 3000);
+      // Recording will be created when recording-started event fires
     } catch (error) {
       console.error("Error starting recording:", error);
       setIsStartingRecording(false);
