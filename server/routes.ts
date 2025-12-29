@@ -9,7 +9,7 @@ import { storage } from "./storage";
 import { db } from "./db";
 import { eq, and, inArray, ne, desc, sql, or, isNull } from "drizzle-orm";
 import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, delegateIssueSchema, sendBackIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema, updateOrgChartSeatSchema, updateOrgChartRoleSchema, insertAIKnowledgeItemSchema, insertAIKnowledgeFileSchema, insertAISettingsSchema, insertAIConversationSchema, insertMeetingTypeSchema, insertMeetingSchema, insertMeetingSessionSchema, insertMeetingAttendeeSchema, insertVisionMapSchema, visionMaps, visionAnnuals, visionQuarterlies, visionAnnualGoalSlots, visionQuarterlyGoalSlots, insertProcessMapSchema, insertProcessStageSchema, insertRoomSchema, insertRecordingSchema, User, issues, teams, meetings, meetingAttendees, meetingSessions, todos, todoComments, todoActivities, goals, goalTeams, goalMilestones, dailyPulseReports, scorecardEntries, scorecardLineItems, timeEntries, processMaps, processStages, teamMembers, aiKnowledgeItems, dashboardPreferences, aiSettings, users, companies, rooms, recordings, todoIceIdeas, peopleAnalyzerEntries, peopleAnalyzerRatings, userCompanies, quizQuestions, peopleAnalyzerReports, quarterlyDiscussions, quarterlyDiscussionFeedback, warGamePlayerCountries, warGameOrders, warGameResourceAwards, insertTeamTalkCommentSchema } from "@shared/schema";
-import { createDailyRoom, deleteDailyRoom, getDailyRoom, testDailyApiKey, DailyAPIError, startRecording, stopRecording, getRecording, getRecordingAccessLink, updateDailyRoom, getTranscriptsForRoom, getTranscriptAccessLink } from "./daily";
+import { createDailyRoom, deleteDailyRoom, getDailyRoom, testDailyApiKey, DailyAPIError, startRecording, stopRecording, getRecording, getRecordingAccessLink, updateDailyRoom, getTranscriptsForRoom, getTranscriptAccessLink, getBatchProcessorAccessLink } from "./daily";
 import { z } from "zod";
 import { scrypt, randomBytes, timingSafeEqual, createHmac } from "crypto";
 import { promisify } from "util";
@@ -3821,6 +3821,67 @@ export function registerRoutes(app: Express): Server {
 
       console.log(`✅ Fresh video URL obtained for recording ${id}`);
       res.json({ videoUrl: freshVideoUrl });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Recordings - Get fresh transcript URL (S3 signed URLs expire after ~1 hour)
+  app.get("/api/recordings/:id/transcript-url", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const userId = req.user!.id;
+
+      // Get the recording
+      const [result] = await db
+        .select({
+          recording: recordings,
+          room: rooms,
+        })
+        .from(recordings)
+        .leftJoin(rooms, eq(recordings.roomId, rooms.id))
+        .where(eq(recordings.id, id))
+        .limit(1);
+
+      if (!result) {
+        return res.status(404).json({ message: "Recording not found" });
+      }
+
+      // Verify access (owner or team member for team rooms)
+      if (result.recording.ownerId !== userId) {
+        if (result.room && result.room.teamId) {
+          const userTeams = await storage.getUserTeams(userId);
+          const hasAccess = userTeams.some(team => team.id === result.room!.teamId);
+          if (!hasAccess) {
+            return res.status(403).json({ message: "Access denied" });
+          }
+        } else {
+          return res.status(403).json({ message: "Access denied" });
+        }
+      }
+
+      // Check if we have a batch job ID to get fresh URL
+      const batchJobId = result.recording.batchTranscriptJobId;
+      if (!batchJobId) {
+        return res.status(404).json({ message: "No transcript job found for this recording" });
+      }
+
+      // Get a fresh access link from Daily.co
+      console.log(`🔄 Getting fresh transcript URL for recording ${id} (Job ID: ${batchJobId})`);
+      const freshTranscriptUrl = await getBatchProcessorAccessLink(batchJobId);
+
+      if (!freshTranscriptUrl) {
+        return res.status(500).json({ message: "Failed to get transcript URL from Daily.co" });
+      }
+
+      // Update the stored URL for future reference
+      await db
+        .update(recordings)
+        .set({ transcriptUrl: freshTranscriptUrl })
+        .where(eq(recordings.id, id));
+
+      console.log(`✅ Fresh transcript URL obtained for recording ${id}`);
+      res.json({ transcriptUrl: freshTranscriptUrl });
     } catch (error) {
       next(error);
     }

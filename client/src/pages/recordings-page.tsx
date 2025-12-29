@@ -375,25 +375,51 @@ function RecordingPlaybackDialog({
     return 0;
   };
 
-  // Fetch transcript when dialog opens
+  // Fetch transcript when dialog opens - get fresh URL since S3 signed URLs expire
   useEffect(() => {
-    if (open && recording?.transcriptUrl) {
+    if (open && recording?.id) {
       setIsLoadingTranscript(true);
-      fetch(recording.transcriptUrl)
+      
+      // First, get a fresh transcript URL from the API
+      fetch(`/api/recordings/${recording.id}/transcript-url`)
         .then(res => {
           if (!res.ok) {
-            throw new Error(`Failed to fetch transcript: ${res.status} ${res.statusText}`);
+            // If no transcript available yet, return null
+            if (res.status === 404) {
+              return null;
+            }
+            throw new Error(`Failed to get transcript URL: ${res.status}`);
+          }
+          return res.json();
+        })
+        .then(data => {
+          if (!data?.transcriptUrl) {
+            // No transcript yet
+            setTranscript(null);
+            setIsLoadingTranscript(false);
+            return;
           }
           
-          // Daily.co transcripts can be VTT or JSON (Deepgram format)
-          const contentType = res.headers.get('content-type');
-          if (contentType?.includes('json')) {
-            return res.json().then(data => ({ format: 'json' as const, data }));
-          } else {
-            return res.text().then(data => ({ format: 'vtt' as const, data }));
-          }
+          // Now fetch the transcript content from the fresh URL
+          return fetch(data.transcriptUrl)
+            .then(res => {
+              if (!res.ok) {
+                throw new Error(`Failed to fetch transcript: ${res.status} ${res.statusText}`);
+              }
+              
+              // Daily.co transcripts can be VTT or JSON (Deepgram format)
+              const contentType = res.headers.get('content-type');
+              if (contentType?.includes('json')) {
+                return res.json().then(data => ({ format: 'json' as const, data }));
+              } else {
+                return res.text().then(data => ({ format: 'vtt' as const, data }));
+              }
+            });
         })
-        .then(({ format, data }) => {
+        .then(result => {
+          if (!result) return; // Already handled above
+          
+          const { format, data } = result;
           let segments: TranscriptSegment[] = [];
 
           if (format === 'vtt') {
@@ -452,7 +478,7 @@ function RecordingPlaybackDialog({
     } else {
       setTranscript(null);
     }
-  }, [open, recording?.transcriptUrl]);
+  }, [open, recording?.id]);
 
   // Update current time as video plays
   useEffect(() => {
@@ -531,17 +557,12 @@ function RecordingPlaybackDialog({
                   <Skeleton className="h-4 w-4/5" />
                 </div>
               )}
-              {!isLoadingTranscript && transcript && transcript.length === 0 && recording.transcriptUrl && (
+              {!isLoadingTranscript && transcript && transcript.length === 0 && (
                 <p className="text-sm text-muted-foreground">
                   No transcript data found in the file.
                 </p>
               )}
-              {!isLoadingTranscript && !transcript && recording.transcriptUrl && (
-                <p className="text-sm text-muted-foreground">
-                  Failed to load transcript. Please try again.
-                </p>
-              )}
-              {!isLoadingTranscript && !recording.transcriptUrl && (
+              {!isLoadingTranscript && !transcript && (
                 <p className="text-sm text-muted-foreground">
                   Transcript is being processed. Please check back later.
                 </p>
