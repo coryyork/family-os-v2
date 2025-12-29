@@ -1,8 +1,8 @@
 import cron from 'node-cron';
 import { db } from './db';
-import { recordings } from '@shared/schema';
-import { eq, or, and, lt, isNotNull } from 'drizzle-orm';
-import { getRecording, getRecordingAccessLink } from './daily';
+import { recordings, rooms } from '@shared/schema';
+import { eq, or, and, lt, isNotNull, isNull } from 'drizzle-orm';
+import { getRecording, getRecordingAccessLink, startBatchTranscription, getBatchProcessorJobStatus, getTranscriptAccessLink } from './daily';
 
 const POLL_INTERVAL_MINUTES = 10;
 const MAX_PROCESSING_AGE_HOURS = 24;
@@ -23,6 +23,7 @@ export function startRecordingProcessor(): void {
     isProcessing = true;
     try {
       await processStuckRecordings();
+      await processRecordingsNeedingTranscripts();
     } catch (error) {
       console.error('❌ Error in recording processor:', error);
     } finally {
@@ -37,12 +38,130 @@ export function startRecordingProcessor(): void {
     isProcessing = true;
     try {
       await processStuckRecordings();
+      await processRecordingsNeedingTranscripts();
     } catch (error) {
       console.error('❌ Error in initial recording check:', error);
     } finally {
       isProcessing = false;
     }
   }, 10000);
+}
+
+async function processRecordingsNeedingTranscripts(): Promise<void> {
+  console.log('🔄 Checking for recordings missing transcripts...');
+  
+  // Find ready recordings without transcripts that haven't had a batch job started yet
+  const recordingsWithoutTranscripts = await db
+    .select()
+    .from(recordings)
+    .where(
+      and(
+        eq(recordings.status, 'ready'),
+        isNull(recordings.transcriptUrl),
+        isNotNull(recordings.dailyRecordingId),
+        isNull(recordings.batchTranscriptJobId) // No batch job started yet
+      )
+    )
+    .limit(5); // Process in small batches to avoid overloading the API
+  
+  if (recordingsWithoutTranscripts.length > 0) {
+    console.log(`📝 Found ${recordingsWithoutTranscripts.length} recordings needing batch transcription`);
+    
+    for (const recording of recordingsWithoutTranscripts) {
+      if (!recording.dailyRecordingId) continue;
+      
+      try {
+        // Start a batch transcription job
+        const result = await startBatchTranscription(recording.dailyRecordingId);
+        
+        if (result?.jobId) {
+          // Mark that we've started a batch job for this recording
+          await db
+            .update(recordings)
+            .set({
+              batchTranscriptJobId: result.jobId,
+            })
+            .where(eq(recordings.id, recording.id));
+          
+          console.log(`✅ Started batch transcription for recording ${recording.id}`);
+        }
+      } catch (error) {
+        console.error(`❌ Error starting batch transcription for recording ${recording.id}:`, error);
+      }
+    }
+  }
+  
+  // Check status of in-progress batch transcription jobs
+  const recordingsWithBatchJobs = await db
+    .select()
+    .from(recordings)
+    .where(
+      and(
+        isNotNull(recordings.batchTranscriptJobId),
+        isNull(recordings.transcriptUrl),
+        isNotNull(recordings.dailyRecordingId)
+      )
+    )
+    .limit(10);
+  
+  if (recordingsWithBatchJobs.length > 0) {
+    console.log(`📝 Checking ${recordingsWithBatchJobs.length} recordings with pending batch transcription jobs`);
+    
+    for (const recording of recordingsWithBatchJobs) {
+      if (!recording.batchTranscriptJobId) continue;
+      
+      try {
+        // Check the batch processor status using the job ID
+        const status = await getBatchProcessorJobStatus(recording.batchTranscriptJobId);
+        
+        if (status?.status === 'finished') {
+          if (status.transcriptId) {
+            // Get the access link for the transcript
+            const transcriptLink = await getTranscriptAccessLink(status.transcriptId);
+            
+            if (transcriptLink) {
+              await db
+                .update(recordings)
+                .set({
+                  transcriptUrl: transcriptLink,
+                  dailyTranscriptId: status.transcriptId,
+                })
+                .where(eq(recordings.id, recording.id));
+              
+              console.log(`✅ Updated recording ${recording.id} with batch transcript URL`);
+            } else {
+              console.log(`⚠️ Transcript ${status.transcriptId} ready but no access link available yet`);
+            }
+          } else if (status.outputUrl) {
+            // The transcript is in S3, store the output path
+            await db
+              .update(recordings)
+              .set({
+                transcriptUrl: status.outputUrl,
+              })
+              .where(eq(recordings.id, recording.id));
+            
+            console.log(`✅ Updated recording ${recording.id} with batch transcript S3 path`);
+          } else {
+            console.log(`⚠️ Job finished but no transcript ID or output URL found for recording ${recording.id}`);
+          }
+        } else if (status?.status === 'failed' || status?.status === 'error') {
+          console.log(`❌ Batch transcription failed for recording ${recording.id}`);
+          // Clear the job ID so it can be retried later if needed
+          await db
+            .update(recordings)
+            .set({
+              batchTranscriptJobId: null,
+            })
+            .where(eq(recordings.id, recording.id));
+        } else {
+          console.log(`⏳ Batch transcription still processing for recording ${recording.id} (status: ${status?.status})`);
+        }
+      } catch (error) {
+        console.error(`❌ Error checking batch transcription status for recording ${recording.id}:`, error);
+      }
+    }
+  }
 }
 
 async function processStuckRecordings(): Promise<void> {

@@ -527,6 +527,135 @@ export async function getTranscriptsForRoom(roomName: string): Promise<any[]> {
 }
 
 /**
+ * Start a batch transcription job for a recording
+ * This generates a transcript from an existing recording
+ */
+export async function startBatchTranscription(recordingId: string): Promise<{ jobId: string } | null> {
+  const apiKey = getDailyApiKey();
+  if (!apiKey) {
+    return null;
+  }
+
+  try {
+    console.log(`📝 Starting batch transcription for recording ${recordingId}`);
+    
+    const response = await fetch(`${DAILY_API_BASE_URL}/batch-processor`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        preset: 'transcript',
+        inParams: {
+          sourceType: 'recordingId',
+          recordingId: recordingId,
+        },
+        outParams: {
+          s3Config: {
+            s3KeyTemplate: `transcript-${recordingId}`,
+          },
+        },
+      }),
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json();
+      console.error('❌ Failed to start batch transcription:', errorData);
+      return null;
+    }
+
+    const data = await response.json();
+    console.log(`✅ Batch transcription job started: ${data.id}`);
+    return { jobId: data.id };
+  } catch (error) {
+    console.error('❌ Error starting batch transcription:', error);
+    return null;
+  }
+}
+
+/**
+ * Get the status of a batch processor job by job ID
+ */
+export async function getBatchProcessorJobStatus(jobId: string): Promise<{ status: string; transcriptId?: string; outputUrl?: string } | null> {
+  const apiKey = getDailyApiKey();
+  if (!apiKey) {
+    return null;
+  }
+
+  try {
+    const response = await fetch(`${DAILY_API_BASE_URL}/batch-processor/${jobId}`, {
+      method: 'GET',
+      headers: {
+        'Authorization': `Bearer ${apiKey}`,
+      },
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json();
+      console.error('❌ Failed to get batch processor job status:', errorData);
+      return null;
+    }
+
+    const data = await response.json();
+    console.log(`📝 Batch job ${jobId} status:`, JSON.stringify(data).substring(0, 200));
+    
+    // The response structure includes status and output info
+    // Status can be: "pending", "running", "finished", "failed"
+    const transcriptId = data.output?.transcript?.id || data.output?.transcription?.id;
+    const outputUrl = data.output?.transcript?.s3Key || data.output?.transcription?.s3Key;
+    
+    return { 
+      status: data.status, 
+      transcriptId,
+      outputUrl,
+    };
+  } catch (error) {
+    console.error('❌ Error getting batch processor job status:', error);
+    return null;
+  }
+}
+
+/**
+ * Get the status of a batch processor job by recording ID (legacy)
+ */
+export async function getBatchProcessorStatus(recordingId: string): Promise<{ status: string; transcriptId?: string } | null> {
+  const apiKey = getDailyApiKey();
+  if (!apiKey) {
+    return null;
+  }
+
+  try {
+    const response = await fetch(`${DAILY_API_BASE_URL}/batch-processor?recordingId=${recordingId}`, {
+      method: 'GET',
+      headers: {
+        'Authorization': `Bearer ${apiKey}`,
+      },
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json();
+      console.error('❌ Failed to get batch processor status:', errorData);
+      return null;
+    }
+
+    const data = await response.json();
+    // Return the most recent job status
+    if (data.data && data.data.length > 0) {
+      const job = data.data[0];
+      return { 
+        status: job.status, 
+        transcriptId: job.output?.transcription?.id || job.output?.transcript?.id
+      };
+    }
+    return { status: 'not_found' };
+  } catch (error) {
+    console.error('❌ Error getting batch processor status:', error);
+    return null;
+  }
+}
+
+/**
  * Get access link for a transcript
  */
 export async function getTranscriptAccessLink(transcriptId: string): Promise<string | null> {
