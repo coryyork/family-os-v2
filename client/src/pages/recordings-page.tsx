@@ -29,6 +29,8 @@ type Recording = {
   videoUrl: string | null;
   transcriptUrl: string | null;
   thumbnailUrl: string | null;
+  transcriptStatus: "pending" | "ready" | "no_audio" | "failed" | null;
+  transcriptError: string | null;
   createdAt: string;
   room?: {
     id: string;
@@ -100,13 +102,29 @@ function RecordingCard({ recording, onPlay }: { recording: Recording; onPlay: (r
               </span>
             </div>
             <div className="flex items-center gap-1.5" data-testid={`status-transcript-${recording.id}`}>
-              {recording.transcriptUrl ? (
+              {recording.transcriptStatus === 'ready' || recording.transcriptUrl ? (
                 <CheckCircle2 className="h-4 w-4 text-green-500" />
+              ) : recording.transcriptStatus === 'no_audio' ? (
+                <VolumeX className="h-4 w-4 text-muted-foreground" />
+              ) : recording.transcriptStatus === 'failed' ? (
+                <AlertCircle className="h-4 w-4 text-destructive" />
               ) : (
-                <Circle className="h-4 w-4 text-muted-foreground" />
+                <Circle className="h-4 w-4 text-muted-foreground animate-pulse" />
               )}
-              <span className={recording.transcriptUrl ? "text-foreground" : "text-muted-foreground"}>
-                Transcript
+              <span className={
+                recording.transcriptStatus === 'ready' || recording.transcriptUrl 
+                  ? "text-foreground" 
+                  : recording.transcriptStatus === 'no_audio'
+                    ? "text-muted-foreground"
+                    : recording.transcriptStatus === 'failed'
+                      ? "text-destructive"
+                      : "text-muted-foreground"
+              }>
+                {recording.transcriptStatus === 'no_audio' 
+                  ? "No Audio" 
+                  : recording.transcriptStatus === 'failed' 
+                    ? "Failed" 
+                    : "Transcript"}
               </span>
             </div>
           </div>
