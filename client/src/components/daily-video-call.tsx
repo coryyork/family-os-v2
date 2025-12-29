@@ -361,9 +361,10 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
           roomId,
           dailyRecordingId: event.recordingId || null,
         });
-        currentRecordingIdRef.current = response.id;
-        setCurrentRecordingId(response.id);
-        onRecordingStateChange?.(true, response.id);
+        const recordingData = await response.json();
+        currentRecordingIdRef.current = recordingData.id;
+        setCurrentRecordingId(recordingData.id);
+        onRecordingStateChange?.(true, recordingData.id);
         
         toast({
           title: "Recording started",
