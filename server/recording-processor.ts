@@ -115,15 +115,31 @@ async function processRecordingsNeedingTranscripts(): Promise<void> {
         const status = await getBatchProcessorJobStatus(recording.batchTranscriptJobId);
         
         if (status?.status === 'finished' && status.transcriptUrl) {
-          // Job finished and we have the transcript URL
+          // Job finished and we have the transcript URL - download and store the content
+          let transcriptContent: string | null = null;
+          
+          try {
+            console.log(`📥 Downloading transcript content for recording ${recording.id}...`);
+            const transcriptResponse = await fetch(status.transcriptUrl);
+            if (transcriptResponse.ok) {
+              transcriptContent = await transcriptResponse.text();
+              console.log(`✅ Downloaded transcript content (${transcriptContent.length} chars) for recording ${recording.id}`);
+            } else {
+              console.warn(`⚠️ Failed to download transcript: ${transcriptResponse.status} ${transcriptResponse.statusText}`);
+            }
+          } catch (downloadError) {
+            console.error(`❌ Error downloading transcript content:`, downloadError);
+          }
+          
           await db
             .update(recordings)
             .set({
               transcriptUrl: status.transcriptUrl,
+              transcriptContent: transcriptContent,
             })
             .where(eq(recordings.id, recording.id));
           
-          console.log(`✅ Updated recording ${recording.id} with batch transcript URL`);
+          console.log(`✅ Updated recording ${recording.id} with batch transcript${transcriptContent ? ' (content saved)' : ' (URL only)'}`);
         } else if (status?.status === 'finished') {
           console.log(`⚠️ Job finished but no transcript URL retrieved for recording ${recording.id}`);
         } else if (status?.status === 'failed' || status?.status === 'error') {

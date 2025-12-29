@@ -3860,10 +3860,20 @@ export function registerRoutes(app: Express): Server {
         }
       }
 
-      // Check if we have a batch job ID to get fresh URL
+      // First, check if we have transcript content stored locally (preferred - never expires)
+      if (result.recording.transcriptContent) {
+        console.log(`✅ Serving locally stored transcript for recording ${id}`);
+        // Return a special flag indicating content is available locally
+        return res.json({ 
+          transcriptContent: result.recording.transcriptContent,
+          source: 'local'
+        });
+      }
+
+      // Fallback: Check if we have a batch job ID to get fresh URL from Daily.co
       const batchJobId = result.recording.batchTranscriptJobId;
       if (!batchJobId) {
-        return res.status(404).json({ message: "No transcript job found for this recording" });
+        return res.status(404).json({ message: "No transcript available for this recording" });
       }
 
       // Get a fresh access link from Daily.co
@@ -3871,17 +3881,40 @@ export function registerRoutes(app: Express): Server {
       const freshTranscriptUrl = await getBatchProcessorAccessLink(batchJobId);
 
       if (!freshTranscriptUrl) {
-        return res.status(500).json({ message: "Failed to get transcript URL from Daily.co" });
+        return res.status(404).json({ message: "Transcript not ready yet - please try again later" });
       }
 
-      // Update the stored URL for future reference
+      // Try to download and store the content for future use
+      try {
+        const transcriptResponse = await fetch(freshTranscriptUrl);
+        if (transcriptResponse.ok) {
+          const transcriptContent = await transcriptResponse.text();
+          await db
+            .update(recordings)
+            .set({ 
+              transcriptUrl: freshTranscriptUrl,
+              transcriptContent: transcriptContent
+            })
+            .where(eq(recordings.id, id));
+          
+          console.log(`✅ Downloaded and stored transcript for recording ${id}`);
+          return res.json({ 
+            transcriptContent: transcriptContent,
+            source: 'downloaded'
+          });
+        }
+      } catch (downloadError) {
+        console.warn(`⚠️ Failed to download transcript, falling back to URL: ${downloadError}`);
+      }
+
+      // Last resort: return the URL (may expire)
       await db
         .update(recordings)
         .set({ transcriptUrl: freshTranscriptUrl })
         .where(eq(recordings.id, id));
 
-      console.log(`✅ Fresh transcript URL obtained for recording ${id}`);
-      res.json({ transcriptUrl: freshTranscriptUrl });
+      console.log(`✅ Fresh transcript URL obtained for recording ${id} (content not stored)`);
+      res.json({ transcriptUrl: freshTranscriptUrl, source: 'url' });
     } catch (error) {
       next(error);
     }

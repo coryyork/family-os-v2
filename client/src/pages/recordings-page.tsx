@@ -375,104 +375,124 @@ function RecordingPlaybackDialog({
     return 0;
   };
 
-  // Fetch transcript when dialog opens - get fresh URL since S3 signed URLs expire
+  // Helper to parse transcript content (VTT or JSON format)
+  const parseTranscriptContent = (content: string): TranscriptSegment[] => {
+    let segments: TranscriptSegment[] = [];
+    
+    // Try to detect format - JSON starts with { or [
+    const trimmedContent = content.trim();
+    if (trimmedContent.startsWith('{') || trimmedContent.startsWith('[')) {
+      // JSON format (Deepgram)
+      try {
+        const data = JSON.parse(content);
+        
+        // Check for utterances (speaker-segmented)
+        if (data.utterances && Array.isArray(data.utterances)) {
+          segments = data.utterances.map((utt: DeepgramUtterance, idx: number) => ({
+            speaker: `Speaker ${utt.speaker ?? idx}`,
+            text: utt.transcript,
+            start: utt.start,
+            end: utt.end,
+            words: utt.words,
+          }));
+        }
+        // Otherwise use words from alternatives
+        else if (data.results?.channels?.[0]?.alternatives?.[0]?.words) {
+          const words = data.results.channels[0].alternatives[0].words;
+          
+          // Group words into ~10 second segments for better UX
+          const segmentDuration = 10;
+          const tempSegments: TranscriptSegment[] = [];
+          let currentSegment: DeepgramWord[] = [];
+          let segmentStart = words[0]?.start || 0;
+          
+          words.forEach((word: DeepgramWord, idx: number) => {
+            currentSegment.push(word);
+            
+            if (word.end - segmentStart >= segmentDuration || idx === words.length - 1) {
+              tempSegments.push({
+                speaker: 'Speaker',
+                text: currentSegment.map((w: DeepgramWord) => w.punctuated_word || w.word).join(' '),
+                start: currentSegment[0].start,
+                end: currentSegment[currentSegment.length - 1].end,
+                words: currentSegment,
+              });
+              currentSegment = [];
+              segmentStart = words[idx + 1]?.start || 0;
+            }
+          });
+          
+          segments = tempSegments;
+        }
+      } catch (e) {
+        console.error('Failed to parse JSON transcript:', e);
+        // Fall back to VTT parsing
+        segments = parseVTT(content);
+      }
+    } else {
+      // VTT format
+      segments = parseVTT(content);
+    }
+    
+    return segments;
+  };
+
+  // Fetch transcript when dialog opens - prioritize locally stored content
   useEffect(() => {
     if (open && recording?.id) {
       setIsLoadingTranscript(true);
       
-      // First, get a fresh transcript URL from the API
+      // Get transcript from API (may return content directly or URL)
       fetch(`/api/recordings/${recording.id}/transcript-url`)
         .then(res => {
           if (!res.ok) {
-            // If no transcript available yet, return null
             if (res.status === 404) {
               return null;
             }
-            throw new Error(`Failed to get transcript URL: ${res.status}`);
+            throw new Error(`Failed to get transcript: ${res.status}`);
           }
           return res.json();
         })
-        .then(data => {
-          if (!data?.transcriptUrl) {
-            // No transcript yet
+        .then(async (data) => {
+          if (!data) {
+            // No transcript available yet
             setTranscript(null);
             setIsLoadingTranscript(false);
             return;
           }
           
-          // Now fetch the transcript content from the fresh URL
-          return fetch(data.transcriptUrl)
-            .then(res => {
-              if (!res.ok) {
-                throw new Error(`Failed to fetch transcript: ${res.status} ${res.statusText}`);
-              }
-              
-              // Daily.co transcripts can be VTT or JSON (Deepgram format)
-              const contentType = res.headers.get('content-type');
-              if (contentType?.includes('json')) {
-                return res.json().then(data => ({ format: 'json' as const, data }));
-              } else {
-                return res.text().then(data => ({ format: 'vtt' as const, data }));
-              }
-            });
-        })
-        .then(result => {
-          if (!result) return; // Already handled above
+          let content: string | null = null;
           
-          const { format, data } = result;
-          let segments: TranscriptSegment[] = [];
-
-          if (format === 'vtt') {
-            // Parse VTT format
-            segments = parseVTT(data as string);
-          } else {
-            // Parse Deepgram JSON format
-            // Check for utterances (speaker-segmented)
-            if (data.utterances && Array.isArray(data.utterances)) {
-              segments = data.utterances.map((utt: DeepgramUtterance, idx: number) => ({
-                speaker: `Speaker ${utt.speaker ?? idx}`,
-                text: utt.transcript,
-                start: utt.start,
-                end: utt.end,
-                words: utt.words,
-              }));
-            }
-            // Otherwise use words from alternatives
-            else if (data.results?.channels?.[0]?.alternatives?.[0]?.words) {
-              const words = data.results.channels[0].alternatives[0].words;
-              
-              // Group words into ~10 second segments for better UX
-              const segmentDuration = 10;
-              const tempSegments: TranscriptSegment[] = [];
-              let currentSegment: DeepgramWord[] = [];
-              let segmentStart = words[0]?.start || 0;
-              
-              words.forEach((word: DeepgramWord, idx: number) => {
-                currentSegment.push(word);
-                
-                if (word.end - segmentStart >= segmentDuration || idx === words.length - 1) {
-                  tempSegments.push({
-                    speaker: 'Speaker',
-                    text: currentSegment.map(w => w.punctuated_word || w.word).join(' '),
-                    start: currentSegment[0].start,
-                    end: currentSegment[currentSegment.length - 1].end,
-                    words: currentSegment,
-                  });
-                  currentSegment = [];
-                  segmentStart = words[idx + 1]?.start || 0;
-                }
-              });
-              
-              segments = tempSegments;
+          // Prefer locally stored content (never expires)
+          if (data.transcriptContent) {
+            content = data.transcriptContent;
+          }
+          // Fallback: fetch from URL if provided
+          else if (data.transcriptUrl) {
+            try {
+              const res = await fetch(data.transcriptUrl);
+              if (res.ok) {
+                content = await res.text();
+              }
+            } catch (fetchError) {
+              console.error('Failed to fetch transcript from URL:', fetchError);
             }
           }
-
+          
+          if (!content) {
+            setTranscript(null);
+            setIsLoadingTranscript(false);
+            return;
+          }
+          
+          // Parse the transcript content
+          const segments = parseTranscriptContent(content);
           setTranscript(segments);
           setIsLoadingTranscript(false);
         })
         .catch(err => {
           console.error('Failed to load transcript:', err);
-          setTranscript(null); // Set to null to show error message
+          setTranscript(null);
           setIsLoadingTranscript(false);
         });
     } else {
