@@ -51,6 +51,7 @@ async function processRecordingsNeedingTranscripts(): Promise<void> {
   console.log('🔄 Checking for recordings missing transcripts...');
   
   // Find ready recordings without transcripts that haven't had a batch job started yet
+  // Exclude recordings already marked as no_audio or failed
   const recordingsWithoutTranscripts = await db
     .select()
     .from(recordings)
@@ -59,7 +60,11 @@ async function processRecordingsNeedingTranscripts(): Promise<void> {
         eq(recordings.status, 'ready'),
         isNull(recordings.transcriptUrl),
         isNotNull(recordings.dailyRecordingId),
-        isNull(recordings.batchTranscriptJobId) // No batch job started yet
+        isNull(recordings.batchTranscriptJobId), // No batch job started yet
+        or(
+          isNull(recordings.transcriptStatus),
+          eq(recordings.transcriptStatus, 'pending')
+        ) // Only process if not already failed/no_audio
       )
     )
     .limit(5); // Process in small batches to avoid overloading the API
@@ -136,6 +141,8 @@ async function processRecordingsNeedingTranscripts(): Promise<void> {
             .set({
               transcriptUrl: status.transcriptUrl,
               transcriptContent: transcriptContent,
+              transcriptStatus: 'ready',
+              transcriptError: null,
             })
             .where(eq(recordings.id, recording.id));
           
@@ -143,14 +150,29 @@ async function processRecordingsNeedingTranscripts(): Promise<void> {
         } else if (status?.status === 'finished') {
           console.log(`⚠️ Job finished but no transcript URL retrieved for recording ${recording.id}`);
         } else if (status?.status === 'failed' || status?.status === 'error') {
-          console.log(`❌ Batch transcription failed for recording ${recording.id}`);
-          // Clear the job ID so it can be retried later if needed
-          await db
-            .update(recordings)
-            .set({
-              batchTranscriptJobId: null,
-            })
-            .where(eq(recordings.id, recording.id));
+          // Check if this is a "no audio" error - mark it as such and don't retry
+          if (status.isNoAudio) {
+            console.log(`🔇 Recording ${recording.id} has no audio content - marking as no_audio`);
+            await db
+              .update(recordings)
+              .set({
+                batchTranscriptJobId: null,
+                transcriptStatus: 'no_audio',
+                transcriptError: status.errorMessage || 'No audio detected in recording',
+              })
+              .where(eq(recordings.id, recording.id));
+          } else {
+            console.log(`❌ Batch transcription failed for recording ${recording.id}: ${status.errorMessage}`);
+            // Mark as failed but allow retry
+            await db
+              .update(recordings)
+              .set({
+                batchTranscriptJobId: null,
+                transcriptStatus: 'failed',
+                transcriptError: status.errorMessage || 'Transcription failed',
+              })
+              .where(eq(recordings.id, recording.id));
+          }
         } else {
           console.log(`⏳ Batch transcription still processing for recording ${recording.id} (status: ${status?.status})`);
         }

@@ -742,6 +742,8 @@ export const recordings = pgTable("recordings", {
   transcriptUrl: text("transcript_url"), // URL to download the transcript (WebVTT format)
   thumbnailUrl: text("thumbnail_url"), // Thumbnail/preview image
   transcriptContent: text("transcript_content"), // Raw transcript content stored locally (VTT or JSON format)
+  transcriptStatus: text("transcript_status"), // Status: pending, ready, no_audio, failed
+  transcriptError: text("transcript_error"), // Error details if transcript failed
   createdAt: timestamp("created_at").defaultNow(),
   batchTranscriptJobId: text("batch_transcript_job_id"), // Daily.co batch processor job ID for transcription
 });

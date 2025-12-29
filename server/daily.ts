@@ -577,7 +577,7 @@ export async function startBatchTranscription(recordingId: string): Promise<{ jo
 /**
  * Get the status of a batch processor job by job ID
  */
-export async function getBatchProcessorJobStatus(jobId: string): Promise<{ status: string; transcriptUrl?: string } | null> {
+export async function getBatchProcessorJobStatus(jobId: string): Promise<{ status: string; transcriptUrl?: string; errorMessage?: string; isNoAudio?: boolean } | null> {
   const apiKey = getDailyApiKey();
   if (!apiKey) {
     return null;
@@ -610,9 +610,14 @@ export async function getBatchProcessorJobStatus(jobId: string): Promise<{ statu
       return { status: 'finished' };
     }
     
-    // Log error details if job failed
+    // Handle error status - extract error message and check for silent audio
     if (data.status === 'failed' || data.status === 'error') {
-      console.error(`❌ Batch job ${jobId} failed with error:`, JSON.stringify(data.error || data, null, 2));
+      const errorMessage = typeof data.error === 'string' ? data.error : data.error?.message || 'Unknown error';
+      const isNoAudio = errorMessage.toLowerCase().includes('empty input') || 
+                        errorMessage.toLowerCase().includes('silent audio') ||
+                        errorMessage.toLowerCase().includes('no audio');
+      console.error(`❌ Batch job ${jobId} failed with error:`, errorMessage);
+      return { status: data.status, errorMessage, isNoAudio };
     }
     
     return { status: data.status };
