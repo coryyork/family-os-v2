@@ -17047,6 +17047,7 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
           priority: t.priority,
           dueDate: t.dueDate,
           createdAt: t.createdAt,
+          archived: t.archived || false,
         })),
         issues: (goalData.issues || []).map((i: any) => ({
           id: i.id,
@@ -17056,6 +17057,7 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
           priority: i.priority,
           createdAt: i.createdAt,
           createdByVisitorName: i.createdByVisitor?.name || null,
+          archived: i.archived || false,
           files: (i.files || []).map((f: any) => ({
             id: f.id,
             fileName: f.fileName,
@@ -17322,6 +17324,96 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
       });
     } catch (error) {
       console.error("Error creating visitor issue:", error);
+      next(error);
+    }
+  });
+
+  // Archive completed todos for a public goal
+  app.post("/api/public/goals/:token/archive-completed-todos", async (req, res, next) => {
+    try {
+      const { token } = req.params;
+      const { visitorId } = req.body;
+      
+      if (!visitorId) {
+        return res.status(400).json({ error: "visitorId is required" });
+      }
+
+      const goal = await storage.getGoalByPublicToken(token);
+      if (!goal) {
+        return res.status(404).json({ error: "Goal not found or no longer available" });
+      }
+
+      // Verify visitor exists and is associated with this goal
+      const visitor = await storage.getGoalVisitor(visitorId);
+      if (!visitor || visitor.goalId !== goal.id) {
+        return res.status(403).json({ error: "Invalid visitor" });
+      }
+
+      // Archive all completed todos for this goal
+      const result = await db
+        .update(todos)
+        .set({ archived: true })
+        .where(
+          and(
+            eq(todos.goalId, goal.id),
+            eq(todos.status, 'completed'),
+            eq(todos.archived, false)
+          )
+        )
+        .returning({ id: todos.id });
+
+      res.json({ 
+        success: true, 
+        archivedCount: result.length,
+        message: `${result.length} completed todo(s) archived` 
+      });
+    } catch (error) {
+      console.error("Error archiving completed todos:", error);
+      next(error);
+    }
+  });
+
+  // Archive completed issues for a public goal
+  app.post("/api/public/goals/:token/archive-completed-issues", async (req, res, next) => {
+    try {
+      const { token } = req.params;
+      const { visitorId } = req.body;
+      
+      if (!visitorId) {
+        return res.status(400).json({ error: "visitorId is required" });
+      }
+
+      const goal = await storage.getGoalByPublicToken(token);
+      if (!goal) {
+        return res.status(404).json({ error: "Goal not found or no longer available" });
+      }
+
+      // Verify visitor exists and is associated with this goal
+      const visitor = await storage.getGoalVisitor(visitorId);
+      if (!visitor || visitor.goalId !== goal.id) {
+        return res.status(403).json({ error: "Invalid visitor" });
+      }
+
+      // Archive all resolved issues for this goal
+      const result = await db
+        .update(issues)
+        .set({ archived: true })
+        .where(
+          and(
+            eq(issues.goalId, goal.id),
+            eq(issues.status, 'resolved'),
+            eq(issues.archived, false)
+          )
+        )
+        .returning({ id: issues.id });
+
+      res.json({ 
+        success: true, 
+        archivedCount: result.length,
+        message: `${result.length} resolved issue(s) archived` 
+      });
+    } catch (error) {
+      console.error("Error archiving completed issues:", error);
       next(error);
     }
   });

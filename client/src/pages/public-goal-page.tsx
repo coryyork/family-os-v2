@@ -30,7 +30,10 @@ import {
   Image as ImageIcon,
   ChevronDown,
   ChevronRight,
-  Play
+  Play,
+  Archive,
+  Eye,
+  EyeOff
 } from "lucide-react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Helmet } from "react-helmet-async";
@@ -61,6 +64,7 @@ interface PublicGoalData {
     priority: string;
     dueDate: string | null;
     createdAt: string | null;
+    archived: boolean;
   }>;
   issues: Array<{
     id: string;
@@ -70,6 +74,7 @@ interface PublicGoalData {
     priority: string;
     createdAt: string | null;
     createdByVisitorName: string | null;
+    archived: boolean;
     files: Array<{
       id: string;
       fileName: string;
@@ -122,6 +127,8 @@ export default function PublicGoalPage() {
   
   const [commentContent, setCommentContent] = useState("");
   const [expandedIssues, setExpandedIssues] = useState<Set<string>>(new Set());
+  const [showArchivedTodos, setShowArchivedTodos] = useState(false);
+  const [showArchivedIssues, setShowArchivedIssues] = useState(false);
   
   // Helper function to calculate days since creation (Day 0, Day 1, etc.)
   const getDaysSinceCreation = (createdAt: string | null) => {
@@ -395,6 +402,68 @@ export default function PublicGoalPage() {
       toast({
         title: "Error",
         description: error?.message || "Failed to post comment",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const archiveTodosMutation = useMutation({
+    mutationFn: async () => {
+      const res = await fetch(`/api/public/goals/${token}/archive-completed-todos`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          visitorId: visitorInfo?.visitorId,
+        }),
+      });
+      if (!res.ok) {
+        const error = await res.json();
+        throw new Error(error.error || "Failed to archive todos");
+      }
+      return res.json();
+    },
+    onSuccess: (data) => {
+      refetch();
+      toast({
+        title: "Todos archived",
+        description: data.message,
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error?.message || "Failed to archive todos",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const archiveIssuesMutation = useMutation({
+    mutationFn: async () => {
+      const res = await fetch(`/api/public/goals/${token}/archive-completed-issues`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          visitorId: visitorInfo?.visitorId,
+        }),
+      });
+      if (!res.ok) {
+        const error = await res.json();
+        throw new Error(error.error || "Failed to archive issues");
+      }
+      return res.json();
+    },
+    onSuccess: (data) => {
+      refetch();
+      toast({
+        title: "Issues archived",
+        description: data.message,
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error?.message || "Failed to archive issues",
         variant: "destructive",
       });
     },
@@ -834,17 +903,61 @@ export default function PublicGoalPage() {
           {todos.length > 0 && (
             <Card>
               <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <ListTodo className="h-5 w-5" />
-                  Todos ({todos.length})
-                </CardTitle>
+                <div className="flex items-center justify-between">
+                  <CardTitle className="flex items-center gap-2">
+                    <ListTodo className="h-5 w-5" />
+                    Todos ({todos.filter(t => showArchivedTodos || !t.archived).length})
+                  </CardTitle>
+                  {visitorInfo && (
+                    <div className="flex items-center gap-2">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setShowArchivedTodos(!showArchivedTodos)}
+                        className="text-xs"
+                        data-testid="toggle-archived-todos"
+                      >
+                        {showArchivedTodos ? (
+                          <>
+                            <EyeOff className="h-3 w-3 mr-1" />
+                            Hide Archived
+                          </>
+                        ) : (
+                          <>
+                            <Eye className="h-3 w-3 mr-1" />
+                            Show Archived ({todos.filter(t => t.archived).length})
+                          </>
+                        )}
+                      </Button>
+                      {todos.some(t => t.status === 'completed' && !t.archived) && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => archiveTodosMutation.mutate()}
+                          disabled={archiveTodosMutation.isPending}
+                          className="text-xs"
+                          data-testid="archive-completed-todos"
+                        >
+                          {archiveTodosMutation.isPending ? (
+                            <Loader2 className="h-3 w-3 mr-1 animate-spin" />
+                          ) : (
+                            <Archive className="h-3 w-3 mr-1" />
+                          )}
+                          Archive Completed
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                </div>
               </CardHeader>
               <CardContent>
                 <div className="space-y-3">
-                  {todos.map((todo) => {
+                  {todos
+                    .filter(todo => showArchivedTodos || !todo.archived)
+                    .map((todo) => {
                     const dayLabel = getDaysSinceCreation(todo.createdAt);
                     return (
-                      <div key={todo.id} className="flex items-center justify-between p-3 bg-muted/50 rounded-lg">
+                      <div key={todo.id} className={`flex items-center justify-between p-3 bg-muted/50 rounded-lg ${todo.archived ? 'opacity-60' : ''}`}>
                         <div className="flex-1 min-w-0">
                           <p className="font-medium truncate">{todo.title}</p>
                           {todo.dueDate && (
@@ -854,6 +967,12 @@ export default function PublicGoalPage() {
                           )}
                         </div>
                         <div className="flex items-center gap-2 flex-shrink-0">
+                          {todo.archived && (
+                            <Badge variant="outline" className="text-xs">
+                              <Archive className="h-3 w-3 mr-1" />
+                              Archived
+                            </Badge>
+                          )}
                           {dayLabel && (
                             <Badge variant="secondary" className="text-xs">
                               {dayLabel}
@@ -873,14 +992,58 @@ export default function PublicGoalPage() {
           {issues.length > 0 && (
             <Card>
               <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <AlertTriangle className="h-5 w-5" />
-                  Issues ({issues.length})
-                </CardTitle>
+                <div className="flex items-center justify-between">
+                  <CardTitle className="flex items-center gap-2">
+                    <AlertTriangle className="h-5 w-5" />
+                    Issues ({issues.filter(i => showArchivedIssues || !i.archived).length})
+                  </CardTitle>
+                  {visitorInfo && (
+                    <div className="flex items-center gap-2">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setShowArchivedIssues(!showArchivedIssues)}
+                        className="text-xs"
+                        data-testid="toggle-archived-issues"
+                      >
+                        {showArchivedIssues ? (
+                          <>
+                            <EyeOff className="h-3 w-3 mr-1" />
+                            Hide Archived
+                          </>
+                        ) : (
+                          <>
+                            <Eye className="h-3 w-3 mr-1" />
+                            Show Archived ({issues.filter(i => i.archived).length})
+                          </>
+                        )}
+                      </Button>
+                      {issues.some(i => i.status === 'resolved' && !i.archived) && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => archiveIssuesMutation.mutate()}
+                          disabled={archiveIssuesMutation.isPending}
+                          className="text-xs"
+                          data-testid="archive-completed-issues"
+                        >
+                          {archiveIssuesMutation.isPending ? (
+                            <Loader2 className="h-3 w-3 mr-1 animate-spin" />
+                          ) : (
+                            <Archive className="h-3 w-3 mr-1" />
+                          )}
+                          Archive Resolved
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                </div>
               </CardHeader>
               <CardContent>
                 <div className="space-y-3">
-                  {issues.map((issue) => {
+                  {issues
+                    .filter(issue => showArchivedIssues || !issue.archived)
+                    .map((issue) => {
                     const isExpanded = expandedIssues.has(issue.id);
                     const dayLabel = getDaysSinceCreation(issue.createdAt);
                     const hasContent = issue.description || issue.files.length > 0;
@@ -891,7 +1054,7 @@ export default function PublicGoalPage() {
                         open={isExpanded}
                         onOpenChange={() => toggleIssueExpanded(issue.id)}
                       >
-                        <div className="p-3 bg-muted/50 rounded-lg">
+                        <div className={`p-3 bg-muted/50 rounded-lg ${issue.archived ? 'opacity-60' : ''}`}>
                           <CollapsibleTrigger asChild>
                             <div 
                               className={`flex items-center justify-between ${hasContent ? 'cursor-pointer hover:bg-muted/70' : ''} -m-3 p-3 rounded-lg transition-colors`}
@@ -907,6 +1070,12 @@ export default function PublicGoalPage() {
                                 <p className="font-medium truncate">{issue.title}</p>
                               </div>
                               <div className="flex items-center gap-2 flex-shrink-0">
+                                {issue.archived && (
+                                  <Badge variant="outline" className="text-xs">
+                                    <Archive className="h-3 w-3 mr-1" />
+                                    Archived
+                                  </Badge>
+                                )}
                                 {dayLabel && (
                                   <Badge variant="secondary" className="text-xs">
                                     {dayLabel}
