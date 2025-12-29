@@ -95,9 +95,30 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
     }
   });
 
-  const respondToSuggestionMutation = useMutation({
-    mutationFn: async ({ suggestionId, status }: { suggestionId: string; status: 'accepted' | 'rejected' }) => {
-      return apiRequest("PATCH", `/api/meeting-suggestions/${suggestionId}`, { status });
+  const acceptSuggestionMutation = useMutation({
+    mutationFn: async ({ suggestionId }: { suggestionId: string }) => {
+      return apiRequest("POST", `/api/meeting-suggestions/${suggestionId}/accept`, {});
+    },
+    onSuccess: (data: any) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/meeting-sessions', sessionId, 'suggestions'] });
+      const itemType = data?.type === 'todo' ? 'to-do' : data?.type === 'issue' ? 'issue' : 'item';
+      toast({
+        title: `${itemType.charAt(0).toUpperCase() + itemType.slice(1)} created`,
+        description: "Added to your team list",
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Failed to create item",
+        description: error.message,
+        variant: "destructive",
+      });
+    }
+  });
+
+  const rejectSuggestionMutation = useMutation({
+    mutationFn: async ({ suggestionId }: { suggestionId: string }) => {
+      return apiRequest("POST", `/api/meeting-suggestions/${suggestionId}/reject`);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/meeting-sessions', sessionId, 'suggestions'] });
@@ -493,8 +514,8 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
                                   variant="ghost"
                                   size="sm"
                                   className="h-7 text-xs"
-                                  onClick={() => respondToSuggestionMutation.mutate({ suggestionId: suggestion.id, status: 'rejected' })}
-                                  disabled={respondToSuggestionMutation.isPending}
+                                  onClick={() => rejectSuggestionMutation.mutate({ suggestionId: suggestion.id })}
+                                  disabled={rejectSuggestionMutation.isPending || acceptSuggestionMutation.isPending}
                                   data-testid={`button-reject-suggestion-${suggestion.id}`}
                                 >
                                   <X className="h-3 w-3 mr-1" />
@@ -504,11 +525,15 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
                                   variant="default"
                                   size="sm"
                                   className="h-7 text-xs"
-                                  onClick={() => respondToSuggestionMutation.mutate({ suggestionId: suggestion.id, status: 'accepted' })}
-                                  disabled={respondToSuggestionMutation.isPending}
+                                  onClick={() => acceptSuggestionMutation.mutate({ suggestionId: suggestion.id })}
+                                  disabled={acceptSuggestionMutation.isPending || rejectSuggestionMutation.isPending}
                                   data-testid={`button-accept-suggestion-${suggestion.id}`}
                                 >
-                                  <Check className="h-3 w-3 mr-1" />
+                                  {acceptSuggestionMutation.isPending ? (
+                                    <Loader2 className="h-3 w-3 mr-1 animate-spin" />
+                                  ) : (
+                                    <Check className="h-3 w-3 mr-1" />
+                                  )}
                                   Add to DayZero
                                 </Button>
                               </div>

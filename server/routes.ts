@@ -3639,6 +3639,183 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Meeting Assistant - Accept suggestion (creates todo/issue)
+  app.post("/api/meeting-suggestions/:suggestionId/accept", requireAuth, async (req, res, next) => {
+    try {
+      const { suggestionId } = req.params;
+      const { assigneeId, modifiedTitle, modifiedDescription } = req.body;
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
+
+      const suggestionWithContext = await db
+        .select({
+          suggestion: aiMeetingSuggestions,
+          session: liveMeetingSessions,
+          room: rooms,
+          team: teams,
+        })
+        .from(aiMeetingSuggestions)
+        .innerJoin(liveMeetingSessions, eq(aiMeetingSuggestions.sessionId, liveMeetingSessions.id))
+        .innerJoin(rooms, eq(liveMeetingSessions.roomId, rooms.id))
+        .innerJoin(teams, eq(rooms.teamId, teams.id))
+        .where(eq(aiMeetingSuggestions.id, suggestionId))
+        .limit(1);
+
+      if (suggestionWithContext.length === 0) {
+        return res.status(404).json({ message: "Suggestion not found or missing required associations" });
+      }
+
+      const { suggestion, session, room, team } = suggestionWithContext[0];
+
+      if (suggestion.status === 'accepted') {
+        return res.status(400).json({ message: "Suggestion already accepted" });
+      }
+
+      if (session.dailyRoomName !== room.dailyRoomName) {
+        console.error(`⚠️ SECURITY: Session dailyRoomName mismatch - session: ${session.dailyRoomName}, room: ${room.dailyRoomName}`);
+        return res.status(403).json({ message: "Security validation failed" });
+      }
+
+      if (team.companyId !== userCompanyId) {
+        return res.status(403).json({ message: "Access denied - team belongs to different organization" });
+      }
+
+      const accessCheck = await verifySessionAccess(session.id, userId);
+      if (!accessCheck.allowed) {
+        return res.status(403).json({ message: accessCheck.message });
+      }
+
+      const hasTeamAccess = await checkUserAccessToTeam(userId, team.id, userCompanyId);
+      if (!hasTeamAccess) {
+        return res.status(403).json({ message: "You don't have access to this team" });
+      }
+
+      const teamId = team.id;
+      const title = modifiedTitle || suggestion.title;
+      const description = modifiedDescription !== undefined ? modifiedDescription : suggestion.description;
+
+      let createdItem: any;
+
+      if (suggestion.type === 'todo') {
+        createdItem = await storage.createTodo({
+          title,
+          description,
+          teamId,
+          createdBy: userId,
+          assigneeId: assigneeId || null,
+          status: 'pending',
+          priority: suggestion.priority || 'medium',
+        });
+
+        try {
+          await storage.createTodoActivity({
+            todoId: createdItem.id,
+            userId: userId,
+            action: 'created',
+            changes: JSON.stringify({ created: true, source: 'ai_meeting_assistant' })
+          });
+        } catch (activityError) {
+          console.error('Failed to create todo activity:', activityError);
+        }
+
+        try {
+          await storage.createTeamActivity({
+            teamId,
+            userId,
+            action: 'created_todo',
+            entityType: 'todo',
+            entityId: createdItem.id,
+            entityTitle: title,
+            details: 'Created from AI Meeting Assistant suggestion',
+          });
+        } catch (activityError) {
+          console.error('Failed to create team activity:', activityError);
+        }
+
+        await meetingAssistant.updateSuggestionStatus(suggestionId, 'accepted', userId, createdItem.id);
+
+        res.json({ 
+          success: true, 
+          type: 'todo',
+          item: createdItem 
+        });
+
+      } else if (suggestion.type === 'issue') {
+        createdItem = await storage.createIssue({
+          title,
+          description,
+          teamId,
+          reporterId: userId,
+          assigneeId: assigneeId || null,
+          status: 'open',
+          priority: suggestion.priority || 'medium',
+        });
+
+        try {
+          await storage.createTeamActivity({
+            teamId,
+            userId,
+            action: 'created_issue',
+            entityType: 'issue',
+            entityId: createdItem.id,
+            entityTitle: title,
+            details: 'Created from AI Meeting Assistant suggestion',
+          });
+        } catch (activityError) {
+          console.error('Failed to create issue activity:', activityError);
+        }
+
+        await meetingAssistant.updateSuggestionStatus(suggestionId, 'accepted', userId, createdItem.id);
+
+        res.json({ 
+          success: true, 
+          type: 'issue',
+          item: createdItem 
+        });
+
+      } else {
+        await meetingAssistant.updateSuggestionStatus(suggestionId, 'accepted', userId);
+        res.json({ 
+          success: true, 
+          type: suggestion.type,
+          item: null 
+        });
+      }
+
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Meeting Assistant - Reject suggestion
+  app.post("/api/meeting-suggestions/:suggestionId/reject", requireAuth, async (req, res, next) => {
+    try {
+      const { suggestionId } = req.params;
+      const userId = req.user!.id;
+
+      const [suggestion] = await db
+        .select()
+        .from(aiMeetingSuggestions)
+        .where(eq(aiMeetingSuggestions.id, suggestionId))
+        .limit(1);
+
+      if (!suggestion) {
+        return res.status(404).json({ message: "Suggestion not found" });
+      }
+
+      const accessCheck = await verifySessionAccess(suggestion.sessionId, userId);
+      if (!accessCheck.allowed) {
+        return res.status(403).json({ message: accessCheck.message });
+      }
+
+      await meetingAssistant.updateSuggestionStatus(suggestionId, 'rejected', userId);
+      
+      res.json({ success: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Meeting Assistant - Get transcript segments for a session
   app.get("/api/meeting-sessions/:sessionId/transcript", requireAuth, async (req, res, next) => {
     try {
