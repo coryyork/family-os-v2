@@ -9,7 +9,7 @@ import { storage } from "./storage";
 import { db } from "./db";
 import { eq, and, inArray, ne, desc, sql, or, isNull } from "drizzle-orm";
 import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, delegateIssueSchema, sendBackIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema, updateOrgChartSeatSchema, updateOrgChartRoleSchema, insertAIKnowledgeItemSchema, insertAIKnowledgeFileSchema, insertAISettingsSchema, insertAIConversationSchema, insertMeetingTypeSchema, insertMeetingSchema, insertMeetingSessionSchema, insertMeetingAttendeeSchema, insertVisionMapSchema, visionMaps, visionAnnuals, visionQuarterlies, visionAnnualGoalSlots, visionQuarterlyGoalSlots, insertProcessMapSchema, insertProcessStageSchema, insertRoomSchema, insertRecordingSchema, User, issues, teams, meetings, meetingAttendees, meetingSessions, todos, todoComments, todoActivities, goals, goalTeams, goalMilestones, dailyPulseReports, scorecardEntries, scorecardLineItems, timeEntries, processMaps, processStages, teamMembers, aiKnowledgeItems, dashboardPreferences, aiSettings, users, companies, rooms, recordings, todoIceIdeas, peopleAnalyzerEntries, peopleAnalyzerRatings, userCompanies, quizQuestions, peopleAnalyzerReports, quarterlyDiscussions, quarterlyDiscussionFeedback, warGamePlayerCountries, warGameOrders, warGameResourceAwards, insertTeamTalkCommentSchema } from "@shared/schema";
-import { createDailyRoom, deleteDailyRoom, getDailyRoom, testDailyApiKey, DailyAPIError, startRecording, stopRecording, getRecording, getRecordingAccessLink, updateDailyRoom, getTranscriptsForRoom, getTranscriptAccessLink, getBatchProcessorAccessLink } from "./daily";
+import { createDailyRoom, deleteDailyRoom, getDailyRoom, testDailyApiKey, DailyAPIError, startRecording, stopRecording, getRecording, getRecordingAccessLink, updateDailyRoom, getTranscriptsForRoom, getTranscriptAccessLink, getBatchProcessorAccessLink, listRecordingsForRoom } from "./daily";
 import { z } from "zod";
 import { scrypt, randomBytes, timingSafeEqual, createHmac } from "crypto";
 import { promisify } from "util";
@@ -3512,6 +3512,29 @@ export function registerRoutes(app: Express): Server {
       const durationMs = recording.startedAt ? new Date().getTime() - new Date(recording.startedAt).getTime() : 0;
       const durationSeconds = Math.floor(durationMs / 1000);
 
+      // If recording doesn't have a Daily recording ID, try to find it from Daily.co
+      let dailyRecordingId = recording.dailyRecordingId;
+      if (!dailyRecordingId && room?.dailyRoomName) {
+        console.log(`🔍 Recording ${id} missing Daily ID, looking up from room ${room.dailyRoomName}`);
+        try {
+          const dailyRecordings = await listRecordingsForRoom(room.dailyRoomName);
+          // Find the most recent recording that started around the same time
+          const recordingStartTime = recording.startedAt ? new Date(recording.startedAt).getTime() / 1000 : 0;
+          const matchingRecording = dailyRecordings.find(dr => {
+            const timeDiff = Math.abs(dr.start_ts - recordingStartTime);
+            return timeDiff < 120; // Within 2 minutes
+          });
+          if (matchingRecording) {
+            dailyRecordingId = matchingRecording.id;
+            console.log(`✅ Found matching Daily recording: ${dailyRecordingId}`);
+          } else {
+            console.log(`⚠️ No matching Daily recording found. Available:`, dailyRecordings.map(r => ({ id: r.id, start_ts: r.start_ts })));
+          }
+        } catch (err) {
+          console.error('❌ Error looking up Daily recording:', err);
+        }
+      }
+
       // Update recording status to processing (will be updated to "ready" by webhook when processing completes)
       const [updatedRecording] = await db
         .update(recordings)
@@ -3519,6 +3542,7 @@ export function registerRoutes(app: Express): Server {
           status: "processing",
           endedAt: new Date(),
           durationSeconds,
+          dailyRecordingId: dailyRecordingId || recording.dailyRecordingId,
         })
         .where(eq(recordings.id, id))
         .returning();
