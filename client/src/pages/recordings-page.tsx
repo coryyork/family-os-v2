@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Video, Play, Clock, FileText, RefreshCw } from "lucide-react";
+import { Video, Play, Clock, FileText, RefreshCw, CheckCircle2, Circle } from "lucide-react";
 import { format } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient } from "@/lib/queryClient";
@@ -86,6 +86,29 @@ function RecordingCard({ recording, onPlay }: { recording: Recording; onPlay: (r
         <div className="space-y-3">
           <div className="text-sm text-muted-foreground">
             <span className="font-medium">Duration:</span> {formatDuration(recording.durationSeconds)}
+          </div>
+          {/* Processing status indicators */}
+          <div className="flex items-center gap-4 text-sm">
+            <div className="flex items-center gap-1.5" data-testid={`status-video-${recording.id}`}>
+              {recording.videoUrl ? (
+                <CheckCircle2 className="h-4 w-4 text-green-500" />
+              ) : (
+                <Circle className="h-4 w-4 text-muted-foreground" />
+              )}
+              <span className={recording.videoUrl ? "text-foreground" : "text-muted-foreground"}>
+                Video
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5" data-testid={`status-transcript-${recording.id}`}>
+              {recording.transcriptUrl ? (
+                <CheckCircle2 className="h-4 w-4 text-green-500" />
+              ) : (
+                <Circle className="h-4 w-4 text-muted-foreground" />
+              )}
+              <span className={recording.transcriptUrl ? "text-foreground" : "text-muted-foreground"}>
+                Transcript
+              </span>
+            </div>
           </div>
           {recording.status === "ready" && recording.videoUrl && (
             <Button
