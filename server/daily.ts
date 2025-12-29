@@ -577,7 +577,7 @@ export async function startBatchTranscription(recordingId: string): Promise<{ jo
 /**
  * Get the status of a batch processor job by job ID
  */
-export async function getBatchProcessorJobStatus(jobId: string): Promise<{ status: string; transcriptId?: string; outputUrl?: string } | null> {
+export async function getBatchProcessorJobStatus(jobId: string): Promise<{ status: string; transcriptUrl?: string } | null> {
   const apiKey = getDailyApiKey();
   if (!apiKey) {
     return null;
@@ -598,20 +598,69 @@ export async function getBatchProcessorJobStatus(jobId: string): Promise<{ statu
     }
 
     const data = await response.json();
-    console.log(`📝 Batch job ${jobId} status:`, JSON.stringify(data).substring(0, 200));
+    console.log(`📝 Batch job ${jobId} status: ${data.status}`);
     
-    // The response structure includes status and output info
-    // Status can be: "pending", "running", "finished", "failed"
-    const transcriptId = data.output?.transcript?.id || data.output?.transcription?.id;
-    const outputUrl = data.output?.transcript?.s3Key || data.output?.transcription?.s3Key;
+    // Status can be: "submitted", "pending", "running", "finished", "failed", "error"
+    if (data.status === 'finished') {
+      // Get access links for the transcript files
+      const accessLink = await getBatchProcessorAccessLink(jobId);
+      if (accessLink) {
+        return { status: 'finished', transcriptUrl: accessLink };
+      }
+      return { status: 'finished' };
+    }
     
-    return { 
-      status: data.status, 
-      transcriptId,
-      outputUrl,
-    };
+    return { status: data.status };
   } catch (error) {
     console.error('❌ Error getting batch processor job status:', error);
+    return null;
+  }
+}
+
+/**
+ * Get access links for batch processor job outputs
+ */
+export async function getBatchProcessorAccessLink(jobId: string): Promise<string | null> {
+  const apiKey = getDailyApiKey();
+  if (!apiKey) {
+    return null;
+  }
+
+  try {
+    const response = await fetch(`${DAILY_API_BASE_URL}/batch-processor/${jobId}/access-link`, {
+      method: 'GET',
+      headers: {
+        'Authorization': `Bearer ${apiKey}`,
+      },
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json();
+      console.error('❌ Failed to get batch processor access link:', errorData);
+      return null;
+    }
+
+    const data = await response.json();
+    
+    // The transcription field is an array of objects with format and link properties
+    // e.g., [{"format":"json","link":"..."}, {"format":"vtt","link":"..."}]
+    if (Array.isArray(data.transcription) && data.transcription.length > 0) {
+      // Prefer VTT format for video captioning, then TXT, then JSON
+      const vtt = data.transcription.find((t: { format: string; link: string }) => t.format === 'vtt');
+      const txt = data.transcription.find((t: { format: string; link: string }) => t.format === 'txt');
+      const json = data.transcription.find((t: { format: string; link: string }) => t.format === 'json');
+      
+      const transcriptEntry = vtt || txt || json || data.transcription[0];
+      if (transcriptEntry?.link) {
+        console.log(`✅ Got transcript URL (${transcriptEntry.format}) for job ${jobId}`);
+        return transcriptEntry.link;
+      }
+    }
+    
+    console.log(`⚠️ No transcript URL found in access link response for job ${jobId}:`, JSON.stringify(data).substring(0, 300));
+    return null;
+  } catch (error) {
+    console.error('❌ Error getting batch processor access link:', error);
     return null;
   }
 }

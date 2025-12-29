@@ -2,7 +2,7 @@ import cron from 'node-cron';
 import { db } from './db';
 import { recordings, rooms } from '@shared/schema';
 import { eq, or, and, lt, isNotNull, isNull } from 'drizzle-orm';
-import { getRecording, getRecordingAccessLink, startBatchTranscription, getBatchProcessorJobStatus, getTranscriptAccessLink } from './daily';
+import { getRecording, getRecordingAccessLink, startBatchTranscription, getBatchProcessorJobStatus } from './daily';
 
 const POLL_INTERVAL_MINUTES = 10;
 const MAX_PROCESSING_AGE_HOURS = 24;
@@ -114,37 +114,18 @@ async function processRecordingsNeedingTranscripts(): Promise<void> {
         // Check the batch processor status using the job ID
         const status = await getBatchProcessorJobStatus(recording.batchTranscriptJobId);
         
-        if (status?.status === 'finished') {
-          if (status.transcriptId) {
-            // Get the access link for the transcript
-            const transcriptLink = await getTranscriptAccessLink(status.transcriptId);
-            
-            if (transcriptLink) {
-              await db
-                .update(recordings)
-                .set({
-                  transcriptUrl: transcriptLink,
-                  dailyTranscriptId: status.transcriptId,
-                })
-                .where(eq(recordings.id, recording.id));
-              
-              console.log(`✅ Updated recording ${recording.id} with batch transcript URL`);
-            } else {
-              console.log(`⚠️ Transcript ${status.transcriptId} ready but no access link available yet`);
-            }
-          } else if (status.outputUrl) {
-            // The transcript is in S3, store the output path
-            await db
-              .update(recordings)
-              .set({
-                transcriptUrl: status.outputUrl,
-              })
-              .where(eq(recordings.id, recording.id));
-            
-            console.log(`✅ Updated recording ${recording.id} with batch transcript S3 path`);
-          } else {
-            console.log(`⚠️ Job finished but no transcript ID or output URL found for recording ${recording.id}`);
-          }
+        if (status?.status === 'finished' && status.transcriptUrl) {
+          // Job finished and we have the transcript URL
+          await db
+            .update(recordings)
+            .set({
+              transcriptUrl: status.transcriptUrl,
+            })
+            .where(eq(recordings.id, recording.id));
+          
+          console.log(`✅ Updated recording ${recording.id} with batch transcript URL`);
+        } else if (status?.status === 'finished') {
+          console.log(`⚠️ Job finished but no transcript URL retrieved for recording ${recording.id}`);
         } else if (status?.status === 'failed' || status?.status === 'error') {
           console.log(`❌ Batch transcription failed for recording ${recording.id}`);
           // Clear the job ID so it can be retried later if needed
