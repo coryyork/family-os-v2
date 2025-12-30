@@ -307,8 +307,8 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
         console.log(`🎫 Creating frame for ${tokenResponse.userName} (${tokenResponse.userId})`);
         
         // Build the room URL with token as query parameter
-        // Daily prebuilt requires ?t=TOKEN format for authentication
-        const roomUrlWithToken = `${roomUrl}?t=${tokenResponse.token}`;
+        // Daily prebuilt requires ?token=TOKEN format for authentication
+        const roomUrlWithToken = `${roomUrl}?token=${tokenResponse.token}`;
         console.log("🔗 Room URL with token:", roomUrl);
         console.log("🎫 Token length:", tokenResponse.token.length);
         
@@ -331,12 +331,14 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
         });
         
         callObjectRef.current = callObject;
+        console.log("✅ Daily frame created, waiting for load...");
         
-        // Frame is loading - hide our loading overlay so Daily's UI is visible
-        setIsJoining(false);
-        console.log("✅ Daily frame created with prejoin URL");
+        // Listen for events - keep isJoining true until iframe loads
+        callObject.on('loaded', () => {
+          console.log("📦 Daily iframe loaded - hiding loading overlay");
+          setIsJoining(false);
+        });
         
-        // Listen for events
         callObject.on('joining-meeting', () => {
           console.log("🔄 User clicked join - connecting to meeting...");
         });
@@ -351,15 +353,12 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
         
         callObject.on('error', (event) => {
           console.error("❌ Daily error:", event);
+          setIsJoining(false);
           toast({
             title: "Video call error",
             description: "There was an issue with the video call. Please try again.",
             variant: "destructive",
           });
-        });
-        
-        callObject.on('loaded', () => {
-          console.log("📦 Daily iframe loaded");
         });
         
         // Setup recording event listeners
