@@ -291,20 +291,8 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
 
     console.log("Creating new Daily call object for room:", roomUrl);
 
-    // Create Daily call object
-    const callObject = DailyIframe.createFrame(containerRef.current, {
-      iframeStyle: {
-        width: "100%",
-        height: "100%",
-        border: "0",
-      },
-      showLeaveButton: true,
-    });
-
-    callObjectRef.current = callObject;
-
-    // Fetch meeting token with user identity, then join with token
-    const joinWithToken = async () => {
+    // Fetch meeting token first, then create frame with token in URL
+    const initializeWithToken = async () => {
       try {
         setIsJoining(true);
         const response = await apiRequest("POST", `/api/rooms/${roomId}/meeting-token`, {});
@@ -316,41 +304,73 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
           userName: tokenResponse.userName,
         });
         
-        console.log(`🎫 Joining room as ${tokenResponse.userName} (${tokenResponse.userId})`);
+        console.log(`🎫 Creating frame for ${tokenResponse.userName} (${tokenResponse.userId})`);
         
-        // Join with the authenticated token
-        // Note: preAuth() is not supported on createFrame(), only on createCallObject()
-        await callObject.join({ 
+        // Create Daily prebuilt frame with the room URL including token
+        // The prebuilt will handle the join flow automatically
+        const callObject = DailyIframe.createFrame(containerRef.current!, {
+          iframeStyle: {
+            width: "100%",
+            height: "100%",
+            border: "0",
+          },
+          showLeaveButton: true,
           url: roomUrl,
           token: tokenResponse.token,
         });
         
-        console.log("✅ Successfully joined room with authenticated token");
-      } catch (error) {
-        console.error("Failed to get meeting token, falling back to unauthenticated join:", error);
+        callObjectRef.current = callObject;
         
-        // Fallback to unauthenticated join if token fails
+        // Listen for join event
+        callObject.on('joined-meeting', () => {
+          console.log("✅ Successfully joined meeting");
+          setIsJoining(false);
+        });
+        
+        callObject.on('left-meeting', () => {
+          console.log("👋 Left meeting");
+        });
+        
+        callObject.on('error', (event) => {
+          console.error("❌ Daily error:", event);
+          setIsJoining(false);
+        });
+        
+        // Setup recording event listeners
+        setupRecordingListeners(callObject);
+        
+      } catch (error) {
+        console.error("Failed to initialize meeting:", error);
+        setIsJoining(false);
+        
+        // Fallback: create frame without token
         try {
-          await callObject.join({ url: roomUrl });
-          console.log("✅ Joined room without token (fallback)");
-        } catch (joinError) {
-          console.error("Failed to join room:", joinError);
+          const callObject = DailyIframe.createFrame(containerRef.current!, {
+            iframeStyle: {
+              width: "100%",
+              height: "100%",
+              border: "0",
+            },
+            showLeaveButton: true,
+            url: roomUrl,
+          });
+          
+          callObjectRef.current = callObject;
+          setupRecordingListeners(callObject);
+          
+          console.log("✅ Created frame without token (fallback)");
+        } catch (createError) {
+          console.error("Failed to create frame:", createError);
           toast({
-            title: "Failed to join room",
+            title: "Failed to start video call",
             description: "Could not connect to the video call. Please try again.",
             variant: "destructive",
           });
         }
-      } finally {
-        setIsJoining(false);
       }
     };
-
-    joinWithToken();
-
-    // Listen for recording events - add detailed logging
-    console.log("Setting up recording event listeners for room:", roomId);
     
+    // Define recording event handlers
     const handleRecordingStarted = async (event: DailyEventObjectRecordingStarted) => {
       console.log("🎬 Recording started event received:", JSON.stringify(event));
       setIsRecording(true);
@@ -412,45 +432,50 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
         variant: "destructive",
       });
     };
-
-    // Handle left-meeting to stop any in-progress recording
-    const handleLeftMeeting = async () => {
-      console.log("Left meeting - checking for in-progress recording");
-      const recordingId = currentRecordingIdRef.current;
-      if (recordingId) {
-        console.log("Stopping recording on leave:", recordingId);
-        try {
-          await apiRequest("PATCH", `/api/recordings/${recordingId}/stop`, {});
-          currentRecordingIdRef.current = null;
-        } catch (error) {
-          console.error("Failed to stop recording on leave:", error);
+    
+    const setupRecordingListeners = (callObject: DailyCall) => {
+      // Listen for recording events - add detailed logging
+      console.log("Setting up recording event listeners for room:", roomId);
+      
+      callObject.on('recording-started', handleRecordingStarted);
+      callObject.on('recording-stopped', handleRecordingStopped);
+      callObject.on('recording-error', handleRecordingError);
+      
+      // Handle left-meeting to stop any in-progress recording
+      callObject.on('left-meeting', async () => {
+        console.log("Left meeting - checking for in-progress recording");
+        const recordingId = currentRecordingIdRef.current;
+        if (recordingId) {
+          console.log("Stopping recording on leave:", recordingId);
+          try {
+            await apiRequest("PATCH", `/api/recordings/${recordingId}/stop`, {});
+            currentRecordingIdRef.current = null;
+          } catch (error) {
+            console.error("Failed to stop recording on leave:", error);
+          }
         }
-      }
+      });
     };
 
-    callObject.on("recording-started", handleRecordingStarted);
-    callObject.on("recording-stopped", handleRecordingStopped);
-    callObject.on("recording-error", handleRecordingError);
-    callObject.on("left-meeting", handleLeftMeeting);
+    initializeWithToken();
 
     // Cleanup
     return () => {
       console.log("Cleaning up Daily call object");
-      // Stop any in-progress recording before cleanup
-      const recordingId = currentRecordingIdRef.current;
-      if (recordingId) {
-        console.log("Stopping recording on cleanup:", recordingId);
-        apiRequest("PATCH", `/api/recordings/${recordingId}/stop`, {}).catch(err => {
-          console.error("Failed to stop recording on cleanup:", err);
-        });
-        currentRecordingIdRef.current = null;
+      const callObj = callObjectRef.current;
+      if (callObj) {
+        // Stop any in-progress recording before cleanup
+        const recordingId = currentRecordingIdRef.current;
+        if (recordingId) {
+          console.log("Stopping recording on cleanup:", recordingId);
+          apiRequest("PATCH", `/api/recordings/${recordingId}/stop`, {}).catch(err => {
+            console.error("Failed to stop recording on cleanup:", err);
+          });
+          currentRecordingIdRef.current = null;
+        }
+        callObj.destroy();
+        callObjectRef.current = null;
       }
-      callObject.off("recording-started", handleRecordingStarted);
-      callObject.off("recording-stopped", handleRecordingStopped);
-      callObject.off("recording-error", handleRecordingError);
-      callObject.off("left-meeting", handleLeftMeeting);
-      callObject.destroy();
-      callObjectRef.current = null;
     };
   }, [roomUrl, roomId]);
 
