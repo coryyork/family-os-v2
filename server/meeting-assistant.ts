@@ -171,6 +171,19 @@ class MeetingAssistantService {
       })
       .where(eq(liveMeetingSessions.id, sessionId));
 
+    // Clear all pending AI suggestions for this session
+    const deletedSuggestions = await db
+      .delete(liveAISuggestions)
+      .where(and(
+        eq(liveAISuggestions.sessionId, sessionId),
+        eq(liveAISuggestions.status, 'pending')
+      ))
+      .returning();
+    
+    if (deletedSuggestions.length > 0) {
+      console.log(`🧹 Cleared ${deletedSuggestions.length} pending AI suggestions for session ${sessionId}`);
+    }
+
     this.activeSessions.delete(sessionId);
     console.log(`🔚 Ended meeting session: ${sessionId}`);
 

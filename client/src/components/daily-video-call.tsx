@@ -5,7 +5,8 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { Circle, Square, Bot, Loader2, Sparkles, Check, X, ChevronRight, AlertTriangle, Lightbulb, ListTodo, MessageSquare, Mic, Brain, Zap } from "lucide-react";
+import { Circle, Square, Bot, Loader2, Sparkles, Check, X, ChevronRight, AlertTriangle, Lightbulb, ListTodo, MessageSquare, Mic, Brain, Zap, PhoneOff } from "lucide-react";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -190,6 +191,7 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
   const [showAIPanel, setShowAIPanel] = useState(false);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [editedTitles, setEditedTitles] = useState<Record<string, string>>({});
+  const [showEndMeetingDialog, setShowEndMeetingDialog] = useState(false);
   const { toast } = useToast();
   const { zeroPresence } = usePresence();
 
@@ -264,6 +266,35 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/meeting-sessions', sessionId, 'suggestions'] });
+    }
+  });
+
+  const endMeetingMutation = useMutation({
+    mutationFn: async () => {
+      return apiRequest("POST", `/api/rooms/${roomId}/end-session`);
+    },
+    onSuccess: () => {
+      // Clear local suggestions and close the panel
+      queryClient.invalidateQueries({ queryKey: ['/api/meeting-sessions', sessionId, 'suggestions'] });
+      setShowAIPanel(false);
+      setShowEndMeetingDialog(false);
+      
+      // Leave the call
+      if (callObjectRef.current) {
+        callObjectRef.current.leave();
+      }
+      
+      toast({
+        title: "Meeting ended",
+        description: "The meeting has been ended and suggestions have been cleared.",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Failed to end meeting",
+        description: error?.message || "Could not end the meeting. Please try again.",
+        variant: "destructive",
+      });
     }
   });
 
@@ -999,7 +1030,54 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
             {isStoppingRecording ? "Stopping..." : "Stop Recording"}
           </Button>
         )}
+        
+        {/* End Meeting Button */}
+        <Button
+          onClick={() => setShowEndMeetingDialog(true)}
+          disabled={endMeetingMutation.isPending || isJoining}
+          variant="outline"
+          size="sm"
+          data-testid="button-end-meeting"
+          className="bg-white hover:bg-red-50 text-red-600 border-red-300 hover:border-red-400 shadow-lg"
+        >
+          <PhoneOff className="h-4 w-4 mr-2" />
+          End Meeting
+        </Button>
       </div>
+
+      {/* End Meeting Confirmation Dialog */}
+      <AlertDialog open={showEndMeetingDialog} onOpenChange={setShowEndMeetingDialog}>
+        <AlertDialogContent data-testid="dialog-end-meeting">
+          <AlertDialogHeader>
+            <AlertDialogTitle>End this meeting?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will end the meeting for everyone and clear all pending AI suggestions. 
+              Use "Leave" in the video controls if you just want to leave without ending the meeting.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel data-testid="button-cancel-end-meeting">Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => endMeetingMutation.mutate()}
+              disabled={endMeetingMutation.isPending}
+              className="bg-red-600 hover:bg-red-700"
+              data-testid="button-confirm-end-meeting"
+            >
+              {endMeetingMutation.isPending ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Ending...
+                </>
+              ) : (
+                <>
+                  <PhoneOff className="h-4 w-4 mr-2" />
+                  End Meeting
+                </>
+              )}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
