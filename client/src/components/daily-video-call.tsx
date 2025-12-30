@@ -306,10 +306,14 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
         
         console.log(`🎫 Creating frame for ${tokenResponse.userName} (${tokenResponse.userId})`);
         
-        console.log("🔗 Room URL:", roomUrl);
+        // Build the room URL with token as query parameter
+        // Daily prebuilt requires ?t=TOKEN format for authentication
+        const roomUrlWithToken = `${roomUrl}?t=${tokenResponse.token}`;
+        console.log("🔗 Room URL with token:", roomUrl);
         console.log("🎫 Token length:", tokenResponse.token.length);
         
-        // Create Daily prebuilt frame - don't pass URL in options, load it via join()
+        // Create Daily prebuilt frame WITH URL - this shows the prejoin screen automatically
+        // Do NOT call join() - the user will click the join button in Daily's UI
         const callObject = DailyIframe.createFrame(containerRef.current!, {
           iframeStyle: {
             position: "absolute",
@@ -322,19 +326,22 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
           showLeaveButton: true,
           showFullscreenButton: true,
           showLocalVideo: true,
+          url: roomUrlWithToken, // Pass URL here - Daily will show prejoin UI
         });
         
         callObjectRef.current = callObject;
-        console.log("✅ Daily frame created");
         
-        // Listen for events before joining
+        // Frame is loading - hide our loading overlay so Daily's UI is visible
+        setIsJoining(false);
+        console.log("✅ Daily frame created with prejoin URL");
+        
+        // Listen for events
         callObject.on('joining-meeting', () => {
-          console.log("🔄 Joining meeting...");
+          console.log("🔄 User clicked join - connecting to meeting...");
         });
         
         callObject.on('joined-meeting', () => {
           console.log("✅ User joined the meeting");
-          setIsJoining(false);
         });
         
         callObject.on('left-meeting', () => {
@@ -343,7 +350,6 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
         
         callObject.on('error', (event) => {
           console.error("❌ Daily error:", event);
-          setIsJoining(false);
           toast({
             title: "Video call error",
             description: "There was an issue with the video call. Please try again.",
@@ -357,18 +363,6 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
         
         // Setup recording event listeners
         setupRecordingListeners(callObject);
-        
-        // Now join the meeting with token - this loads the prejoin UI
-        console.log("🎫 Calling join() with token...");
-        callObject.join({
-          url: roomUrl,
-          token: tokenResponse.token,
-        }).then(() => {
-          console.log("✅ Join completed - in meeting");
-        }).catch((err: Error) => {
-          console.error("❌ Join failed:", err);
-          setIsJoining(false);
-        });
         
       } catch (error) {
         console.error("Failed to initialize meeting:", error);
