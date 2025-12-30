@@ -3998,6 +3998,38 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Meeting Assistant - Receive live transcript from frontend
+  app.post("/api/meeting-sessions/:sessionId/transcript", requireAuth, async (req, res, next) => {
+    try {
+      const { sessionId } = req.params;
+      const { text, timestamp, userId: speakerId, userName, participantId } = req.body;
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
+
+      if (!text || text.trim().length === 0) {
+        return res.status(400).json({ message: "Transcript text is required" });
+      }
+
+      const accessCheck = await verifySessionAccess(sessionId, userId, userCompanyId);
+      if (!accessCheck.allowed) {
+        return res.status(403).json({ message: accessCheck.message });
+      }
+      
+      // Add transcript to meeting assistant for AI processing
+      await meetingAssistant.addTranscriptSegment(sessionId, {
+        text: text.trim(),
+        userId: speakerId || userId,
+        userName: userName || req.user!.username || "Unknown",
+        timestamp: timestamp || Date.now(),
+        confidence: 0.9,
+      });
+      
+      res.json({ success: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Meeting Assistant - Get transcript segments for a session
   app.get("/api/meeting-sessions/:sessionId/transcript", requireAuth, async (req, res, next) => {
     try {

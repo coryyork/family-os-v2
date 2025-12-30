@@ -180,6 +180,7 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
   const callObjectRef = useRef<DailyCall | null>(null);
   const currentRecordingIdRef = useRef<string | null>(null);
   const sessionIdRef = useRef<string | null>(null);
+  const userIdentityRef = useRef<{ id: string; userName: string } | null>(null);
   const [isRecording, setIsRecording] = useState(false);
   const [isStartingRecording, setIsStartingRecording] = useState(false);
   const [isStoppingRecording, setIsStoppingRecording] = useState(false);
@@ -305,6 +306,10 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
           userId: tokenResponse.userId,
           userName: tokenResponse.userName,
         });
+        userIdentityRef.current = {
+          id: tokenResponse.userId,
+          userName: tokenResponse.userName,
+        };
         
         console.log(`🎫 Creating frame for ${tokenResponse.userName} (${tokenResponse.userId})`);
         
@@ -514,6 +519,55 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
       });
     };
     
+    // Handler for live transcription messages from Daily.co
+    const handleTranscriptionMessage = async (event: any) => {
+      const currentSessionId = sessionIdRef.current;
+      if (!currentSessionId) {
+        return; // No active session
+      }
+      
+      // Daily.co transcription-message event contains the transcript text
+      const { text, timestamp, rawResponse, participantId, is_final } = event;
+      
+      // Only process final transcripts (not interim)
+      if (!is_final && !text) {
+        return;
+      }
+      
+      const transcriptText = text || rawResponse?.text;
+      if (!transcriptText || transcriptText.trim().length === 0) {
+        return;
+      }
+      
+      console.log("📝 Received transcript:", transcriptText.substring(0, 50) + "...");
+      
+      try {
+        // Send transcript to backend for AI processing
+        await apiRequest("POST", `/api/meeting-sessions/${currentSessionId}/transcript`, {
+          text: transcriptText,
+          timestamp: timestamp || Date.now(),
+          userId: userIdentityRef.current?.id,
+          userName: userIdentityRef.current?.userName || "Unknown",
+          participantId: participantId,
+        });
+      } catch (error) {
+        console.error("❌ Failed to send transcript to backend:", error);
+      }
+    };
+    
+    // Handler for app-message which may contain transcription data
+    const handleAppMessage = async (event: any) => {
+      // Some transcription providers send data via app-message
+      if (event.data?.type === 'transcription' || event.data?.text) {
+        await handleTranscriptionMessage({
+          text: event.data.text || event.data.transcript,
+          timestamp: event.data.timestamp || Date.now(),
+          participantId: event.fromId,
+          is_final: event.data.is_final ?? true,
+        });
+      }
+    };
+    
     const setupRecordingListeners = (callObject: DailyCall) => {
       // Listen for recording events - add detailed logging
       console.log("Setting up recording event listeners for room:", roomId);
@@ -521,6 +575,21 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
       callObject.on('recording-started', handleRecordingStarted);
       callObject.on('recording-stopped', handleRecordingStopped);
       callObject.on('recording-error', handleRecordingError);
+      
+      // Listen for transcription events
+      callObject.on('transcription-message', handleTranscriptionMessage);
+      callObject.on('transcription-started', (event: any) => {
+        console.log("📝 Transcription started:", event);
+      });
+      callObject.on('transcription-stopped', (event: any) => {
+        console.log("📝 Transcription stopped:", event);
+      });
+      callObject.on('transcription-error', (event: any) => {
+        console.error("❌ Transcription error:", event);
+      });
+      
+      // Also listen for app-message in case transcription comes that way
+      callObject.on('app-message', handleAppMessage);
       
       // Handle left-meeting to stop any in-progress recording
       callObject.on('left-meeting', async () => {
