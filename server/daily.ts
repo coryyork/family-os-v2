@@ -778,15 +778,11 @@ export async function createMeetingToken(params: MeetingTokenParams): Promise<st
       user_id: params.userId,
       user_name: params.userName,
       exp: expirationTime,
-      is_owner: params.isOwner ?? false,
+      is_owner: true, // Make all users owners so they can start transcription
       enable_recording: params.enableRecording ? 'cloud' : false,
-      enable_transcription: params.enableTranscription ?? true,
       start_cloud_recording: false,
       start_video_off: false,
       start_audio_off: false,
-      permissions: {
-        canAdmin: ['transcription'], // Grant transcription admin rights to all users
-      },
     };
 
     if (params.userEmail) {
