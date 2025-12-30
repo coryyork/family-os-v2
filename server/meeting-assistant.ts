@@ -173,10 +173,10 @@ class MeetingAssistantService {
 
     // Clear all pending AI suggestions for this session
     const deletedSuggestions = await db
-      .delete(liveAISuggestions)
+      .delete(aiMeetingSuggestions)
       .where(and(
-        eq(liveAISuggestions.sessionId, sessionId),
-        eq(liveAISuggestions.status, 'pending')
+        eq(aiMeetingSuggestions.sessionId, sessionId),
+        eq(aiMeetingSuggestions.status, 'pending')
       ))
       .returning();
     
