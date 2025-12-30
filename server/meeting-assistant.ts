@@ -245,6 +245,17 @@ class MeetingAssistantService {
     }
 
     if (message.isFinal) {
+      // Convert timestamp to numeric seconds - handle both Date strings and milliseconds
+      let startTimeSeconds: number;
+      if (typeof message.timestamp === 'string') {
+        startTimeSeconds = new Date(message.timestamp).getTime() / 1000;
+      } else if (typeof message.timestamp === 'number') {
+        // If it's in milliseconds (> year 2000 in ms), convert to seconds
+        startTimeSeconds = message.timestamp > 1000000000000 ? message.timestamp / 1000 : message.timestamp;
+      } else {
+        startTimeSeconds = Date.now() / 1000;
+      }
+
       const [segment] = await db
         .insert(liveTranscriptSegments)
         .values({
@@ -252,7 +263,7 @@ class MeetingAssistantService {
           speakerId: message.userId || null,
           speakerName: message.userName,
           text: message.text,
-          startTime: message.timestamp,
+          startTime: startTimeSeconds,
           confidence: message.confidence || null,
           processedByAi: false,
         })
