@@ -306,7 +306,11 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
         
         console.log(`🎫 Creating frame for ${tokenResponse.userName} (${tokenResponse.userId})`);
         
-        // Create Daily prebuilt frame
+        // Build the room URL with token as query parameter for prebuilt
+        const roomUrlWithToken = `${roomUrl}?t=${tokenResponse.token}`;
+        console.log("🔗 Room URL with token:", roomUrl.substring(0, 50) + "...");
+        
+        // Create Daily prebuilt frame with URL - this auto-loads the prejoin screen
         const callObject = DailyIframe.createFrame(containerRef.current!, {
           iframeStyle: {
             width: "100%",
@@ -314,14 +318,18 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
             border: "0",
           },
           showLeaveButton: true,
+          url: roomUrlWithToken,
         });
         
         callObjectRef.current = callObject;
         
+        // Frame created - hide loading overlay so user can see Daily's prejoin UI
+        setIsJoining(false);
+        console.log("✅ Daily frame created with prejoin screen");
+        
         // Listen for join event
         callObject.on('joined-meeting', () => {
-          console.log("✅ Successfully joined meeting");
-          setIsJoining(false);
+          console.log("✅ User joined the meeting");
         });
         
         callObject.on('left-meeting', () => {
@@ -330,7 +338,6 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
         
         callObject.on('error', (event) => {
           console.error("❌ Daily error:", event);
-          setIsJoining(false);
           toast({
             title: "Video call error",
             description: "There was an issue with the video call. Please try again.",
@@ -340,15 +347,6 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
         
         // Setup recording event listeners
         setupRecordingListeners(callObject);
-        
-        // Join the room with token - this triggers the prejoin screen
-        console.log("🎫 Joining room with token...");
-        await callObject.join({
-          url: roomUrl,
-          token: tokenResponse.token,
-        });
-        
-        console.log("✅ Join call completed - user is in the room");
         
       } catch (error) {
         console.error("Failed to initialize meeting:", error);
