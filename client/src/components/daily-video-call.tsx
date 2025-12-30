@@ -306,8 +306,7 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
         
         console.log(`🎫 Creating frame for ${tokenResponse.userName} (${tokenResponse.userId})`);
         
-        // Create Daily prebuilt frame with the room URL including token
-        // The prebuilt will handle the join flow automatically
+        // Create Daily prebuilt frame
         const callObject = DailyIframe.createFrame(containerRef.current!, {
           iframeStyle: {
             width: "100%",
@@ -315,19 +314,14 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
             border: "0",
           },
           showLeaveButton: true,
-          url: roomUrl,
-          token: tokenResponse.token,
         });
         
         callObjectRef.current = callObject;
         
-        // Frame is ready - hide loading overlay so user can interact with Daily's prejoin screen
-        setIsJoining(false);
-        console.log("✅ Daily frame created - user can now join via prejoin screen");
-        
         // Listen for join event
         callObject.on('joined-meeting', () => {
           console.log("✅ Successfully joined meeting");
+          setIsJoining(false);
         });
         
         callObject.on('left-meeting', () => {
@@ -337,10 +331,24 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
         callObject.on('error', (event) => {
           console.error("❌ Daily error:", event);
           setIsJoining(false);
+          toast({
+            title: "Video call error",
+            description: "There was an issue with the video call. Please try again.",
+            variant: "destructive",
+          });
         });
         
         // Setup recording event listeners
         setupRecordingListeners(callObject);
+        
+        // Join the room with token - this triggers the prejoin screen
+        console.log("🎫 Joining room with token...");
+        await callObject.join({
+          url: roomUrl,
+          token: tokenResponse.token,
+        });
+        
+        console.log("✅ Join call completed - user is in the room");
         
       } catch (error) {
         console.error("Failed to initialize meeting:", error);
