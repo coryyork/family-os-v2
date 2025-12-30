@@ -189,6 +189,7 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
   const [userIdentity, setUserIdentity] = useState<{ userId: string; userName: string } | null>(null);
   const [showAIPanel, setShowAIPanel] = useState(false);
   const [sessionId, setSessionId] = useState<string | null>(null);
+  const [editedTitles, setEditedTitles] = useState<Record<string, string>>({});
   const { toast } = useToast();
   const { zeroPresence } = usePresence();
 
@@ -229,15 +230,23 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
   });
 
   const acceptSuggestionMutation = useMutation({
-    mutationFn: async ({ suggestionId }: { suggestionId: string }) => {
-      return apiRequest("POST", `/api/meeting-suggestions/${suggestionId}/accept`, {});
+    mutationFn: async ({ suggestionId, modifiedTitle }: { suggestionId: string; modifiedTitle?: string }) => {
+      return apiRequest("POST", `/api/meeting-suggestions/${suggestionId}/accept`, { 
+        modifiedTitle: modifiedTitle || undefined 
+      });
     },
-    onSuccess: (data: any) => {
+    onSuccess: (data: any, variables) => {
       queryClient.invalidateQueries({ queryKey: ['/api/meeting-sessions', sessionId, 'suggestions'] });
+      // Clear the edited title after success
+      setEditedTitles(prev => {
+        const updated = { ...prev };
+        delete updated[variables.suggestionId];
+        return updated;
+      });
       const itemType = data?.type === 'todo' ? 'to-do' : data?.type === 'issue' ? 'issue' : 'item';
       toast({
         title: `${itemType.charAt(0).toUpperCase() + itemType.slice(1)} created`,
-        description: "Added to your team list",
+        description: "Added to your personal space",
       });
     },
     onError: (error: Error) => {
@@ -837,7 +846,17 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
                                     </Badge>
                                   )}
                                 </div>
-                                <p className="font-medium text-sm mt-1">{suggestion.title}</p>
+                                {suggestion.status === 'pending' ? (
+                                  <input
+                                    type="text"
+                                    value={editedTitles[suggestion.id] ?? suggestion.title}
+                                    onChange={(e) => setEditedTitles(prev => ({ ...prev, [suggestion.id]: e.target.value }))}
+                                    className="font-medium text-sm mt-1 w-full bg-transparent border-b border-dashed border-muted-foreground/30 focus:border-primary focus:outline-none py-0.5"
+                                    data-testid={`input-suggestion-title-${suggestion.id}`}
+                                  />
+                                ) : (
+                                  <p className="font-medium text-sm mt-1">{suggestion.title}</p>
+                                )}
                                 {suggestion.description && (
                                   <p className="text-xs text-muted-foreground mt-1 line-clamp-2">
                                     {suggestion.description}
@@ -867,7 +886,10 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
                                   variant="default"
                                   size="sm"
                                   className="h-7 text-xs"
-                                  onClick={() => acceptSuggestionMutation.mutate({ suggestionId: suggestion.id })}
+                                  onClick={() => acceptSuggestionMutation.mutate({ 
+                                    suggestionId: suggestion.id,
+                                    modifiedTitle: editedTitles[suggestion.id] || undefined
+                                  })}
                                   disabled={acceptSuggestionMutation.isPending || rejectSuggestionMutation.isPending}
                                   data-testid={`button-accept-suggestion-${suggestion.id}`}
                                 >

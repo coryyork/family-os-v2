@@ -3802,6 +3802,7 @@ export function registerRoutes(app: Express): Server {
       const userId = req.user!.id;
       const userCompanyId = req.user!.companyId;
 
+      // Use leftJoin for teams since personal rooms don't have a teamId
       const suggestionWithContext = await db
         .select({
           suggestion: aiMeetingSuggestions,
@@ -3812,12 +3813,12 @@ export function registerRoutes(app: Express): Server {
         .from(aiMeetingSuggestions)
         .innerJoin(liveMeetingSessions, eq(aiMeetingSuggestions.sessionId, liveMeetingSessions.id))
         .innerJoin(rooms, eq(liveMeetingSessions.roomId, rooms.id))
-        .innerJoin(teams, eq(rooms.teamId, teams.id))
+        .leftJoin(teams, eq(rooms.teamId, teams.id))
         .where(eq(aiMeetingSuggestions.id, suggestionId))
         .limit(1);
 
       if (suggestionWithContext.length === 0) {
-        return res.status(404).json({ message: "Suggestion not found or missing required associations" });
+        return res.status(404).json({ message: "Suggestion not found" });
       }
 
       const { suggestion, session, room, team } = suggestionWithContext[0];
@@ -3831,21 +3832,53 @@ export function registerRoutes(app: Express): Server {
         return res.status(403).json({ message: "Security validation failed" });
       }
 
-      if (team.companyId !== userCompanyId) {
-        return res.status(403).json({ message: "Access denied - team belongs to different organization" });
-      }
-
       const accessCheck = await verifySessionAccess(session.id, userId, userCompanyId);
       if (!accessCheck.allowed) {
         return res.status(403).json({ message: accessCheck.message });
       }
 
-      const hasTeamAccess = await checkUserAccessToTeam(userId, team.id, userCompanyId);
-      if (!hasTeamAccess) {
-        return res.status(403).json({ message: "You don't have access to this team" });
+      // For personal rooms (no team), use user's first team or create item without team
+      let teamId: string | null = null;
+      
+      if (team) {
+        // Room has a team - verify access
+        if (team.companyId !== userCompanyId) {
+          return res.status(403).json({ message: "Access denied - team belongs to different organization" });
+        }
+        const hasTeamAccess = await checkUserAccessToTeam(userId, team.id, userCompanyId);
+        if (!hasTeamAccess) {
+          return res.status(403).json({ message: "You don't have access to this team" });
+        }
+        teamId = team.id;
+      } else {
+        // Personal room - verify user owns this room before using their personal space
+        if (room.isPersonal) {
+          if (room.createdBy !== userId) {
+            // User is a guest in someone else's personal room - don't allow adding to their space
+            return res.status(403).json({ message: "Only the room owner can add items from personal rooms" });
+          }
+          
+          // Owner is using their own personal room - find their personal team space
+          const [personalTeam] = await db
+            .select({ id: teams.id })
+            .from(teams)
+            .where(and(
+              eq(teams.companyId, userCompanyId),
+              eq(teams.isPersonalSpace, true),
+              eq(teams.createdBy, userId)
+            ))
+            .limit(1);
+          
+          if (personalTeam) {
+            teamId = personalTeam.id;
+          } else {
+            return res.status(400).json({ message: "Personal team space not found" });
+          }
+        } else {
+          // Non-personal room without a team - shouldn't happen but handle gracefully
+          return res.status(400).json({ message: "Room is not associated with a team" });
+        }
       }
-
-      const teamId = team.id;
       const title = modifiedTitle || suggestion.title;
       const description = modifiedDescription !== undefined ? modifiedDescription : suggestion.description;
 
