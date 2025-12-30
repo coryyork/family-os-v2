@@ -179,6 +179,7 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
   const containerRef = useRef<HTMLDivElement>(null);
   const callObjectRef = useRef<DailyCall | null>(null);
   const currentRecordingIdRef = useRef<string | null>(null);
+  const sessionIdRef = useRef<string | null>(null);
   const [isRecording, setIsRecording] = useState(false);
   const [isStartingRecording, setIsStartingRecording] = useState(false);
   const [isStoppingRecording, setIsStoppingRecording] = useState(false);
@@ -199,6 +200,7 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
   useEffect(() => {
     if (session?.id) {
       setSessionId(session.id);
+      sessionIdRef.current = session.id;
     }
   }, [session?.id]);
 
@@ -338,13 +340,37 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
           console.log("🔄 User clicked join - connecting to meeting...");
         });
         
-        callObject.on('joined-meeting', () => {
+        callObject.on('joined-meeting', async () => {
           console.log("✅ User joined the meeting");
           setIsJoining(false);
+          
+          // Start/join a live meeting session for Zero AI
+          try {
+            console.log("🎬 Starting live meeting session for room:", roomId);
+            const response = await apiRequest("POST", `/api/rooms/${roomId}/start-session`, {});
+            const sessionData = await response.json();
+            console.log("✅ Meeting session started:", sessionData.sessionId);
+            setSessionId(sessionData.sessionId);
+            sessionIdRef.current = sessionData.sessionId;
+            
+            // Force immediate refetch to get full session data with AI state
+            await queryClient.refetchQueries({ queryKey: ['/api/rooms', roomId, 'meeting-session'] });
+          } catch (err) {
+            console.error("❌ Failed to start meeting session:", err);
+          }
         });
         
-        callObject.on('left-meeting', () => {
+        callObject.on('left-meeting', async () => {
           console.log("👋 Left meeting");
+          
+          // Note: We don't end the session here because other participants may still be in the meeting.
+          // The session stays active until explicitly ended (e.g., when recording stops or last participant leaves).
+          // Just clear local session reference for this client.
+          setSessionId(null);
+          sessionIdRef.current = null;
+          
+          // Invalidate meeting session query for this client
+          queryClient.invalidateQueries({ queryKey: ['/api/rooms', roomId, 'meeting-session'] });
         });
         
         callObject.on('error', (event) => {
@@ -428,9 +454,23 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
         setCurrentRecordingId(recordingData.id);
         onRecordingStateChange?.(true, recordingData.id);
         
+        // Auto-enable Zero AI when recording starts (if we have a session)
+        const currentSessionId = sessionIdRef.current;
+        if (currentSessionId) {
+          console.log("🤖 Auto-enabling Zero AI for active recording...");
+          try {
+            await apiRequest("POST", `/api/meeting-sessions/${currentSessionId}/ai-assistant`, { enabled: true });
+            // Force immediate refetch to update UI with AI enabled state
+            await queryClient.refetchQueries({ queryKey: ['/api/rooms', roomId, 'meeting-session'] });
+            console.log("✅ Zero AI auto-enabled");
+          } catch (aiErr) {
+            console.error("❌ Failed to auto-enable Zero AI:", aiErr);
+          }
+        }
+        
         toast({
           title: "Recording started",
-          description: "The meeting is now being recorded.",
+          description: "The meeting is now being recorded. Zero AI is listening.",
         });
       } catch (error) {
         console.error("Failed to create recording record:", error);

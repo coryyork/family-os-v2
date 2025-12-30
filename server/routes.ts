@@ -3528,6 +3528,100 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Meeting Assistant - Start a live meeting session when user joins
+  app.post("/api/rooms/:id/start-session", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const userId = req.user!.id;
+      
+      // Get the room
+      const [room] = await db
+        .select()
+        .from(rooms)
+        .where(eq(rooms.id, id))
+        .limit(1);
+      
+      if (!room) {
+        return res.status(404).json({ message: "Room not found" });
+      }
+
+      // Verify access - must be room creator or team member
+      if (room.isPersonal) {
+        if (room.createdBy !== userId) {
+          return res.status(403).json({ message: "Access denied to this personal room" });
+        }
+      } else {
+        const userTeams = await storage.getUserTeams(userId);
+        const hasAccess = userTeams.some(team => team.id === room.teamId);
+        if (!hasAccess && room.createdBy !== userId) {
+          return res.status(403).json({ message: "Access denied - you must be a team member" });
+        }
+      }
+      
+      // Start or get existing session
+      const sessionId = await meetingAssistant.startSession(room.dailyRoomName);
+      const session = await meetingAssistant.getSessionByRoomName(room.dailyRoomName);
+      
+      // Add this user as a participant
+      const user = await storage.getUser(userId);
+      if (user) {
+        await meetingAssistant.addParticipant({
+          sessionId,
+          participantId: `user-${userId}`,
+          userId,
+          userName: `${user.firstName} ${user.lastName}`.trim() || user.email,
+        });
+      }
+      
+      console.log(`🎬 Started/joined meeting session ${sessionId} for room ${room.dailyRoomName} by user ${userId}`);
+      
+      res.json({ sessionId, session });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Meeting Assistant - End a live meeting session when user leaves
+  app.post("/api/rooms/:id/end-session", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const userId = req.user!.id;
+      
+      // Get the room
+      const [room] = await db
+        .select()
+        .from(rooms)
+        .where(eq(rooms.id, id))
+        .limit(1);
+      
+      if (!room) {
+        return res.status(404).json({ message: "Room not found" });
+      }
+
+      // Verify access - must be room creator or team member
+      if (room.isPersonal) {
+        if (room.createdBy !== userId) {
+          return res.status(403).json({ message: "Access denied to this personal room" });
+        }
+      } else {
+        const userTeams = await storage.getUserTeams(userId);
+        const hasAccess = userTeams.some(team => team.id === room.teamId);
+        if (!hasAccess && room.createdBy !== userId) {
+          return res.status(403).json({ message: "Access denied - you must be a team member" });
+        }
+      }
+      
+      // End the session (generates summary if there was transcript data)
+      await meetingAssistant.endSession(room.dailyRoomName, true);
+      
+      console.log(`🔚 Ended meeting session for room ${room.dailyRoomName} by user ${userId}`);
+      
+      res.json({ success: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Helper to verify meeting session access with tenant isolation
   async function verifySessionAccess(sessionId: string, userId: string, userCompanyId: string): Promise<{ allowed: boolean; message?: string }> {
     if (!userCompanyId) {
