@@ -579,13 +579,19 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
       // Listen for transcription events
       callObject.on('transcription-message', handleTranscriptionMessage);
       callObject.on('transcription-started', (event: any) => {
-        console.log("📝 Transcription started:", event);
+        console.log("📝 Live transcription started - Zero AI will now process speech:", event);
+        toast({
+          title: "Live transcription active",
+          description: "Zero AI is now listening to the conversation.",
+        });
       });
       callObject.on('transcription-stopped', (event: any) => {
         console.log("📝 Transcription stopped:", event);
       });
       callObject.on('transcription-error', (event: any) => {
         console.error("❌ Transcription error:", event);
+        // Transcription may not be enabled on Daily.co domain
+        console.warn("⚠️ Live transcription requires enabling in Daily.co dashboard. Zero AI will use batch transcription instead.");
       });
       
       // Also listen for app-message in case transcription comes that way
