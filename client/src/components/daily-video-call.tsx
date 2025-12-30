@@ -322,6 +322,7 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
             width: "100%",
             height: "100%",
             border: "0",
+            zIndex: "1", // Ensure iframe is visible but below our UI overlays
           },
           showLeaveButton: true,
           showFullscreenButton: true,
@@ -559,8 +560,8 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
   };
 
   return (
-    <div className="relative w-full h-full">
-      <div ref={containerRef} className="w-full h-full relative" data-testid="daily-video-container" />
+    <div className="relative w-full h-full bg-gray-900">
+      <div ref={containerRef} className="absolute inset-0" data-testid="daily-video-container" />
       
       {/* Loading overlay when joining */}
       {isJoining && (
