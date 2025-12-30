@@ -272,6 +272,25 @@ class MeetingAssistantService {
     }
   }
 
+  async addTranscriptSegment(sessionId: string, segment: {
+    text: string;
+    userId?: string;
+    userName: string;
+    timestamp: number;
+    confidence?: number;
+  }): Promise<void> {
+    console.log(`📝 [ZERO] Received live transcript for session ${sessionId}: "${segment.text.substring(0, 60)}..."`);
+    
+    await this.processTranscriptMessage(sessionId, {
+      text: segment.text,
+      userId: segment.userId,
+      userName: segment.userName,
+      timestamp: segment.timestamp,
+      confidence: segment.confidence,
+      isFinal: true,
+    });
+  }
+
   async enableAIAssistant(sessionId: string, enable: boolean): Promise<void> {
     const sessionData = this.activeSessions.get(sessionId);
     if (sessionData) {
