@@ -778,7 +778,7 @@ export async function createMeetingToken(params: MeetingTokenParams): Promise<st
       user_id: params.userId,
       user_name: params.userName,
       exp: expirationTime,
-      is_owner: params.isOwner ?? false,
+      is_owner: params.isOwner ?? true, // Make all users owners for full meeting control
       enable_recording: params.enableRecording ? 'cloud' : false,
       start_cloud_recording: false,
       start_video_off: false,
