@@ -303,7 +303,7 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
 
     callObjectRef.current = callObject;
 
-    // Fetch meeting token with user identity, then pre-authorize and join
+    // Fetch meeting token with user identity, then join with token
     const joinWithToken = async () => {
       try {
         setIsJoining(true);
@@ -318,12 +318,8 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
         
         console.log(`🎫 Joining room as ${tokenResponse.userName} (${tokenResponse.userId})`);
         
-        // Pre-authorize the token first, then join
-        // This ensures the prebuilt UI has the token before showing the prejoin screen
-        await callObject.preAuth({ url: roomUrl, token: tokenResponse.token });
-        console.log("✅ Pre-authorized with token");
-        
-        // Now join with the same token - this will show the prejoin screen with our identity
+        // Join with the authenticated token
+        // Note: preAuth() is not supported on createFrame(), only on createCallObject()
         await callObject.join({ 
           url: roomUrl,
           token: tokenResponse.token,
