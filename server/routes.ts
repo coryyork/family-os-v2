@@ -3139,6 +3139,60 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Update personal room settings (target team for storing items)
+  app.patch("/api/rooms/personal", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const { teamId } = req.body;
+      
+      // Find user's personal room
+      const [personalRoom] = await db
+        .select()
+        .from(rooms)
+        .where(
+          and(
+            eq(rooms.createdBy, userId),
+            eq(rooms.isPersonal, true),
+            eq(rooms.isActive, true)
+          )
+        )
+        .limit(1);
+      
+      if (!personalRoom) {
+        return res.status(404).json({ message: "Personal room not found" });
+      }
+      
+      // If teamId is provided, verify user has access to that team
+      if (teamId) {
+        const [teamMembership] = await db
+          .select()
+          .from(teamMembers)
+          .where(
+            and(
+              eq(teamMembers.teamId, teamId),
+              eq(teamMembers.userId, userId)
+            )
+          )
+          .limit(1);
+        
+        if (!teamMembership) {
+          return res.status(403).json({ message: "You don't have access to this team" });
+        }
+      }
+      
+      // Update the room's teamId
+      const [updatedRoom] = await db
+        .update(rooms)
+        .set({ teamId: teamId || null })
+        .where(eq(rooms.id, personalRoom.id))
+        .returning();
+      
+      res.json(updatedRoom);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Recreate personal room (delete old one and create new one with updated settings)
   app.post("/api/rooms/personal/recreate", requireAuth, async (req, res, next) => {
     try {
@@ -3858,21 +3912,55 @@ export function registerRoutes(app: Express): Server {
             return res.status(403).json({ message: "Only the room owner can add items from personal rooms" });
           }
           
-          // Owner is using their own personal room - find their personal team space
-          const [personalTeam] = await db
-            .select({ id: teams.id })
-            .from(teams)
-            .where(and(
-              eq(teams.companyId, userCompanyId),
-              eq(teams.isPersonalSpace, true),
-              eq(teams.createdBy, userId)
-            ))
-            .limit(1);
-          
-          if (personalTeam) {
-            teamId = personalTeam.id;
+          // Check if room has a configured target team
+          if (room.teamId) {
+            // Verify user still has access to this team
+            const [teamMembership] = await db
+              .select()
+              .from(teamMembers)
+              .where(and(
+                eq(teamMembers.teamId, room.teamId),
+                eq(teamMembers.userId, userId)
+              ))
+              .limit(1);
+            
+            if (teamMembership) {
+              teamId = room.teamId;
+            } else {
+              // User lost access to the configured team, fall back to personal space
+              const [personalTeam] = await db
+                .select({ id: teams.id })
+                .from(teams)
+                .where(and(
+                  eq(teams.companyId, userCompanyId),
+                  eq(teams.isPersonalSpace, true),
+                  eq(teams.createdBy, userId)
+                ))
+                .limit(1);
+              
+              if (personalTeam) {
+                teamId = personalTeam.id;
+              } else {
+                return res.status(400).json({ message: "No team found to assign this item to" });
+              }
+            }
           } else {
-            return res.status(400).json({ message: "Personal team space not found" });
+            // No target team configured - use personal team space
+            const [personalTeam] = await db
+              .select({ id: teams.id })
+              .from(teams)
+              .where(and(
+                eq(teams.companyId, userCompanyId),
+                eq(teams.isPersonalSpace, true),
+                eq(teams.createdBy, userId)
+              ))
+              .limit(1);
+            
+            if (personalTeam) {
+              teamId = personalTeam.id;
+            } else {
+              return res.status(400).json({ message: "Personal team space not found" });
+            }
           }
         } else {
           // Non-personal room without a team - shouldn't happen but handle gracefully

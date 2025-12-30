@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AspectRatio } from "@/components/ui/aspect-ratio";
-import { Video, Plus, Trash2, X, Copy, ExternalLink, Circle, Square } from "lucide-react";
+import { Video, Plus, Trash2, X, Copy, ExternalLink, Circle, Square, Users } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { apiRequest } from "@/lib/queryClient";
 import { useForm } from "react-hook-form";
@@ -189,6 +189,27 @@ function RoomsPageContent() {
       toast({
         title: "Failed to recreate room",
         description: error?.message || "Could not recreate your personal room.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Update personal room team mutation
+  const updatePersonalRoomTeamMutation = useMutation({
+    mutationFn: async (teamId: string | null) => {
+      return apiRequest("PATCH", "/api/rooms/personal", { teamId });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/rooms/personal"] });
+      toast({
+        title: "Settings updated",
+        description: "Your personal room's target team has been updated.",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Failed to update settings",
+        description: error?.message || "Could not update personal room settings.",
         variant: "destructive",
       });
     },
@@ -375,7 +396,47 @@ function RoomsPageContent() {
                 </div>
               </CardHeader>
               <CardContent>
-                <div className="flex flex-col gap-3">
+                <div className="flex flex-col gap-4">
+                  {/* Target Team Selector */}
+                  <div className="p-3 rounded-lg bg-background/50 border">
+                    <div className="flex items-center gap-2 mb-2">
+                      <Users className="h-4 w-4 text-muted-foreground" />
+                      <Label className="text-sm font-medium">Store items in team:</Label>
+                    </div>
+                    <Select
+                      value={personalRoom.teamId || "personal"}
+                      onValueChange={(value) => {
+                        const teamId = value === "personal" ? null : value;
+                        updatePersonalRoomTeamMutation.mutate(teamId);
+                      }}
+                      disabled={updatePersonalRoomTeamMutation.isPending}
+                    >
+                      <SelectTrigger 
+                        className="w-full" 
+                        data-testid="select-personal-room-team"
+                      >
+                        <SelectValue placeholder="Select a team" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="personal" data-testid="select-item-personal-space">
+                          My Personal Space
+                        </SelectItem>
+                        {teams.map((team) => (
+                          <SelectItem 
+                            key={team.id} 
+                            value={team.id}
+                            data-testid={`select-item-team-${team.id}`}
+                          >
+                            {team.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <p className="text-xs text-muted-foreground mt-2">
+                      Zero AI suggestions will be added to this team's todos and issues
+                    </p>
+                  </div>
+                  
                   <div className="flex flex-col sm:flex-row gap-3">
                     <Button
                       onClick={() => handleJoinRoom(personalRoom)}
