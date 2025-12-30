@@ -321,10 +321,13 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
         
         callObjectRef.current = callObject;
         
+        // Frame is ready - hide loading overlay so user can interact with Daily's prejoin screen
+        setIsJoining(false);
+        console.log("✅ Daily frame created - user can now join via prejoin screen");
+        
         // Listen for join event
         callObject.on('joined-meeting', () => {
           console.log("✅ Successfully joined meeting");
-          setIsJoining(false);
         });
         
         callObject.on('left-meeting', () => {
