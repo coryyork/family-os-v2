@@ -817,19 +817,20 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
                 {session?.aiAssistantEnabled ? (
                   <ScrollArea className="h-full">
                     <div className="space-y-2">
-                      {suggestions.length === 0 ? (
+                      {suggestions.filter(s => s.status !== 'rejected').length === 0 ? (
                         <div className="text-center py-8 text-muted-foreground text-sm">
                           <Sparkles className="h-8 w-8 mx-auto mb-2 opacity-50" />
                           <p>Zero is listening...</p>
                           <p className="text-xs mt-1">Suggestions will appear here</p>
                         </div>
                       ) : (
-                        suggestions.map((suggestion) => (
+                        suggestions.filter(s => s.status !== 'rejected').map((suggestion) => (
                           <motion.div
                             key={suggestion.id}
                             initial={{ opacity: 0, y: 20 }}
                             animate={{ opacity: 1, y: 0 }}
-                            className={`p-3 rounded-lg border ${suggestion.status === 'pending' ? 'bg-muted/50' : 'opacity-60'}`}
+                            exit={{ opacity: 0, x: -100 }}
+                            className={`p-3 rounded-lg border ${suggestion.status === 'pending' ? 'bg-muted/50' : 'bg-green-50 dark:bg-green-950/30 border-green-200 dark:border-green-800'}`}
                           >
                             <div className="flex items-start gap-2">
                               <div className={`p-1.5 rounded ${getSuggestionColor(suggestion.type)} text-white`}>
@@ -902,10 +903,10 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
                                 </Button>
                               </div>
                             )}
-                            {suggestion.status !== 'pending' && (
+                            {suggestion.status === 'accepted' && (
                               <div className="flex justify-end mt-2">
-                                <Badge variant={suggestion.status === 'accepted' ? 'default' : 'secondary'} className="text-xs">
-                                  {suggestion.status === 'accepted' ? 'Added' : 'Dismissed'}
+                                <Badge variant="default" className="text-xs bg-green-600">
+                                  Added
                                 </Badge>
                               </div>
                             )}
