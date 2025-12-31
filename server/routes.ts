@@ -3969,6 +3969,17 @@ export function registerRoutes(app: Express): Server {
       }
       const title = modifiedTitle || suggestion.title;
       const description = modifiedDescription !== undefined ? modifiedDescription : suggestion.description;
+      
+      // Map AI priority strings to database enum values
+      const mapPriorityToEnum = (aiPriority: string | null | undefined): "1" | "2" | "3" | "4" | "5" => {
+        if (!aiPriority) return "3"; // Default to medium
+        const lower = aiPriority.toLowerCase();
+        if (lower === 'high' || lower === 'urgent' || lower === '1' || lower === '2') return "2";
+        if (lower === 'low' || lower === '4' || lower === '5') return "4";
+        return "3"; // medium
+      };
+      
+      const priority = mapPriorityToEnum(suggestion.priority);
 
       let result: { type: string; item: any } | null = null;
 
@@ -3995,7 +4006,7 @@ export function registerRoutes(app: Express): Server {
               createdBy: userId,
               assigneeId: assigneeId || null,
               status: 'pending',
-              priority: suggestion.priority || 'medium',
+              priority,
             })
             .returning();
 
@@ -4021,7 +4032,7 @@ export function registerRoutes(app: Express): Server {
               reporterId: userId,
               assigneeId: assigneeId || null,
               status: 'open',
-              priority: suggestion.priority || 'medium',
+              priority,
             })
             .returning();
 
