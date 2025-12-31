@@ -100,7 +100,7 @@ function ZeroParticipantTile({
             initial={{ opacity: 0, scale: 0.8 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.8 }}
-            className="absolute top-4 right-4 z-10 cursor-pointer"
+            className="absolute top-20 right-4 z-10 cursor-pointer"
             onClick={onTogglePanel}
             data-testid="zero-participant-tile"
           >
@@ -793,7 +793,7 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
             initial={{ opacity: 0, x: 300 }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: 300 }}
-            className="absolute top-4 right-4 bottom-28 w-80 z-10"
+            className="absolute top-20 right-4 bottom-28 w-80 z-10"
           >
             <Card className="h-full flex flex-col bg-background/95 backdrop-blur shadow-xl border-2">
               <CardHeader className="pb-2">
@@ -996,8 +996,8 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
         )}
       </AnimatePresence>
       
-      {/* Recording Controls Overlay - Bottom on mobile, top-right on desktop */}
-      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 md:bottom-auto md:top-4 md:left-auto md:right-4 md:translate-x-0 z-10 flex items-center gap-2">
+      {/* Recording Controls Overlay - Bottom on mobile, top-left on desktop (to avoid Daily.co header icons) */}
+      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 md:bottom-auto md:top-12 md:left-4 md:right-auto md:translate-x-0 z-10 flex items-center gap-2">
         {isRecording && (
           <div className="flex items-center gap-2 bg-red-500/90 px-3 py-2 rounded-lg shadow-lg" data-testid="recording-indicator">
             <Circle className="h-3 w-3 fill-white text-white animate-pulse" />
