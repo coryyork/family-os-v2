@@ -216,8 +216,8 @@ export default function AccountabilityChartPage() {
   // Delete role mutation
   const deleteRoleMutation = useMutation({
     mutationFn: async (roleId: string) => {
-      const res = await apiRequest("DELETE", `/api/org-chart/roles/${roleId}`);
-      return await res.json();
+      await apiRequest("DELETE", `/api/org-chart/roles/${roleId}`);
+      return { success: true };
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/org-chart", user?.companyId] });
