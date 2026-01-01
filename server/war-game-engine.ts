@@ -509,6 +509,26 @@ export async function expandTerritory(
     return { success: false, message: "Target territory is not adjacent to source territory" };
   }
   
+  // Get player country to check orders
+  const [playerCountry] = await db
+    .select()
+    .from(warGamePlayerCountries)
+    .where(
+      and(
+        eq(warGamePlayerCountries.seasonId, seasonId),
+        eq(warGamePlayerCountries.userId, userId)
+      )
+    );
+  
+  if (!playerCountry) {
+    return { success: false, message: "Player not found in this season" };
+  }
+  
+  // Check if player has orders to spend
+  if (playerCountry.orders < 1) {
+    return { success: false, message: "Insufficient orders. Track time on goals to earn more." };
+  }
+  
   // Check if source has enough troops (must leave at least 1 behind)
   if ((source.defenseStrength || 0) < troopsToTransfer + 1) {
     return { success: false, message: "Not enough troops in source territory. Must leave at least 1 behind." };
@@ -517,6 +537,15 @@ export async function expandTerritory(
   if (troopsToTransfer < 1) {
     return { success: false, message: "Must transfer at least 1 troop" };
   }
+  
+  // Deduct order
+  await db
+    .update(warGamePlayerCountries)
+    .set({
+      orders: sql`${warGamePlayerCountries.orders} - 1`,
+      totalOrdersSpent: sql`${warGamePlayerCountries.totalOrdersSpent} + 1`,
+    })
+    .where(eq(warGamePlayerCountries.id, playerCountry.id));
   
   // Transfer troops - subtract from source
   await db
