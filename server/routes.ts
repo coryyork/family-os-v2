@@ -3934,7 +3934,7 @@ export function registerRoutes(app: Express): Server {
                 .where(and(
                   eq(teams.companyId, userCompanyId),
                   eq(teams.isPersonalSpace, true),
-                  eq(teams.createdBy, userId)
+                  eq(teams.leaderId, userId)
                 ))
                 .limit(1);
               
@@ -3952,7 +3952,7 @@ export function registerRoutes(app: Express): Server {
               .where(and(
                 eq(teams.companyId, userCompanyId),
                 eq(teams.isPersonalSpace, true),
-                eq(teams.createdBy, userId)
+                eq(teams.leaderId, userId)
               ))
               .limit(1);
             
