@@ -21,6 +21,7 @@ import { milestoneReminderScheduler } from "./milestone-reminder-scheduler";
 import { metricReminderScheduler } from "./metric-reminder-scheduler";
 import { ringChallengeScheduler } from "./ring-challenge-scheduler";
 import { dailyPulseReminderScheduler } from "./daily-pulse-reminder-scheduler";
+import { recurringTodoScheduler } from "./recurring-todo-scheduler";
 import { evaluateChallengeDay } from "./ring-challenge-evaluator";
 import { ObjectStorageService, ObjectNotFoundError } from "./objectStorage";
 import { ObjectPermission } from "./objectAcl";
@@ -10268,6 +10269,18 @@ Keep the tone professional but conversational. Be specific about which metrics y
       }
     } catch (error) {
       console.error('❌ Test daily pulse email failed:', error);
+      next(error);
+    }
+  });
+
+  // Admin endpoint to manually trigger recurring todo processing (catch-up)
+  app.post("/api/admin/trigger-recurring-todos", requireAuth, async (req, res, next) => {
+    try {
+      console.log('🧪 Manual recurring todo processing triggered by:', req.user?.name);
+      await recurringTodoScheduler.triggerManually();
+      res.json({ message: "Recurring todo processing completed successfully" });
+    } catch (error) {
+      console.error('❌ Manual recurring todo processing failed:', error);
       next(error);
     }
   });

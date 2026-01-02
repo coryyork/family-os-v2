@@ -92,6 +92,7 @@ export class RecurringTodoScheduler {
 
   /**
    * Process recurring todos that need new instances created
+   * Supports catch-up mode to create multiple instances when falling behind
    */
   private async processRecurringTodos(): Promise<void> {
     const now = new Date();
@@ -144,12 +145,40 @@ export class RecurringTodoScheduler {
 
       console.log(`🔍 Found ${parentTodosNeedingInstances.length} parent todos needing instances`);
 
+      // Also log all spawn_at_due_date parent todos for debugging (limited to first 5)
       if (parentTodosNeedingInstances.length === 0) {
+        const allSpawnTodos = await db
+          .select({
+            id: todos.id,
+            title: todos.title,
+            recurrenceType: todos.recurrenceType,
+            recurrenceCreationStrategy: todos.recurrenceCreationStrategy,
+            nextRecurrenceDate: todos.nextRecurrenceDate,
+            archived: todos.archived,
+            isRecurringInstance: todos.isRecurringInstance,
+          })
+          .from(todos)
+          .where(
+            and(
+              eq(todos.recurrenceCreationStrategy, 'spawn_at_due_date'),
+              eq(todos.isRecurringInstance, false)
+            )
+          )
+          .limit(5);
+        
+        if (allSpawnTodos.length > 0) {
+          console.log(`📋 All spawn_at_due_date parent todos (first 5):`);
+          for (const t of allSpawnTodos) {
+            console.log(`   - "${t.title}" | type: ${t.recurrenceType} | nextDate: ${t.nextRecurrenceDate?.toISOString() || 'null'} | archived: ${t.archived}`);
+          }
+        }
         return;
       }
 
-      // Process each parent todo
-      let createdCount = 0;
+      // Process each parent todo with catch-up support
+      let totalCreatedCount = 0;
+      const MAX_CATCHUP_PER_TODO = 30; // Limit catch-up instances per todo per run
+
       for (const parentTodo of parentTodosNeedingInstances) {
         try {
           // Type guard and validation
@@ -157,16 +186,47 @@ export class RecurringTodoScheduler {
             continue;
           }
 
-          // End date check moved to SQL query for efficiency
+          // Catch-up mode: Create multiple instances if significantly behind
+          let instancesCreated = 0;
+          let currentTodo = { ...parentTodo } as ParentTodoForRecurrence;
+          
+          while (instancesCreated < MAX_CATCHUP_PER_TODO) {
+            // Refresh nextRecurrenceDate from DB after each iteration
+            if (instancesCreated > 0) {
+              const refreshed = await db
+                .select({ nextRecurrenceDate: todos.nextRecurrenceDate })
+                .from(todos)
+                .where(eq(todos.id, parentTodo.id))
+                .limit(1);
+              
+              if (refreshed.length > 0) {
+                currentTodo.nextRecurrenceDate = refreshed[0].nextRecurrenceDate;
+              }
+            }
 
-          await this.createNextInstance(parentTodo as ParentTodoForRecurrence, now);
-          createdCount++;
+            // Check if we still need to create an instance
+            if (currentTodo.nextRecurrenceDate && currentTodo.nextRecurrenceDate > now) {
+              break; // Caught up to present, stop
+            }
+
+            const created = await this.createNextInstance(currentTodo, now);
+            if (!created) {
+              break; // No instance created, stop
+            }
+            
+            instancesCreated++;
+          }
+
+          if (instancesCreated > 0) {
+            console.log(`📦 Created ${instancesCreated} catch-up instances for "${parentTodo.title}"`);
+            totalCreatedCount += instancesCreated;
+          }
         } catch (error) {
           console.error(`❌ Failed to create instance for todo ${parentTodo.id}:`, error);
         }
       }
 
-      console.log(`🎯 Successfully created ${createdCount} recurring todo instances`);
+      console.log(`🎯 Successfully created ${totalCreatedCount} recurring todo instances total`);
     } catch (error) {
       console.error('❌ Error querying recurring todos:', error);
       throw error;
@@ -175,12 +235,45 @@ export class RecurringTodoScheduler {
 
   /**
    * Create the next instance for a recurring todo and update the nextRecurrenceDate
+   * Returns true if an instance was created and date advanced, false if series ended or not yet due
    */
-  private async createNextInstance(parentTodo: ParentTodoForRecurrence, now: Date): Promise<void> {
+  private async createNextInstance(parentTodo: ParentTodoForRecurrence, now: Date): Promise<boolean> {
     try {
-      // Initialize nextRecurrenceDate if null
+      // Check if series has ended (recurrenceEndDate is past)
+      // This prevents reinitializing a null nextRecurrenceDate for a concluded series
+      if (parentTodo.recurrenceEndDate && parentTodo.recurrenceEndDate < now) {
+        console.log(`🏁 Recurring series for todo ${parentTodo.id} has ended (end date: ${parentTodo.recurrenceEndDate.toISOString()})`);
+        return false;
+      }
+
+      // Initialize nextRecurrenceDate if null AND series hasn't ended
       if (!parentTodo.nextRecurrenceDate) {
+        // Check if this series has already produced any instances
+        // If so, a null nextRecurrenceDate means the series has concluded - don't reinitialize
+        const existingChildren = await db
+          .select({ id: todos.id })
+          .from(todos)
+          .where(
+            and(
+              eq(todos.parentTodoId, parentTodo.id),
+              eq(todos.isRecurringInstance, true)
+            )
+          )
+          .limit(1);
+        
+        if (existingChildren.length > 0) {
+          console.log(`🏁 Recurring series for todo ${parentTodo.id} has concluded (has existing instances, nextRecurrenceDate is null)`);
+          return false;
+        }
+        
         const startDate = parentTodo.recurrenceStartDate || parentTodo.dueDate || now;
+        
+        // Double-check: if start date is past end date, series should not start
+        if (parentTodo.recurrenceEndDate && startDate > parentTodo.recurrenceEndDate) {
+          console.log(`🏁 Recurring series for todo ${parentTodo.id} would start after end date, skipping`);
+          return false;
+        }
+        
         console.log(`🔄 Initializing nextRecurrenceDate for todo ${parentTodo.id} from ${startDate.toISOString()}`);
         
         // Update the parent todo with initial nextRecurrenceDate
@@ -200,7 +293,7 @@ export class RecurringTodoScheduler {
       
       if (!instanceDate) {
         console.log(`⚠️ No nextRecurrenceDate set for todo ${parentTodo.id}`);
-        return;
+        return false;
       }
 
       // Only create instance if it's due (nextRecurrenceDate <= now)
@@ -218,6 +311,7 @@ export class RecurringTodoScheduler {
           )
           .limit(1);
 
+        let instanceCreated = false;
         if (existingInstance.length > 0) {
           console.log(`🛡️ Instance already exists for todo ${parentTodo.id} on ${instanceDate.toISOString()}, skipping creation`);
         } else {
@@ -252,11 +346,22 @@ export class RecurringTodoScheduler {
           }
 
           console.log(`✅ Created recurring instance "${parentTodo.title}" due ${instanceDate.toISOString()}`);
+          instanceCreated = true;
         }
 
-        // CRITICAL FIX: Only advance nextRecurrenceDate AFTER creating an instance
-        // Calculate the next recurrence date from the instance we just created
+        // Calculate the next recurrence date from the instance we just processed
         const nextRecurrenceDate = this.calculateNextRecurrenceDate(parentTodo, instanceDate);
+        
+        // If nextRecurrenceDate is null, series has ended - set it and stop
+        if (!nextRecurrenceDate) {
+          console.log(`🏁 Recurring series for todo ${parentTodo.id} has concluded (no next date after ${instanceDate.toISOString()})`);
+          await db
+            .update(todos)
+            .set({ nextRecurrenceDate: null })
+            .where(eq(todos.id, parentTodo.id));
+          // Return true only if we actually created an instance, otherwise return false to stop the loop
+          return instanceCreated;
+        }
         
         await db
           .update(todos)
@@ -265,9 +370,11 @@ export class RecurringTodoScheduler {
           })
           .where(eq(todos.id, parentTodo.id));
 
-        console.log(`📅 Advanced nextRecurrenceDate for todo ${parentTodo.id} to ${nextRecurrenceDate?.toISOString() || 'null'}`);
+        console.log(`📅 Advanced nextRecurrenceDate for todo ${parentTodo.id} to ${nextRecurrenceDate.toISOString()}`);
+        return true; // Date advanced successfully, continue catch-up if needed
       } else {
         console.log(`⏳ Instance for todo ${parentTodo.id} not yet due (${instanceDate.toISOString()} > ${now.toISOString()})`);
+        return false; // Instance not yet due
       }
     } catch (error) {
       console.error(`❌ Error creating instance for todo ${parentTodo.id}:`, error);
