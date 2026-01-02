@@ -2819,6 +2819,7 @@ export class DatabaseStorage implements IStorage {
       .orderBy(desc(todos.createdAt));
 
     // 2. Get todos linked to goals that are linked to this issue
+    // BUT only if they don't have a different issueId set (avoid showing todos from other issues that share a goal)
     const goalLinkedTodosData = await db
       .select({
         todo: todos,
@@ -2828,7 +2829,15 @@ export class DatabaseStorage implements IStorage {
       .leftJoin(users, eq(todos.assigneeId, users.id))
       .innerJoin(goalTodos, eq(todos.id, goalTodos.todoId))
       .innerJoin(goalIssues, eq(goalTodos.goalId, goalIssues.goalId))
-      .where(eq(goalIssues.issueId, issueId))
+      .where(
+        and(
+          eq(goalIssues.issueId, issueId),
+          or(
+            isNull(todos.issueId), // Todo has no direct issue link - OK to show via goal
+            eq(todos.issueId, issueId) // Todo is directly linked to THIS issue - include it
+          )
+        )
+      )
       .orderBy(desc(todos.createdAt));
 
     // 3. Combine and de-duplicate results by todo.id
