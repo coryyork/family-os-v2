@@ -804,7 +804,7 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
                     </div>
                     <div>
                       <CardTitle className="text-sm">Zero</CardTitle>
-                      <p className="text-[10px] text-muted-foreground">AI Assistant</p>
+                      <p className="text-[10px] text-foreground/60">AI Assistant</p>
                     </div>
                   </div>
                   <div className="flex items-center gap-1">
@@ -839,7 +839,7 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
                   </div>
                 </div>
                 {!session?.aiAssistantEnabled && (
-                  <p className="text-xs text-muted-foreground mt-1">
+                  <p className="text-xs text-foreground/70 mt-1">
                     Enable Zero to listen and suggest action items during your meeting.
                   </p>
                 )}
@@ -849,7 +849,7 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
                   <ScrollArea className="h-full">
                     <div className="space-y-2">
                       {suggestions.filter(s => s.status !== 'rejected').length === 0 ? (
-                        <div className="text-center py-8 text-muted-foreground text-sm">
+                        <div className="text-center py-8 text-foreground/70 text-sm">
                           <Sparkles className="h-8 w-8 mx-auto mb-2 opacity-50" />
                           <p>Zero is listening...</p>
                           <p className="text-xs mt-1">Suggestions will appear here</p>
@@ -890,12 +890,12 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
                                   <p className="font-medium text-sm mt-1">{suggestion.title}</p>
                                 )}
                                 {suggestion.description && (
-                                  <p className="text-xs text-muted-foreground mt-1 line-clamp-2">
+                                  <p className="text-xs text-foreground/80 mt-1 line-clamp-2">
                                     {suggestion.description}
                                   </p>
                                 )}
                                 {suggestion.suggestedAssigneeName && (
-                                  <p className="text-xs text-muted-foreground mt-1">
+                                  <p className="text-xs text-foreground/70 mt-1">
                                     Suggested for: {suggestion.suggestedAssigneeName}
                                   </p>
                                 )}
@@ -947,7 +947,7 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
                     </div>
                   </ScrollArea>
                 ) : (
-                  <div className="text-center py-8 text-muted-foreground text-sm">
+                  <div className="text-center py-8 text-foreground/70 text-sm">
                     <Bot className="h-8 w-8 mx-auto mb-2 opacity-50" />
                     <p>Click "Enable" to start</p>
                   </div>
