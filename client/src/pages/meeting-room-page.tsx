@@ -172,7 +172,7 @@ export default function MeetingRoomPage() {
     
     if (activeSession) {
       // Normalize section name to get the proper key
-      const normalizeToKey = (sessionName: string): string => {
+      const normalizeToKey = (sessionName: string): string | null => {
         const nameMap: Record<string, string> = {
           "Segue": "segue",
           "Segue (Wins)": "segue",
@@ -191,7 +191,7 @@ export default function MeetingRoomPage() {
           "Conclude": "conclude"
         };
         
-        return nameMap[sessionName] || "overview";
+        return nameMap[sessionName] || null; // Return null for custom sections
       };
       
       const sectionKey = normalizeToKey(activeSession.sectionName);
@@ -207,7 +207,15 @@ export default function MeetingRoomPage() {
         "conclude": "conclude"
       };
       
-      const viewSection = contentMap[sectionKey] || "overview";
+      // Determine view section - handle custom sections with special identifier
+      let viewSection: string;
+      if (!sectionKey) {
+        // Custom section - encode the name and notes
+        const sessionNotes = activeSession.notes || "";
+        viewSection = `custom:${encodeURIComponent(activeSession.sectionName)}:${encodeURIComponent(sessionNotes)}`;
+      } else {
+        viewSection = contentMap[sectionKey] || "overview";
+      }
       
       // Only update if different from current state to avoid unnecessary re-renders
       if (viewSection !== activeAgendaItem) {
@@ -457,16 +465,20 @@ export default function MeetingRoomPage() {
       console.log("✅ Manual navigation flag set");
     }
     
-    // For agenda items (scorecard, goals, headlines, todos, issues), 
+    // For agenda items (scorecard, goals, headlines, todos, issues, conclude, custom), 
     // stay in overview mode but track what content to show
     let contentToShow: string | null = null;
     
     if (newViewSection === "overview") {
       // Plain overview, no specific content
       contentToShow = null;
-    } else if (["scorecard", "goals", "headlines", "todos", "issues"].includes(newViewSection)) {
-      // Show this content within the overview
+    } else if (["scorecard", "goals", "headlines", "todos", "issues", "conclude"].includes(newViewSection)) {
+      // Standard sections - show this content within the overview
       contentToShow = newViewSection;
+    } else if (newViewSection.startsWith("custom:")) {
+      // Custom section - pass the full token through to be rendered
+      contentToShow = newViewSection;
+      console.log("✅ Handling custom section:", newViewSection);
     } else {
       // Some other view - shouldn't happen but handle it
       contentToShow = newViewSection;
@@ -475,6 +487,7 @@ export default function MeetingRoomPage() {
     console.log("🐛 DEBUG: Section change", {
       newViewSection,
       contentToShow,
+      isCustomSection: newViewSection.startsWith("custom:"),
       meetingStatus: meeting?.status,
       previousActiveAgendaItem: activeAgendaItem
     });
@@ -490,6 +503,9 @@ export default function MeetingRoomPage() {
     console.log("✅ State updated - activeAgendaItem will be:", contentToShow);
   }, [meeting?.status, activeAgendaItem]);
 
+  // Track the last canonical (non-custom) section for timing resumption
+  const lastCanonicalSectionRef = useRef<string | null>(null);
+  
   // Handle section timing when activeAgendaItem changes
   useEffect(() => {
     // Handle initial load: don't trigger timing APIs on first render
@@ -503,26 +519,88 @@ export default function MeetingRoomPage() {
       console.log("🐛 DEBUG: Skipping timing - meeting not in progress:", meeting?.status);
       return;
     }
-
+    
+    // Helper to check if a value is a custom section token
+    const isCustomSection = (value: string | null): boolean => {
+      return value !== null && value.startsWith("custom:");
+    };
+    
+    // Helper to get timing key from view section
+    const getTimingKey = (viewSection: string | null): string | null => {
+      if (!viewSection) return null;
+      if (isCustomSection(viewSection)) return null; // Custom sections have no timing key
+      return viewSectionToTimingKey[viewSection] || viewSection;
+    };
+    
     // Get the current and previous section keys
-    // Use first session's timing key as fallback instead of hardcoded "segue"
     const firstSession = sessions.sort((a, b) => a.sectionOrder - b.sectionOrder)[0];
     const fallbackKey = firstSession ? getTimingKeyFromSessionName(firstSession.sectionName) : "scorecard";
     
-    const currentSectionKey = activeAgendaItem 
-      ? (viewSectionToTimingKey[activeAgendaItem] || activeAgendaItem)
-      : fallbackKey;  // Use first session's key for overview instead of hardcoded "segue"
+    const isCurrentCustom = isCustomSection(activeAgendaItem);
+    const isPreviousCustom = isCustomSection(previousAgendaItemRef.current);
     
-    const previousSectionKey = previousAgendaItemRef.current
-      ? (viewSectionToTimingKey[previousAgendaItemRef.current] || previousAgendaItemRef.current)
-      : null;
-
     console.log("🐛 DEBUG: Timing check", {
       activeAgendaItem,
-      currentSectionKey,
       previousAgendaItem: previousAgendaItemRef.current,
-      previousSectionKey
+      isCurrentCustom,
+      isPreviousCustom,
+      lastCanonicalSection: lastCanonicalSectionRef.current
     });
+    
+    // Case 1: Entering a custom section - don't make timing calls, just update ref
+    if (isCurrentCustom) {
+      console.log("🐛 DEBUG: Entering custom section, pausing timing");
+      previousAgendaItemRef.current = activeAgendaItem;
+      return;
+    }
+    
+    // Case 2: Exiting custom section to canonical section OR overview
+    if (isPreviousCustom && !isCurrentCustom) {
+      console.log("🐛 DEBUG: Exiting custom section");
+      
+      // If going to overview (null), skip all timing - just show overview without changing timing
+      if (!activeAgendaItem) {
+        console.log("🐛 DEBUG: Going to overview from custom, skipping timing");
+        previousAgendaItemRef.current = activeAgendaItem;
+        return;
+      }
+      
+      // Going to a canonical section - get the timing key
+      const currentSectionKey = getTimingKey(activeAgendaItem);
+      
+      // If returning to the same canonical section, skip all timing calls
+      // The section is already active on the backend
+      if (currentSectionKey === lastCanonicalSectionRef.current) {
+        console.log("🐛 DEBUG: Returning to same canonical section, skipping timing");
+        previousAgendaItemRef.current = activeAgendaItem;
+        return;
+      }
+      
+      // Leave the last canonical section if we had one
+      if (lastCanonicalSectionRef.current && !leaveSectionMutation.isPending) {
+        console.log("🐛 DEBUG: Leaving last canonical section:", lastCanonicalSectionRef.current);
+        leaveSectionMutation.mutate(lastCanonicalSectionRef.current);
+      }
+      
+      // Enter the new canonical section
+      if (currentSectionKey && !enterSectionMutation.isPending) {
+        console.log("🐛 DEBUG: Entering section after custom:", currentSectionKey);
+        enterSectionMutation.mutate(currentSectionKey);
+      }
+      
+      previousAgendaItemRef.current = activeAgendaItem;
+      lastCanonicalSectionRef.current = currentSectionKey;
+      return;
+    }
+    
+    // Case 3: Normal transition between canonical sections
+    const currentSectionKey = activeAgendaItem 
+      ? getTimingKey(activeAgendaItem)
+      : fallbackKey;
+    
+    const previousSectionKey = previousAgendaItemRef.current
+      ? getTimingKey(previousAgendaItemRef.current)
+      : lastCanonicalSectionRef.current;
 
     // Prevent duplicate calls for the same section
     if (previousSectionKey === currentSectionKey) {
@@ -536,7 +614,10 @@ export default function MeetingRoomPage() {
       return;
     }
 
-    console.log("🐛 DEBUG: Making timing API calls");
+    console.log("🐛 DEBUG: Making timing API calls", {
+      leave: previousSectionKey,
+      enter: currentSectionKey
+    });
     
     // Leave previous section
     if (previousSectionKey && !leaveSectionMutation.isPending) {
@@ -544,13 +625,14 @@ export default function MeetingRoomPage() {
     }
     
     // Enter new section
-    if (!enterSectionMutation.isPending) {
+    if (currentSectionKey && !enterSectionMutation.isPending) {
       enterSectionMutation.mutate(currentSectionKey);
     }
 
-    // Update the ref for next time
+    // Update refs for next time
     previousAgendaItemRef.current = activeAgendaItem;
-  }, [activeAgendaItem, isInitialLoad, meeting?.status]);
+    lastCanonicalSectionRef.current = currentSectionKey;
+  }, [activeAgendaItem, isInitialLoad, meeting?.status, sessions, enterSectionMutation.isPending, leaveSectionMutation.isPending, getTimingKeyFromSessionName]);
 
   // Handle meeting status transitions to "in_progress"
   const [hasAutoEnteredSection, setHasAutoEnteredSection] = useState(false);
@@ -806,6 +888,35 @@ export default function MeetingRoomPage() {
                                       meetingId={meeting.id} 
                                       currentUserId={user!.id} 
                                     />
+                                  </div>
+                                );
+                              }
+                              
+                              // Display custom section content
+                              if (activeAgendaItem && activeAgendaItem.startsWith("custom:")) {
+                                // Parse custom section data: "custom:SectionName:description"
+                                const parts = activeAgendaItem.split(":");
+                                const sectionName = parts[1] ? decodeURIComponent(parts[1]) : "Custom Section";
+                                const sectionDescription = parts[2] ? decodeURIComponent(parts[2]) : "";
+                                
+                                console.log("✅ Rendering custom section:", { sectionName, sectionDescription });
+                                
+                                return (
+                                  <div key={`custom-section-${sectionName}`} className="h-full flex flex-col">
+                                    <div className="border-b pb-4 mb-4">
+                                      <h2 className="text-xl font-semibold flex items-center gap-2">
+                                        <ClipboardList className="h-5 w-5 text-primary" />
+                                        {sectionName}
+                                      </h2>
+                                      {sectionDescription && (
+                                        <p className="text-muted-foreground mt-2">{sectionDescription}</p>
+                                      )}
+                                    </div>
+                                    <div className="flex-1 flex flex-col items-center justify-center text-center text-muted-foreground p-4">
+                                      <MessageSquare className="h-12 w-12 mb-4 opacity-50" />
+                                      <p className="mb-2">This is a custom agenda section.</p>
+                                      <p className="text-sm">Use the meeting notes section below to capture discussion points.</p>
+                                    </div>
                                   </div>
                                 );
                               }

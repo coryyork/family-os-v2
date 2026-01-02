@@ -782,7 +782,7 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
                         if (onSectionChange) {
                           // Normalize section name to get the proper key
                           // This handles both default agenda (where id is the key) and database sessions (where id is UUID)
-                          const normalizeToKey = (section: AgendaSection): string => {
+                          const normalizeToKey = (section: AgendaSection): string | null => {
                             // First try using the ID if it matches our expected keys
                             const validKeys = ["segue", "scorecard", "goals", "headlines", "todos", "ids", "conclude"];
                             if (validKeys.includes(section.id)) {
@@ -804,7 +804,7 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
                               "Conclude": "conclude"
                             };
                             
-                            return nameMap[section.name] || "overview";
+                            return nameMap[section.name] || null; // Return null for custom sections
                           };
                           
                           const sectionKey = normalizeToKey(section);
@@ -817,10 +817,18 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
                             "headlines": "headlines",
                             "todos": "todos",
                             "ids": "issues",
-                            "conclude": "overview"
+                            "conclude": "conclude"
                           };
-                          const viewSection = contentMap[sectionKey] || "overview";
-                          onSectionChange(viewSection);
+                          
+                          // For custom sections, pass a special identifier with section name and notes
+                          if (!sectionKey) {
+                            // Encode custom section: "custom:SectionName:description"
+                            const customId = `custom:${encodeURIComponent(section.name)}:${encodeURIComponent(section.notes || '')}`;
+                            onSectionChange(customId);
+                          } else {
+                            const viewSection = contentMap[sectionKey] || "overview";
+                            onSectionChange(viewSection);
+                          }
                         }
                       }}
                       className={`flex items-center gap-3 text-left hover:bg-muted/50 rounded-md p-3 transition-all duration-200 cursor-pointer w-full min-w-0 ${
@@ -1182,7 +1190,7 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
                               if (onSectionChange) {
                                 // Normalize section name to get the proper key
                                 // This handles both default agenda (where id is the key) and database sessions (where id is UUID)
-                                const normalizeToKey = (section: AgendaSection): string => {
+                                const normalizeToKey = (section: AgendaSection): string | null => {
                                   // First try using the ID if it matches our expected keys
                                   const validKeys = ["segue", "scorecard", "goals", "headlines", "todos", "ids", "conclude"];
                                   if (validKeys.includes(section.id)) {
@@ -1204,7 +1212,7 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
                                     "Conclude": "conclude"
                                   };
                                   
-                                  return nameMap[section.name] || "overview";
+                                  return nameMap[section.name] || null; // Return null for custom sections
                                 };
                                 
                                 const sectionKey = normalizeToKey(section);
@@ -1217,10 +1225,18 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
                                   "headlines": "headlines",
                                   "todos": "todos",
                                   "ids": "issues",
-                                  "conclude": "overview"
+                                  "conclude": "conclude"
                                 };
-                                const viewSection = contentMap[sectionKey] || "overview";
-                                onSectionChange(viewSection);
+                                
+                                // For custom sections, pass a special identifier with section name and notes
+                                if (!sectionKey) {
+                                  // Encode custom section: "custom:SectionName:description"
+                                  const customId = `custom:${encodeURIComponent(section.name)}:${encodeURIComponent(section.notes || '')}`;
+                                  onSectionChange(customId);
+                                } else {
+                                  const viewSection = contentMap[sectionKey] || "overview";
+                                  onSectionChange(viewSection);
+                                }
                                 // Close mobile agenda when navigating
                                 onMobileClose?.();
                               }
