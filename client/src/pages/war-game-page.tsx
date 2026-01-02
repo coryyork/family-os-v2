@@ -1341,7 +1341,12 @@ export default function WarGamePage() {
                 max={orderType === "reinforce" ? playerCountry?.troops : 
                      myTerritories.find(t => t.adjacentTerritoryIds?.includes(selectedTerritory?.id || "") || selectedTerritory?.adjacentTerritoryIds?.includes(t.id))?.defenseStrength || 1}
                 value={troopsCommitted}
-                onChange={(e) => setTroopsCommitted(parseInt(e.target.value) || 1)}
+                onChange={(e) => setTroopsCommitted(parseInt(e.target.value) || 0)}
+                onBlur={() => {
+                  const maxVal = orderType === "reinforce" ? (playerCountry?.troops || 1) : 
+                    (myTerritories.find(t => t.adjacentTerritoryIds?.includes(selectedTerritory?.id || "") || selectedTerritory?.adjacentTerritoryIds?.includes(t.id))?.defenseStrength || 1);
+                  setTroopsCommitted(Math.min(Math.max(1, troopsCommitted), maxVal));
+                }}
               />
               <p className="text-xs text-muted-foreground">
                 {orderType === "reinforce" && `Available: ${playerCountry?.troops || 0} troops`}
@@ -1483,7 +1488,8 @@ export default function WarGamePage() {
                       min={1} 
                       max={maxTroops}
                       value={expandTroops}
-                      onChange={(e) => setExpandTroops(Math.min(Math.max(1, parseInt(e.target.value) || 1), maxTroops))}
+                      onChange={(e) => setExpandTroops(parseInt(e.target.value) || 0)}
+                      onBlur={() => setExpandTroops(Math.min(Math.max(1, expandTroops), maxTroops))}
                     />
                     <p className="text-xs text-muted-foreground">
                       Available: {maxTroops} troops (must leave 1 behind to defend)
@@ -1495,9 +1501,9 @@ export default function WarGamePage() {
                     )}
                   </div>
                   
-                  <div className="p-3 rounded-lg bg-green-100 dark:bg-green-900/30 border border-green-300 dark:border-green-700">
-                    <p className="text-sm text-green-700 dark:text-green-400">
-                      <span className="font-medium">Free Expansion:</span> No order cost to claim unclaimed territory!
+                  <div className="p-3 rounded-lg bg-amber-100 dark:bg-amber-900/30 border border-amber-300 dark:border-amber-700">
+                    <p className="text-sm text-amber-700 dark:text-amber-400">
+                      <span className="font-medium">Cost:</span> 1 Order ({playerCountry?.orders || 0} available)
                     </p>
                   </div>
                 </>
@@ -1514,6 +1520,7 @@ export default function WarGamePage() {
               );
               const selectedSource = adjacentOwnedTerritories.find(t => t.id === expandSourceId) || adjacentOwnedTerritories[0];
               const maxTroops = selectedSource ? Math.max(0, (selectedSource.defenseStrength || 0) - 1) : 0;
+              const hasOrder = (playerCountry?.orders || 0) >= 1;
               
               return (
                 <Button 
@@ -1527,7 +1534,7 @@ export default function WarGamePage() {
                       });
                     }
                   }}
-                  disabled={expandTerritoryMutation.isPending || adjacentOwnedTerritories.length === 0 || maxTroops < 1 || expandTroops < 1}
+                  disabled={expandTerritoryMutation.isPending || adjacentOwnedTerritories.length === 0 || maxTroops < 1 || expandTroops < 1 || !hasOrder}
                   data-testid="btn-confirm-expand"
                 >
                   {expandTerritoryMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
@@ -1611,7 +1618,8 @@ export default function WarGamePage() {
                       min={1} 
                       max={maxTroops}
                       value={transferTroops}
-                      onChange={(e) => setTransferTroops(Math.min(Math.max(1, parseInt(e.target.value) || 1), maxTroops))}
+                      onChange={(e) => setTransferTroops(parseInt(e.target.value) || 0)}
+                      onBlur={() => setTransferTroops(Math.min(Math.max(1, transferTroops), maxTroops))}
                     />
                     <p className="text-xs text-muted-foreground">
                       Available: {maxTroops} troops (must leave 1 behind to defend)
