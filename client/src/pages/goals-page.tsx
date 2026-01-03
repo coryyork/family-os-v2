@@ -528,6 +528,7 @@ export default function GoalsPage() {
   const [newTemplateCategory, setNewTemplateCategory] = useState<string>("general");
   const [newTemplatePriority, setNewTemplatePriority] = useState<string>("personal");
   const [newTemplateDuration, setNewTemplateDuration] = useState<string>("");
+  const [newTemplateTeamId, setNewTemplateTeamId] = useState<string>("");
 
   // Get goal templates
   const { data: goalTemplates = [], isLoading: templatesLoading } = useQuery<GoalTemplate[]>({
@@ -537,7 +538,7 @@ export default function GoalsPage() {
 
   // Create template mutation
   const createTemplateMutation = useMutation({
-    mutationFn: async (template: { name: string; description?: string; category?: string; priority?: string; defaultDurationDays?: number }) => {
+    mutationFn: async (template: { name: string; description?: string; category?: string; priority?: string; defaultDurationDays?: number; teamId?: string }) => {
       const res = await apiRequest("POST", "/api/goal-templates", template);
       return await res.json();
     },
@@ -553,7 +554,7 @@ export default function GoalsPage() {
 
   // Update template mutation
   const updateTemplateMutation = useMutation({
-    mutationFn: async ({ id, ...updates }: { id: string; name?: string; description?: string; category?: string; priority?: string; defaultDurationDays?: number }) => {
+    mutationFn: async ({ id, ...updates }: { id: string; name?: string; description?: string; category?: string; priority?: string; defaultDurationDays?: number; teamId?: string | null }) => {
       const res = await apiRequest("PATCH", `/api/goal-templates/${id}`, updates);
       return await res.json();
     },
@@ -588,6 +589,7 @@ export default function GoalsPage() {
     setNewTemplateCategory("general");
     setNewTemplatePriority("personal");
     setNewTemplateDuration("");
+    setNewTemplateTeamId("");
     setEditingTemplate(null);
   };
 
@@ -597,12 +599,18 @@ export default function GoalsPage() {
       return;
     }
     
+    if (!newTemplateTeamId) {
+      toast({ title: "Error", description: "Please select a team for this template", variant: "destructive" });
+      return;
+    }
+    
     const templateData = {
       name: newTemplateName.trim(),
       description: newTemplateDescription.trim() || undefined,
       category: newTemplateCategory,
       priority: newTemplatePriority,
       defaultDurationDays: newTemplateDuration ? parseInt(newTemplateDuration) : undefined,
+      teamId: newTemplateTeamId,
     };
 
     if (editingTemplate) {
@@ -619,6 +627,7 @@ export default function GoalsPage() {
     setNewTemplateCategory(template.category || "general");
     setNewTemplatePriority(template.priority || "personal");
     setNewTemplateDuration(template.defaultDurationDays?.toString() || "");
+    setNewTemplateTeamId(template.teamId || "");
   };
 
   // Get team members for current team
@@ -2354,15 +2363,38 @@ export default function GoalsPage() {
                 )}
               </h3>
               <div className="grid gap-4">
-                <div className="grid gap-2">
-                  <Label htmlFor="template-name">Template Name *</Label>
-                  <Input
-                    id="template-name"
-                    value={newTemplateName}
-                    onChange={(e) => setNewTemplateName(e.target.value)}
-                    placeholder="e.g., Quarterly Revenue Target"
-                    data-testid="input-template-name"
-                  />
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="grid gap-2">
+                    <Label htmlFor="template-name">Template Name *</Label>
+                    <Input
+                      id="template-name"
+                      value={newTemplateName}
+                      onChange={(e) => setNewTemplateName(e.target.value)}
+                      placeholder="e.g., Quarterly Revenue Target"
+                      data-testid="input-template-name"
+                    />
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="template-team">Team *</Label>
+                    <Select value={newTemplateTeamId} onValueChange={setNewTemplateTeamId}>
+                      <SelectTrigger id="template-team" data-testid="select-template-team">
+                        <SelectValue placeholder="Select a team..." />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {teamsLoading ? (
+                          <SelectItem value="loading" disabled>Loading teams...</SelectItem>
+                        ) : teams && teams.filter(t => t.id !== "ALL").length > 0 ? (
+                          teams.filter(t => t.id !== "ALL").map((team) => (
+                            <SelectItem key={team.id} value={team.id} data-testid={`option-template-team-${team.id}`}>
+                              {team.name}
+                            </SelectItem>
+                          ))
+                        ) : (
+                          <SelectItem value="no-teams" disabled>No teams available</SelectItem>
+                        )}
+                      </SelectContent>
+                    </Select>
+                  </div>
                 </div>
                 <div className="grid gap-2">
                   <Label htmlFor="template-description">Description</Label>
@@ -2464,8 +2496,13 @@ export default function GoalsPage() {
                       data-testid={`template-item-${template.id}`}
                     >
                       <div className="flex-1">
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 flex-wrap">
                           <span className="font-medium">{template.name}</span>
+                          {template.teamId && teams && (
+                            <Badge variant="secondary" className="text-xs">
+                              {teams.find(t => t.id === template.teamId)?.name || "Team"}
+                            </Badge>
+                          )}
                           <Badge variant="outline" className="text-xs capitalize">
                             {template.category || "general"}
                           </Badge>

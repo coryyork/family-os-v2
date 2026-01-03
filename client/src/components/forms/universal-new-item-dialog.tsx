@@ -190,10 +190,17 @@ const UniversalNewItemDialog = memo(({
   // Goal template state
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>("");
 
-  // Fetch goal templates when item type is goal
+  // Fetch goal templates when item type is goal - filter by selected teams
   const { data: goalTemplates = [] } = useQuery<GoalTemplate[]>({
-    queryKey: ["/api/goal-templates"],
-    enabled: itemType === "goal" && isOpen,
+    queryKey: ["/api/goal-templates", { teamIds: selectedTeams.join(',') }],
+    queryFn: async () => {
+      // Only fetch templates for selected teams
+      if (selectedTeams.length === 0) return [];
+      const res = await fetch(`/api/goal-templates?teamIds=${selectedTeams.join(',')}`);
+      if (!res.ok) throw new Error('Failed to fetch templates');
+      return res.json();
+    },
+    enabled: itemType === "goal" && isOpen && selectedTeams.length > 0,
   });
 
   // Handle template selection - apply template values to form
@@ -822,35 +829,6 @@ const UniversalNewItemDialog = memo(({
                 />
               )}
 
-              {/* Goal Template Selector */}
-              {itemType === "goal" && goalTemplates.length > 0 && (
-                <div className="space-y-2">
-                  <label className="text-sm font-medium text-foreground">
-                    Apply Template (Optional)
-                  </label>
-                  <Select
-                    value={selectedTemplateId}
-                    onValueChange={handleTemplateSelect}
-                  >
-                    <SelectTrigger data-testid="select-goal-template">
-                      <SelectValue placeholder="Select a template to pre-fill..." />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="">No template</SelectItem>
-                      {goalTemplates.map((template) => (
-                        <SelectItem key={template.id} value={template.id} data-testid={`option-template-${template.id}`}>
-                          {template.name}
-                          {template.category && ` (${template.category})`}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <p className="text-xs text-muted-foreground">
-                    Selecting a template will pre-fill the form with template values.
-                  </p>
-                </div>
-              )}
-
               {/* Teams Multi-Select for Headlines and Goals */}
               {(itemType === "headline" || itemType === "goal") && (
                 <div className="space-y-2">
@@ -887,6 +865,43 @@ const UniversalNewItemDialog = memo(({
                   </div>
                   {selectedTeams.length === 0 && (
                     <p className="text-sm text-destructive">At least one team must be selected</p>
+                  )}
+                </div>
+              )}
+
+              {/* Goal Template Selector - shows after team selection */}
+              {itemType === "goal" && selectedTeams.length > 0 && (
+                <div className="space-y-2">
+                  <label className="text-sm font-medium text-foreground">
+                    Apply Template (Optional)
+                  </label>
+                  {goalTemplates.length > 0 ? (
+                    <>
+                      <Select
+                        value={selectedTemplateId}
+                        onValueChange={handleTemplateSelect}
+                      >
+                        <SelectTrigger data-testid="select-goal-template">
+                          <SelectValue placeholder="Select a template to pre-fill..." />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="">No template</SelectItem>
+                          {goalTemplates.map((template) => (
+                            <SelectItem key={template.id} value={template.id} data-testid={`option-template-${template.id}`}>
+                              {template.name}
+                              {template.category && ` (${template.category})`}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <p className="text-xs text-muted-foreground">
+                        Selecting a template will pre-fill the form with template values.
+                      </p>
+                    </>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">
+                      No templates available for the selected team(s). You can create templates from the Goals page.
+                    </p>
                   )}
                 </div>
               )}

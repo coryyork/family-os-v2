@@ -177,6 +177,8 @@ export interface IStorage {
   
   // Goal templates methods
   getGoalTemplates(companyId: string): Promise<GoalTemplate[]>;
+  getGoalTemplatesByTeam(teamId: string): Promise<GoalTemplate[]>;
+  getGoalTemplatesByTeams(teamIds: string[]): Promise<GoalTemplate[]>;
   getGoalTemplate(id: string): Promise<GoalTemplate | undefined>;
   createGoalTemplate(template: InsertGoalTemplate & { createdBy: string }): Promise<GoalTemplate>;
   updateGoalTemplate(id: string, updates: Partial<GoalTemplate>): Promise<GoalTemplate>;
@@ -2415,6 +2417,29 @@ export class DatabaseStorage implements IStorage {
       .from(goalTemplates)
       .where(and(
         eq(goalTemplates.companyId, companyId),
+        eq(goalTemplates.isActive, true)
+      ))
+      .orderBy(goalTemplates.name);
+  }
+
+  async getGoalTemplatesByTeam(teamId: string): Promise<GoalTemplate[]> {
+    return db
+      .select()
+      .from(goalTemplates)
+      .where(and(
+        eq(goalTemplates.teamId, teamId),
+        eq(goalTemplates.isActive, true)
+      ))
+      .orderBy(goalTemplates.name);
+  }
+
+  async getGoalTemplatesByTeams(teamIds: string[]): Promise<GoalTemplate[]> {
+    if (teamIds.length === 0) return [];
+    return db
+      .select()
+      .from(goalTemplates)
+      .where(and(
+        inArray(goalTemplates.teamId, teamIds),
         eq(goalTemplates.isActive, true)
       ))
       .orderBy(goalTemplates.name);

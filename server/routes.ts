@@ -5109,6 +5109,28 @@ export function registerRoutes(app: Express): Server {
   app.get("/api/goal-templates", requireAuth, async (req, res, next) => {
     try {
       const companyId = req.user!.companyId;
+      const { teamId, teamIds } = req.query;
+      
+      // If teamIds query param is provided, get templates for those teams
+      if (teamIds && typeof teamIds === 'string') {
+        const teamIdArray = teamIds.split(',').filter(id => id.trim());
+        if (teamIdArray.length > 0) {
+          const templates = await storage.getGoalTemplatesByTeams(teamIdArray);
+          // Filter to ensure all templates belong to user's company
+          const safeTemplates = templates.filter(t => t.companyId === companyId);
+          return res.json(safeTemplates);
+        }
+      }
+      
+      // If single teamId is provided, get templates for that team
+      if (teamId && typeof teamId === 'string') {
+        const templates = await storage.getGoalTemplatesByTeam(teamId);
+        // Filter to ensure all templates belong to user's company
+        const safeTemplates = templates.filter(t => t.companyId === companyId);
+        return res.json(safeTemplates);
+      }
+      
+      // Otherwise get all company templates
       const templates = await storage.getGoalTemplates(companyId);
       res.json(templates);
     } catch (error) {
@@ -5137,6 +5159,16 @@ export function registerRoutes(app: Express): Server {
     try {
       const companyId = req.user!.companyId;
       const userId = req.user!.id;
+      const { teamId } = req.body;
+      
+      // Verify teamId belongs to user's company if provided
+      if (teamId) {
+        const team = await storage.getTeam(teamId);
+        if (!team || team.companyId !== companyId) {
+          return res.status(403).json({ message: "Invalid team" });
+        }
+      }
+      
       const template = await storage.createGoalTemplate({
         ...req.body,
         companyId,
@@ -5151,14 +5183,24 @@ export function registerRoutes(app: Express): Server {
   app.patch("/api/goal-templates/:id", requireAuth, async (req, res, next) => {
     try {
       const { id } = req.params;
+      const companyId = req.user!.companyId;
       const existingTemplate = await storage.getGoalTemplate(id);
       if (!existingTemplate) {
         return res.status(404).json({ message: "Goal template not found" });
       }
       // Verify template belongs to user's company
-      if (existingTemplate.companyId !== req.user!.companyId) {
+      if (existingTemplate.companyId !== companyId) {
         return res.status(403).json({ message: "Access denied" });
       }
+      
+      // If teamId is being updated, verify it belongs to user's company
+      if (req.body.teamId && req.body.teamId !== existingTemplate.teamId) {
+        const team = await storage.getTeam(req.body.teamId);
+        if (!team || team.companyId !== companyId) {
+          return res.status(403).json({ message: "Invalid team" });
+        }
+      }
+      
       const template = await storage.updateGoalTemplate(id, req.body);
       res.json(template);
     } catch (error) {

@@ -138,6 +138,7 @@ export const goalTemplates = pgTable("goal_templates", {
   priority: goalPriorityEnum("priority").default("personal"),
   defaultDurationDays: integer("default_duration_days"),
   companyId: varchar("company_id").references(() => companies.id, { onDelete: "cascade" }).notNull(),
+  teamId: varchar("team_id").references(() => teams.id, { onDelete: "cascade" }),
   createdBy: varchar("created_by").references(() => users.id),
   isActive: boolean("is_active").default(true),
   createdAt: timestamp("created_at").defaultNow(),
