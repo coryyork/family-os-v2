@@ -9618,6 +9618,11 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
       // Check for formula-based line items and calculate their values
       const lineItemsWithFormulas = assignments.filter((a: any) => a.lineItem?.isFormula);
       
+      console.log(`[Formula Debug] Found ${lineItemsWithFormulas.length} formula line items in scorecard ${scorecardId}`);
+      for (const a of lineItemsWithFormulas) {
+        console.log(`[Formula Debug] Formula line item: ${a.lineItem?.title}, isFormula: ${a.lineItem?.isFormula}, formula:`, JSON.stringify(a.lineItem?.formula)?.slice(0, 100));
+      }
+      
       if (lineItemsWithFormulas.length > 0) {
         const result = [...entries];
         
@@ -9655,60 +9660,45 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
           
           // Also generate entries for periods that don't have entries yet
           // This ensures formulas show calculated values even without manual entry
-          if (startDate && endDate) {
-            const existingPeriods = new Set(formulaEntries.map((e: any) => new Date(e.periodStart).toISOString()));
-            const scorecard = await storage.getScorecard(scorecardId);
-            if (scorecard) {
-              // Generate date periods for the date range
-              const start = new Date(startDate as string);
-              const end = new Date(endDate as string);
-              let current = new Date(start);
+          // Find all unique periods from source metrics to generate formula entries
+          const existingFormulaPeriods = new Set(formulaEntries.map((e: any) => {
+            const d = new Date(e.periodStart);
+            return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+          }));
+          
+          // Get unique periods from all non-formula entries (source metrics)
+          const sourceEntries = entries.filter((e: any) => e.lineItemId !== lineItem.id);
+          const sourcePeriods = new Map<string, { periodStart: Date, periodEnd: Date }>();
+          for (const entry of sourceEntries) {
+            const d = new Date(entry.periodStart);
+            const key = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+            if (!sourcePeriods.has(key)) {
+              sourcePeriods.set(key, { 
+                periodStart: new Date(entry.periodStart), 
+                periodEnd: new Date(entry.periodEnd) 
+              });
+            }
+          }
+          
+          // Generate formula entries for periods that have source data but no formula entry
+          for (const [periodKey, period] of sourcePeriods) {
+            if (!existingFormulaPeriods.has(periodKey)) {
+              const calculatedValue = await evaluateFormula(
+                lineItem,
+                period.periodStart,
+                period.periodEnd,
+                storage
+              );
               
-              while (current <= end) {
-                const periodKey = current.toISOString();
-                if (!existingPeriods.has(periodKey)) {
-                  // Calculate formula value for this missing period
-                  const periodEnd = new Date(current);
-                  
-                  const calculatedValue = await evaluateFormula(
-                    lineItem,
-                    current,
-                    periodEnd,
-                    storage
-                  );
-                  
-                  if (calculatedValue !== null) {
-                    result.push({
-                      id: `calculated-${lineItem.id}-${current.getTime()}`,
-                      lineItemId: lineItem.id,
-                      periodStart: current.toISOString(),
-                      periodEnd: periodEnd.toISOString(),
-                      value: calculatedValue,
-                      isCalculated: true
-                    });
-                  }
-                }
-                
-                // Move to next period based on scorecard period
-                switch (scorecard.period) {
-                  case 'daily':
-                    current.setDate(current.getDate() + 1);
-                    break;
-                  case 'weekly':
-                    current.setDate(current.getDate() + 7);
-                    break;
-                  case 'monthly':
-                    current.setMonth(current.getMonth() + 1);
-                    break;
-                  case 'quarterly':
-                    current.setMonth(current.getMonth() + 3);
-                    break;
-                  case 'annual':
-                    current.setFullYear(current.getFullYear() + 1);
-                    break;
-                  default:
-                    current.setDate(current.getDate() + 7);
-                }
+              if (calculatedValue !== null) {
+                result.push({
+                  id: `calculated-${lineItem.id}-${period.periodStart.getTime()}`,
+                  lineItemId: lineItem.id,
+                  periodStart: period.periodStart.toISOString(),
+                  periodEnd: period.periodEnd.toISOString(),
+                  value: calculatedValue,
+                  isCalculated: true
+                });
               }
             }
           }
@@ -9862,19 +9852,25 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
         d1.getMonth() === d2.getMonth() && 
         d1.getDate() === d2.getDate();
 
+      console.log(`[Formula Debug] Looking for entries for ${metricIds.length} metrics, periodStart: ${periodStart.toISOString()}`);
+      console.log(`[Formula Debug] Available entries:`, entries.map((e: any) => ({ lineItemId: e.lineItemId, periodStart: e.periodStart, value: e.value })));
+
       for (const metricId of metricIds) {
         const entry = entries.find((e: any) => 
           e.lineItemId === metricId && 
           isSameDay(new Date(e.periodStart), periodStart)
         );
+        console.log(`[Formula Debug] Metric ${metricId}: found entry? ${!!entry}, value: ${entry?.value}`);
         if (entry?.value) {
           metricValues[metricId] = parseFloat(entry.value);
         }
       }
     }
 
+    console.log(`[Formula Debug] Final metricValues:`, metricValues);
     // Safely evaluate using stack-based evaluator
     const result = safeEvaluateExpression(formula, metricValues);
+    console.log(`[Formula Debug] Evaluation result: ${result}`);
     return result !== null ? String(result) : null;
   }
 
