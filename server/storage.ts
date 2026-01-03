@@ -166,6 +166,14 @@ export interface IStorage {
   createGoal(goal: InsertGoal, teamIds: string[]): Promise<Goal>;
   updateGoal(id: string, updates: Partial<Goal>): Promise<Goal>;
   deleteGoal(id: string): Promise<void>;
+  cloneGoal(sourceGoalId: string, options: { 
+    title?: string;
+    teamIds?: string[];
+    assigneeId?: string | null;
+    startDate?: Date | null;
+    dueDate?: Date | null;
+    isTemplate?: boolean;
+  }): Promise<Goal>;
   getGoalWithDetails(goalId: string, userCompanyId?: string): Promise<any>;
   
   // Goal-Team relationship methods
@@ -1360,7 +1368,8 @@ export class DatabaseStorage implements IStorage {
       .innerJoin(goals, eq(goalTeams.goalId, goals.id))
       .where(and(
         eq(goalTeams.teamId, teamId),
-        eq(goals.archived, false)
+        eq(goals.archived, false),
+        or(eq(goals.isTemplate, false), isNull(goals.isTemplate)) // Exclude template goals
       ))
       .orderBy(desc(goals.createdAt));
 
@@ -1370,7 +1379,8 @@ export class DatabaseStorage implements IStorage {
       .from(goals)
       .where(and(
         eq(goals.teamId, teamId),
-        eq(goals.archived, false)
+        eq(goals.archived, false),
+        or(eq(goals.isTemplate, false), isNull(goals.isTemplate)) // Exclude template goals
       ))
       .orderBy(desc(goals.createdAt));
 
@@ -1445,7 +1455,8 @@ export class DatabaseStorage implements IStorage {
         .where(and(
           eq(goals.assigneeId, userId), 
           eq(goals.archived, false),
-          eq(teams.companyId, companyId)
+          eq(teams.companyId, companyId),
+          or(eq(goals.isTemplate, false), isNull(goals.isTemplate)) // Exclude template goals
         ))
         .orderBy(desc(goals.createdAt));
       
@@ -1470,7 +1481,8 @@ export class DatabaseStorage implements IStorage {
         .where(and(
           eq(goals.assigneeId, userId), 
           eq(goals.archived, false),
-          eq(teams.companyId, companyId)
+          eq(teams.companyId, companyId),
+          or(eq(goals.isTemplate, false), isNull(goals.isTemplate)) // Exclude template goals
         ))
         .orderBy(desc(goals.createdAt));
       
@@ -1589,7 +1601,8 @@ export class DatabaseStorage implements IStorage {
       .innerJoin(goals, eq(goalTeams.goalId, goals.id))
       .where(and(
         inArray(goalTeams.teamId, accessibleTeamIds),
-        eq(goals.archived, false)
+        eq(goals.archived, false),
+        or(eq(goals.isTemplate, false), isNull(goals.isTemplate)) // Exclude template goals
       ))
       .orderBy(desc(goals.createdAt));
 
@@ -1599,7 +1612,8 @@ export class DatabaseStorage implements IStorage {
       .from(goals)
       .where(and(
         inArray(goals.teamId, accessibleTeamIds),
-        eq(goals.archived, false)
+        eq(goals.archived, false),
+        or(eq(goals.isTemplate, false), isNull(goals.isTemplate)) // Exclude template goals
       ))
       .orderBy(desc(goals.createdAt));
 
@@ -1759,6 +1773,133 @@ export class DatabaseStorage implements IStorage {
     
     // 11. Finally, delete the goal itself (goalTeams will cascade automatically)
     await db.delete(goals).where(eq(goals.id, id));
+  }
+
+  async cloneGoal(sourceGoalId: string, options: { 
+    title?: string;
+    teamIds?: string[];
+    assigneeId?: string | null;
+    startDate?: Date | null;
+    dueDate?: Date | null;
+    isTemplate?: boolean;
+  }): Promise<Goal> {
+    // 1. Get the source goal
+    const sourceGoal = await this.getGoal(sourceGoalId);
+    if (!sourceGoal) {
+      throw new Error("Source goal not found");
+    }
+
+    // 2. Generate new goal ID
+    const newGoalId = nanoid();
+
+    // 3. Create the new goal with cloned data
+    const newGoalData: InsertGoal = {
+      id: newGoalId,
+      title: options.title || sourceGoal.title,
+      description: sourceGoal.description,
+      category: sourceGoal.category,
+      priority: sourceGoal.priority,
+      status: "not_started",
+      startDate: options.startDate !== undefined ? options.startDate : sourceGoal.startDate,
+      dueDate: options.dueDate !== undefined ? options.dueDate : sourceGoal.dueDate,
+      assigneeId: options.assigneeId !== undefined ? options.assigneeId : sourceGoal.assigneeId,
+      isTemplate: options.isTemplate ?? false,
+      isPublic: false,
+      teamId: null, // We'll use goal_teams instead
+    };
+
+    const [newGoal] = await db.insert(goals).values(newGoalData).returning();
+
+    // 4. Add team associations
+    if (options.teamIds && options.teamIds.length > 0) {
+      await this.addGoalToTeams(newGoalId, options.teamIds);
+    } else if (sourceGoal.teamId) {
+      // Fall back to source goal's legacy team if no teamIds provided
+      await this.addGoalToTeams(newGoalId, [sourceGoal.teamId]);
+    }
+
+    // 5. Clone milestones
+    const milestonesData = await db
+      .select()
+      .from(goalMilestones)
+      .where(eq(goalMilestones.goalId, sourceGoalId));
+
+    for (const milestone of milestonesData) {
+      await db.insert(goalMilestones).values({
+        id: nanoid(),
+        goalId: newGoalId,
+        title: milestone.title,
+        description: milestone.description,
+        dueDate: milestone.dueDate,
+        completed: false,
+        assigneeId: milestone.assigneeId,
+      });
+    }
+
+    // 6. Clone todos that are linked to this goal
+    const goalTodosData = await db
+      .select({ goalTodo: goalTodos, todo: todos })
+      .from(goalTodos)
+      .leftJoin(todos, eq(goalTodos.todoId, todos.id))
+      .where(eq(goalTodos.goalId, sourceGoalId));
+
+    for (const { todo } of goalTodosData) {
+      if (!todo) continue;
+      const newTodoId = nanoid();
+      const [newTodo] = await db.insert(todos).values({
+        id: newTodoId,
+        title: todo.title,
+        description: todo.description,
+        priority: todo.priority,
+        status: "incomplete",
+        teamId: todo.teamId,
+        assigneeId: todo.assigneeId,
+        createdBy: todo.createdBy,
+        goalId: newGoalId,
+        dueDate: todo.dueDate,
+        startDate: todo.startDate,
+      }).returning();
+
+      // Link the new todo to the new goal
+      await db.insert(goalTodos).values({
+        id: nanoid(),
+        goalId: newGoalId,
+        todoId: newTodoId,
+      });
+    }
+
+    // 7. Clone issues that are linked to this goal
+    const goalIssuesData = await db
+      .select({ goalIssue: goalIssues, issue: issues })
+      .from(goalIssues)
+      .leftJoin(issues, eq(goalIssues.issueId, issues.id))
+      .where(eq(goalIssues.goalId, sourceGoalId));
+
+    for (const { issue } of goalIssuesData) {
+      if (!issue) continue;
+      const newIssueId = nanoid();
+      const [newIssue] = await db.insert(issues).values({
+        id: newIssueId,
+        title: issue.title,
+        description: issue.description,
+        priority: issue.priority,
+        status: "open",
+        teamId: issue.teamId,
+        assigneeId: issue.assigneeId,
+        reporterId: issue.reporterId,
+        goalId: newGoalId,
+        dueDate: issue.dueDate,
+      }).returning();
+
+      // Link the new issue to the new goal
+      await db.insert(goalIssues).values({
+        id: nanoid(),
+        goalId: newGoalId,
+        issueId: newIssueId,
+      });
+    }
+
+    return newGoal;
   }
 
   async getGoalWithDetails(goalId: string, userCompanyId?: string) {

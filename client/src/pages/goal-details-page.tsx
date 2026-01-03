@@ -729,7 +729,10 @@ export default function GoalDetailsPage() {
   const { setIsEditingForm } = useUIInteraction();
   
   // Manual extraction since useParams() isn't working
-  const goalId = params.goalId || location.split('/').pop();
+  const [pathname, queryString] = location.split('?');
+  const goalId = params.goalId || pathname.split('/').pop();
+  const searchParams = new URLSearchParams(queryString || '');
+  const isTemplateMode = searchParams.get('template') === 'true';
   
   const [isEditingStartDate, setIsEditingStartDate] = useState(false);
   const [isEditingDueDate, setIsEditingDueDate] = useState(false);
@@ -1580,6 +1583,27 @@ export default function GoalDetailsPage() {
         />
         <main className="flex-1 overflow-y-auto overflow-x-hidden p-4 md:p-6">
           <div className="space-y-6 max-w-full" data-testid="goal-details-page">
+            {/* Template Mode Banner */}
+            {isTemplateMode && (
+              <div className="bg-purple-100 dark:bg-purple-900/30 border border-purple-300 dark:border-purple-700 rounded-lg p-4 flex items-center gap-3" data-testid="template-mode-banner">
+                <FileText className="h-5 w-5 text-purple-600 dark:text-purple-400 flex-shrink-0" />
+                <div className="flex-1">
+                  <h3 className="font-medium text-purple-900 dark:text-purple-100">Template Editing Mode</h3>
+                  <p className="text-sm text-purple-700 dark:text-purple-300">
+                    You're editing a goal template. Changes here define the structure that will be copied when users apply this template.
+                  </p>
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setLocation("/goals")}
+                  className="border-purple-300 dark:border-purple-600 text-purple-700 dark:text-purple-300 hover:bg-purple-200 dark:hover:bg-purple-800"
+                  data-testid="button-back-to-templates"
+                >
+                  Back to Goals
+                </Button>
+              </div>
+            )}
             {/* Header */}
             <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl p-4 md:p-6 shadow-sm overflow-hidden">
               {/* Navigation */}

@@ -5159,21 +5159,36 @@ export function registerRoutes(app: Express): Server {
     try {
       const companyId = req.user!.companyId;
       const userId = req.user!.id;
-      const { teamId } = req.body;
+      const { teamId, name, description, priority, defaultDurationDays } = req.body;
       
-      // Verify teamId belongs to user's company if provided
-      if (teamId) {
-        const team = await storage.getTeam(teamId);
-        if (!team || team.companyId !== companyId) {
-          return res.status(403).json({ message: "Invalid team" });
-        }
+      // Verify teamId belongs to user's company (teamId is required now)
+      if (!teamId) {
+        return res.status(400).json({ message: "Team is required for templates" });
       }
       
+      const team = await storage.getTeam(teamId);
+      if (!team || team.companyId !== companyId) {
+        return res.status(403).json({ message: "Invalid team" });
+      }
+      
+      // Create the underlying template goal first
+      const templateGoal = await storage.createGoal({
+        title: name,
+        description: description || null,
+        priority: priority || "personal",
+        status: "on_track",
+        isTemplate: true,
+        assigneeId: userId,
+      }, [teamId]);
+      
+      // Create the goal_template record linked to the template goal
       const template = await storage.createGoalTemplate({
         ...req.body,
         companyId,
         createdBy: userId,
+        goalId: templateGoal.id,
       });
+      
       res.status(201).json(template);
     } catch (error) {
       next(error);
@@ -5219,6 +5234,12 @@ export function registerRoutes(app: Express): Server {
       if (existingTemplate.companyId !== req.user!.companyId) {
         return res.status(403).json({ message: "Access denied" });
       }
+      
+      // Delete the underlying template goal if it exists
+      if (existingTemplate.goalId) {
+        await storage.deleteGoal(existingTemplate.goalId);
+      }
+      
       await storage.deleteGoalTemplate(id);
       res.status(204).send();
     } catch (error) {
@@ -5835,6 +5856,93 @@ export function registerRoutes(app: Express): Server {
       }
       
       res.status(201).json(goal);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Clone a goal with all its children (milestones, todos, issues)
+  app.post("/api/goals/:goalId/clone", requireAuth, async (req, res, next) => {
+    try {
+      const { goalId } = req.params;
+      const { title, teamIds, assigneeId, startDate, dueDate } = req.body;
+      const userCompanyId = req.user!.companyId;
+
+      // Verify source goal exists and user has access
+      const sourceGoal = await storage.getGoal(goalId);
+      if (!sourceGoal) {
+        return res.status(404).json({ error: "Source goal not found" });
+      }
+
+      // SECURITY: Verify company access - check goal teams first, then legacy teamId, then assignee
+      const goalTeams = await storage.getGoalTeams(goalId);
+      let hasAccess = false;
+      
+      if (goalTeams.length > 0) {
+        hasAccess = goalTeams.some(team => team.companyId === userCompanyId);
+      } else if (sourceGoal.teamId) {
+        const goalTeam = await storage.getTeam(sourceGoal.teamId);
+        hasAccess = goalTeam?.companyId === userCompanyId;
+      } else if (sourceGoal.assigneeId) {
+        // For goals without teams, verify via assignee's company
+        const goalAssignee = await storage.getUser(sourceGoal.assigneeId);
+        hasAccess = goalAssignee?.companyId === userCompanyId;
+      }
+      
+      if (!hasAccess) {
+        return res.status(403).json({ error: "Access denied - cannot clone goal from another company" });
+      }
+
+      // Validate target teams belong to user's company
+      const targetTeamIds = Array.isArray(teamIds) ? teamIds : (teamIds ? [teamIds] : []);
+      if (targetTeamIds.length > 0) {
+        for (const teamId of targetTeamIds) {
+          const team = await storage.getTeam(teamId);
+          if (!team || team.companyId !== userCompanyId) {
+            return res.status(403).json({ error: "Invalid target team" });
+          }
+        }
+      }
+
+      // SECURITY: Validate assignee belongs to user's company if specified
+      if (assigneeId) {
+        const targetAssignee = await storage.getUser(assigneeId);
+        if (!targetAssignee || targetAssignee.companyId !== userCompanyId) {
+          return res.status(403).json({ error: "Invalid assignee - user not in your company" });
+        }
+      }
+
+      // Clone the goal
+      const clonedGoal = await storage.cloneGoal(goalId, {
+        title,
+        teamIds: targetTeamIds.length > 0 ? targetTeamIds : undefined,
+        assigneeId: assigneeId !== undefined ? assigneeId : undefined,
+        startDate: startDate ? new Date(startDate) : undefined,
+        dueDate: dueDate ? new Date(dueDate) : undefined,
+        isTemplate: false,
+      });
+
+      // Create activity entries for goal creation from template
+      if (req.user && targetTeamIds.length > 0) {
+        try {
+          const activityPromises = targetTeamIds.map(teamId => 
+            storage.createTeamActivity({
+              teamId,
+              userId: req.user!.id,
+              action: 'created_goal',
+              entityType: 'goal',
+              entityId: clonedGoal.id,
+              entityTitle: clonedGoal.title,
+              details: `Created from template: ${sourceGoal.title}`,
+            })
+          );
+          await Promise.all(activityPromises);
+        } catch (activityError) {
+          console.error('Failed to create clone goal activity entries:', activityError);
+        }
+      }
+
+      res.status(201).json(clonedGoal);
     } catch (error) {
       next(error);
     }

@@ -561,6 +561,51 @@ const UniversalNewItemDialog = memo(({
     },
   });
 
+  // Clone goal mutation for templates with backing goals
+  const cloneGoalMutation = useMutation({
+    mutationFn: async ({ sourceGoalId, data }: { sourceGoalId: string; data: GoalFormData }) => {
+      const response = await apiRequest("POST", `/api/goals/${sourceGoalId}/clone`, {
+        title: data.title,
+        teamIds: selectedTeams.length > 0 ? selectedTeams : data.teamIds,
+        assigneeId: data.assigneeId,
+        startDate: data.startDate,
+        dueDate: data.dueDate,
+      });
+      return await response.json();
+    },
+    onSuccess: (goal) => {
+      // Invalidate goals queries for all associated teams
+      const teamsToInvalidate = selectedTeams.length > 0 ? selectedTeams : [selectedTeamId].filter(Boolean);
+      teamsToInvalidate.forEach(teamId => {
+        queryClient.invalidateQueries({ queryKey: ["/api/teams", teamId, "goals"] });
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/users", user?.id, "goals"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/goals"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/dashboard/stats"] });
+      
+      toast({
+        title: "Success",
+        description: "Goal created from template with all milestones, todos, and issues",
+      });
+      onSuccess?.("goal", goal);
+      
+      // If openAfterCreate is set, navigate to the goal details page
+      if (openAfterCreate) {
+        setLocation(`/goals/${goal.id}`);
+        handleClose();
+      } else {
+        handleClose();
+      }
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: `Failed to create goal from template: ${error.message}`,
+        variant: "destructive",
+      });
+    },
+  });
+
   const handleClose = () => {
     form.reset();
     setSelectedTeams([]);
@@ -601,10 +646,24 @@ const UniversalNewItemDialog = memo(({
         });
         break;
       case "goal":
-        createGoalMutation.mutate({
-          ...data as GoalFormData,
-          teamIds: selectedTeams.length > 0 ? selectedTeams : (selectedTeamId ? [selectedTeamId] : []),
-        });
+        // Check if a template with a backing goal is selected
+        const selectedTemplate = goalTemplates.find(t => t.id === selectedTemplateId);
+        if (selectedTemplate?.goalId) {
+          // Clone the template's backing goal instead of creating from scratch
+          cloneGoalMutation.mutate({
+            sourceGoalId: selectedTemplate.goalId,
+            data: {
+              ...data as GoalFormData,
+              teamIds: selectedTeams.length > 0 ? selectedTeams : (selectedTeamId ? [selectedTeamId] : []),
+            },
+          });
+        } else {
+          // Create goal from scratch (no template or template without backing goal)
+          createGoalMutation.mutate({
+            ...data as GoalFormData,
+            teamIds: selectedTeams.length > 0 ? selectedTeams : (selectedTeamId ? [selectedTeamId] : []),
+          });
+        }
         break;
     }
   };
@@ -613,7 +672,8 @@ const UniversalNewItemDialog = memo(({
     createTodoMutation.isPending || 
     createIssueMutation.isPending || 
     createHeadlineMutation.isPending ||
-    createGoalMutation.isPending;
+    createGoalMutation.isPending ||
+    cloneGoalMutation.isPending;
 
   const getTypeIcon = (type: ItemType) => {
     switch (type) {

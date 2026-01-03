@@ -124,6 +124,7 @@ export const goals = pgTable("goals", {
   priority: goalPriorityEnum("priority").default("personal"),
   archived: boolean("archived").default(false),
   isPublic: boolean("is_public").default(false),
+  isTemplate: boolean("is_template").default(false), // Template goals are not shown in regular goal lists
   publicShareToken: text("public_share_token"),
   publicSharedAt: timestamp("public_shared_at"),
   createdAt: timestamp("created_at").defaultNow(),
@@ -139,6 +140,7 @@ export const goalTemplates = pgTable("goal_templates", {
   defaultDurationDays: integer("default_duration_days"),
   companyId: varchar("company_id").references(() => companies.id, { onDelete: "cascade" }).notNull(),
   teamId: varchar("team_id").references(() => teams.id, { onDelete: "cascade" }),
+  goalId: varchar("goal_id").references(() => goals.id, { onDelete: "cascade" }), // Reference to the template goal for full configuration
   createdBy: varchar("created_by").references(() => users.id),
   isActive: boolean("is_active").default(true),
   createdAt: timestamp("created_at").defaultNow(),
