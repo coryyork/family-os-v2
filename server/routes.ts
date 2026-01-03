@@ -118,15 +118,16 @@ function sanitizeUsers<T extends User>(users: T[]): Omit<T, 'limitlessApiKey'>[]
 }
 
 // Helper function to sanitize objects with nested user objects (like comments/activities)
-function sanitizeWithUser<T extends { user: User }>(item: T): Omit<T, 'user'> & { user: Omit<User, 'limitlessApiKey'> } {
+// Handles null users gracefully (e.g., when user was deleted)
+function sanitizeWithUser<T extends { user: User | null }>(item: T): Omit<T, 'user'> & { user: Omit<User, 'limitlessApiKey'> | null } {
   return {
     ...item,
-    user: sanitizeUser(item.user)
+    user: item.user ? sanitizeUser(item.user) : null
   };
 }
 
 // Helper function to sanitize arrays of objects with nested user objects
-function sanitizeWithUsers<T extends { user: User }>(items: T[]): (Omit<T, 'user'> & { user: Omit<User, 'limitlessApiKey'> })[] {
+function sanitizeWithUsers<T extends { user: User | null }>(items: T[]): (Omit<T, 'user'> & { user: Omit<User, 'limitlessApiKey'> | null })[] {
   return items.map(sanitizeWithUser);
 }
 
