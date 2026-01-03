@@ -9856,10 +9856,16 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
         periodEnd
       );
 
+      // Helper to compare dates by day only (ignoring time)
+      const isSameDay = (d1: Date, d2: Date) => 
+        d1.getFullYear() === d2.getFullYear() && 
+        d1.getMonth() === d2.getMonth() && 
+        d1.getDate() === d2.getDate();
+
       for (const metricId of metricIds) {
         const entry = entries.find((e: any) => 
           e.lineItemId === metricId && 
-          new Date(e.periodStart).getTime() === periodStart.getTime()
+          isSameDay(new Date(e.periodStart), periodStart)
         );
         if (entry?.value) {
           metricValues[metricId] = parseFloat(entry.value);
