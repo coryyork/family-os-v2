@@ -2189,54 +2189,66 @@ export default function ScorecardsPage() {
                                       </div>
                                     </td>
                                     
-                                    {/* Total Column */}
-                                    {assignment.lineItem.showTotal && (
+                                    {/* Total Column - render if ANY row in this scorecard has showTotal enabled */}
+                                    {assignments[scorecard.id]?.some((a: any) => a.lineItem.showTotal) && (
                                       <td className="p-2 bg-blue-50 dark:bg-blue-900/20 sticky z-10" style={{ left: '340px' }}>
-                                        <div className="text-center text-sm font-semibold text-blue-700 dark:text-blue-300 min-h-[2rem] flex items-center justify-center">
-                                          {(() => {
-                                            const total = generateDatePeriods(scorecard.period, periodCount).reduce((sum, period) => {
-                                              const entryKey = `${assignment.lineItem.id}-${period.dateKey}`;
-                                              const existingEntry = entries.find((e: any) => 
-                                                e.lineItemId === assignment.lineItem.id && 
-                                                e.periodStart.slice(0, 10) === period.dateKey
-                                              );
-                                              const value = parseFloat(existingEntry?.value || dailyData[entryKey] || '0') || 0;
-                                              return sum + value;
-                                            }, 0);
-                                            return total > 0 ? total.toFixed(1).replace(/\.0$/, '') : '—';
-                                          })()}
-                                        </div>
+                                        {assignment.lineItem.showTotal ? (
+                                          <div className="text-center text-sm font-semibold text-blue-700 dark:text-blue-300 min-h-[2rem] flex items-center justify-center">
+                                            {(() => {
+                                              const total = generateDatePeriods(scorecard.period, periodCount).reduce((sum, period) => {
+                                                const entryKey = `${assignment.lineItem.id}-${period.dateKey}`;
+                                                const existingEntry = entries.find((e: any) => 
+                                                  e.lineItemId === assignment.lineItem.id && 
+                                                  e.periodStart.slice(0, 10) === period.dateKey
+                                                );
+                                                const value = parseFloat(existingEntry?.value || dailyData[entryKey] || '0') || 0;
+                                                return sum + value;
+                                              }, 0);
+                                              return total > 0 ? total.toFixed(1).replace(/\.0$/, '') : '—';
+                                            })()}
+                                          </div>
+                                        ) : (
+                                          <div className="min-h-[2rem]" />
+                                        )}
                                       </td>
                                     )}
                                     
-                                    {/* Average Column */}
-                                    {assignment.lineItem.showAverage && (
-                                      <td className="p-2 bg-green-50 dark:bg-green-900/20 sticky z-10" style={{ left: `${340 + (assignment.lineItem.showTotal ? 100 : 0)}px` }}>
-                                        <div className="text-center text-sm font-semibold text-green-700 dark:text-green-300 min-h-[2rem] flex items-center justify-center">
-                                          {(() => {
-                                            const values = generateDatePeriods(scorecard.period, periodCount).map(period => {
-                                              const entryKey = `${assignment.lineItem.id}-${period.dateKey}`;
-                                              const existingEntry = entries.find((e: any) => 
-                                                e.lineItemId === assignment.lineItem.id && 
-                                                e.periodStart.slice(0, 10) === period.dateKey
-                                              );
-                                              return parseFloat(existingEntry?.value || dailyData[entryKey] || '0') || 0;
-                                            }).filter(val => val > 0);
-                                            
-                                            if (values.length === 0) return '—';
-                                            const average = values.reduce((sum, val) => sum + val, 0) / values.length;
-                                            return average.toFixed(1).replace(/\.0$/, '');
-                                          })()}
-                                        </div>
+                                    {/* Average Column - render if ANY row in this scorecard has showAverage enabled */}
+                                    {assignments[scorecard.id]?.some((a: any) => a.lineItem.showAverage) && (
+                                      <td className="p-2 bg-green-50 dark:bg-green-900/20 sticky z-10" style={{ left: `${340 + (assignments[scorecard.id]?.some((a: any) => a.lineItem.showTotal) ? 100 : 0)}px` }}>
+                                        {assignment.lineItem.showAverage ? (
+                                          <div className="text-center text-sm font-semibold text-green-700 dark:text-green-300 min-h-[2rem] flex items-center justify-center">
+                                            {(() => {
+                                              const values = generateDatePeriods(scorecard.period, periodCount).map(period => {
+                                                const entryKey = `${assignment.lineItem.id}-${period.dateKey}`;
+                                                const existingEntry = entries.find((e: any) => 
+                                                  e.lineItemId === assignment.lineItem.id && 
+                                                  e.periodStart.slice(0, 10) === period.dateKey
+                                                );
+                                                return parseFloat(existingEntry?.value || dailyData[entryKey] || '0') || 0;
+                                              }).filter(val => val > 0);
+                                              
+                                              if (values.length === 0) return '—';
+                                              const average = values.reduce((sum, val) => sum + val, 0) / values.length;
+                                              return average.toFixed(1).replace(/\.0$/, '');
+                                            })()}
+                                          </div>
+                                        ) : (
+                                          <div className="min-h-[2rem]" />
+                                        )}
                                       </td>
                                     )}
                                     
-                                    {/* Goal Column */}
-                                    {assignment.lineItem.showGoal && (
-                                      <td className="p-2 bg-yellow-50 dark:bg-yellow-900/20 sticky z-10 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.1)]" style={{ left: `${340 + (assignment.lineItem.showTotal ? 100 : 0) + (assignment.lineItem.showAverage ? 100 : 0)}px` }}>
-                                        <div className="text-center text-sm font-semibold text-yellow-700 dark:text-yellow-300 min-h-[2rem] flex items-center justify-center">
-                                          {assignment.lineItem.goalValue || '—'}
-                                        </div>
+                                    {/* Goal Column - render if ANY row in this scorecard has showGoal enabled */}
+                                    {assignments[scorecard.id]?.some((a: any) => a.lineItem.showGoal) && (
+                                      <td className="p-2 bg-yellow-50 dark:bg-yellow-900/20 sticky z-10 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.1)]" style={{ left: `${340 + (assignments[scorecard.id]?.some((a: any) => a.lineItem.showTotal) ? 100 : 0) + (assignments[scorecard.id]?.some((a: any) => a.lineItem.showAverage) ? 100 : 0)}px` }}>
+                                        {assignment.lineItem.showGoal ? (
+                                          <div className="text-center text-sm font-semibold text-yellow-700 dark:text-yellow-300 min-h-[2rem] flex items-center justify-center">
+                                            {assignment.lineItem.goalValue || '—'}
+                                          </div>
+                                        ) : (
+                                          <div className="min-h-[2rem]" />
+                                        )}
                                       </td>
                                     )}
                                     
