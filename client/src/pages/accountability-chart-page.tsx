@@ -19,7 +19,7 @@ import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
-import { Edit, Plus, Trash2, Users, Eye, Save, X, UserPlus, MoreHorizontal, ZoomIn, ZoomOut, RotateCcw, Move, ChevronDown, ChevronUp, AlertTriangle, GitBranch, Upload, Share2, Copy, FileEdit, Clock } from "lucide-react";
+import { Edit, Plus, Trash2, Users, Eye, Save, X, UserPlus, MoreHorizontal, ZoomIn, ZoomOut, RotateCcw, Move, ChevronDown, ChevronUp, AlertTriangle, GitBranch, Upload, Share2, Copy, FileEdit, Clock, Search } from "lucide-react";
 import UniversalNewItemDialog from "@/components/forms/universal-new-item-dialog";
 import { useLocation } from "wouter";
 import { format } from "date-fns";
@@ -71,6 +71,9 @@ export default function AccountabilityChartPage() {
   const [movingSeat, setMovingSeat] = useState<SeatWithDetails | null>(null);
   const [newParentId, setNewParentId] = useState<string>("");
   const [collapsedSeats, setCollapsedSeats] = useState<Set<string>>(new Set());
+  
+  // Search state
+  const [searchQuery, setSearchQuery] = useState("");
   
   // Issue creation state
   const [isCreatingIssue, setIsCreatingIssue] = useState(false);
@@ -262,6 +265,56 @@ export default function AccountabilityChartPage() {
   // Helper function to get assigned user for a seat
   const getAssignedUser = (seat: SeatWithDetails) => {
     return companyUsers?.find(user => user.id === seat.assignedUserId);
+  };
+
+  // Search matching function - checks if a seat matches the search query
+  const seatMatchesSearch = (seat: SeatWithDetails, query: string): boolean => {
+    if (!query.trim()) return true;
+    
+    const lowerQuery = query.toLowerCase().trim();
+    
+    // Check seat title
+    if (seat.title && seat.title.toLowerCase().includes(lowerQuery)) return true;
+    
+    // Check assigned user name
+    const assignedUser = getAssignedUser(seat);
+    if (assignedUser?.name && assignedUser.name.toLowerCase().includes(lowerQuery)) return true;
+    
+    // Check role titles and descriptions
+    if (seat.roles?.some(role => {
+      const titleMatch = role.title && role.title.toLowerCase().includes(lowerQuery);
+      const descMatch = role.description && role.description.toLowerCase().includes(lowerQuery);
+      return titleMatch || descMatch;
+    })) return true;
+    
+    return false;
+  };
+  
+  // Check if a seat or any of its descendants match the search
+  const seatOrDescendantsMatch = (seat: SeatWithDetails, query: string): boolean => {
+    if (seatMatchesSearch(seat, query)) return true;
+    if (seat.childSeats?.some(child => seatOrDescendantsMatch(child, query))) return true;
+    return false;
+  };
+  
+  // Get the set of seat IDs that match or have matching descendants (for filtering)
+  const getMatchingSeatIds = (seats: SeatWithDetails[], query: string): Set<string> => {
+    const matchingIds = new Set<string>();
+    
+    const collectMatchingIds = (seat: SeatWithDetails): boolean => {
+      const directMatch = seatMatchesSearch(seat, query);
+      const childMatches = seat.childSeats?.map(child => collectMatchingIds(child)) || [];
+      const hasMatchingDescendant = childMatches.some(m => m);
+      
+      if (directMatch || hasMatchingDescendant) {
+        matchingIds.add(seat.id);
+        return true;
+      }
+      return false;
+    };
+    
+    seats.forEach(seat => collectMatchingIds(seat));
+    return matchingIds;
   };
 
   // Helper function to build hierarchical structure
@@ -460,7 +513,15 @@ export default function AccountabilityChartPage() {
 
   // Render seat card component with hierarchy connections
   const renderSeatCard = (seat: SeatWithDetails, level: number = 0, isLast: boolean = false) => {
+    // If searching, skip seats that don't match and have no matching descendants
+    if (isSearching && matchingSeatIds && !matchingSeatIds.has(seat.id)) {
+      return null;
+    }
+    
     const assignedUser = getAssignedUser(seat);
+    
+    // Check if this seat directly matches the search (for highlighting)
+    const isDirectMatch = isSearching && seatMatchesSearch(seat, searchQuery);
     
     return (
       <div key={seat.id} className="flex flex-col items-center">
@@ -472,8 +533,8 @@ export default function AccountabilityChartPage() {
           </div>
         )}
         
-        {/* Seat Card - Compact Design */}
-        <Card className={`relative w-48 shadow-sm border-border ${isEditMode ? 'hover:shadow-md cursor-pointer transition-all duration-200' : ''} mb-1`}>
+        {/* Seat Card - Compact Design with search highlight */}
+        <Card className={`relative w-48 shadow-sm ${isDirectMatch ? 'border-2 border-orange-500 ring-2 ring-orange-200 dark:ring-orange-900' : 'border-border'} ${isEditMode ? 'hover:shadow-md cursor-pointer transition-all duration-200' : ''} mb-1`}>
           {/* Edit/Menu Icons - More compact */}
           {isEditMode && (
             <div className="absolute top-1 right-1 flex space-x-0.5 z-10">
@@ -632,19 +693,30 @@ export default function AccountabilityChartPage() {
         
         {/* Child seats with connecting lines */}
         {seat.childSeats && seat.childSeats.length > 0 && !isSeatCollapsed(seat.id) && (
-          <div className="flex flex-col items-center animate-in slide-in-from-top-2 duration-300">
-            {/* Downward connection line */}
-            <div className="w-px h-2 bg-border"></div>
+          (() => {
+            // Filter child seats based on search when searching
+            const visibleChildren = isSearching && matchingSeatIds 
+              ? seat.childSeats.filter(child => matchingSeatIds.has(child.id))
+              : seat.childSeats;
             
-            {/* Child seats container - Tighter gap */}
-            <div className="flex gap-3 justify-center overflow-x-auto min-w-0">
-              {seat.childSeats.map((childSeat, index) => (
-                <div key={childSeat.id} className="flex flex-col items-center">
-                  {renderSeatCard(childSeat, level + 1, index === seat.childSeats!.length - 1)}
+            if (visibleChildren.length === 0) return null;
+            
+            return (
+              <div className="flex flex-col items-center animate-in slide-in-from-top-2 duration-300">
+                {/* Downward connection line */}
+                <div className="w-px h-2 bg-border"></div>
+                
+                {/* Child seats container - Tighter gap */}
+                <div className="flex gap-3 justify-center overflow-x-auto min-w-0">
+                  {visibleChildren.map((childSeat, index) => (
+                    <div key={childSeat.id} className="flex flex-col items-center">
+                      {renderSeatCard(childSeat, level + 1, index === visibleChildren.length - 1)}
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
-          </div>
+              </div>
+            );
+          })()
         )}
       </div>
     );
@@ -664,6 +736,14 @@ export default function AccountabilityChartPage() {
   }
 
   const hierarchicalSeats = orgChart ? buildHierarchy(orgChart) : [];
+  
+  // Get matching seat IDs for search filtering
+  const matchingSeatIds = searchQuery.trim() 
+    ? getMatchingSeatIds(hierarchicalSeats, searchQuery)
+    : null;
+  
+  // Check if we're actively searching
+  const isSearching = searchQuery.trim().length > 0;
 
   return (
     <div className="flex h-screen overflow-hidden bg-background">
@@ -684,6 +764,30 @@ export default function AccountabilityChartPage() {
             </h1>
             {activeTab === "primary-chart" && (
               <div className="flex items-center space-x-3">
+                {/* Search Input */}
+                <div className="relative">
+                  <Search className="absolute left-2.5 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                  <Input
+                    type="text"
+                    placeholder="Search users, roles..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="pl-9 w-56 h-8 text-sm"
+                    data-testid="input-search-chart"
+                  />
+                  {searchQuery && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="absolute right-1 top-1/2 transform -translate-y-1/2 h-5 w-5 p-0"
+                      onClick={() => setSearchQuery("")}
+                      data-testid="button-clear-search"
+                    >
+                      <X className="h-3 w-3" />
+                    </Button>
+                  )}
+                </div>
+                
                 {/* Zoom Controls */}
                 <div className="flex items-center space-x-1 border rounded-md p-1">
                   <Button
@@ -834,11 +938,33 @@ export default function AccountabilityChartPage() {
                 Create Default Seats
               </Button>
             </div>
+          ) : isSearching && matchingSeatIds && matchingSeatIds.size === 0 ? (
+            <div className="flex flex-col items-center justify-center min-h-[50vh] text-center">
+              <Search className="h-16 w-16 text-muted-foreground mb-4" />
+              <h3 className="text-lg font-medium mb-2">No Results Found</h3>
+              <p className="text-muted-foreground mb-6 max-w-md">
+                No seats, users, or roles match "{searchQuery}". Try a different search term.
+              </p>
+              <Button 
+                variant="outline"
+                onClick={() => setSearchQuery("")}
+                data-testid="button-clear-search-results"
+              >
+                <X className="h-4 w-4 mr-2" />
+                Clear Search
+              </Button>
+            </div>
           ) : (
             <div 
               className="flex flex-col items-center space-y-3 py-4 transition-transform duration-200 origin-top"
               style={{ transform: `scale(${zoomLevel})` }}
             >
+              {/* Search results count */}
+              {isSearching && matchingSeatIds && (
+                <div className="mb-2 text-sm text-muted-foreground">
+                  Showing {matchingSeatIds.size} matching seat{matchingSeatIds.size === 1 ? '' : 's'}
+                </div>
+              )}
               {hierarchicalSeats.map((seat, index) => renderSeatCard(seat, 0, index === hierarchicalSeats.length - 1))}
             </div>
           )}
