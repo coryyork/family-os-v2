@@ -56,6 +56,7 @@ import {
   type InsertGoal,
   type Team,
   type User,
+  type GoalTemplate,
 } from "@shared/schema";
 
 // Component types
@@ -186,6 +187,42 @@ const UniversalNewItemDialog = memo(({
   const [weekdaysOnly, setWeekdaysOnly] = useState(false);
   const [recurringEndDate, setRecurringEndDate] = useState<Date | null>(null);
 
+  // Goal template state
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string>("");
+
+  // Fetch goal templates when item type is goal
+  const { data: goalTemplates = [] } = useQuery<GoalTemplate[]>({
+    queryKey: ["/api/goal-templates"],
+    enabled: itemType === "goal" && isOpen,
+  });
+
+  // Handle template selection - apply template values to form
+  const handleTemplateSelect = (templateId: string) => {
+    setSelectedTemplateId(templateId);
+    if (!templateId) return;
+    
+    const template = goalTemplates.find(t => t.id === templateId);
+    if (template) {
+      // Apply template values to the form
+      form.setValue("title", template.name);
+      if (template.description) {
+        form.setValue("description", template.description);
+      }
+      if (template.priority) {
+        form.setValue("priority", template.priority);
+      }
+      if (template.defaultDurationDays) {
+        const dueDate = new Date();
+        dueDate.setDate(dueDate.getDate() + template.defaultDurationDays);
+        form.setValue("dueDate", dueDate);
+      }
+      toast({
+        title: "Template Applied",
+        description: `"${template.name}" template has been applied. You can modify the values as needed.`,
+      });
+    }
+  };
+
   // Reset makeRecurring when dialog opens with defaultMakeRecurring prop
   useEffect(() => {
     if (isOpen) {
@@ -295,6 +332,7 @@ const UniversalNewItemDialog = memo(({
     } else {
       form.reset();
       setSelectedTeams([]);
+      setSelectedTemplateId("");
       setDialogOpenedAt(null);
     }
   }, [isOpen, defaultType, selectedTeamId]);
@@ -519,6 +557,7 @@ const UniversalNewItemDialog = memo(({
   const handleClose = () => {
     form.reset();
     setSelectedTeams([]);
+    setSelectedTemplateId("");
     setMakeRecurring(false);
     setRecurringType("day");
     setRecurringInterval(1);
@@ -781,6 +820,35 @@ const UniversalNewItemDialog = memo(({
                     </FormItem>
                   )}
                 />
+              )}
+
+              {/* Goal Template Selector */}
+              {itemType === "goal" && goalTemplates.length > 0 && (
+                <div className="space-y-2">
+                  <label className="text-sm font-medium text-foreground">
+                    Apply Template (Optional)
+                  </label>
+                  <Select
+                    value={selectedTemplateId}
+                    onValueChange={handleTemplateSelect}
+                  >
+                    <SelectTrigger data-testid="select-goal-template">
+                      <SelectValue placeholder="Select a template to pre-fill..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="">No template</SelectItem>
+                      {goalTemplates.map((template) => (
+                        <SelectItem key={template.id} value={template.id} data-testid={`option-template-${template.id}`}>
+                          {template.name}
+                          {template.category && ` (${template.category})`}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">
+                    Selecting a template will pre-fill the form with template values.
+                  </p>
+                </div>
               )}
 
               {/* Teams Multi-Select for Headlines and Goals */}

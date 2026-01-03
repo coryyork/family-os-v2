@@ -129,6 +129,20 @@ export const goals = pgTable("goals", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+// Goal Templates table - reusable templates for creating goals
+export const goalTemplates = pgTable("goal_templates", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  name: text("name").notNull(),
+  description: text("description"),
+  category: text("category").default("general"),
+  priority: goalPriorityEnum("priority").default("personal"),
+  defaultDurationDays: integer("default_duration_days"),
+  companyId: varchar("company_id").references(() => companies.id, { onDelete: "cascade" }).notNull(),
+  createdBy: varchar("created_by").references(() => users.id),
+  isActive: boolean("is_active").default(true),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 // Goal Teams junction table - enables many-to-many relationship between goals and teams
 export const goalTeams = pgTable("goal_teams", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -1245,6 +1259,16 @@ export const insertGoalSchema = createInsertSchema(goals).omit({
     return typeof val === 'string' ? new Date(val) : val;
   }),
 });
+
+// Goal Template schema and types
+export const insertGoalTemplateSchema = createInsertSchema(goalTemplates).omit({
+  id: true,
+  createdAt: true,
+  createdBy: true,
+});
+
+export type InsertGoalTemplate = z.infer<typeof insertGoalTemplateSchema>;
+export type GoalTemplate = typeof goalTemplates.$inferSelect;
 
 export const insertTodoSchema = createInsertSchema(todos).omit({
   id: true,

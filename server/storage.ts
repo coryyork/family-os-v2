@@ -1,5 +1,5 @@
 import { 
-  companies, teams, teamMembers, userCompanies, goals, goalTeams, goalPublicVisitors, goalPublicVisitorEvents, goalUpdates, todos, issues, users, dashboardPreferences, notifications, followers,
+  companies, teams, teamMembers, userCompanies, goals, goalTeams, goalTemplates, goalPublicVisitors, goalPublicVisitorEvents, goalUpdates, todos, issues, users, dashboardPreferences, notifications, followers,
   goalComments, goalTodos, goalIssues, goalMilestones, goalFiles, issueFiles, todoFiles, teamActivities, activityLikes, activityComments, userWorldClocks,
   todoActivities, todoComments, issueActivities, issueComments, timeEntries, scorecards, scorecardLineItems, scorecardLineItemAssignments, scorecardEntries, headlines,
   orgChartSeats, orgChartRoles, aiKnowledgeItems, aiKnowledgeItemTeams, aiKnowledgeItemVersions, aiKnowledgeItemComments, aiKnowledgeFiles, aiKnowledgeItemViews, aiSettings, aiConversations, googleCalendarConnections,
@@ -15,6 +15,7 @@ import {
   type TeamMember, type InsertTeamMember,
   type UserCompany, type InsertUserCompany,
   type Goal, type InsertGoal,
+  type GoalTemplate, type InsertGoalTemplate,
   type GoalTeam, type InsertGoalTeam,
   type GoalPublicVisitor, type InsertGoalPublicVisitor,
   type GoalComment, type InsertGoalComment,
@@ -173,6 +174,13 @@ export interface IStorage {
   getGoalTeams(goalId: string): Promise<Team[]>;
   getGoalTeamMembers(goalId: string): Promise<User[]>;
   updateGoalTeams(goalId: string, teamIds: string[]): Promise<void>;
+  
+  // Goal templates methods
+  getGoalTemplates(companyId: string): Promise<GoalTemplate[]>;
+  getGoalTemplate(id: string): Promise<GoalTemplate | undefined>;
+  createGoalTemplate(template: InsertGoalTemplate & { createdBy: string }): Promise<GoalTemplate>;
+  updateGoalTemplate(id: string, updates: Partial<GoalTemplate>): Promise<GoalTemplate>;
+  deleteGoalTemplate(id: string): Promise<void>;
   migrateGoalTeamsFromLegacy(companyId: string): Promise<{ 
     migrated: number; 
     skipped: number; 
@@ -2398,6 +2406,49 @@ export class DatabaseStorage implements IStorage {
           .onConflictDoNothing(); // Handle duplicate entries gracefully
       }
     });
+  }
+
+  // Goal Templates methods
+  async getGoalTemplates(companyId: string): Promise<GoalTemplate[]> {
+    return db
+      .select()
+      .from(goalTemplates)
+      .where(and(
+        eq(goalTemplates.companyId, companyId),
+        eq(goalTemplates.isActive, true)
+      ))
+      .orderBy(goalTemplates.name);
+  }
+
+  async getGoalTemplate(id: string): Promise<GoalTemplate | undefined> {
+    const [template] = await db
+      .select()
+      .from(goalTemplates)
+      .where(eq(goalTemplates.id, id));
+    return template;
+  }
+
+  async createGoalTemplate(template: InsertGoalTemplate & { createdBy: string }): Promise<GoalTemplate> {
+    const [created] = await db
+      .insert(goalTemplates)
+      .values(template)
+      .returning();
+    return created;
+  }
+
+  async updateGoalTemplate(id: string, updates: Partial<GoalTemplate>): Promise<GoalTemplate> {
+    const [updated] = await db
+      .update(goalTemplates)
+      .set(updates)
+      .where(eq(goalTemplates.id, id))
+      .returning();
+    return updated;
+  }
+
+  async deleteGoalTemplate(id: string): Promise<void> {
+    await db
+      .delete(goalTemplates)
+      .where(eq(goalTemplates.id, id));
   }
 
   async migrateGoalTeamsFromLegacy(companyId: string): Promise<{ 

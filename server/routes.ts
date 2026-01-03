@@ -5105,6 +5105,85 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Goal Templates routes
+  app.get("/api/goal-templates", requireAuth, async (req, res, next) => {
+    try {
+      const companyId = req.user!.companyId;
+      const templates = await storage.getGoalTemplates(companyId);
+      res.json(templates);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/goal-templates/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const template = await storage.getGoalTemplate(id);
+      if (!template) {
+        return res.status(404).json({ message: "Goal template not found" });
+      }
+      // Verify template belongs to user's company
+      if (template.companyId !== req.user!.companyId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      res.json(template);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/goal-templates", requireAuth, async (req, res, next) => {
+    try {
+      const companyId = req.user!.companyId;
+      const userId = req.user!.id;
+      const template = await storage.createGoalTemplate({
+        ...req.body,
+        companyId,
+        createdBy: userId,
+      });
+      res.status(201).json(template);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.patch("/api/goal-templates/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const existingTemplate = await storage.getGoalTemplate(id);
+      if (!existingTemplate) {
+        return res.status(404).json({ message: "Goal template not found" });
+      }
+      // Verify template belongs to user's company
+      if (existingTemplate.companyId !== req.user!.companyId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      const template = await storage.updateGoalTemplate(id, req.body);
+      res.json(template);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.delete("/api/goal-templates/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const existingTemplate = await storage.getGoalTemplate(id);
+      if (!existingTemplate) {
+        return res.status(404).json({ message: "Goal template not found" });
+      }
+      // Verify template belongs to user's company
+      if (existingTemplate.companyId !== req.user!.companyId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      await storage.deleteGoalTemplate(id);
+      res.status(204).send();
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Get goals for current user from all their teams (filtered by active company)
   app.get("/api/goals", requireAuth, async (req, res, next) => {
     try {

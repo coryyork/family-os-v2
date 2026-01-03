@@ -13,7 +13,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
-import { Goal, User, Team, GoalMilestone } from "../../../shared/schema";
+import { Goal, User, Team, GoalMilestone, GoalTemplate } from "../../../shared/schema";
 
 // Extended goal interface to include milestones
 interface GoalWithMilestones extends Goal {
@@ -22,7 +22,10 @@ interface GoalWithMilestones extends Goal {
 }
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
-import { Target, Search, Plus, Calendar, User as UserIcon, CheckCircle2, Circle, Trash2, Eye, ChevronDown, ChevronRight, Building2, TrendingUp, Filter, Sparkles, RefreshCw, List, CalendarDays } from "lucide-react";
+import { Target, Search, Plus, Calendar, User as UserIcon, CheckCircle2, Circle, Trash2, Eye, ChevronDown, ChevronRight, Building2, TrendingUp, Filter, Sparkles, RefreshCw, List, CalendarDays, FileText, Edit, X } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar as CalendarComponent } from "@/components/ui/calendar";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -516,7 +519,107 @@ export default function GoalsPage() {
   const [aiSummary, setAiSummary] = useState<string>("");
   const [aiSummaryGeneratedAt, setAiSummaryGeneratedAt] = useState<Date | null>(null);
   const [viewMode, setViewMode] = useState<"list" | "calendar">("list");
+  
+  // Goal templates state
+  const [templatesDialogOpen, setTemplatesDialogOpen] = useState<boolean>(false);
+  const [editingTemplate, setEditingTemplate] = useState<GoalTemplate | null>(null);
+  const [newTemplateName, setNewTemplateName] = useState<string>("");
+  const [newTemplateDescription, setNewTemplateDescription] = useState<string>("");
+  const [newTemplateCategory, setNewTemplateCategory] = useState<string>("general");
+  const [newTemplatePriority, setNewTemplatePriority] = useState<string>("personal");
+  const [newTemplateDuration, setNewTemplateDuration] = useState<string>("");
 
+  // Get goal templates
+  const { data: goalTemplates = [], isLoading: templatesLoading } = useQuery<GoalTemplate[]>({
+    queryKey: ["/api/goal-templates"],
+    enabled: templatesDialogOpen,
+  });
+
+  // Create template mutation
+  const createTemplateMutation = useMutation({
+    mutationFn: async (template: { name: string; description?: string; category?: string; priority?: string; defaultDurationDays?: number }) => {
+      const res = await apiRequest("POST", "/api/goal-templates", template);
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/goal-templates"] });
+      resetTemplateForm();
+      toast({ title: "Success", description: "Goal template created" });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to create template", variant: "destructive" });
+    },
+  });
+
+  // Update template mutation
+  const updateTemplateMutation = useMutation({
+    mutationFn: async ({ id, ...updates }: { id: string; name?: string; description?: string; category?: string; priority?: string; defaultDurationDays?: number }) => {
+      const res = await apiRequest("PATCH", `/api/goal-templates/${id}`, updates);
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/goal-templates"] });
+      setEditingTemplate(null);
+      resetTemplateForm();
+      toast({ title: "Success", description: "Goal template updated" });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to update template", variant: "destructive" });
+    },
+  });
+
+  // Delete template mutation
+  const deleteTemplateMutation = useMutation({
+    mutationFn: async (id: string) => {
+      await apiRequest("DELETE", `/api/goal-templates/${id}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/goal-templates"] });
+      toast({ title: "Success", description: "Goal template deleted" });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to delete template", variant: "destructive" });
+    },
+  });
+
+  const resetTemplateForm = () => {
+    setNewTemplateName("");
+    setNewTemplateDescription("");
+    setNewTemplateCategory("general");
+    setNewTemplatePriority("personal");
+    setNewTemplateDuration("");
+    setEditingTemplate(null);
+  };
+
+  const handleSaveTemplate = () => {
+    if (!newTemplateName.trim()) {
+      toast({ title: "Error", description: "Template name is required", variant: "destructive" });
+      return;
+    }
+    
+    const templateData = {
+      name: newTemplateName.trim(),
+      description: newTemplateDescription.trim() || undefined,
+      category: newTemplateCategory,
+      priority: newTemplatePriority,
+      defaultDurationDays: newTemplateDuration ? parseInt(newTemplateDuration) : undefined,
+    };
+
+    if (editingTemplate) {
+      updateTemplateMutation.mutate({ id: editingTemplate.id, ...templateData });
+    } else {
+      createTemplateMutation.mutate(templateData);
+    }
+  };
+
+  const handleEditTemplate = (template: GoalTemplate) => {
+    setEditingTemplate(template);
+    setNewTemplateName(template.name);
+    setNewTemplateDescription(template.description || "");
+    setNewTemplateCategory(template.category || "general");
+    setNewTemplatePriority(template.priority || "personal");
+    setNewTemplateDuration(template.defaultDurationDays?.toString() || "");
+  };
 
   // Get team members for current team
   const { data: teamMembers } = useQuery<User[]>({
@@ -1071,6 +1174,16 @@ export default function GoalsPage() {
                   data-testid="toggle-show-archived-goals"
                 />
               </div>
+              <Button
+                variant="outline"
+                size="sm"
+                className="flex items-center gap-1 text-xs h-7"
+                onClick={() => setTemplatesDialogOpen(true)}
+                data-testid="button-goal-templates"
+              >
+                <FileText className="h-3 w-3" />
+                Templates
+              </Button>
               <Popover>
                 <PopoverTrigger asChild>
                   <Button
@@ -2207,6 +2320,200 @@ export default function GoalsPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* Goal Templates Dialog */}
+      <Dialog open={templatesDialogOpen} onOpenChange={(open) => {
+        setTemplatesDialogOpen(open);
+        if (!open) resetTemplateForm();
+      }}>
+        <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <FileText className="h-5 w-5 text-cyan-500" />
+              Goal Templates
+            </DialogTitle>
+            <DialogDescription>
+              Create reusable templates for common goals. Apply templates when creating new goals to save time.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-6 py-4">
+            {/* Template Form */}
+            <div className="border rounded-lg p-4 bg-muted/30">
+              <h3 className="font-medium mb-3 flex items-center gap-2">
+                {editingTemplate ? (
+                  <>
+                    <Edit className="h-4 w-4" />
+                    Edit Template
+                  </>
+                ) : (
+                  <>
+                    <Plus className="h-4 w-4" />
+                    Create New Template
+                  </>
+                )}
+              </h3>
+              <div className="grid gap-4">
+                <div className="grid gap-2">
+                  <Label htmlFor="template-name">Template Name *</Label>
+                  <Input
+                    id="template-name"
+                    value={newTemplateName}
+                    onChange={(e) => setNewTemplateName(e.target.value)}
+                    placeholder="e.g., Quarterly Revenue Target"
+                    data-testid="input-template-name"
+                  />
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="template-description">Description</Label>
+                  <Textarea
+                    id="template-description"
+                    value={newTemplateDescription}
+                    onChange={(e) => setNewTemplateDescription(e.target.value)}
+                    placeholder="Brief description of this goal template..."
+                    rows={2}
+                    data-testid="input-template-description"
+                  />
+                </div>
+                <div className="grid grid-cols-3 gap-3">
+                  <div className="grid gap-2">
+                    <Label htmlFor="template-category">Category</Label>
+                    <Select value={newTemplateCategory} onValueChange={setNewTemplateCategory}>
+                      <SelectTrigger id="template-category" data-testid="select-template-category">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="general">General</SelectItem>
+                        <SelectItem value="sales">Sales</SelectItem>
+                        <SelectItem value="marketing">Marketing</SelectItem>
+                        <SelectItem value="operations">Operations</SelectItem>
+                        <SelectItem value="hr">HR</SelectItem>
+                        <SelectItem value="finance">Finance</SelectItem>
+                        <SelectItem value="product">Product</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="template-priority">Default Priority</Label>
+                    <Select value={newTemplatePriority} onValueChange={setNewTemplatePriority}>
+                      <SelectTrigger id="template-priority" data-testid="select-template-priority">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {priorityOptions.map(option => (
+                          <SelectItem key={option.value} value={option.value}>
+                            {option.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="template-duration">Duration (days)</Label>
+                    <Input
+                      id="template-duration"
+                      type="number"
+                      value={newTemplateDuration}
+                      onChange={(e) => setNewTemplateDuration(e.target.value)}
+                      placeholder="e.g., 90"
+                      data-testid="input-template-duration"
+                    />
+                  </div>
+                </div>
+                <div className="flex justify-end gap-2">
+                  {editingTemplate && (
+                    <Button
+                      variant="outline"
+                      onClick={resetTemplateForm}
+                      data-testid="button-cancel-edit-template"
+                    >
+                      Cancel
+                    </Button>
+                  )}
+                  <Button
+                    onClick={handleSaveTemplate}
+                    disabled={createTemplateMutation.isPending || updateTemplateMutation.isPending}
+                    data-testid="button-save-template"
+                  >
+                    {createTemplateMutation.isPending || updateTemplateMutation.isPending
+                      ? "Saving..."
+                      : editingTemplate
+                      ? "Update Template"
+                      : "Create Template"}
+                  </Button>
+                </div>
+              </div>
+            </div>
+
+            {/* Existing Templates List */}
+            <div>
+              <h3 className="font-medium mb-3">Your Templates</h3>
+              {templatesLoading ? (
+                <div className="text-center text-muted-foreground py-4">Loading templates...</div>
+              ) : goalTemplates.length === 0 ? (
+                <div className="text-center text-muted-foreground py-8 border rounded-lg bg-muted/20">
+                  <FileText className="h-8 w-8 mx-auto mb-2 opacity-50" />
+                  <p>No templates yet. Create your first template above!</p>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {goalTemplates.map((template) => (
+                    <div
+                      key={template.id}
+                      className="flex items-center justify-between p-3 border rounded-lg hover:bg-muted/50 transition-colors"
+                      data-testid={`template-item-${template.id}`}
+                    >
+                      <div className="flex-1">
+                        <div className="flex items-center gap-2">
+                          <span className="font-medium">{template.name}</span>
+                          <Badge variant="outline" className="text-xs capitalize">
+                            {template.category || "general"}
+                          </Badge>
+                          <Badge 
+                            className={`text-xs ${
+                              priorityOptions.find(p => p.value === template.priority)?.color || 'bg-cyan-500'
+                            }`}
+                          >
+                            {priorityOptions.find(p => p.value === template.priority)?.label || "Personal"}
+                          </Badge>
+                        </div>
+                        {template.description && (
+                          <p className="text-sm text-muted-foreground mt-1">{template.description}</p>
+                        )}
+                        {template.defaultDurationDays && (
+                          <p className="text-xs text-muted-foreground mt-1">
+                            Duration: {template.defaultDurationDays} days
+                          </p>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleEditTemplate(template)}
+                          data-testid={`button-edit-template-${template.id}`}
+                        >
+                          <Edit className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => deleteTemplateMutation.mutate(template.id)}
+                          className="text-destructive hover:text-destructive"
+                          disabled={deleteTemplateMutation.isPending}
+                          data-testid={`button-delete-template-${template.id}`}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
