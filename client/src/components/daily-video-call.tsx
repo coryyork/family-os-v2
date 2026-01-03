@@ -967,27 +967,27 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
             exit={{ opacity: 0, y: 50, scale: 0.9 }}
             className="absolute bottom-20 left-4 right-20 md:left-auto md:right-24 md:w-80 z-10"
           >
-            <Card className="bg-background/95 backdrop-blur shadow-xl border-2 border-primary">
-              <CardContent className="p-3">
-                <div className="flex items-start gap-2">
-                  <div className={`p-1.5 rounded ${getSuggestionColor(recentSuggestion.type)} text-white flex-shrink-0`}>
+            <Card className="bg-white dark:bg-zinc-900 shadow-2xl border-2 border-orange-500 ring-2 ring-orange-500/30">
+              <CardContent className="p-4">
+                <div className="flex items-start gap-3">
+                  <div className={`p-2 rounded-lg ${getSuggestionColor(recentSuggestion.type)} text-white flex-shrink-0 shadow-md`}>
                     {getSuggestionIcon(recentSuggestion.type)}
                   </div>
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-1">
-                      <Sparkles className="h-3 w-3 text-primary" />
-                      <span className="text-xs text-primary font-medium">Zero suggests</span>
+                    <div className="flex items-center gap-1.5">
+                      <Sparkles className="h-4 w-4 text-orange-500" />
+                      <span className="text-sm text-orange-600 dark:text-orange-400 font-semibold">Zero suggests</span>
                     </div>
-                    <p className="font-medium text-sm mt-0.5 line-clamp-2">{recentSuggestion.title}</p>
+                    <p className="font-medium text-base mt-1 line-clamp-2 text-gray-900 dark:text-gray-100">{recentSuggestion.title}</p>
                   </div>
                   <Button
-                    variant="ghost"
+                    variant="outline"
                     size="sm"
-                    className="h-7 w-7 p-0 flex-shrink-0"
+                    className="h-8 w-8 p-0 flex-shrink-0 border-orange-500 text-orange-500 hover:bg-orange-50 dark:hover:bg-orange-950"
                     onClick={() => setShowAIPanel(true)}
                     data-testid="button-view-suggestion"
                   >
-                    <ChevronRight className="h-4 w-4" />
+                    <ChevronRight className="h-5 w-5" />
                   </Button>
                 </div>
               </CardContent>
