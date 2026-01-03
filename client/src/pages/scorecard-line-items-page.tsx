@@ -485,7 +485,11 @@ export default function ScorecardLineItemsPage() {
       return;
     }
     
-    createLineItemMutation.mutate(formData);
+    // Convert empty string teamId to null to avoid foreign key constraint violation
+    createLineItemMutation.mutate({
+      ...formData,
+      teamId: formData.teamId || null,
+    });
   };
 
   const handleCreatePulse = () => {
@@ -507,7 +511,11 @@ export default function ScorecardLineItemsPage() {
       return;
     }
     
-    createPulseMetricMutation.mutate(pulseFormData);
+    // Convert empty string teamId to null to avoid foreign key constraint violation
+    createPulseMetricMutation.mutate({
+      ...pulseFormData,
+      teamId: pulseFormData.teamId || null,
+    });
   };
 
   return (
