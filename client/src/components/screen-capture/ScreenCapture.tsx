@@ -5,6 +5,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Slider } from "@/components/ui/slider";
 import { 
   Video, 
+  VideoOff,
   Camera, 
   Circle, 
   Square, 
@@ -66,6 +67,8 @@ export default function ScreenCapture({ onCapture, onCancel }: ScreenCaptureProp
   const [recordedUrl, setRecordedUrl] = useState<string | null>(null);
   const [recordingTime, setRecordingTime] = useState(0);
   const [audioEnabled, setAudioEnabled] = useState(true);
+  const [videoEnabled, setVideoEnabled] = useState(false);
+  const [isWebcamActive, setIsWebcamActive] = useState(false);
   
   // Screenshot state
   const [screenshotImage, setScreenshotImage] = useState<string | null>(null);
@@ -83,11 +86,18 @@ export default function ScreenCapture({ onCapture, onCancel }: ScreenCaptureProp
   // Refs
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const webcamStreamRef = useRef<MediaStream | null>(null);
+  const displayStreamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const videoPreviewRef = useRef<HTMLVideoElement>(null);
+  const pipCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const pipVideoRef = useRef<HTMLVideoElement | null>(null);
+  const webcamVideoRef = useRef<HTMLVideoElement | null>(null);
+  const animationFrameRef = useRef<number | null>(null);
+  const liveWebcamRef = useRef<HTMLVideoElement>(null);
 
   // Cleanup on unmount
   useEffect(() => {
@@ -95,8 +105,17 @@ export default function ScreenCapture({ onCapture, onCancel }: ScreenCaptureProp
       if (streamRef.current) {
         streamRef.current.getTracks().forEach(track => track.stop());
       }
+      if (webcamStreamRef.current) {
+        webcamStreamRef.current.getTracks().forEach(track => track.stop());
+      }
+      if (displayStreamRef.current) {
+        displayStreamRef.current.getTracks().forEach(track => track.stop());
+      }
       if (timerRef.current) {
         clearInterval(timerRef.current);
+      }
+      if (animationFrameRef.current) {
+        cancelAnimationFrame(animationFrameRef.current);
       }
       if (recordedUrl) {
         URL.revokeObjectURL(recordedUrl);
@@ -104,7 +123,22 @@ export default function ScreenCapture({ onCapture, onCancel }: ScreenCaptureProp
     };
   }, [recordedUrl]);
 
-  // Start screen recording
+  // Apply webcam stream to live preview when recording starts
+  useEffect(() => {
+    if (recordingState === 'recording' && videoEnabled && webcamStreamRef.current && liveWebcamRef.current) {
+      liveWebcamRef.current.srcObject = webcamStreamRef.current;
+      liveWebcamRef.current.play().catch(() => {});
+    }
+    
+    // Clear when recording stops
+    if (recordingState === 'stopped' || recordingState === 'idle') {
+      if (liveWebcamRef.current) {
+        liveWebcamRef.current.srcObject = null;
+      }
+    }
+  }, [recordingState, videoEnabled]);
+
+  // Start screen recording with optional PiP webcam overlay
   const startRecording = async () => {
     try {
       const displayStream = await navigator.mediaDevices.getDisplayMedia({
@@ -115,31 +149,165 @@ export default function ScreenCapture({ onCapture, onCancel }: ScreenCaptureProp
         audio: audioEnabled
       });
 
-      let combinedStream = displayStream;
-
-      // Add microphone audio if enabled
-      if (audioEnabled) {
+      displayStreamRef.current = displayStream;
+      
+      let webcamStream: MediaStream | null = null;
+      
+      // Get webcam if video is enabled
+      if (videoEnabled) {
         try {
-          const audioStream = await navigator.mediaDevices.getUserMedia({
-            audio: true
+          webcamStream = await navigator.mediaDevices.getUserMedia({
+            video: { width: 320, height: 320, facingMode: 'user' },
+            audio: false
           });
+          webcamStreamRef.current = webcamStream;
+          setIsWebcamActive(true);
           
-          const audioTrack = audioStream.getAudioTracks()[0];
-          if (audioTrack) {
-            combinedStream = new MediaStream([
-              ...displayStream.getVideoTracks(),
-              audioTrack
-            ]);
+          // Set up webcam video element for compositing
+          if (liveWebcamRef.current) {
+            liveWebcamRef.current.srcObject = webcamStream;
+            liveWebcamRef.current.play();
           }
-        } catch (audioError) {
-          console.log('Microphone not available, recording without audio');
+        } catch (webcamError) {
+          console.log('Webcam not available, recording without PiP');
+          setIsWebcamActive(false);
         }
       }
 
-      streamRef.current = combinedStream;
+      let finalStream: MediaStream;
+      
+      // If webcam is enabled and available, composite screen + webcam
+      if (videoEnabled && webcamStream) {
+        // Create canvas for compositing
+        const pipCanvas = document.createElement('canvas');
+        pipCanvasRef.current = pipCanvas;
+        
+        // Create video elements for screen and webcam
+        const displayVideo = document.createElement('video');
+        displayVideo.srcObject = displayStream;
+        displayVideo.muted = true;
+        await displayVideo.play();
+        pipVideoRef.current = displayVideo;
+        
+        const webcamVideo = document.createElement('video');
+        webcamVideo.srcObject = webcamStream;
+        webcamVideo.muted = true;
+        await webcamVideo.play();
+        webcamVideoRef.current = webcamVideo;
+        
+        // Set canvas size to match display stream
+        const videoTrack = displayStream.getVideoTracks()[0];
+        const settings = videoTrack.getSettings();
+        pipCanvas.width = settings.width || 1920;
+        pipCanvas.height = settings.height || 1080;
+        
+        const ctx = pipCanvas.getContext('2d');
+        
+        // PiP circle size and position (bottom-right corner)
+        const pipSize = Math.min(pipCanvas.width, pipCanvas.height) * 0.15;
+        const pipMargin = 30;
+        const pipX = pipCanvas.width - pipSize - pipMargin;
+        const pipY = pipCanvas.height - pipSize - pipMargin;
+        
+        // Compositing loop
+        const drawFrame = () => {
+          if (!ctx || !pipVideoRef.current || !webcamVideoRef.current) return;
+          
+          // Draw screen
+          ctx.drawImage(pipVideoRef.current, 0, 0, pipCanvas.width, pipCanvas.height);
+          
+          // Draw circular webcam overlay
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(pipX + pipSize / 2, pipY + pipSize / 2, pipSize / 2, 0, Math.PI * 2);
+          ctx.closePath();
+          ctx.clip();
+          
+          // Draw webcam centered in the circle
+          const webcamAspect = webcamVideoRef.current.videoWidth / webcamVideoRef.current.videoHeight;
+          let srcWidth = webcamVideoRef.current.videoWidth;
+          let srcHeight = webcamVideoRef.current.videoHeight;
+          let srcX = 0;
+          let srcY = 0;
+          
+          // Crop to square
+          if (webcamAspect > 1) {
+            srcWidth = srcHeight;
+            srcX = (webcamVideoRef.current.videoWidth - srcWidth) / 2;
+          } else {
+            srcHeight = srcWidth;
+            srcY = (webcamVideoRef.current.videoHeight - srcHeight) / 2;
+          }
+          
+          ctx.drawImage(
+            webcamVideoRef.current,
+            srcX, srcY, srcWidth, srcHeight,
+            pipX, pipY, pipSize, pipSize
+          );
+          ctx.restore();
+          
+          // Draw border around PiP circle
+          ctx.beginPath();
+          ctx.arc(pipX + pipSize / 2, pipY + pipSize / 2, pipSize / 2, 0, Math.PI * 2);
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 4;
+          ctx.stroke();
+          
+          animationFrameRef.current = requestAnimationFrame(drawFrame);
+        };
+        
+        drawFrame();
+        
+        // Get stream from canvas
+        const canvasStream = pipCanvas.captureStream(30);
+        
+        // Add audio tracks
+        const audioTracks: MediaStreamTrack[] = [];
+        
+        // Add system audio if available
+        displayStream.getAudioTracks().forEach(track => audioTracks.push(track));
+        
+        // Add microphone audio if enabled
+        if (audioEnabled) {
+          try {
+            const micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            micStream.getAudioTracks().forEach(track => audioTracks.push(track));
+          } catch (micError) {
+            console.log('Microphone not available');
+          }
+        }
+        
+        finalStream = new MediaStream([
+          ...canvasStream.getVideoTracks(),
+          ...audioTracks
+        ]);
+      } else {
+        // No PiP - just use display stream with optional mic
+        let combinedStream = displayStream;
+        
+        if (audioEnabled) {
+          try {
+            const audioStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            const audioTrack = audioStream.getAudioTracks()[0];
+            if (audioTrack) {
+              combinedStream = new MediaStream([
+                ...displayStream.getVideoTracks(),
+                ...displayStream.getAudioTracks(),
+                audioTrack
+              ]);
+            }
+          } catch (audioError) {
+            console.log('Microphone not available, recording without audio');
+          }
+        }
+        
+        finalStream = combinedStream;
+      }
+
+      streamRef.current = finalStream;
       chunksRef.current = [];
 
-      const mediaRecorder = new MediaRecorder(combinedStream, {
+      const mediaRecorder = new MediaRecorder(finalStream, {
         mimeType: 'video/webm;codecs=vp9'
       });
 
@@ -155,18 +323,29 @@ export default function ScreenCapture({ onCapture, onCancel }: ScreenCaptureProp
         const url = URL.createObjectURL(blob);
         setRecordedUrl(url);
         setRecordingState('stopped');
+        setIsWebcamActive(false);
         
-        // Cleanup stream
+        // Cleanup all streams
         if (streamRef.current) {
           streamRef.current.getTracks().forEach(track => track.stop());
+        }
+        if (webcamStreamRef.current) {
+          webcamStreamRef.current.getTracks().forEach(track => track.stop());
+          webcamStreamRef.current = null;
+        }
+        if (displayStreamRef.current) {
+          displayStreamRef.current.getTracks().forEach(track => track.stop());
+          displayStreamRef.current = null;
+        }
+        if (animationFrameRef.current) {
+          cancelAnimationFrame(animationFrameRef.current);
+          animationFrameRef.current = null;
         }
       };
 
       // Handle when user stops sharing
       displayStream.getVideoTracks()[0].onended = () => {
-        if (recordingState === 'recording') {
-          stopRecording();
-        }
+        stopRecording();
       };
 
       mediaRecorderRef.current = mediaRecorder;
@@ -594,13 +773,30 @@ export default function ScreenCapture({ onCapture, onCancel }: ScreenCaptureProp
                     variant="outline"
                     size="sm"
                     onClick={() => setAudioEnabled(!audioEnabled)}
-                    className="gap-2"
+                    className={cn("gap-2", audioEnabled && "bg-green-100 border-green-500 text-green-700 dark:bg-green-900/30 dark:text-green-400")}
                     data-testid="button-toggle-audio"
                   >
                     {audioEnabled ? <Mic className="h-4 w-4" /> : <MicOff className="h-4 w-4" />}
                     {audioEnabled ? 'Audio On' : 'Audio Off'}
                   </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setVideoEnabled(!videoEnabled)}
+                    className={cn("gap-2", videoEnabled && "bg-blue-100 border-blue-500 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400")}
+                    data-testid="button-toggle-video"
+                  >
+                    {videoEnabled ? <Video className="h-4 w-4" /> : <VideoOff className="h-4 w-4" />}
+                    {videoEnabled ? 'Video On' : 'Video Off'}
+                  </Button>
                 </div>
+                
+                {videoEnabled && (
+                  <div className="text-xs text-muted-foreground flex items-center justify-center gap-1">
+                    <Video className="h-3 w-3" />
+                    Your face will appear in a circle at the bottom-right corner
+                  </div>
+                )}
 
                 <Button onClick={startRecording} className="gap-2" data-testid="button-start-recording">
                   <Circle className="h-4 w-4 fill-current" />
@@ -611,16 +807,32 @@ export default function ScreenCapture({ onCapture, onCancel }: ScreenCaptureProp
 
             {(recordingState === 'recording' || recordingState === 'paused') && (
               <div className="text-center space-y-4 py-8">
-                <div className={cn(
-                  "h-16 w-16 mx-auto rounded-full flex items-center justify-center",
-                  recordingState === 'recording' 
-                    ? "bg-red-500 animate-pulse" 
-                    : "bg-yellow-500"
-                )}>
-                  {recordingState === 'recording' ? (
-                    <Circle className="h-8 w-8 text-white fill-current" />
-                  ) : (
-                    <Pause className="h-8 w-8 text-white" />
+                <div className="relative inline-block">
+                  <div className={cn(
+                    "h-16 w-16 mx-auto rounded-full flex items-center justify-center",
+                    recordingState === 'recording' 
+                      ? "bg-red-500 animate-pulse" 
+                      : "bg-yellow-500"
+                  )}>
+                    {recordingState === 'recording' ? (
+                      <Circle className="h-8 w-8 text-white fill-current" />
+                    ) : (
+                      <Pause className="h-8 w-8 text-white" />
+                    )}
+                  </div>
+                  
+                  {/* Live webcam preview during recording */}
+                  {videoEnabled && isWebcamActive && (
+                    <div className="absolute -bottom-2 -right-2 w-12 h-12 rounded-full overflow-hidden border-2 border-white shadow-lg">
+                      <video
+                        ref={liveWebcamRef}
+                        autoPlay
+                        muted
+                        playsInline
+                        className="w-full h-full object-cover scale-x-[-1]"
+                        data-testid="live-webcam-preview"
+                      />
+                    </div>
                   )}
                 </div>
                 
@@ -629,6 +841,9 @@ export default function ScreenCapture({ onCapture, onCancel }: ScreenCaptureProp
                 </div>
                 <p className="text-sm text-muted-foreground">
                   {recordingState === 'recording' ? 'Recording...' : 'Paused'}
+                  {videoEnabled && isWebcamActive && (
+                    <span className="ml-2 text-blue-500">• PiP Active</span>
+                  )}
                 </p>
 
                 <div className="flex items-center justify-center gap-2">
