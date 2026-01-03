@@ -675,7 +675,7 @@ export default function TeamsPage() {
                   <h4 className="font-medium text-foreground">Current Members</h4>
                   <span className="text-sm text-muted-foreground">{teamMembers.length} member{teamMembers.length !== 1 ? 's' : ''}</span>
                 </div>
-                <ScrollArea className="max-h-[400px] pr-3">
+                <ScrollArea className="max-h-[280px] pr-3">
                 <div className="space-y-3">
                 {teamMembers.map((member, index) => (
                   <div 
