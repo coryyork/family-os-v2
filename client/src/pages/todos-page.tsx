@@ -105,6 +105,7 @@ export default function TodosPage() {
   
   // Manage recurring dialog state
   const [showManageRecurringDialog, setShowManageRecurringDialog] = useState(false);
+  const [showNewRecurringTodoDialog, setShowNewRecurringTodoDialog] = useState(false);
   
   // Quick todo collapsible state
   const [quickTodoExpanded, setQuickTodoExpanded] = useState(false);
@@ -1328,6 +1329,25 @@ export default function TodosPage() {
       <ManageRecurringDialog
         isOpen={showManageRecurringDialog}
         onClose={() => setShowManageRecurringDialog(false)}
+        onCreateNew={() => setShowNewRecurringTodoDialog(true)}
+      />
+      
+      {/* Create New Recurring Todo Dialog */}
+      <UniversalNewItemDialog
+        isOpen={showNewRecurringTodoDialog}
+        onClose={() => setShowNewRecurringTodoDialog(false)}
+        onSuccess={(type, item) => {
+          queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "todos"] });
+          queryClient.invalidateQueries({ queryKey: ["/api/recurring-todos"] });
+          toast({
+            title: "Success",
+            description: "Recurring todo created successfully",
+          });
+          setShowNewRecurringTodoDialog(false);
+        }}
+        defaultType="todo"
+        selectedTeamId={selectedTeamId}
+        defaultMakeRecurring={true}
       />
       
       {/* Create Todo from Issue Dialog */}

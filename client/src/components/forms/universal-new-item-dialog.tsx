@@ -68,6 +68,7 @@ interface UniversalNewItemDialogProps {
   defaultType?: ItemType;
   selectedTeamId?: string;
   defaultAssigneeId?: string;
+  defaultMakeRecurring?: boolean;
 }
 
 // Form schemas for each type
@@ -114,6 +115,7 @@ const UniversalNewItemDialog = memo(({
   defaultType = "todo",
   selectedTeamId,
   defaultAssigneeId,
+  defaultMakeRecurring = false,
 }: UniversalNewItemDialogProps) => {
   const { user } = useAuth();
   const { toast } = useToast();
@@ -121,7 +123,7 @@ const UniversalNewItemDialog = memo(({
   const [itemType, setItemType] = useState<ItemType>(defaultType);
   const [selectedTeams, setSelectedTeams] = useState<string[]>([]);
   const [selectedTime, setSelectedTime] = useState({ hours: "5", minutes: "00", period: "PM" });
-  const [makeRecurring, setMakeRecurring] = useState(false);
+  const [makeRecurring, setMakeRecurring] = useState(defaultMakeRecurring);
   const titleInputRef = useRef<HTMLInputElement>(null);
   const [dialogOpenedAt, setDialogOpenedAt] = useState<Date | null>(null);
   const [openAfterCreate, setOpenAfterCreate] = useState(false);
@@ -183,6 +185,13 @@ const UniversalNewItemDialog = memo(({
   const [creationStrategy, setCreationStrategy] = useState<"all_at_once" | "spawn_at_due_date">("spawn_at_due_date");
   const [weekdaysOnly, setWeekdaysOnly] = useState(false);
   const [recurringEndDate, setRecurringEndDate] = useState<Date | null>(null);
+
+  // Reset makeRecurring when dialog opens with defaultMakeRecurring prop
+  useEffect(() => {
+    if (isOpen) {
+      setMakeRecurring(defaultMakeRecurring);
+    }
+  }, [isOpen, defaultMakeRecurring]);
 
   // Fetch teams
   const { data: teams = [], isLoading: teamsLoading } = useQuery<Team[]>({

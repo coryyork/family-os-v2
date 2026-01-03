@@ -7,7 +7,8 @@ import {
   X,
   Trash2,
   Clock,
-  User as UserIcon
+  User as UserIcon,
+  Plus
 } from "lucide-react";
 
 import { useToast } from "@/hooks/use-toast";
@@ -26,11 +27,13 @@ import type { Todo } from "@shared/schema";
 interface ManageRecurringDialogProps {
   isOpen: boolean;
   onClose: () => void;
+  onCreateNew?: () => void;
 }
 
 export default function ManageRecurringDialog({
   isOpen,
   onClose,
+  onCreateNew,
 }: ManageRecurringDialogProps) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -229,7 +232,21 @@ export default function ManageRecurringDialog({
 
         <Separator />
 
-        <div className="flex justify-end">
+        <div className="flex justify-between">
+          {onCreateNew && (
+            <Button 
+              onClick={() => {
+                onClose();
+                onCreateNew();
+              }} 
+              className="gap-2"
+              data-testid="button-create-new-recurring"
+            >
+              <Plus className="h-4 w-4" />
+              Create New Recurring Todo
+            </Button>
+          )}
+          <div className="flex-1" />
           <Button variant="outline" onClick={onClose} data-testid="button-close-dialog">
             Close
           </Button>
