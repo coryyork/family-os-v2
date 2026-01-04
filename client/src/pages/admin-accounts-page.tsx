@@ -2,7 +2,7 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Building2, Users, Target, CheckSquare, Calendar, Clock, Trash2, ChevronRight, Shield, UserCog, User as UserIcon } from "lucide-react";
+import { Building2, Users, Target, CheckSquare, Calendar, Clock, Trash2, ChevronRight, Shield, UserCog, User as UserIcon, Database } from "lucide-react";
 import { format } from "date-fns";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
@@ -24,6 +24,17 @@ interface AccountStats {
   userCount: number;
   activeGoalsCount: number;
   totalTodosCount: number;
+  knowledgeItemCount: number;
+  knowledgeDataSize: number;
+}
+
+// Helper function to format bytes to human-readable size
+function formatBytes(bytes: number): string {
+  if (bytes === 0) return '0 B';
+  const k = 1024;
+  const sizes = ['B', 'KB', 'MB', 'GB'];
+  const i = Math.floor(Math.log(bytes) / Math.log(k));
+  return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
 }
 
 interface CompanyUser {
@@ -261,6 +272,8 @@ export default function AdminAccountsPage() {
                           <TableHead className="text-center">Users</TableHead>
                           <TableHead className="text-center">Active Goals</TableHead>
                           <TableHead className="text-center">Total Todos</TableHead>
+                          <TableHead className="text-center">KB Items</TableHead>
+                          <TableHead className="text-center">KB Size</TableHead>
                           <TableHead>Date Created</TableHead>
                           <TableHead>Last Login</TableHead>
                           <TableHead className="text-right">Actions</TableHead>
@@ -301,6 +314,17 @@ export default function AdminAccountsPage() {
                               <Badge variant="outline">
                                 {account.totalTodosCount}
                               </Badge>
+                            </TableCell>
+                            <TableCell className="text-center" data-testid={`cell-kb-items-${account.id}`}>
+                              <Badge variant="outline" className="gap-1">
+                                <Database className="h-3 w-3" />
+                                {account.knowledgeItemCount || 0}
+                              </Badge>
+                            </TableCell>
+                            <TableCell className="text-center" data-testid={`cell-kb-size-${account.id}`}>
+                              <span className="text-sm text-muted-foreground">
+                                {formatBytes(account.knowledgeDataSize || 0)}
+                              </span>
                             </TableCell>
                             <TableCell data-testid={`cell-created-${account.id}`}>
                               <div className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -360,6 +384,7 @@ export default function AdminAccountsPage() {
                   <li>{accountToDelete?.userCount} user(s)</li>
                   <li>{accountToDelete?.activeGoalsCount} active goal(s)</li>
                   <li>{accountToDelete?.totalTodosCount} todo(s)</li>
+                  <li>{accountToDelete?.knowledgeItemCount || 0} knowledge base item(s) ({formatBytes(accountToDelete?.knowledgeDataSize || 0)})</li>
                   <li>All teams, issues, meetings, and other data</li>
                 </ul>
                 <p className="mt-3 font-semibold text-destructive">This action cannot be undone.</p>

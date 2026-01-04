@@ -16087,6 +16087,32 @@ Example output:
             });
           }
           
+          // Get knowledge base stats (company-level and team-level items)
+          let knowledgeItems: { content: string | null }[] = [];
+          if (teamIds.length > 0) {
+            // Query company-level and team-level items
+            knowledgeItems = await db.query.aiKnowledgeItems.findMany({
+              where: (items, { or, eq, inArray: inArrayOp }) => 
+                or(
+                  eq(items.companyId, company.id),
+                  inArrayOp(items.teamId, teamIds)
+                ),
+              columns: { content: true }
+            });
+          } else {
+            // Query only company-level items (no teams)
+            knowledgeItems = await db.query.aiKnowledgeItems.findMany({
+              where: (items, { eq }) => eq(items.companyId, company.id),
+              columns: { content: true }
+            });
+          }
+          const knowledgeItemCount = knowledgeItems.length;
+          // Calculate data size in bytes (content is stored as text)
+          const knowledgeDataSize = knowledgeItems.reduce((total, item) => {
+            const contentLength = item.content ? new TextEncoder().encode(item.content).length : 0;
+            return total + contentLength;
+          }, 0);
+          
           return {
             id: company.id,
             name: company.name,
@@ -16095,6 +16121,8 @@ Example output:
             userCount: companyUsers.length,
             activeGoalsCount: activeGoals.length,
             totalTodosCount: totalTodos.length,
+            knowledgeItemCount,
+            knowledgeDataSize,
           };
         })
       );
