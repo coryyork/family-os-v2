@@ -533,10 +533,17 @@ CONVERSATION GUIDELINES:
             type: 'response_cancelled'
           }));
         } else if (message.type === 'response.audio.delta') {
-          clientWs.send(JSON.stringify({
-            type: 'audio',
-            audio: message.delta
-          }));
+          const audioLength = message.delta?.length || 0;
+          console.log(`🔊 Audio delta received from OpenAI, length: ${audioLength}`);
+          try {
+            clientWs.send(JSON.stringify({
+              type: 'audio',
+              audio: message.delta
+            }));
+            console.log(`📤 Audio sent to client`);
+          } catch (sendErr) {
+            console.error(`❌ Error sending audio to client:`, sendErr);
+          }
         } else if (message.type === 'response.done') {
           // Response completed - clear active flag
           session.hasActiveResponse = false;
