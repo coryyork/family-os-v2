@@ -343,7 +343,16 @@ export function VoiceAssistant() {
       // Mobile: 600ms for responsive interruptions while filtering noise
       const INTERRUPT_COOLDOWN = isMobileDevice ? 600 : 500;
       
+      // Debug counter for audio processor activity
+      let processorCallCount = 0;
+      
       processorRef.current.onaudioprocess = (e) => {
+        processorCallCount++;
+        // Log every 100 calls to confirm processor is running
+        if (processorCallCount % 100 === 1) {
+          console.log(`🔄 Audio processor running (call #${processorCallCount}), muted: ${isMutedRef.current}, sessionReady: ${sessionReadyRef.current}, wsState: ${wsRef.current?.readyState}`);
+        }
+        
         // Skip audio processing if muted
         if (isMutedRef.current) {
           return; // Don't send any audio when muted
