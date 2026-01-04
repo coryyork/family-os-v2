@@ -69,6 +69,7 @@ export function AIProvider({ children }: { children: ReactNode }) {
   
   // Reset mute state when voice is disabled
   const setIsVoiceEnabled = (enabled: boolean) => {
+    console.log('🎤 setIsVoiceEnabled called:', enabled, 'from:', new Error().stack?.split('\n')[2]);
     setIsVoiceEnabledState(enabled);
     if (!enabled) {
       setIsVoiceMutedState(false);
