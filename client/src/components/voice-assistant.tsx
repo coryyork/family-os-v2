@@ -509,7 +509,8 @@ export function VoiceAssistant() {
       try {
         console.log('📨 Received WebSocket message:', event.data.substring(0, 100));
         const data = JSON.parse(event.data);
-        console.log('📦 Parsed message type:', data.type);
+        // Log ALL message types to debug production audio issue
+        console.log('📦 Parsed message type:', data.type, data.type === 'audio' ? `(audio length: ${data.audio?.length})` : '');
         
         // Handle heartbeat ping from server - respond with pong
         if (data.type === 'ping') {
@@ -544,7 +545,7 @@ export function VoiceAssistant() {
           updateIsSpeaking(false);
           setIsListening(true);
         } else if (data.type === 'audio') {
-          console.log('🔊 Audio chunk received, length:', data.audio?.length || 0);
+          console.log('🔊 AUDIO RECEIVED from AI, length:', data.audio?.length || 0, 'AudioContext state:', audioContextRef.current?.state);
           await playAudioChunk(data.audio);
           updateIsSpeaking(true);
         } else if (data.type === 'transcript_user') {
