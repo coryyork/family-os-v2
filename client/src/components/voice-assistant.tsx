@@ -492,12 +492,14 @@ export function VoiceAssistant() {
     isConnectingRef.current = true;
     
     const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const ws = new WebSocket(`${wsProtocol}//${window.location.host}/api/voice/realtime`);
+    const wsUrl = `${wsProtocol}//${window.location.host}/api/voice/realtime`;
+    console.log('🔗 Voice WebSocket URL:', wsUrl, '| Build: 2026-01-04-v2');
+    const ws = new WebSocket(wsUrl);
     
     let connectionSucceeded = false;
     
     ws.onopen = () => {
-      console.log("Voice WebSocket connected");
+      console.log("Voice WebSocket connected | Host:", window.location.host);
       connectionSucceeded = true;
       isConnectingRef.current = false;
       setVoiceConnected(true);

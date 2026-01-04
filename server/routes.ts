@@ -13701,12 +13701,14 @@ When users ask about their metrics, KPIs, measurables, or performance data:
         host?.endsWith('.replit.dev') || 
         host?.includes('.picard.replit.dev');
       
-      // Allow custom domains (dayzero.team and any subdomain)
+      // Allow custom domains (dayzero.team, day0.team and any subdomain)
       const isValidCustomDomain = (host: string) =>
         host?.endsWith('.dayzero.team') ||
         host === 'dayzero.team' ||
         host?.endsWith('.dayzero.app') ||
-        host === 'dayzero.app';
+        host === 'dayzero.app' ||
+        host?.endsWith('.day0.team') ||
+        host === 'day0.team';
       
       const originsMatch = originHost === expectedHost;
       const bothAreReplitDomains = isValidReplitDomain(originHost) && isValidReplitDomain(expectedHost || '');

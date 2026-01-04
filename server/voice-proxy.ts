@@ -248,7 +248,7 @@ function convertToolsToRealtimeFormat() {
 }
 
 export async function handleVoiceWebSocket(clientWs: WebSocket, request: any, userId: string, companyId: string) {
-  console.log(`🎤 Voice WebSocket connected for user ${userId}`);
+  console.log(`🎤 Voice WebSocket connected for user ${userId} | Build: 2026-01-04-v2`);
   
   // Get user's timezone from database, fallback to server timezone if not set
   const user = await storage.getUser(userId);
@@ -534,13 +534,17 @@ CONVERSATION GUIDELINES:
           }));
         } else if (message.type === 'response.audio.delta') {
           const audioLength = message.delta?.length || 0;
-          console.log(`🔊 Audio delta received from OpenAI, length: ${audioLength}`);
+          console.log(`🔊 Audio delta received from OpenAI, length: ${audioLength}, clientWs state: ${clientWs.readyState}`);
           try {
-            clientWs.send(JSON.stringify({
-              type: 'audio',
-              audio: message.delta
-            }));
-            console.log(`📤 Audio sent to client`);
+            if (clientWs.readyState === WebSocket.OPEN) {
+              clientWs.send(JSON.stringify({
+                type: 'audio',
+                audio: message.delta
+              }));
+              console.log(`📤 Audio sent to client successfully`);
+            } else {
+              console.error(`❌ Cannot send audio - client WS not open (state: ${clientWs.readyState})`);
+            }
           } catch (sendErr) {
             console.error(`❌ Error sending audio to client:`, sendErr);
           }
