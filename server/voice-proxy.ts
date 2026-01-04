@@ -699,10 +699,17 @@ CONVERSATION GUIDELINES:
         // Track when audio is being appended
         if (message.type === 'input_audio_buffer.append') {
           session.hasUncommittedAudio = true;
+          const audioLen = message.audio?.length || 0;
+          console.log(`🎙️ Audio chunk received from client, length: ${audioLen} chars`);
         }
         
         if (openaiWs.readyState === WebSocket.OPEN) {
           openaiWs.send(JSON.stringify(message));
+          if (message.type !== 'input_audio_buffer.append') {
+            console.log(`📤 Forwarded to OpenAI: ${message.type}`);
+          }
+        } else {
+          console.error(`❌ Cannot forward to OpenAI - WS not open (state: ${openaiWs.readyState})`);
         }
       } catch (error) {
         console.error('Error processing client message:', error);

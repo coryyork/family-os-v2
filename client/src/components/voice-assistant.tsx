@@ -414,14 +414,22 @@ export function VoiceAssistant() {
               binaryString += String.fromCharCode(uint8Array[i]);
             }
             
-            wsRef.current.send(JSON.stringify({
-              type: "input_audio_buffer.append",
-              audio: btoa(binaryString)
-            }));
-            
-            audioChunksSent++;
-            if (audioChunksSent % 25 === 0) {
-              console.log(`🎤 Sent ${audioChunksSent} audio chunks (buffer: ${bufferDuration.toFixed(0)}ms, ${uint8Array.length} bytes)`);
+            if (wsRef.current.readyState === WebSocket.OPEN) {
+              wsRef.current.send(JSON.stringify({
+                type: "input_audio_buffer.append",
+                audio: btoa(binaryString)
+              }));
+              
+              audioChunksSent++;
+              if (audioChunksSent % 25 === 0) {
+                console.log(`🎤 Sent ${audioChunksSent} audio chunks (buffer: ${bufferDuration.toFixed(0)}ms, ${uint8Array.length} bytes, ws: OPEN)`);
+              }
+              // Log first audio chunk to confirm audio is flowing
+              if (audioChunksSent === 1) {
+                console.log(`🎤 First audio chunk sent! (${uint8Array.length} bytes)`);
+              }
+            } else {
+              console.error(`❌ Cannot send audio - WebSocket not open (state: ${wsRef.current.readyState})`);
             }
             
             // Clear the buffer queue after sending
