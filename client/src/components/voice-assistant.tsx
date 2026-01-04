@@ -493,13 +493,35 @@ export function VoiceAssistant() {
     
     const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const wsUrl = `${wsProtocol}//${window.location.host}/api/voice/realtime`;
-    console.log('🔗 Voice WebSocket URL:', wsUrl, '| Build: 2026-01-04-v2');
-    const ws = new WebSocket(wsUrl);
+    console.log('🔗 Voice WebSocket URL:', wsUrl, '| Build: 2026-01-04-v3');
+    console.log('🔗 Attempting WebSocket connection at:', new Date().toISOString());
+    
+    let ws: WebSocket;
+    try {
+      ws = new WebSocket(wsUrl);
+      console.log('🔗 WebSocket object created, readyState:', ws.readyState);
+    } catch (err) {
+      console.error('❌ WebSocket constructor failed:', err);
+      isConnectingRef.current = false;
+      setError('Failed to create WebSocket connection');
+      return;
+    }
     
     let connectionSucceeded = false;
     
+    // Connection timeout - if no open event within 10 seconds, something is wrong
+    const connectionTimeout = setTimeout(() => {
+      if (!connectionSucceeded) {
+        console.error('❌ WebSocket connection timeout after 10s, readyState:', ws.readyState);
+        ws.close();
+        isConnectingRef.current = false;
+        setError('Connection timeout - please try again');
+      }
+    }, 10000);
+    
     ws.onopen = () => {
-      console.log("Voice WebSocket connected | Host:", window.location.host);
+      clearTimeout(connectionTimeout);
+      console.log("✅ Voice WebSocket connected | Host:", window.location.host, "| Time:", new Date().toISOString());
       connectionSucceeded = true;
       isConnectingRef.current = false;
       setVoiceConnected(true);
@@ -595,7 +617,8 @@ export function VoiceAssistant() {
     };
     
     ws.onerror = (error) => {
-      console.error("WebSocket error:", error);
+      clearTimeout(connectionTimeout);
+      console.error("❌ WebSocket error:", error, "| readyState:", ws.readyState, "| connectionSucceeded:", connectionSucceeded);
       isConnectingRef.current = false;
       // Don't set error here if connection never succeeded - let onclose handle it
       if (connectionSucceeded) {
@@ -604,8 +627,9 @@ export function VoiceAssistant() {
     };
     
     ws.onclose = (event) => {
+      clearTimeout(connectionTimeout);
       const sessionDuration = Math.floor((Date.now() - sessionStartTimeRef.current) / 1000);
-      console.log(`Voice WebSocket disconnected (code: ${event.code}, reason: ${event.reason || 'none'}, duration: ${sessionDuration}s)`);
+      console.log(`❌ Voice WebSocket disconnected (code: ${event.code}, reason: ${event.reason || 'none'}, duration: ${sessionDuration}s, wasConnected: ${connectionSucceeded})`);
       isConnectingRef.current = false;
       sessionReadyRef.current = false; // Reset session ready flag
       setVoiceConnected(false);

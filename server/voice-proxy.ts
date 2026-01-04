@@ -248,7 +248,7 @@ function convertToolsToRealtimeFormat() {
 }
 
 export async function handleVoiceWebSocket(clientWs: WebSocket, request: any, userId: string, companyId: string) {
-  console.log(`🎤 Voice WebSocket connected for user ${userId} | Build: 2026-01-04-v2`);
+  console.log(`🎤 Voice WebSocket connected for user ${userId} | Build: 2026-01-04-v3 | Host: ${request.headers?.host}`);
   
   // Get user's timezone from database, fallback to server timezone if not set
   const user = await storage.getUser(userId);
