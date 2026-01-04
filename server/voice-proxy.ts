@@ -21,6 +21,8 @@ interface VoiceSession {
   greetingSent: boolean; // Track if auto-greeting has been sent (only once per session)
   hasUncommittedAudio: boolean; // Track if audio has been appended since last commit
   pendingCommit: boolean; // Track if a commit is already in progress
+  silenceTimer: NodeJS.Timeout | null; // Fallback timer to commit audio after silence
+  lastAudioTime: number; // Track when audio was last received from client
 }
 
 const activeSessions = new Map<string, VoiceSession>();
@@ -269,7 +271,9 @@ export async function handleVoiceWebSocket(clientWs: WebSocket, request: any, us
     sessionStartTime: Date.now(),
     greetingSent: false,
     hasUncommittedAudio: false,
-    pendingCommit: false
+    pendingCommit: false,
+    silenceTimer: null,
+    lastAudioTime: Date.now()
   };
   
   activeSessions.set(sessionId, session);
@@ -616,6 +620,14 @@ CONVERSATION GUIDELINES:
             }));
           }
         } else if (message.type === 'input_audio_buffer.speech_stopped') {
+          console.log('🛑 OpenAI speech_stopped event received');
+          
+          // Clear silence timer since OpenAI detected speech end
+          if (session.silenceTimer) {
+            clearTimeout(session.silenceTimer);
+            session.silenceTimer = null;
+          }
+          
           // Only commit if we have uncommitted audio and no commit is pending
           if (session.hasUncommittedAudio && !session.pendingCommit) {
             session.pendingCommit = true;
@@ -628,6 +640,7 @@ CONVERSATION GUIDELINES:
             openaiWs.send(JSON.stringify({
               type: 'response.create'
             }));
+            console.log('📤 Sent commit and response.create via speech_stopped');
           } else {
             console.log('⚠️ Skipping commit - no uncommitted audio or commit already pending');
             // Still try to create a response in case VAD already committed
@@ -696,11 +709,42 @@ CONVERSATION GUIDELINES:
           return; // Don't forward pong to OpenAI
         }
         
-        // Track when audio is being appended
+        // Track when audio is being appended and set up silence detection timer
         if (message.type === 'input_audio_buffer.append') {
           session.hasUncommittedAudio = true;
+          session.lastAudioTime = Date.now();
           const audioLen = message.audio?.length || 0;
-          console.log(`🎙️ Audio chunk received from client, length: ${audioLen} chars`);
+          
+          // Clear existing silence timer
+          if (session.silenceTimer) {
+            clearTimeout(session.silenceTimer);
+          }
+          
+          // Set up fallback silence timer - if no audio for 1000ms, commit the buffer
+          // This is a fallback in case OpenAI's speech_stopped event doesn't fire
+          session.silenceTimer = setTimeout(() => {
+            if (session.hasUncommittedAudio && !session.pendingCommit && !session.hasActiveResponse) {
+              console.log('⏱️ Silence timer triggered - committing audio buffer (fallback)');
+              session.pendingCommit = true;
+              session.hasUncommittedAudio = false;
+              
+              if (openaiWs.readyState === WebSocket.OPEN) {
+                openaiWs.send(JSON.stringify({
+                  type: 'input_audio_buffer.commit'
+                }));
+                
+                openaiWs.send(JSON.stringify({
+                  type: 'response.create'
+                }));
+                console.log('📤 Sent commit and response.create via silence timer');
+              }
+            }
+          }, 1000); // 1 second of silence triggers commit
+          
+          // Only log every 50th chunk to reduce noise
+          if (audioLen > 0 && Math.random() < 0.02) {
+            console.log(`🎙️ Audio chunk received from client, length: ${audioLen} chars`);
+          }
         }
         
         if (openaiWs.readyState === WebSocket.OPEN) {
@@ -724,6 +768,12 @@ CONVERSATION GUIDELINES:
       if (session.heartbeatInterval) {
         clearInterval(session.heartbeatInterval);
         session.heartbeatInterval = null;
+      }
+      
+      // Clean up silence timer
+      if (session.silenceTimer) {
+        clearTimeout(session.silenceTimer);
+        session.silenceTimer = null;
       }
       
       if (openaiWs.readyState === WebSocket.OPEN) {
