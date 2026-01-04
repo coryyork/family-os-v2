@@ -117,12 +117,18 @@ export function VoiceAssistant() {
   // Store user ID in a ref to avoid effect re-runs when user object changes but ID stays the same
   const userIdRef = useRef<string | null>(null);
   
-  // Track voice enabled state in a ref so cleanup can access current value (not stale closure)
-  const isVoiceEnabledRef = useRef<boolean>(isVoiceEnabled);
-  isVoiceEnabledRef.current = isVoiceEnabled;
-  
-  // Track previous values for debugging
+  // Track previous voice enabled state to detect transitions
   const prevVoiceEnabledRef = useRef<boolean | null>(null);
+  
+  // Cleanup on component unmount - this runs when voice is disabled (since component is conditionally rendered)
+  useEffect(() => {
+    return () => {
+      console.log('🔄 Voice assistant unmounting - cleaning up all resources');
+      globalVoiceInstance.isActive = false;
+      forceGlobalCleanup();
+      cleanupSync();
+    };
+  }, []);
   
   useEffect(() => {
     const currentUserId = user?.id || null;
@@ -205,18 +211,10 @@ export function VoiceAssistant() {
     
     return () => {
       isActive = false;
-      // Use ref to get current value (not stale closure value)
-      const currentlyEnabled = isVoiceEnabledRef.current;
-      
-      // Only fully cleanup if voice is being disabled (component unmounting because voice turned off)
-      if (!currentlyEnabled) {
-        console.log('🔄 Voice assistant cleanup: voice disabled');
-        globalVoiceInstance.isActive = false;
-        forceGlobalCleanup();
-        cleanupSync();
-      } else {
-        console.log('🔄 Voice assistant effect re-run (keeping connection if active)');
-      }
+      // Effect re-running due to dependency change - DON'T cleanup here
+      // The dedicated unmount effect handles cleanup when component unmounts
+      // This prevents cleanup during user refetches when userId temporarily changes
+      console.log('🔄 Voice effect cleanup (dependency change, keeping connection)');
     };
   }, [isVoiceEnabled, user?.id]); // Use user.id instead of user object to prevent spurious re-runs
 
