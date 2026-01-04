@@ -505,12 +505,18 @@ export function VoiceAssistant() {
       // Audio will be enabled when server sends session_ready event
     };
     
+    // Track message types for production debugging
+    const messageTypeCount: Record<string, number> = {};
+    
     ws.onmessage = async (event) => {
       try {
-        console.log('📨 Received WebSocket message:', event.data.substring(0, 100));
+        const msgLength = event.data?.length || 0;
+        console.log(`📨 WS MSG [${msgLength} chars]:`, event.data.substring(0, 80));
         const data = JSON.parse(event.data);
-        // Log ALL message types to debug production audio issue
-        console.log('📦 Parsed message type:', data.type, data.type === 'audio' ? `(audio length: ${data.audio?.length})` : '');
+        
+        // Count message types to help debug production
+        messageTypeCount[data.type] = (messageTypeCount[data.type] || 0) + 1;
+        console.log('📦 Type:', data.type, data.type === 'audio' ? `(audio: ${data.audio?.length} chars, total audio msgs: ${messageTypeCount['audio']})` : `(count: ${messageTypeCount[data.type]})`);
         
         // Handle heartbeat ping from server - respond with pong
         if (data.type === 'ping') {
