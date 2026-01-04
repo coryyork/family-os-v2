@@ -136,8 +136,8 @@ function Router() {
       </Switch>
       {/* AI Chat Widget - only show when authenticated */}
       {user && <AIChatWidget />}
-      {/* Voice Assistant - only when enabled and authenticated */}
-      {user && isVoiceEnabled && <VoiceAssistant />}
+      {/* Voice Assistant - mounted when enabled, handles auth check internally to prevent unmount during user refetch */}
+      {isVoiceEnabled && <VoiceAssistant />}
       {/* PWA Install Prompt - show globally when needed */}
       <PWAInstallPrompt />
     </>

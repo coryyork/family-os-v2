@@ -136,22 +136,41 @@ export function VoiceAssistant() {
     
     prevVoiceEnabledRef.current = isVoiceEnabled;
     
+    // CRITICAL: If user temporarily becomes undefined during refetch but we have a stored userId,
+    // keep the connection alive - don't cleanup
+    if (!currentUserId && userIdRef.current && wsRef.current?.readyState === WebSocket.OPEN) {
+      console.log('⚠️ User temporarily undefined during refetch but connection active, keeping alive');
+      return;
+    }
+    
     // Skip if user ID hasn't actually changed (prevents cleanup on user object reference changes)
     if (userIdRef.current === currentUserId && wsRef.current?.readyState === WebSocket.OPEN) {
       console.log('⚠️ User ID unchanged and connection active, skipping re-initialization');
       return;
     }
     
-    userIdRef.current = currentUserId;
+    // Only update userIdRef when we have a valid user ID (don't clear it on temporary undefined)
+    if (currentUserId) {
+      userIdRef.current = currentUserId;
+    }
     
     let isActive = true;
     
     const initialize = async () => {
-      if (!isVoiceEnabled || !user) {
-        // Immediate synchronous cleanup when disabled
-        console.log('🛑 Voice disabled or no user - cleaning up', { isVoiceEnabled, hasUser: !!user });
+      // Use stored userId if current user is undefined (handles refetch timing)
+      const effectiveUserId = currentUserId || userIdRef.current;
+      
+      if (!isVoiceEnabled) {
+        // Voice explicitly disabled - cleanup
+        console.log('🛑 Voice disabled - cleaning up');
         forceGlobalCleanup();
         cleanupSync();
+        return;
+      }
+      
+      if (!effectiveUserId) {
+        // No user at all - wait for authentication
+        console.log('⏳ Waiting for user authentication...');
         return;
       }
       
@@ -182,11 +201,16 @@ export function VoiceAssistant() {
     
     return () => {
       isActive = false;
-      globalVoiceInstance.isActive = false;
-      // Only cleanup if this effect is actually being unmounted/re-run for a real reason
-      console.log('🔄 Voice assistant effect cleanup triggered');
-      forceGlobalCleanup();
-      cleanupSync();
+      // Only fully cleanup if voice is being disabled (not just effect re-run)
+      // The component will unmount when isVoiceEnabled becomes false
+      if (!isVoiceEnabled) {
+        console.log('🔄 Voice assistant cleanup: voice disabled');
+        globalVoiceInstance.isActive = false;
+        forceGlobalCleanup();
+        cleanupSync();
+      } else {
+        console.log('🔄 Voice assistant effect re-run (keeping connection if active)');
+      }
     };
   }, [isVoiceEnabled, user?.id]); // Use user.id instead of user object to prevent spurious re-runs
 
@@ -667,7 +691,8 @@ export function VoiceAssistant() {
         // Remove from active sources list
         activeAudioSourcesRef.current = activeAudioSourcesRef.current.filter(s => s !== source);
         
-        if (nextPlayTimeRef.current <= audioContextRef.current!.currentTime) {
+        // Guard against cleanup happening during callback
+        if (audioContextRef.current && nextPlayTimeRef.current <= audioContextRef.current.currentTime) {
           updateIsSpeaking(false);
         }
       };
