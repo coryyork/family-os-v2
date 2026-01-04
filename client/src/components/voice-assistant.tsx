@@ -117,6 +117,10 @@ export function VoiceAssistant() {
   // Store user ID in a ref to avoid effect re-runs when user object changes but ID stays the same
   const userIdRef = useRef<string | null>(null);
   
+  // Track voice enabled state in a ref so cleanup can access current value (not stale closure)
+  const isVoiceEnabledRef = useRef<boolean>(isVoiceEnabled);
+  isVoiceEnabledRef.current = isVoiceEnabled;
+  
   // Track previous values for debugging
   const prevVoiceEnabledRef = useRef<boolean | null>(null);
   
@@ -201,9 +205,11 @@ export function VoiceAssistant() {
     
     return () => {
       isActive = false;
-      // Only fully cleanup if voice is being disabled (not just effect re-run)
-      // The component will unmount when isVoiceEnabled becomes false
-      if (!isVoiceEnabled) {
+      // Use ref to get current value (not stale closure value)
+      const currentlyEnabled = isVoiceEnabledRef.current;
+      
+      // Only fully cleanup if voice is being disabled (component unmounting because voice turned off)
+      if (!currentlyEnabled) {
         console.log('🔄 Voice assistant cleanup: voice disabled');
         globalVoiceInstance.isActive = false;
         forceGlobalCleanup();
