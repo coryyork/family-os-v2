@@ -544,6 +544,7 @@ export function VoiceAssistant() {
           updateIsSpeaking(false);
           setIsListening(true);
         } else if (data.type === 'audio') {
+          console.log('🔊 Audio chunk received, length:', data.audio?.length || 0);
           await playAudioChunk(data.audio);
           updateIsSpeaking(true);
         } else if (data.type === 'transcript_user') {
@@ -657,12 +658,22 @@ export function VoiceAssistant() {
   };
   
   const playAudioChunk = async (base64Audio: string) => {
-    if (!audioContextRef.current) return;
+    if (!audioContextRef.current) {
+      console.log('⚠️ No AudioContext available for playback');
+      return;
+    }
     
     // Note: We continue playing AI audio even when mic is muted
     // This allows users in noisy environments to mute their mic while still hearing the AI
     
     try {
+      // CRITICAL: Resume AudioContext if suspended (can happen on production/mobile)
+      if (audioContextRef.current.state === 'suspended') {
+        console.log('🎵 AudioContext suspended during playback, resuming...');
+        await audioContextRef.current.resume();
+        console.log('🎵 AudioContext resumed, state:', audioContextRef.current.state);
+      }
+      
       const binaryString = atob(base64Audio);
       const bytes = new Uint8Array(binaryString.length);
       for (let i = 0; i < binaryString.length; i++) {
