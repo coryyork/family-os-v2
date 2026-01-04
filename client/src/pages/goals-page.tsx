@@ -22,7 +22,7 @@ interface GoalWithMilestones extends Goal {
 }
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
-import { Target, Search, Plus, Calendar, User as UserIcon, CheckCircle2, Circle, Trash2, Eye, ChevronDown, ChevronRight, Building2, TrendingUp, Filter, Sparkles, RefreshCw, List, CalendarDays, FileText, Edit, X, Settings } from "lucide-react";
+import { Target, Search, Plus, Calendar, User as UserIcon, CheckCircle2, Circle, Trash2, Eye, ChevronDown, ChevronRight, Building2, TrendingUp, Filter, Sparkles, RefreshCw, List, CalendarDays, FileText, Edit, X, Settings, Copy } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -857,6 +857,38 @@ export default function GoalsPage() {
       });
       setDeleteDialogOpen(false);
       setGoalToDelete(null);
+    },
+  });
+
+  // Clone goal from template mutation
+  const cloneGoalMutation = useMutation({
+    mutationFn: async ({ sourceGoalId, targetTeamIds, targetAssigneeId }: { 
+      sourceGoalId: string; 
+      targetTeamIds: string[]; 
+      targetAssigneeId?: string;
+    }) => {
+      const res = await apiRequest("POST", `/api/goals/${sourceGoalId}/clone`, {
+        targetTeamIds,
+        targetAssigneeId,
+      });
+      return await res.json();
+    },
+    onSuccess: (newGoal) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "goals"] });
+      setTemplatesDialogOpen(false);
+      toast({
+        title: "Success",
+        description: "Goal created from template successfully",
+      });
+      // Navigate to the new goal
+      setLocation(`/goals/${newGoal.id}`);
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to create goal from template",
+        variant: "destructive",
+      });
     },
   });
 
@@ -2524,6 +2556,27 @@ export default function GoalsPage() {
                         )}
                       </div>
                       <div className="flex items-center gap-1">
+                        {template.goalId && (
+                          <Button
+                            variant="default"
+                            size="sm"
+                            onClick={() => {
+                              if (template.goalId && template.teamId) {
+                                cloneGoalMutation.mutate({
+                                  sourceGoalId: template.goalId,
+                                  targetTeamIds: [template.teamId],
+                                  targetAssigneeId: user?.id,
+                                });
+                              }
+                            }}
+                            disabled={cloneGoalMutation.isPending}
+                            title="Create goal from this template"
+                            data-testid={`button-use-template-${template.id}`}
+                          >
+                            <Copy className="h-4 w-4 mr-1" />
+                            Use
+                          </Button>
+                        )}
                         {template.goalId ? (
                           <Button
                             variant="ghost"
