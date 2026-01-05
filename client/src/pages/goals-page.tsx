@@ -498,6 +498,7 @@ export default function GoalsPage() {
   const [quickGoalTitle, setQuickGoalTitle] = useState<string>("");
   const [quickGoalAssignee, setQuickGoalAssignee] = useState<string>("unassigned");
   const [quickGoalPriority, setQuickGoalPriority] = useState<string>("personal");
+  const [quickGoalCompanyPriority, setQuickGoalCompanyPriority] = useState<number | null>(null);
   const [quickGoalTargetDate, setQuickGoalTargetDate] = useState<string>("");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
@@ -703,6 +704,7 @@ export default function GoalsPage() {
       setQuickGoalTitle("");
       setQuickGoalAssignee(user?.id || "unassigned");
       setQuickGoalPriority("personal");
+      setQuickGoalCompanyPriority(null);
       setQuickGoalTargetDate("");
       toast({
         title: "Success",
@@ -987,6 +989,7 @@ export default function GoalsPage() {
       assigneeId,
       dueDate,
       priority: quickGoalPriority,
+      companyPriority: quickGoalPriority === "company" ? quickGoalCompanyPriority : null,
       teamIds: selectedTeamId ? [selectedTeamId] : []
     });
   };
@@ -1513,7 +1516,10 @@ export default function GoalsPage() {
                         </SelectContent>
                       </Select>
                       
-                      <Select value={quickGoalPriority} onValueChange={setQuickGoalPriority}>
+                      <Select value={quickGoalPriority} onValueChange={(val) => {
+                          setQuickGoalPriority(val);
+                          if (val !== "company") setQuickGoalCompanyPriority(null);
+                        }}>
                         <SelectTrigger data-testid="select-quick-goal-priority">
                           <SelectValue placeholder="Priority" />
                         </SelectTrigger>
@@ -1525,6 +1531,40 @@ export default function GoalsPage() {
                           ))}
                         </SelectContent>
                       </Select>
+
+                      {quickGoalPriority === "company" && (
+                        <Select 
+                          value={quickGoalCompanyPriority?.toString() || ""} 
+                          onValueChange={(val) => setQuickGoalCompanyPriority(val ? parseInt(val) : null)}
+                        >
+                          <SelectTrigger data-testid="select-quick-goal-company-priority" className="w-[100px]">
+                            <SelectValue placeholder="Rank" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="1">
+                              <span className="flex items-center gap-1.5">
+                                <span className="text-amber-500 font-bold">#1</span>
+                              </span>
+                            </SelectItem>
+                            <SelectItem value="2">
+                              <span className="flex items-center gap-1.5">
+                                <span className="text-slate-400 font-bold">#2</span>
+                              </span>
+                            </SelectItem>
+                            <SelectItem value="3">
+                              <span className="flex items-center gap-1.5">
+                                <span className="text-orange-600 font-bold">#3</span>
+                              </span>
+                            </SelectItem>
+                            <SelectItem value="4">
+                              <span className="font-medium">#4</span>
+                            </SelectItem>
+                            <SelectItem value="5">
+                              <span className="font-medium">#5</span>
+                            </SelectItem>
+                          </SelectContent>
+                        </Select>
+                      )}
 
                       <div className="flex items-center space-x-2">
                         <Input
