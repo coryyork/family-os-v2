@@ -5743,10 +5743,14 @@ export function registerRoutes(app: Express): Server {
       }
       
       const requestingUserLinks = await storage.getUserCompanyLinks(requestingUserId);
+      console.log(`[RESET_PASSWORD] User ${requestingUserId} links:`, JSON.stringify(requestingUserLinks.map(l => ({ companyId: l.company.id, role: l.role }))));
+      console.log(`[RESET_PASSWORD] Current companyId from session: ${companyId}`);
       const requestingUserLink = requestingUserLinks.find(l => l.company.id === companyId);
+      console.log(`[RESET_PASSWORD] Found link: ${JSON.stringify(requestingUserLink ? { role: requestingUserLink.role } : null)}`);
       
       const isCompanyAdmin = requestingUserLink?.role === "company_admin";
       const isSuperAdmin = requestingUser.role === "super_admin";
+      console.log(`[RESET_PASSWORD] isCompanyAdmin: ${isCompanyAdmin}, isSuperAdmin: ${isSuperAdmin}, userRole: ${requestingUser.role}`);
       
       if (!isCompanyAdmin && !isSuperAdmin) {
         return res.status(403).json({ error: "Only company admins or super admins can reset user passwords" });
