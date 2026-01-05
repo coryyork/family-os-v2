@@ -1417,7 +1417,11 @@ export default function GoalDetailsPage() {
   // Update goal priority mutation
   const updatePriorityMutation = useMutation({
     mutationFn: async (priority: string) => {
-      return apiRequest('PATCH', `/api/goals/${goalId}`, { priority });
+      const updates: any = { priority };
+      if (priority !== 'company') {
+        updates.companyPriority = null;
+      }
+      return apiRequest('PATCH', `/api/goals/${goalId}`, updates);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
@@ -1426,6 +1430,21 @@ export default function GoalDetailsPage() {
     },
     onError: () => {
       toast({ title: "Failed to update goal priority", variant: "destructive" });
+    },
+  });
+
+  // Update company priority mutation
+  const updateCompanyPriorityMutation = useMutation({
+    mutationFn: async (companyPriority: number | null) => {
+      return apiRequest('PATCH', `/api/goals/${goalId}`, { companyPriority });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
+      queryClient.invalidateQueries({ queryKey: ['/api/dashboard/teammates'] });
+      toast({ title: "Company priority updated successfully" });
+    },
+    onError: () => {
+      toast({ title: "Failed to update company priority", variant: "destructive" });
     },
   });
 
@@ -1888,6 +1907,57 @@ export default function GoalDetailsPage() {
                       </SelectItem>
                     </SelectContent>
                   </Select>
+
+                  {/* Company Priority Selector - only show for company-level goals */}
+                  {goal.priority === 'company' && (
+                    <Select 
+                      value={(goal as any).companyPriority?.toString() || ""} 
+                      onValueChange={(val) => updateCompanyPriorityMutation.mutate(val ? parseInt(val) : null)}
+                      disabled={updateCompanyPriorityMutation.isPending}
+                    >
+                      <SelectTrigger 
+                        className="w-20 h-9 md:h-10 font-bold border-2 shadow-sm text-sm"
+                        data-testid="select-company-priority-trigger"
+                      >
+                        <SelectValue placeholder="#">
+                          {(goal as any).companyPriority && (
+                            <span className={`font-bold ${
+                              (goal as any).companyPriority === 1 ? 'text-amber-500' :
+                              (goal as any).companyPriority === 2 ? 'text-slate-400' :
+                              (goal as any).companyPriority === 3 ? 'text-orange-600' :
+                              'text-muted-foreground'
+                            }`}>
+                              #{(goal as any).companyPriority}
+                            </span>
+                          )}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent data-testid="select-company-priority-content">
+                        <SelectItem value="1">
+                          <span className="flex items-center gap-1.5">
+                            <span className="text-amber-500 font-bold">#1</span>
+                            <span className="text-xs text-muted-foreground">Top Priority</span>
+                          </span>
+                        </SelectItem>
+                        <SelectItem value="2">
+                          <span className="flex items-center gap-1.5">
+                            <span className="text-slate-400 font-bold">#2</span>
+                          </span>
+                        </SelectItem>
+                        <SelectItem value="3">
+                          <span className="flex items-center gap-1.5">
+                            <span className="text-orange-600 font-bold">#3</span>
+                          </span>
+                        </SelectItem>
+                        <SelectItem value="4">
+                          <span className="font-medium">#4</span>
+                        </SelectItem>
+                        <SelectItem value="5">
+                          <span className="font-medium">#5</span>
+                        </SelectItem>
+                      </SelectContent>
+                    </Select>
+                  )}
                 </div>
                 
                 {/* Status Dropdown */}

@@ -1086,7 +1086,13 @@ export default function GoalsPage() {
   };
 
   // Filter company-level goals for the top section
-  const companyGoals = filteredGoals.filter(goal => (goal as any).priority === 'company');
+  const companyGoals = filteredGoals
+    .filter(goal => (goal as any).priority === 'company')
+    .sort((a, b) => {
+      const aPriority = (a as any).companyPriority ?? 999;
+      const bPriority = (b as any).companyPriority ?? 999;
+      return aPriority - bPriority;
+    });
 
   // Get inline goal title for a specific owner
   const getInlineGoalTitle = (ownerId: string) => inlineGoalTitles[ownerId] || "";
@@ -1652,7 +1658,7 @@ export default function GoalsPage() {
                     <div className="px-5 py-2">
                       {/* Table Header */}
                       <div className="grid grid-cols-12 gap-2 py-2 text-xs font-medium text-muted-foreground border-b mb-1">
-                        <div className="col-span-1"></div>
+                        <div className="col-span-1 text-center">#</div>
                         <div className="col-span-3">Title</div>
                         <div className="col-span-2">Status</div>
                         <div className="col-span-2">Milestones</div>
@@ -1675,8 +1681,27 @@ export default function GoalsPage() {
                                 className="grid grid-cols-12 gap-2 py-3 items-center hover:bg-muted/20 transition-colors cursor-pointer group"
                                 data-testid={`goal-row-${goal.id}`}
                               >
-                                {/* Expand toggle */}
-                                <div className="col-span-1 flex items-center justify-center">
+                                {/* Priority Badge + Expand Toggle */}
+                                <div className="col-span-1 flex items-center justify-center gap-1">
+                                  {(goal as any).companyPriority ? (
+                                    <div 
+                                      className={`w-6 h-6 rounded-full flex items-center justify-center font-bold text-xs ${
+                                        (goal as any).companyPriority === 1 
+                                          ? 'bg-amber-500 text-white ring-2 ring-amber-300' 
+                                          : (goal as any).companyPriority === 2 
+                                            ? 'bg-slate-400 text-white ring-2 ring-slate-300' 
+                                            : (goal as any).companyPriority === 3 
+                                              ? 'bg-orange-600 text-white ring-2 ring-orange-400'
+                                              : 'bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300'
+                                      }`}
+                                      title={`Priority #${(goal as any).companyPriority}`}
+                                      data-testid={`priority-badge-${goal.id}`}
+                                    >
+                                      {(goal as any).companyPriority}
+                                    </div>
+                                  ) : (
+                                    <span className="text-xs text-muted-foreground w-6 text-center">-</span>
+                                  )}
                                   {totalMilestones > 0 && (
                                     <button
                                       onClick={(e) => {
