@@ -21,7 +21,7 @@ import {
   Lightbulb, ArrowUpDown, Target, Zap, Shield, Globe, Send, ExternalLink, 
   Paperclip, RefreshCw, AlertCircle, ListChecks, ImagePlus, Presentation,
   MoreVertical, Check, Merge, Skull, Undo2, Vote, Copy, Link, ClipboardList,
-  CircleDot, ToggleLeft, FileText, Eye
+  CircleDot, ToggleLeft, FileText, Eye, EyeOff
 } from "lucide-react";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -200,6 +200,7 @@ export function IceFrameworkTemplate({ assignment, todoId, onRemove }: IceFramew
   const [isExpanded, setIsExpanded] = useState(true);
   const [newIdeaText, setNewIdeaText] = useState("");
   const [sortByScore, setSortByScore] = useState(false);
+  const [hideKilled, setHideKilled] = useState(false);
   const [combiningIdea, setCombiningIdea] = useState<TodoIceIdeaWithAuthor | null>(null);
   const [keepDialogIdea, setKeepDialogIdea] = useState<TodoIceIdeaWithAuthor | null>(null);
 
@@ -318,12 +319,32 @@ export function IceFrameworkTemplate({ assignment, todoId, onRemove }: IceFramew
   };
 
   const displayIdeas = useMemo(() => {
-    const ideasList = ideas || [];
-    if (sortByScore) {
-      return [...ideasList].sort((a, b) => b.totalScore - a.totalScore);
+    let ideasList = ideas || [];
+    
+    // Filter out killed ideas if hideKilled is true
+    if (hideKilled) {
+      ideasList = ideasList.filter(idea => !idea.killed);
     }
-    return ideasList;
-  }, [ideas, sortByScore]);
+    
+    // Sort: killed ideas go to bottom, then by score or date
+    const sortedList = [...ideasList].sort((a, b) => {
+      // Killed ideas always go to bottom
+      if (a.killed && !b.killed) return 1;
+      if (!a.killed && b.killed) return -1;
+      
+      // Within same killed status, sort by score or date
+      if (sortByScore) {
+        return b.totalScore - a.totalScore;
+      }
+      return 0; // Keep original order (by date from API)
+    });
+    
+    return sortedList;
+  }, [ideas, sortByScore, hideKilled]);
+  
+  const killedCount = useMemo(() => {
+    return (ideas || []).filter(idea => idea.killed).length;
+  }, [ideas]);
 
   const getInitials = (name: string) => {
     return name?.split(' ').map(n => n[0]).join('').toUpperCase() || '?';
@@ -341,6 +362,19 @@ export function IceFrameworkTemplate({ assignment, todoId, onRemove }: IceFramew
             </Badge>
           </div>
           <div className="flex items-center gap-1">
+            {killedCount > 0 && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 text-xs gap-1"
+                onClick={() => setHideKilled(!hideKilled)}
+                title={hideKilled ? "Show killed ideas" : "Hide killed ideas"}
+                data-testid="button-toggle-killed-visibility"
+              >
+                {hideKilled ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
+                <span className="text-red-500">{killedCount}</span>
+              </Button>
+            )}
             <Button
               variant="ghost"
               size="icon"
@@ -515,12 +549,14 @@ function IceIdeaCard({
 
   return (
     <div 
-      className={`p-4 rounded-lg bg-background border space-y-4 group transition-all ${
-        isSelectingCombineTarget 
-          ? 'border-blue-500 bg-blue-500/5 cursor-pointer hover:bg-blue-500/10' 
-          : isThisIdeaCombining 
-            ? 'border-yellow-500 bg-yellow-500/10' 
-            : 'border-border/50'
+      className={`p-4 rounded-lg border space-y-4 group transition-all ${
+        idea.killed
+          ? 'bg-red-500/10 border-red-500/30 dark:bg-red-900/20'
+          : isSelectingCombineTarget 
+            ? 'border-blue-500 bg-blue-500/5 cursor-pointer hover:bg-blue-500/10' 
+            : isThisIdeaCombining 
+              ? 'border-yellow-500 bg-yellow-500/10' 
+              : 'bg-background border-border/50'
       }`} 
       data-testid={`ice-idea-${idea.id}`}
       onClick={isSelectingCombineTarget ? () => onCombineWith(idea.id) : undefined}
