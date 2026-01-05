@@ -5723,6 +5723,66 @@ export function registerRoutes(app: Express): Server {
     }
   });
   
+  // Admin reset user password endpoint
+  app.post("/api/users/:userId/reset-password", requireAuth, async (req, res, next) => {
+    try {
+      const { userId } = req.params;
+      const { password } = req.body;
+      const requestingUserId = req.user!.id;
+      const companyId = req.user!.companyId;
+      
+      // Validate password
+      if (!password || typeof password !== 'string' || password.length < 6) {
+        return res.status(400).json({ error: "Password must be at least 6 characters" });
+      }
+      
+      // Check if requesting user is a company admin or super admin
+      const requestingUser = await storage.getUser(requestingUserId);
+      if (!requestingUser) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+      
+      const requestingUserLinks = await storage.getUserCompanyLinks(requestingUserId);
+      const requestingUserLink = requestingUserLinks.find(l => l.company.id === companyId);
+      
+      const isCompanyAdmin = requestingUserLink?.role === "company_admin";
+      const isSuperAdmin = requestingUser.role === "super_admin";
+      
+      if (!isCompanyAdmin && !isSuperAdmin) {
+        return res.status(403).json({ error: "Only company admins or super admins can reset user passwords" });
+      }
+      
+      // Verify target user exists and belongs to same company
+      const targetUser = await storage.getUser(userId);
+      if (!targetUser) {
+        return res.status(404).json({ error: "User not found" });
+      }
+      
+      // Can't reset own password through this endpoint (use regular password change for that)
+      if (userId === requestingUserId) {
+        return res.status(400).json({ error: "Cannot reset your own password through this endpoint" });
+      }
+      
+      const targetUserLinks = await storage.getUserCompanyLinks(userId);
+      const targetUserLink = targetUserLinks.find(l => l.company.id === companyId);
+      
+      if (!targetUserLink && !isSuperAdmin) {
+        return res.status(403).json({ error: "User does not belong to this company" });
+      }
+      
+      // Hash the new password and update
+      const hashedPassword = await hashPassword(password);
+      await db.update(users)
+        .set({ password: hashedPassword })
+        .where(eq(users.id, userId));
+      
+      console.log(`Password reset for user ${userId} by admin ${requestingUserId}`);
+      res.json({ success: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+  
   // Get all timesheets for company (with filtering and sorting)
   app.get("/api/timesheets", requireAuth, async (req, res, next) => {
     try {

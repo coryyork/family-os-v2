@@ -19,7 +19,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Search, Users, Mail, UserCheck, Crown, Plus, UserPlus, QrCode, Link, Copy, Check, Trash2, Clock, Circle } from "lucide-react";
+import { Search, Users, Mail, UserCheck, Crown, Plus, UserPlus, QrCode, Link, Copy, Check, Trash2, Clock, Circle, Key } from "lucide-react";
 import { Loader2 } from "lucide-react";
 
 const inviteUserSchema = z.object({
@@ -48,6 +48,10 @@ export default function DirectoryPage() {
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [userToDelete, setUserToDelete] = useState<User | null>(null);
   const [reassignToUserId, setReassignToUserId] = useState<string>("");
+  const [showResetPasswordDialog, setShowResetPasswordDialog] = useState(false);
+  const [userToResetPassword, setUserToResetPassword] = useState<User | null>(null);
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
 
   // Fetch user's teams for sidebar
   const { data: teams, isLoading: teamsLoading } = useQuery<Team[]>({
@@ -222,6 +226,32 @@ export default function DirectoryPage() {
       toast({
         title: "Error",
         description: error.message || "Failed to update user role",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const resetPasswordMutation = useMutation({
+    mutationFn: async ({ userId, password }: { userId: string; password: string }) => {
+      const res = await apiRequest("POST", `/api/users/${userId}/reset-password`, { password });
+      return await res.json();
+    },
+    onSuccess: () => {
+      // Invalidate user cache to ensure fresh data
+      queryClient.invalidateQueries({ queryKey: ["/api/companies", user?.companyId, "users"] });
+      setShowResetPasswordDialog(false);
+      setUserToResetPassword(null);
+      setNewPassword("");
+      setConfirmPassword("");
+      toast({
+        title: "Password Reset",
+        description: "The user's password has been reset successfully.",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to reset password",
         variant: "destructive",
       });
     },
@@ -733,21 +763,38 @@ export default function DirectoryPage() {
                               </div>
                             </div>
                             
-                            {/* Delete button - only show for company admins and not for current user */}
-                            {user?.role === "company_admin" && !isCurrentUser && (
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={(e) => {
-                                  e.stopPropagation(); // Prevent card click navigation
-                                  setUserToDelete(companyUser);
-                                  setShowDeleteDialog(true);
-                                }}
-                                className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
-                                data-testid={`button-delete-user-${index}`}
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </Button>
+                            {/* Admin action buttons - only show for company admins/super admins and not for current user */}
+                            {(user?.role === "company_admin" || user?.role === "super_admin") && !isCurrentUser && (
+                              <div className="flex items-center gap-1">
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setUserToResetPassword(companyUser);
+                                    setShowResetPasswordDialog(true);
+                                  }}
+                                  className="h-8 w-8 p-0 text-muted-foreground hover:text-blue-600"
+                                  data-testid={`button-reset-password-${index}`}
+                                  title="Reset password"
+                                >
+                                  <Key className="h-4 w-4" />
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setUserToDelete(companyUser);
+                                    setShowDeleteDialog(true);
+                                  }}
+                                  className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
+                                  data-testid={`button-delete-user-${index}`}
+                                  title="Delete user"
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </Button>
+                              </div>
                             )}
                           </div>
                           
@@ -831,6 +878,86 @@ export default function DirectoryPage() {
               data-testid="button-confirm-delete"
             >
               {deleteUserMutation.isPending ? "Deleting..." : "Delete User"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Reset Password Dialog */}
+      <Dialog open={showResetPasswordDialog} onOpenChange={(open) => {
+        setShowResetPasswordDialog(open);
+        if (!open) {
+          setNewPassword("");
+          setConfirmPassword("");
+        }
+      }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Reset Password</DialogTitle>
+            <DialogDescription>
+              Set a new password for {userToResetPassword?.name}. They will need to use this password to log in.
+            </DialogDescription>
+          </DialogHeader>
+          
+          <div className="space-y-4">
+            <div>
+              <label className="text-sm font-medium">New Password</label>
+              <Input
+                type="password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="Enter new password"
+                className="mt-2"
+                data-testid="input-new-password"
+              />
+            </div>
+            <div>
+              <label className="text-sm font-medium">Confirm Password</label>
+              <Input
+                type="password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="Confirm new password"
+                className="mt-2"
+                data-testid="input-confirm-password"
+              />
+            </div>
+            {newPassword && confirmPassword && newPassword !== confirmPassword && (
+              <p className="text-sm text-destructive">Passwords do not match</p>
+            )}
+            {newPassword && newPassword.length < 6 && (
+              <p className="text-sm text-destructive">Password must be at least 6 characters</p>
+            )}
+          </div>
+          <div className="flex gap-3 mt-6">
+            <Button
+              variant="outline"
+              onClick={() => {
+                setShowResetPasswordDialog(false);
+                setNewPassword("");
+                setConfirmPassword("");
+              }}
+              className="flex-1"
+              data-testid="button-cancel-reset-password"
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={() => {
+                if (userToResetPassword && newPassword && newPassword === confirmPassword) {
+                  resetPasswordMutation.mutate({ userId: userToResetPassword.id, password: newPassword });
+                }
+              }}
+              disabled={
+                resetPasswordMutation.isPending || 
+                !newPassword || 
+                newPassword.length < 6 || 
+                newPassword !== confirmPassword
+              }
+              className="flex-1"
+              data-testid="button-confirm-reset-password"
+            >
+              {resetPasswordMutation.isPending ? "Resetting..." : "Reset Password"}
             </Button>
           </div>
         </DialogContent>
