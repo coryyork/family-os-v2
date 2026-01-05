@@ -489,6 +489,7 @@ function IceIdeaCard({
   const [localImpact, setLocalImpact] = useState(idea.impact);
   const [localConfidence, setLocalConfidence] = useState(idea.confidence);
   const [localEase, setLocalEase] = useState(idea.ease);
+  const [showSliders, setShowSliders] = useState(true);
 
   useEffect(() => {
     setLocalImpact(idea.impact);
@@ -538,9 +539,12 @@ function IceIdeaCard({
         <div className="flex items-center gap-2 flex-shrink-0">
           <Badge 
             variant="secondary" 
-            className="bg-yellow-500/20 text-yellow-700 dark:text-yellow-400 font-bold text-sm px-3 py-1"
+            className="bg-yellow-500/20 text-yellow-700 dark:text-yellow-400 font-bold text-sm px-3 py-1 cursor-pointer hover:bg-yellow-500/30"
             data-testid={`ice-score-${idea.id}`}
+            onClick={(e) => { e.stopPropagation(); setShowSliders(!showSliders); }}
+            title={showSliders ? "Click to hide sliders" : "Click to show sliders"}
           >
+            {showSliders ? <ChevronUp className="h-3 w-3 mr-1 inline" /> : <ChevronDown className="h-3 w-3 mr-1 inline" />}
             {totalScore}/30
           </Badge>
           
@@ -629,67 +633,69 @@ function IceIdeaCard({
         </div>
       )}
 
-      <div className="space-y-4">
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Target className="h-4 w-4 text-blue-500" />
-              <Label className="text-xs font-medium">Impact</Label>
+      {showSliders && (
+        <div className="space-y-4">
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Target className="h-4 w-4 text-blue-500" />
+                <Label className="text-xs font-medium">Impact</Label>
+              </div>
+              <span className="text-sm font-bold text-blue-500">{localImpact}</span>
             </div>
-            <span className="text-sm font-bold text-blue-500">{localImpact}</span>
+            <Slider
+              value={[localImpact]}
+              onValueChange={(v) => handleSliderChange('impact', v)}
+              onValueCommit={(v) => handleSliderCommit('impact', v)}
+              min={1}
+              max={10}
+              step={1}
+              className="h-2"
+              data-testid={`slider-impact-${idea.id}`}
+            />
           </div>
-          <Slider
-            value={[localImpact]}
-            onValueChange={(v) => handleSliderChange('impact', v)}
-            onValueCommit={(v) => handleSliderCommit('impact', v)}
-            min={1}
-            max={10}
-            step={1}
-            className="h-2"
-            data-testid={`slider-impact-${idea.id}`}
-          />
-        </div>
 
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Shield className="h-4 w-4 text-green-500" />
-              <Label className="text-xs font-medium">Confidence</Label>
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Shield className="h-4 w-4 text-green-500" />
+                <Label className="text-xs font-medium">Confidence</Label>
+              </div>
+              <span className="text-sm font-bold text-green-500">{localConfidence}</span>
             </div>
-            <span className="text-sm font-bold text-green-500">{localConfidence}</span>
+            <Slider
+              value={[localConfidence]}
+              onValueChange={(v) => handleSliderChange('confidence', v)}
+              onValueCommit={(v) => handleSliderCommit('confidence', v)}
+              min={1}
+              max={10}
+              step={1}
+              className="h-2"
+              data-testid={`slider-confidence-${idea.id}`}
+            />
           </div>
-          <Slider
-            value={[localConfidence]}
-            onValueChange={(v) => handleSliderChange('confidence', v)}
-            onValueCommit={(v) => handleSliderCommit('confidence', v)}
-            min={1}
-            max={10}
-            step={1}
-            className="h-2"
-            data-testid={`slider-confidence-${idea.id}`}
-          />
-        </div>
 
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Zap className="h-4 w-4 text-purple-500" />
-              <Label className="text-xs font-medium">Ease</Label>
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Zap className="h-4 w-4 text-purple-500" />
+                <Label className="text-xs font-medium">Ease</Label>
+              </div>
+              <span className="text-sm font-bold text-purple-500">{localEase}</span>
             </div>
-            <span className="text-sm font-bold text-purple-500">{localEase}</span>
+            <Slider
+              value={[localEase]}
+              onValueChange={(v) => handleSliderChange('ease', v)}
+              onValueCommit={(v) => handleSliderCommit('ease', v)}
+              min={1}
+              max={10}
+              step={1}
+              className="h-2"
+              data-testid={`slider-ease-${idea.id}`}
+            />
           </div>
-          <Slider
-            value={[localEase]}
-            onValueChange={(v) => handleSliderChange('ease', v)}
-            onValueCommit={(v) => handleSliderCommit('ease', v)}
-            min={1}
-            max={10}
-            step={1}
-            className="h-2"
-            data-testid={`slider-ease-${idea.id}`}
-          />
         </div>
-      </div>
+      )}
     </div>
   );
 }
