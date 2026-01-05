@@ -10741,6 +10741,7 @@ export class DatabaseStorage implements IStorage {
         impact: todoIceIdeas.impact,
         confidence: todoIceIdeas.confidence,
         ease: todoIceIdeas.ease,
+        killed: todoIceIdeas.killed,
         createdAt: todoIceIdeas.createdAt,
         authorName: users.name,
         authorProfilePhoto: users.profilePhotoPath,
@@ -10758,6 +10759,7 @@ export class DatabaseStorage implements IStorage {
       impact: idea.impact,
       confidence: idea.confidence,
       ease: idea.ease,
+      killed: idea.killed,
       createdAt: idea.createdAt,
       author: {
         id: idea.authorId,
@@ -10778,6 +10780,7 @@ export class DatabaseStorage implements IStorage {
         impact: todoIceIdeas.impact,
         confidence: todoIceIdeas.confidence,
         ease: todoIceIdeas.ease,
+        killed: todoIceIdeas.killed,
         createdAt: todoIceIdeas.createdAt,
         authorName: users.name,
         authorProfilePhoto: users.profilePhotoPath,
@@ -10796,6 +10799,7 @@ export class DatabaseStorage implements IStorage {
       impact: idea.impact,
       confidence: idea.confidence,
       ease: idea.ease,
+      killed: idea.killed,
       createdAt: idea.createdAt,
       author: {
         id: idea.authorId,
