@@ -1089,6 +1089,13 @@ export class DatabaseStorage implements IStorage {
     // Remove user from all teams
     await db.delete(teamMembers).where(eq(teamMembers.userId, userId));
     
+    // Delete all notifications for the user (both received and triggered by them)
+    await db.delete(notifications).where(eq(notifications.userId, userId));
+    await db.delete(notifications).where(eq(notifications.triggeredByUserId, userId));
+    
+    // Remove user from user_companies
+    await db.delete(userCompanies).where(eq(userCompanies.userId, userId));
+    
     // Finally, delete the user account
     await db.delete(users).where(eq(users.id, userId));
   }
