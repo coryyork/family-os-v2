@@ -17325,13 +17325,14 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
   app.patch("/api/ice-ideas/:ideaId", requireAuth, async (req, res, next) => {
     try {
       const { ideaId } = req.params;
-      const { content, impact, confidence, ease } = req.body;
+      const { content, impact, confidence, ease, killed } = req.body;
       
-      const updates: { content?: string; impact?: number; confidence?: number; ease?: number } = {};
+      const updates: { content?: string; impact?: number; confidence?: number; ease?: number; killed?: boolean } = {};
       if (content !== undefined) updates.content = content;
       if (impact !== undefined) updates.impact = Math.min(10, Math.max(1, impact));
       if (confidence !== undefined) updates.confidence = Math.min(10, Math.max(1, confidence));
       if (ease !== undefined) updates.ease = Math.min(10, Math.max(1, ease));
+      if (killed !== undefined) updates.killed = killed;
       
       const idea = await storage.updateIceIdea(ideaId, updates);
       
