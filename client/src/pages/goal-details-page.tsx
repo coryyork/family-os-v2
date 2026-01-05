@@ -768,6 +768,15 @@ export default function GoalDetailsPage() {
   
   // Public sharing state
   const [showShareDialog, setShowShareDialog] = useState(false);
+  
+  // Memoized callbacks for MilestoneForm to prevent focus loss during typing
+  const handleMilestoneCreated = useCallback(() => {
+    setShowAddMilestone(false);
+  }, []);
+  
+  const handleMilestoneCancel = useCallback(() => {
+    setShowAddMilestone(false);
+  }, []);
 
   // Fetch goal details
   const { data: goal, isLoading, error } = useQuery<GoalWithDetails>({
@@ -2337,8 +2346,8 @@ export default function GoalDetailsPage() {
                     {showAddMilestone && (
                       <MilestoneForm 
                         goalId={goalId || ""} 
-                        onMilestoneCreated={() => setShowAddMilestone(false)}
-                        onCancel={() => setShowAddMilestone(false)}
+                        onMilestoneCreated={handleMilestoneCreated}
+                        onCancel={handleMilestoneCancel}
                       />
                     )}
 
