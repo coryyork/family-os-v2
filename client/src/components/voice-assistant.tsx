@@ -509,8 +509,10 @@ export function VoiceAssistant() {
     isConnectingRef.current = true;
     
     const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const wsUrl = `${wsProtocol}//${window.location.host}/api/voice/realtime`;
-    console.log('🔗 Voice WebSocket URL:', wsUrl, '| Build: 2026-01-04-v3');
+    // Include user's browser timezone in the connection for accurate time references
+    const clientTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const wsUrl = `${wsProtocol}//${window.location.host}/api/voice/realtime?tz=${encodeURIComponent(clientTimezone)}`;
+    console.log('🔗 Voice WebSocket URL:', wsUrl, '| Build: 2026-01-05-v4 | TZ:', clientTimezone);
     console.log('🔗 Attempting WebSocket connection at:', new Date().toISOString());
     
     let ws: WebSocket;

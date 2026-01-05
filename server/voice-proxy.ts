@@ -250,12 +250,14 @@ function convertToolsToRealtimeFormat() {
 }
 
 export async function handleVoiceWebSocket(clientWs: WebSocket, request: any, userId: string, companyId: string) {
-  console.log(`🎤 Voice WebSocket connected for user ${userId} | Build: 2026-01-04-v3 | Host: ${request.headers?.host}`);
+  console.log(`🎤 Voice WebSocket connected for user ${userId} | Build: 2026-01-05-v4 | Host: ${request.headers?.host}`);
   
-  // Get user's timezone from database, fallback to server timezone if not set
+  // Get user's timezone - prefer client-provided timezone from query param, then database, then server default
+  const url = new URL(request.url, `http://${request.headers?.host || 'localhost'}`);
+  const clientTimezone = url.searchParams.get('tz');
   const user = await storage.getUser(userId);
-  const userTimezone = user?.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
-  console.log(`🌍 User timezone: ${userTimezone} (from ${user?.timezone ? 'database' : 'server default'})`);
+  const userTimezone = clientTimezone || user?.timezone || 'America/New_York';
+  console.log(`🌍 User timezone: ${userTimezone} (source: ${clientTimezone ? 'client query param' : user?.timezone ? 'database' : 'default EST'})`);
   
   const sessionId = `${userId}-${Date.now()}`;
   
