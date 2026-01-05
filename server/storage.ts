@@ -743,7 +743,7 @@ export interface IStorage {
   getIceIdeas(assignmentId: string): Promise<TodoIceIdeaWithAuthor[]>;
   getIceIdea(ideaId: string): Promise<TodoIceIdeaWithAuthor | null>;
   createIceIdea(data: InsertTodoIceIdea): Promise<TodoIceIdeaWithAuthor>;
-  updateIceIdea(ideaId: string, updates: { content?: string; impact?: number; confidence?: number; ease?: number }): Promise<TodoIceIdeaWithAuthor>;
+  updateIceIdea(ideaId: string, updates: { content?: string; impact?: number; confidence?: number; ease?: number; killed?: boolean }): Promise<TodoIceIdeaWithAuthor>;
   deleteIceIdea(ideaId: string): Promise<void>;
   
   // AI Research Agent methods
@@ -10828,7 +10828,7 @@ export class DatabaseStorage implements IStorage {
     };
   }
 
-  async updateIceIdea(ideaId: string, updates: { content?: string; impact?: number; confidence?: number; ease?: number }): Promise<TodoIceIdeaWithAuthor> {
+  async updateIceIdea(ideaId: string, updates: { content?: string; impact?: number; confidence?: number; ease?: number; killed?: boolean }): Promise<TodoIceIdeaWithAuthor> {
     const [idea] = await db
       .update(todoIceIdeas)
       .set(updates)
