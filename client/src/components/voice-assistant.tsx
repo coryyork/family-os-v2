@@ -610,6 +610,9 @@ export function VoiceAssistant() {
           });
         } else if (data.type === 'speech_stopped') {
           updateIsSpeaking(false);
+        } else if (data.type === 'diagnostic') {
+          // Diagnostic messages from server for debugging production issues
+          console.log('🔬 DIAGNOSTIC:', data.message, data);
         } else if (data.type === 'tool_executed') {
           // Handle navigation actions from AI tools
           console.log('🔧 Tool executed:', data.toolName);

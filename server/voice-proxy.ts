@@ -315,11 +315,23 @@ export async function handleVoiceWebSocket(clientWs: WebSocket, request: any, us
     activeSessions.delete(id);
   };
   
+  // Track if session is ready (for timeout detection)
+  let sessionConfigured = false;
+  let sessionUpdateTimeout: NodeJS.Timeout | null = null;
+  
   try {
     const [knowledgeBaseContext, aiSettings] = await Promise.all([
       prepareKnowledgeBaseContext(companyId, userId),
       storage.getAISettings(userId)
     ]);
+    
+    // Limit knowledge base size to prevent OpenAI from stalling on large payloads
+    const MAX_KNOWLEDGE_BASE_CHARS = 15000;
+    let trimmedKnowledgeBase = knowledgeBaseContext;
+    if (knowledgeBaseContext.length > MAX_KNOWLEDGE_BASE_CHARS) {
+      trimmedKnowledgeBase = knowledgeBaseContext.substring(0, MAX_KNOWLEDGE_BASE_CHARS) + '\n[Knowledge base truncated for performance...]';
+      console.log(`⚠️ Knowledge base trimmed from ${knowledgeBaseContext.length} to ${MAX_KNOWLEDGE_BASE_CHARS} chars`);
+    }
     
     // Validate voice selection - fallback to alloy if invalid (handles old voice options like nova, fable, onyx)
     const validVoices = ['alloy', 'ash', 'ballad', 'coral', 'echo', 'sage', 'shimmer', 'verse', 'marin', 'cedar'];
@@ -374,7 +386,7 @@ USER'S CURRENT TIME AND LOCATION:
 - When user says "today", "tonight", "this morning", etc., interpret based on THEIR timezone above
 - Include date context in web searches (e.g., "Lakers game December 14 2024" not just "Lakers game")
 
-${knowledgeBaseContext}
+${trimmedKnowledgeBase}
 
 MANDATORY TOOL USAGE - WEB SEARCH:
 When user asks about sports scores, game results, current events, news, prices, or weather:
@@ -446,8 +458,31 @@ CONVERSATION GUIDELINES:
         }
       };
       
-      openaiWs.send(JSON.stringify(sessionConfig));
-      console.log('📤 Session config sent to OpenAI, waiting for session.updated...');
+      const sessionConfigJson = JSON.stringify(sessionConfig);
+      const configSize = sessionConfigJson.length;
+      openaiWs.send(sessionConfigJson);
+      console.log(`📤 Session config sent to OpenAI (${configSize} chars), waiting for session.updated...`);
+      
+      // Send diagnostic to client so they can see in console
+      clientWs.send(JSON.stringify({
+        type: 'diagnostic',
+        message: `Session config sent to OpenAI (${configSize} chars)`,
+        configSize
+      }));
+      
+      // Set timeout - if no session.updated in 5 seconds, something is wrong
+      sessionUpdateTimeout = setTimeout(() => {
+        if (!sessionConfigured) {
+          console.error('❌ TIMEOUT: OpenAI never responded with session.updated after 5 seconds');
+          clientWs.send(JSON.stringify({
+            type: 'error',
+            error: 'AI session failed to initialize. Please try again.',
+            diagnostic: 'session.updated timeout'
+          }));
+          // Try to close and let client reconnect
+          openaiWs.close();
+        }
+      }, 5000);
     });
     
     openaiWs.on('message', async (data: Buffer) => {
@@ -475,6 +510,13 @@ CONVERSATION GUIDELINES:
         }
         
         if (message.type === 'session.updated') {
+          // Clear the timeout since we got the response
+          sessionConfigured = true;
+          if (sessionUpdateTimeout) {
+            clearTimeout(sessionUpdateTimeout);
+            sessionUpdateTimeout = null;
+          }
+          
           // Session configuration complete - notify client that audio can start
           console.log('✅ OpenAI session.updated received - notifying client with session_ready');
           const readyMsg = JSON.stringify({ type: 'session_ready' });
@@ -698,8 +740,13 @@ CONVERSATION GUIDELINES:
       }));
     });
     
-    openaiWs.on('close', () => {
-      console.log('OpenAI WebSocket closed');
+    openaiWs.on('close', (code, reason) => {
+      console.log(`OpenAI WebSocket closed (code: ${code}, reason: ${reason || 'none'})`);
+      // Clear timeout on close
+      if (sessionUpdateTimeout) {
+        clearTimeout(sessionUpdateTimeout);
+        sessionUpdateTimeout = null;
+      }
       clientWs.close();
     });
     
