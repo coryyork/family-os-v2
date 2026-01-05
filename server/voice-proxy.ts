@@ -447,15 +447,17 @@ CONVERSATION GUIDELINES:
       };
       
       openaiWs.send(JSON.stringify(sessionConfig));
+      console.log('📤 Session config sent to OpenAI, waiting for session.updated...');
     });
     
     openaiWs.on('message', async (data: Buffer) => {
       try {
+        const dataLen = data.length;
         const message = JSON.parse(data.toString());
         
         // Log all message types to understand what we're receiving
         if (message.type && !message.type.includes('.delta')) {
-          console.log(`📨 OpenAI event: ${message.type}`);
+          console.log(`📨 OpenAI event: ${message.type} (${dataLen} bytes)`);
           
           // Extra logging for tool-related events
           if (message.type.includes('function') || message.type.includes('tool')) {
@@ -468,12 +470,16 @@ CONVERSATION GUIDELINES:
           console.log(`📤 Response output item added:`, message.item?.type, message.item?.name || '');
         }
         
+        if (message.type === 'session.created') {
+          console.log('📡 OpenAI session.created received - initial session established');
+        }
+        
         if (message.type === 'session.updated') {
           // Session configuration complete - notify client that audio can start
-          console.log('✅ OpenAI session configured - notifying client');
-          clientWs.send(JSON.stringify({
-            type: 'session_ready'
-          }));
+          console.log('✅ OpenAI session.updated received - notifying client with session_ready');
+          const readyMsg = JSON.stringify({ type: 'session_ready' });
+          console.log(`📤 Sending to client: ${readyMsg}`);
+          clientWs.send(readyMsg);
           
           // Send auto-greeting if configured (only once per session)
           const greetingText = aiSettings?.greeting;
