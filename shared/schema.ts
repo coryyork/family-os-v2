@@ -122,6 +122,7 @@ export const goals = pgTable("goals", {
   assigneeId: varchar("assignee_id").references(() => users.id),
   status: statusEnum("status").default("on_track"),
   priority: goalPriorityEnum("priority").default("personal"),
+  companyPriority: integer("company_priority"), // Numeric priority ranking for company-level goals (1 = highest)
   archived: boolean("archived").default(false),
   isPublic: boolean("is_public").default(false),
   isTemplate: boolean("is_template").default(false), // Template goals are not shown in regular goal lists
