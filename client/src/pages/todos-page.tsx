@@ -937,12 +937,12 @@ export default function TodosPage() {
 
                                 {/* Todo title - clickable to navigate */}
                                 <div 
-                                  className="flex-1 min-w-0 cursor-pointer"
+                                  className="flex-1 min-w-0 cursor-pointer overflow-hidden"
                                   onClick={() => setLocation(`/todos/${todo.id}`)}
                                 >
-                                  <div className="flex items-center gap-2">
+                                  <div className="flex items-center gap-2 overflow-hidden">
                                     <span className={cn(
-                                      "font-medium truncate",
+                                      "font-medium truncate flex-1 min-w-0",
                                       todo.status === "completed" && "line-through text-muted-foreground"
                                     )}>
                                       {todo.title}
@@ -982,7 +982,7 @@ export default function TodosPage() {
                                     <button
                                       onClick={(e) => e.stopPropagation()}
                                       className={cn(
-                                        "flex items-center gap-1 text-sm px-2 py-1 rounded hover:bg-muted transition-colors min-w-[80px] justify-center",
+                                        "flex items-center gap-1 text-sm px-2 py-1 rounded hover:bg-muted transition-colors flex-shrink-0",
                                         isOverdue ? "text-red-500" : "text-muted-foreground"
                                       )}
                                       data-testid={`button-due-date-${todo.id}`}
@@ -1135,12 +1135,12 @@ export default function TodosPage() {
 
                           {/* Todo title - clickable to navigate */}
                           <div 
-                            className="flex-1 min-w-0 cursor-pointer"
+                            className="flex-1 min-w-0 cursor-pointer overflow-hidden"
                             onClick={() => setLocation(`/todos/${todo.id}`)}
                           >
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-2 overflow-hidden">
                               <span className={cn(
-                                "font-medium truncate",
+                                "font-medium truncate flex-1 min-w-0",
                                 todo.status === "completed" && "line-through text-muted-foreground"
                               )}>
                                 {todo.title}
@@ -1180,7 +1180,7 @@ export default function TodosPage() {
                               <button
                                 onClick={(e) => e.stopPropagation()}
                                 className={cn(
-                                  "flex items-center gap-1 text-sm px-2 py-1 rounded hover:bg-muted transition-colors min-w-[80px] justify-center",
+                                  "flex items-center gap-1 text-sm px-2 py-1 rounded hover:bg-muted transition-colors flex-shrink-0",
                                   isOverdue ? "text-red-500" : "text-muted-foreground"
                                 )}
                                 data-testid={`button-due-date-${todo.id}`}
