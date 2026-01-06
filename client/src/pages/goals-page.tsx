@@ -637,6 +637,12 @@ export default function GoalsPage() {
     enabled: !!selectedTeamId
   });
 
+  // Get ALL company members for company-level goal avatars
+  // This ensures we can show profile photos for goals assigned to users on any team
+  const { data: allCompanyMembers } = useQuery<User[]>({
+    queryKey: ["/api/teams", "ALL", "members"],
+  });
+
   // Get goals for current team
   const { data: goals, isLoading } = useQuery<GoalWithMilestones[]>({
     queryKey: ["/api/teams", selectedTeamId, "goals"],
@@ -995,16 +1001,27 @@ export default function GoalsPage() {
   };
 
   // Helper function to get assignee name
+  // Checks both team members and all company members for company-level goals
   const getAssigneeName = (assigneeId: string) => {
     if (!assigneeId) return "Unassigned";
-    const member = teamMembers?.find(m => m.id === assigneeId);
+    let member = teamMembers?.find(m => m.id === assigneeId);
+    // If not found, check all company members (for company-level goals)
+    if (!member && allCompanyMembers) {
+      member = allCompanyMembers.find(m => m.id === assigneeId);
+    }
     return member?.name || "Unknown";
   };
 
   // Helper function to get assignee profile photo URL
+  // Checks both team members and all company members for company-level goals
   const getAssigneePhotoUrl = (assigneeId: string): string | undefined => {
     if (!assigneeId) return undefined;
-    const member = teamMembers?.find(m => m.id === assigneeId);
+    // First check team members for the current team
+    let member = teamMembers?.find(m => m.id === assigneeId);
+    // If not found, check all company members (for company-level goals)
+    if (!member && allCompanyMembers) {
+      member = allCompanyMembers.find(m => m.id === assigneeId);
+    }
     if (member?.profilePhotoPath) {
       return `/api/files/${encodeURIComponent(member.profilePhotoPath)}`;
     }
@@ -1085,7 +1102,13 @@ export default function GoalsPage() {
     }));
   };
 
-  // Filter company-level goals for the top section
+  // Count ALL company-level goals (unfiltered) for dynamic priority selector
+  // This ensures the priority range doesn't shrink when filters are applied
+  const allCompanyGoalsCount = goals?.filter(goal => 
+    (goal as any).priority === 'company' && !(goal as any).archived
+  ).length || 0;
+
+  // Filter company-level goals for the top section (display purposes)
   const companyGoals = filteredGoals
     .filter(goal => (goal as any).priority === 'company')
     .sort((a, b) => {
@@ -1547,27 +1570,19 @@ export default function GoalsPage() {
                             <SelectValue placeholder="Rank" />
                           </SelectTrigger>
                           <SelectContent>
-                            <SelectItem value="1">
-                              <span className="flex items-center gap-1.5">
-                                <span className="text-amber-500 font-bold">#1</span>
-                              </span>
-                            </SelectItem>
-                            <SelectItem value="2">
-                              <span className="flex items-center gap-1.5">
-                                <span className="text-slate-400 font-bold">#2</span>
-                              </span>
-                            </SelectItem>
-                            <SelectItem value="3">
-                              <span className="flex items-center gap-1.5">
-                                <span className="text-orange-600 font-bold">#3</span>
-                              </span>
-                            </SelectItem>
-                            <SelectItem value="4">
-                              <span className="font-medium">#4</span>
-                            </SelectItem>
-                            <SelectItem value="5">
-                              <span className="font-medium">#5</span>
-                            </SelectItem>
+                            {Array.from({ length: Math.max(allCompanyGoalsCount + 1, 5) }, (_, i) => i + 1).map((num) => (
+                              <SelectItem key={num} value={num.toString()}>
+                                <span className="flex items-center gap-1.5">
+                                  <span className={`font-bold ${
+                                    num === 1 ? 'text-amber-500' :
+                                    num === 2 ? 'text-slate-400' :
+                                    num === 3 ? 'text-orange-600' :
+                                    'text-muted-foreground'
+                                  }`}>#{num}</span>
+                                  {num === 1 && <span className="text-xs text-muted-foreground">Top</span>}
+                                </span>
+                              </SelectItem>
+                            ))}
                           </SelectContent>
                         </Select>
                       )}

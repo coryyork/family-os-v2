@@ -870,6 +870,17 @@ export default function GoalDetailsPage() {
     staleTime: 5 * 60 * 1000, // 5 minutes
   });
 
+  // Fetch all goals to count company goals for dynamic priority selector
+  const { data: allGoals } = useQuery<Goal[]>({
+    queryKey: ['/api/goals'],
+    enabled: goal?.priority === 'company',
+    refetchOnWindowFocus: false,
+    staleTime: 5 * 60 * 1000,
+  });
+
+  // Count company goals for dynamic priority range
+  const companyGoalsCount = allGoals?.filter(g => g.priority === 'company' && !g.archived).length || 0;
+
   // Get goal teams - use teams array from goal details or fallback for compatibility
   const goalTeams = goal?.teams || [];
 
@@ -1933,28 +1944,19 @@ export default function GoalDetailsPage() {
                         </SelectValue>
                       </SelectTrigger>
                       <SelectContent data-testid="select-company-priority-content">
-                        <SelectItem value="1">
-                          <span className="flex items-center gap-1.5">
-                            <span className="text-amber-500 font-bold">#1</span>
-                            <span className="text-xs text-muted-foreground">Top Priority</span>
-                          </span>
-                        </SelectItem>
-                        <SelectItem value="2">
-                          <span className="flex items-center gap-1.5">
-                            <span className="text-slate-400 font-bold">#2</span>
-                          </span>
-                        </SelectItem>
-                        <SelectItem value="3">
-                          <span className="flex items-center gap-1.5">
-                            <span className="text-orange-600 font-bold">#3</span>
-                          </span>
-                        </SelectItem>
-                        <SelectItem value="4">
-                          <span className="font-medium">#4</span>
-                        </SelectItem>
-                        <SelectItem value="5">
-                          <span className="font-medium">#5</span>
-                        </SelectItem>
+                        {Array.from({ length: Math.max(companyGoalsCount, 5) }, (_, i) => i + 1).map((num) => (
+                          <SelectItem key={num} value={num.toString()}>
+                            <span className="flex items-center gap-1.5">
+                              <span className={`font-bold ${
+                                num === 1 ? 'text-amber-500' :
+                                num === 2 ? 'text-slate-400' :
+                                num === 3 ? 'text-orange-600' :
+                                'text-muted-foreground'
+                              }`}>#{num}</span>
+                              {num === 1 && <span className="text-xs text-muted-foreground">Top Priority</span>}
+                            </span>
+                          </SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                   )}
