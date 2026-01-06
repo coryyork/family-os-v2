@@ -14,6 +14,10 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { Goal, User, Team, GoalMilestone, GoalTemplate } from "../../../shared/schema";
+import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, DragEndEvent } from "@dnd-kit/core";
+import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import { GripVertical } from "lucide-react";
 
 // Extended goal interface to include milestones
 interface GoalWithMilestones extends Goal {
@@ -88,6 +92,46 @@ function InlineDatePicker({
         />
       </PopoverContent>
     </Popover>
+  );
+}
+
+// SortableGoalRow wrapper component for drag-and-drop
+interface SortableGoalRowProps {
+  id: string;
+  children: React.ReactNode;
+  isDragDisabled?: boolean;
+}
+
+function SortableGoalRow({ id, children, isDragDisabled }: SortableGoalRowProps) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id, disabled: isDragDisabled });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.5 : 1,
+  };
+
+  return (
+    <div ref={setNodeRef} style={style} className="relative">
+      {!isDragDisabled && (
+        <div
+          {...attributes}
+          {...listeners}
+          className="absolute left-0 top-1/2 -translate-y-1/2 -ml-1 p-1 cursor-grab active:cursor-grabbing text-muted-foreground hover:text-foreground opacity-0 group-hover:opacity-100 transition-opacity z-10"
+          data-testid={`drag-handle-${id}`}
+        >
+          <GripVertical className="h-4 w-4" />
+        </div>
+      )}
+      {children}
+    </div>
   );
 }
 
@@ -776,6 +820,36 @@ export default function GoalsPage() {
     },
   });
 
+  // Reorder goals within owner section mutation
+  const reorderGoalsMutation = useMutation({
+    mutationFn: async ({ ownerId, goalIds }: { ownerId: string; goalIds: string[] }) => {
+      const res = await apiRequest("POST", "/api/goals/reorder", { ownerId, goalIds });
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "goals"] });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to reorder goals",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // DnD sensors for drag and drop
+  const sensors = useSensors(
+    useSensor(PointerSensor, {
+      activationConstraint: {
+        distance: 8,
+      },
+    }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    })
+  );
+
   // Update goal assignee mutation
   const updateGoalAssigneeMutation = useMutation({
     mutationFn: async ({ goalId, assigneeId }: { goalId: string; assigneeId: string | null }) => {
@@ -1198,6 +1272,15 @@ export default function GoalsPage() {
         // If assignee not found in team members (edge case), add to unassigned
         groups['unassigned'].goals.push(goal);
       }
+    });
+    
+    // Sort goals within each group by ownerPriority
+    Object.values(groups).forEach(group => {
+      group.goals.sort((a, b) => {
+        const aPriority = (a as any).ownerPriority ?? 999;
+        const bPriority = (b as any).ownerPriority ?? 999;
+        return aPriority - bPriority;
+      });
     });
     
     // Sort groups: Unassigned last, then alphabetically by owner name
@@ -2041,256 +2124,290 @@ export default function GoalsPage() {
                         
                         {/* Goals rows */}
                         {group.goals.length > 0 ? (
-                          <div className="divide-y">
-                            {group.goals.map((goal) => {
-                              const isGoalExpanded = expandedGoals[goal.id] || false;
-                              const completedMilestones = goal.milestones?.filter(m => m.completed).length || 0;
-                              const totalMilestones = goal.milestones?.length || 0;
-                              const milestoneProgress = totalMilestones > 0 ? (completedMilestones / totalMilestones) * 100 : 0;
-                              
-                              return (
-                                <div key={goal.id} data-testid={`goal-container-${goal.id}`}>
-                                  {/* Goal Row */}
-                                  <div 
-                                    className="grid grid-cols-12 gap-2 py-3 items-center hover:bg-muted/20 transition-colors cursor-pointer group"
-                                    data-testid={`goal-row-${goal.id}`}
-                                  >
-                                    {/* Expand toggle */}
-                                    <div className="col-span-1 flex items-center justify-center">
-                                      {totalMilestones > 0 && (
-                                        <button
-                                          onClick={(e) => {
-                                            e.stopPropagation();
-                                            toggleGoalExpand(goal.id);
-                                          }}
-                                          className="p-0.5 hover:bg-muted rounded"
-                                          data-testid={`expand-goal-${goal.id}`}
+                          <DndContext
+                            sensors={sensors}
+                            collisionDetection={closestCenter}
+                            onDragEnd={(event: DragEndEvent) => {
+                              const { active, over } = event;
+                              if (over && active.id !== over.id) {
+                                const oldIndex = group.goals.findIndex((g) => g.id === active.id);
+                                const newIndex = group.goals.findIndex((g) => g.id === over.id);
+                                const newOrder = arrayMove(group.goals, oldIndex, newIndex);
+                                reorderGoalsMutation.mutate({
+                                  ownerId: group.owner.id,
+                                  goalIds: newOrder.map((g) => g.id),
+                                });
+                              }
+                            }}
+                          >
+                            <SortableContext
+                              items={group.goals.map((g) => g.id)}
+                              strategy={verticalListSortingStrategy}
+                            >
+                              <div className="divide-y">
+                                {group.goals.map((goal, goalIndex) => {
+                                  const isGoalExpanded = expandedGoals[goal.id] || false;
+                                  const completedMilestones = goal.milestones?.filter(m => m.completed).length || 0;
+                                  const totalMilestones = goal.milestones?.length || 0;
+                                  const milestoneProgress = totalMilestones > 0 ? (completedMilestones / totalMilestones) * 100 : 0;
+                                  const hasFilters = searchQuery || statusFilter !== "all";
+                                  
+                                  return (
+                                    <SortableGoalRow key={goal.id} id={goal.id} isDragDisabled={hasFilters}>
+                                      <div data-testid={`goal-container-${goal.id}`}>
+                                        {/* Goal Row */}
+                                        <div 
+                                          className="grid grid-cols-12 gap-2 py-3 items-center hover:bg-muted/20 transition-colors cursor-pointer group pl-4"
+                                          data-testid={`goal-row-${goal.id}`}
                                         >
-                                          {isGoalExpanded ? (
-                                            <ChevronDown className="h-4 w-4 text-muted-foreground" />
-                                          ) : (
-                                            <ChevronRight className="h-4 w-4 text-muted-foreground" />
-                                          )}
-                                        </button>
-                                      )}
-                                    </div>
+                                          {/* Priority Badge + Expand Toggle */}
+                                          <div className="col-span-1 flex items-center justify-center gap-1">
+                                            {!hasFilters && goalIndex < 3 && (
+                                              <span className={`text-xs font-bold ${
+                                                goalIndex === 0 ? 'text-amber-500' :
+                                                goalIndex === 1 ? 'text-slate-400' :
+                                                'text-orange-600'
+                                              }`}>
+                                                #{goalIndex + 1}
+                                              </span>
+                                            )}
+                                            {totalMilestones > 0 && (
+                                              <button
+                                                onClick={(e) => {
+                                                  e.stopPropagation();
+                                                  toggleGoalExpand(goal.id);
+                                                }}
+                                                className="p-0.5 hover:bg-muted rounded"
+                                                data-testid={`expand-goal-${goal.id}`}
+                                              >
+                                                {isGoalExpanded ? (
+                                                  <ChevronDown className="h-4 w-4 text-muted-foreground" />
+                                                ) : (
+                                                  <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                                                )}
+                                              </button>
+                                            )}
+                                          </div>
                                     
-                                    {/* Title */}
-                                    <div 
-                                      className="col-span-4"
-                                      onClick={() => setLocation(`/goals/${goal.id}`)}
-                                    >
-                                      <span className={`text-sm group-hover:text-cyan-600 transition-colors
-                                        ${goal.status === 'completed' ? 'line-through text-muted-foreground' : ''}`}
-                                      >
-                                        {goal.title}
-                                      </span>
-                                    </div>
+                                          {/* Title */}
+                                          <div 
+                                            className="col-span-4"
+                                            onClick={() => setLocation(`/goals/${goal.id}`)}
+                                          >
+                                            <span className={`text-sm group-hover:text-cyan-600 transition-colors
+                                              ${goal.status === 'completed' ? 'line-through text-muted-foreground' : ''}`}
+                                            >
+                                              {goal.title}
+                                            </span>
+                                          </div>
                                     
-                                    {/* Inline Status Selector */}
-                                    <div className="col-span-2" onClick={(e) => e.stopPropagation()}>
-                                      <Select
-                                        value={goal.status || 'on_track'}
-                                        onValueChange={(value) => updateGoalStatusMutation.mutate({ goalId: goal.id, status: value })}
-                                      >
-                                        <SelectTrigger 
-                                          className={`h-7 w-full text-xs font-medium border-0 ${
-                                            goal.status === 'completed' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400' :
-                                            goal.status === 'off_track' ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400' :
-                                            goal.status === 'failed' ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400' :
-                                            goal.status === 'cancelled' ? 'bg-slate-100 text-slate-700 dark:bg-slate-900/30 dark:text-slate-400' :
-                                            'bg-cyan-100 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400'
-                                          }`}
-                                          data-testid={`status-select-${goal.id}`}
-                                        >
-                                          <SelectValue />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                          {statusOptions.map(status => (
-                                            <SelectItem key={status.value} value={status.value}>
-                                              <div className="flex items-center gap-2">
-                                                <div className={`w-2 h-2 rounded-full ${status.color}`} />
-                                                <span>{status.label}</span>
-                                              </div>
-                                            </SelectItem>
-                                          ))}
-                                        </SelectContent>
-                                      </Select>
-                                    </div>
+                                          {/* Inline Status Selector */}
+                                          <div className="col-span-2" onClick={(e) => e.stopPropagation()}>
+                                            <Select
+                                              value={goal.status || 'on_track'}
+                                              onValueChange={(value) => updateGoalStatusMutation.mutate({ goalId: goal.id, status: value })}
+                                            >
+                                              <SelectTrigger 
+                                                className={`h-7 w-full text-xs font-medium border-0 ${
+                                                  goal.status === 'completed' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400' :
+                                                  goal.status === 'off_track' ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400' :
+                                                  goal.status === 'failed' ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400' :
+                                                  goal.status === 'cancelled' ? 'bg-slate-100 text-slate-700 dark:bg-slate-900/30 dark:text-slate-400' :
+                                                  'bg-cyan-100 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400'
+                                                }`}
+                                                data-testid={`status-select-${goal.id}`}
+                                              >
+                                                <SelectValue />
+                                              </SelectTrigger>
+                                              <SelectContent>
+                                                {statusOptions.map(status => (
+                                                  <SelectItem key={status.value} value={status.value}>
+                                                    <div className="flex items-center gap-2">
+                                                      <div className={`w-2 h-2 rounded-full ${status.color}`} />
+                                                      <span>{status.label}</span>
+                                                    </div>
+                                                  </SelectItem>
+                                                ))}
+                                              </SelectContent>
+                                            </Select>
+                                          </div>
                                     
-                                    {/* Milestone Progress */}
-                                    <div className="col-span-3 flex items-center gap-2">
-                                      {totalMilestones > 0 ? (
-                                        <>
-                                          <div className="flex-1 h-2 bg-muted rounded-full overflow-hidden max-w-20">
-                                            <div 
-                                              className="h-full bg-orange-500 transition-all duration-300"
-                                              style={{ width: `${milestoneProgress}%` }}
+                                          {/* Milestone Progress */}
+                                          <div className="col-span-3 flex items-center gap-2">
+                                            {totalMilestones > 0 ? (
+                                              <>
+                                                <div className="flex-1 h-2 bg-muted rounded-full overflow-hidden max-w-20">
+                                                  <div 
+                                                    className="h-full bg-orange-500 transition-all duration-300"
+                                                    style={{ width: `${milestoneProgress}%` }}
+                                                  />
+                                                </div>
+                                                <span className="text-xs text-muted-foreground whitespace-nowrap">
+                                                  {completedMilestones}/{totalMilestones}
+                                                </span>
+                                              </>
+                                            ) : (
+                                              <span className="text-xs text-muted-foreground">-</span>
+                                            )}
+                                          </div>
+                                    
+                                          {/* Due date with inline calendar picker */}
+                                          <div className="col-span-2 text-right" onClick={(e) => e.stopPropagation()}>
+                                            <InlineDatePicker 
+                                              goalId={goal.id}
+                                              dueDate={goal.dueDate}
+                                              onDateChange={(date) => {
+                                                updateGoalTargetDateMutation.mutate({ 
+                                                  goalId: goal.id, 
+                                                  dueDate: date ? format(date, 'yyyy-MM-dd') : null 
+                                                });
+                                              }}
                                             />
                                           </div>
-                                          <span className="text-xs text-muted-foreground whitespace-nowrap">
-                                            {completedMilestones}/{totalMilestones}
-                                          </span>
-                                        </>
-                                      ) : (
-                                        <span className="text-xs text-muted-foreground">-</span>
-                                      )}
-                                    </div>
-                                    
-                                    {/* Due date with inline calendar picker */}
-                                    <div className="col-span-2 text-right" onClick={(e) => e.stopPropagation()}>
-                                      <InlineDatePicker 
-                                        goalId={goal.id}
-                                        dueDate={goal.dueDate}
-                                        onDateChange={(date) => {
-                                          updateGoalTargetDateMutation.mutate({ 
-                                            goalId: goal.id, 
-                                            dueDate: date ? format(date, 'yyyy-MM-dd') : null 
-                                          });
-                                        }}
-                                      />
-                                    </div>
-                                  </div>
+                                        </div>
                                   
-                                  {/* Expanded Milestones - Horizontal Timeline */}
-                                  {isGoalExpanded && goal.milestones && goal.milestones.length > 0 && (
-                                    <div className="mt-2 mb-4 mx-2 p-4 bg-muted/30 rounded-lg border" data-testid={`milestones-${goal.id}`}>
-                                      {/* Header */}
-                                      <div className="flex items-center justify-between mb-4">
-                                        <div className="flex items-center gap-2">
-                                          <Target className="h-4 w-4 text-emerald-500" />
-                                          <span className="text-sm font-semibold">Milestones Progress</span>
-                                        </div>
-                                        <button 
-                                          onClick={() => setLocation(`/goals/${goal.id}`)}
-                                          className="text-sm text-muted-foreground hover:text-foreground flex items-center gap-1"
-                                        >
-                                          <Plus className="h-3 w-3" />
-                                          Add Milestone
-                                        </button>
-                                      </div>
-                                      
-                                      {/* Progress Summary */}
-                                      <div className="flex items-center justify-between mb-5 text-sm">
-                                        <div className="flex items-center gap-2">
-                                          <span className="font-semibold text-emerald-600 dark:text-emerald-400">
-                                            {goal.milestones.filter(m => m.completed).length} of {goal.milestones.length} Complete
-                                          </span>
-                                          <span className="text-muted-foreground">
-                                            ({Math.round((goal.milestones.filter(m => m.completed).length / goal.milestones.length) * 100)}% progress)
-                                          </span>
-                                        </div>
-                                        <span className="text-muted-foreground">
-                                          {goal.milestones.length - goal.milestones.filter(m => m.completed).length} remaining
-                                        </span>
-                                      </div>
-                                      
-                                      {/* Horizontal Timeline */}
-                                      <div className="overflow-x-auto pb-2">
-                                        <div className="flex items-start gap-1 min-w-max">
-                                          {goal.milestones.slice().sort((a, b) => {
-                                            if (!a.dueDate && !b.dueDate) return 0;
-                                            if (!a.dueDate) return 1;
-                                            if (!b.dueDate) return -1;
-                                            return new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime();
-                                          }).map((milestone, index, arr) => (
-                                            <div key={milestone.id} className="flex items-start" data-testid={`milestone-row-${milestone.id}`}>
-                                              {/* Milestone Column */}
-                                              <div className="flex flex-col items-center w-28">
-                                                {/* Circle Button */}
-                                                <button
-                                                  onClick={() => toggleMilestoneMutation.mutate({ 
-                                                    milestoneId: milestone.id, 
-                                                    completed: !milestone.completed 
-                                                  })}
-                                                  className="group relative z-10 transition-transform hover:scale-110"
-                                                  data-testid={`milestone-toggle-${milestone.id}`}
-                                                >
-                                                  <div className={`
-                                                    w-12 h-12 rounded-full border-3 flex items-center justify-center transition-all duration-300
-                                                    ${milestone.completed 
-                                                      ? 'bg-emerald-500 border-emerald-500 text-white shadow-lg' 
-                                                      : 'bg-white dark:bg-gray-800 border-gray-300 dark:border-gray-500 text-gray-400 group-hover:border-emerald-400 group-hover:text-emerald-400'
-                                                    }
-                                                  `}>
-                                                    {milestone.completed ? (
-                                                      <CheckCircle2 className="h-6 w-6" />
-                                                    ) : (
-                                                      <Circle className="h-5 w-5" />
+                                        {/* Expanded Milestones - Horizontal Timeline */}
+                                        {isGoalExpanded && goal.milestones && goal.milestones.length > 0 && (
+                                          <div className="mt-2 mb-4 mx-2 p-4 bg-muted/30 rounded-lg border" data-testid={`milestones-${goal.id}`}>
+                                            {/* Header */}
+                                            <div className="flex items-center justify-between mb-4">
+                                              <div className="flex items-center gap-2">
+                                                <Target className="h-4 w-4 text-emerald-500" />
+                                                <span className="text-sm font-semibold">Milestones Progress</span>
+                                              </div>
+                                              <button 
+                                                onClick={() => setLocation(`/goals/${goal.id}`)}
+                                                className="text-sm text-muted-foreground hover:text-foreground flex items-center gap-1"
+                                              >
+                                                <Plus className="h-3 w-3" />
+                                                Add Milestone
+                                              </button>
+                                            </div>
+                                            
+                                            {/* Progress Summary */}
+                                            <div className="flex items-center justify-between mb-5 text-sm">
+                                              <div className="flex items-center gap-2">
+                                                <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                                                  {goal.milestones.filter(m => m.completed).length} of {goal.milestones.length} Complete
+                                                </span>
+                                                <span className="text-muted-foreground">
+                                                  ({Math.round((goal.milestones.filter(m => m.completed).length / goal.milestones.length) * 100)}% progress)
+                                                </span>
+                                              </div>
+                                              <span className="text-muted-foreground">
+                                                {goal.milestones.length - goal.milestones.filter(m => m.completed).length} remaining
+                                              </span>
+                                            </div>
+                                            
+                                            {/* Horizontal Timeline */}
+                                            <div className="overflow-x-auto pb-2">
+                                              <div className="flex items-start gap-1 min-w-max">
+                                                {goal.milestones.slice().sort((a, b) => {
+                                                  if (!a.dueDate && !b.dueDate) return 0;
+                                                  if (!a.dueDate) return 1;
+                                                  if (!b.dueDate) return -1;
+                                                  return new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime();
+                                                }).map((milestone, index, arr) => (
+                                                  <div key={milestone.id} className="flex items-start" data-testid={`milestone-row-${milestone.id}`}>
+                                                    {/* Milestone Column */}
+                                                    <div className="flex flex-col items-center w-28">
+                                                      {/* Circle Button */}
+                                                      <button
+                                                        onClick={() => toggleMilestoneMutation.mutate({ 
+                                                          milestoneId: milestone.id, 
+                                                          completed: !milestone.completed 
+                                                        })}
+                                                        className="group relative z-10 transition-transform hover:scale-110"
+                                                        data-testid={`milestone-toggle-${milestone.id}`}
+                                                      >
+                                                        <div className={`
+                                                          w-12 h-12 rounded-full border-3 flex items-center justify-center transition-all duration-300
+                                                          ${milestone.completed 
+                                                            ? 'bg-emerald-500 border-emerald-500 text-white shadow-lg' 
+                                                            : 'bg-white dark:bg-gray-800 border-gray-300 dark:border-gray-500 text-gray-400 group-hover:border-emerald-400 group-hover:text-emerald-400'
+                                                          }
+                                                        `}>
+                                                          {milestone.completed ? (
+                                                            <CheckCircle2 className="h-6 w-6" />
+                                                          ) : (
+                                                            <Circle className="h-5 w-5" />
+                                                          )}
+                                                        </div>
+                                                      </button>
+                                                      
+                                                      {/* Milestone Title */}
+                                                      <div className="mt-3 text-center w-full px-1">
+                                                        <div className={`text-xs font-medium leading-tight line-clamp-2 ${
+                                                          milestone.completed 
+                                                            ? 'text-emerald-700 dark:text-emerald-300' 
+                                                            : 'text-foreground'
+                                                        }`} title={milestone.title}>
+                                                          {milestone.title}
+                                                        </div>
+                                                      </div>
+                                                      
+                                                      {/* Due Date */}
+                                                      <div className="mt-2 flex items-center gap-1 text-xs text-muted-foreground">
+                                                        <Calendar className="h-3 w-3" />
+                                                        <span className={milestone.dueDate && new Date(milestone.dueDate) < new Date() && !milestone.completed ? 'text-orange-500 font-medium' : ''}>
+                                                          {milestone.dueDate ? format(new Date(milestone.dueDate), 'MMM d') : 'Add due date'}
+                                                        </span>
+                                                      </div>
+                                                      
+                                                      {/* Assignee */}
+                                                      <div className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
+                                                        {milestone.assigneeId ? (
+                                                          <>
+                                                            <Avatar className="h-4 w-4">
+                                                              {getAssigneePhotoUrl(milestone.assigneeId) && (
+                                                                <AvatarImage src={getAssigneePhotoUrl(milestone.assigneeId)} alt="" />
+                                                              )}
+                                                              <AvatarFallback className="text-[8px]">
+                                                                {getAssigneeName(milestone.assigneeId).substring(0, 2).toUpperCase()}
+                                                              </AvatarFallback>
+                                                            </Avatar>
+                                                            <span className="truncate max-w-16">{getAssigneeName(milestone.assigneeId).split(' ')[0]}</span>
+                                                          </>
+                                                        ) : (
+                                                          <>
+                                                            <div className="h-4 w-4 rounded-full bg-muted flex items-center justify-center">
+                                                              <span className="text-[8px]">?</span>
+                                                            </div>
+                                                            <span>Unassigned</span>
+                                                          </>
+                                                        )}
+                                                      </div>
+                                                    </div>
+                                                    
+                                                    {/* Connector Line */}
+                                                    {index < arr.length - 1 && (
+                                                      <div className="flex items-center h-12 -mx-1">
+                                                        <div className="w-6 h-1 relative">
+                                                          <div className="absolute inset-0 bg-gray-200 dark:bg-gray-600 rounded-full"></div>
+                                                          <div 
+                                                            className={`absolute inset-0 rounded-full transition-all duration-500 ${
+                                                              milestone.completed 
+                                                                ? 'bg-gradient-to-r from-emerald-400 to-teal-400' 
+                                                                : ''
+                                                            }`}
+                                                            style={{ width: milestone.completed ? '100%' : '0%' }}
+                                                          ></div>
+                                                        </div>
+                                                      </div>
                                                     )}
                                                   </div>
-                                                </button>
-                                                
-                                                {/* Milestone Title */}
-                                                <div className="mt-3 text-center w-full px-1">
-                                                  <div className={`text-xs font-medium leading-tight line-clamp-2 ${
-                                                    milestone.completed 
-                                                      ? 'text-emerald-700 dark:text-emerald-300' 
-                                                      : 'text-foreground'
-                                                  }`} title={milestone.title}>
-                                                    {milestone.title}
-                                                  </div>
-                                                </div>
-                                                
-                                                {/* Due Date */}
-                                                <div className="mt-2 flex items-center gap-1 text-xs text-muted-foreground">
-                                                  <Calendar className="h-3 w-3" />
-                                                  <span className={milestone.dueDate && new Date(milestone.dueDate) < new Date() && !milestone.completed ? 'text-orange-500 font-medium' : ''}>
-                                                    {milestone.dueDate ? format(new Date(milestone.dueDate), 'MMM d') : 'Add due date'}
-                                                  </span>
-                                                </div>
-                                                
-                                                {/* Assignee */}
-                                                <div className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
-                                                  {milestone.assigneeId ? (
-                                                    <>
-                                                      <Avatar className="h-4 w-4">
-                                                        {getAssigneePhotoUrl(milestone.assigneeId) && (
-                                                          <AvatarImage src={getAssigneePhotoUrl(milestone.assigneeId)} alt="" />
-                                                        )}
-                                                        <AvatarFallback className="text-[8px]">
-                                                          {getAssigneeName(milestone.assigneeId).substring(0, 2).toUpperCase()}
-                                                        </AvatarFallback>
-                                                      </Avatar>
-                                                      <span className="truncate max-w-16">{getAssigneeName(milestone.assigneeId).split(' ')[0]}</span>
-                                                    </>
-                                                  ) : (
-                                                    <>
-                                                      <div className="h-4 w-4 rounded-full bg-muted flex items-center justify-center">
-                                                        <span className="text-[8px]">?</span>
-                                                      </div>
-                                                      <span>Unassigned</span>
-                                                    </>
-                                                  )}
-                                                </div>
+                                                ))}
                                               </div>
-                                              
-                                              {/* Connector Line */}
-                                              {index < arr.length - 1 && (
-                                                <div className="flex items-center h-12 -mx-1">
-                                                  <div className="w-6 h-1 relative">
-                                                    <div className="absolute inset-0 bg-gray-200 dark:bg-gray-600 rounded-full"></div>
-                                                    <div 
-                                                      className={`absolute inset-0 rounded-full transition-all duration-500 ${
-                                                        milestone.completed 
-                                                          ? 'bg-gradient-to-r from-emerald-400 to-teal-400' 
-                                                          : ''
-                                                      }`}
-                                                      style={{ width: milestone.completed ? '100%' : '0%' }}
-                                                    ></div>
-                                                  </div>
-                                                </div>
-                                              )}
                                             </div>
-                                          ))}
-                                        </div>
+                                          </div>
+                                        )}
                                       </div>
-                                    </div>
-                                  )}
-                                </div>
-                              );
-                            })}
-                          </div>
+                                    </SortableGoalRow>
+                                  );
+                                })}
+                              </div>
+                            </SortableContext>
+                          </DndContext>
                         ) : (
                           <p className="text-sm text-muted-foreground py-4 text-center">
                             {group.owner.name} has no goals for the selected filters.
