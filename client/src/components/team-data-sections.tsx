@@ -117,7 +117,7 @@ export function TeamDataSections({ meeting, section }: TeamDataSectionsProps) {
     case "headlines":
       return <HeadlinesSection headlines={teamData.headlines} teamId={meeting.teamId} />;
     case "todos":
-      return <TodosSection todos={teamData.todos} stats={teamData.stats} />;
+      return <TodosSection todos={teamData.todos} stats={teamData.stats} teamId={meeting.teamId} />;
     case "issues":
       return <IssuesSection issues={teamData.issues} stats={teamData.stats} teamId={meeting.teamId} />;
     default:
@@ -1494,13 +1494,13 @@ function HeadlinesSection({ headlines, teamId }: { headlines: Headline[]; teamId
 }
 
 // Todos Section
-function TodosSection({ todos, stats }: { todos: Todo[]; stats: TeamMeetingData['stats'] }) {
+function TodosSection({ todos, stats, teamId }: { todos: Todo[]; stats: TeamMeetingData['stats']; teamId: string }) {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [, setLocation] = useLocation();
 
   // DEFENSIVE: Add error boundaries and debugging
-  console.log("TodosSection rendered with:", { todos: todos?.length, stats });
+  console.log("TodosSection rendered with:", { todos: todos?.length, stats, teamId });
   
   if (!todos) {
     console.error("TodosSection: todos is undefined");
@@ -1520,8 +1520,7 @@ function TodosSection({ todos, stats }: { todos: Todo[]; stats: TeamMeetingData[
     );
   }
 
-  // Get team members from the first todo's teamId
-  const teamId = todos[0]?.teamId;
+  // Get team members using the teamId prop
   const { data: teamMembers = [] } = useQuery<any[]>({
     queryKey: [`/api/teams/${teamId}/members`],
     enabled: !!teamId,
