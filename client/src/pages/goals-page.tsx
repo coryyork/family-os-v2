@@ -119,18 +119,20 @@ function SortableGoalRow({ id, children, isDragDisabled }: SortableGoalRowProps)
   };
 
   return (
-    <div ref={setNodeRef} style={style} className="relative">
+    <div ref={setNodeRef} style={style} className="relative group/row flex items-center">
       {!isDragDisabled && (
         <div
           {...attributes}
           {...listeners}
-          className="absolute left-0 top-1/2 -translate-y-1/2 -ml-1 p-1 cursor-grab active:cursor-grabbing text-muted-foreground hover:text-foreground opacity-0 group-hover:opacity-100 transition-opacity z-10"
+          className="flex-shrink-0 w-6 flex items-center justify-center cursor-grab active:cursor-grabbing text-muted-foreground hover:text-foreground transition-colors"
           data-testid={`drag-handle-${id}`}
         >
           <GripVertical className="h-4 w-4" />
         </div>
       )}
-      {children}
+      <div className="flex-1">
+        {children}
+      </div>
     </div>
   );
 }
@@ -2157,7 +2159,7 @@ export default function GoalsPage() {
                                       <div data-testid={`goal-container-${goal.id}`}>
                                         {/* Goal Row */}
                                         <div 
-                                          className="grid grid-cols-12 gap-2 py-3 items-center hover:bg-muted/20 transition-colors cursor-pointer group pl-4"
+                                          className="grid grid-cols-12 gap-2 py-3 items-center hover:bg-muted/20 transition-colors cursor-pointer group"
                                           data-testid={`goal-row-${goal.id}`}
                                         >
                                           {/* Priority Badge + Expand Toggle */}
