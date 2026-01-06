@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { Circle, Square, Bot, Loader2, Sparkles, Check, X, ChevronRight, AlertTriangle, Lightbulb, ListTodo, MessageSquare, Mic, Brain, Zap, PhoneOff } from "lucide-react";
+import { Circle, Square, Bot, Loader2, Sparkles, Check, X, ChevronRight, AlertTriangle, Lightbulb, ListTodo, MessageSquare, Mic, Brain, Zap, PhoneOff, Maximize, Minimize } from "lucide-react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -192,6 +192,8 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [editedTitles, setEditedTitles] = useState<Record<string, string>>({});
   const [showEndMeetingDialog, setShowEndMeetingDialog] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const mainContainerRef = useRef<HTMLDivElement>(null);
   const { toast } = useToast();
   const { zeroPresence } = usePresence();
 
@@ -729,8 +731,40 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
     }
   };
 
+  // Fullscreen toggle handler
+  const toggleFullscreen = useCallback(async () => {
+    if (!mainContainerRef.current) return;
+
+    try {
+      if (!document.fullscreenElement) {
+        await mainContainerRef.current.requestFullscreen();
+      } else {
+        await document.exitFullscreen();
+      }
+    } catch (error) {
+      console.error("Fullscreen error:", error);
+      toast({
+        title: "Fullscreen unavailable",
+        description: "Your browser doesn't support fullscreen mode for this element.",
+        variant: "destructive",
+      });
+    }
+  }, [toast]);
+
+  // Listen for fullscreen change events (e.g., user presses Escape)
+  useEffect(() => {
+    const handleFullscreenChange = () => {
+      setIsFullscreen(!!document.fullscreenElement);
+    };
+
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', handleFullscreenChange);
+    };
+  }, []);
+
   return (
-    <div className="relative w-full h-full bg-gray-900">
+    <div ref={mainContainerRef} className="relative w-full h-full bg-gray-900">
       <div ref={containerRef} className="absolute inset-0" data-testid="daily-video-container" />
       
       {/* Loading overlay when joining */}
@@ -751,6 +785,32 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
             <span className="font-medium">{userIdentity.userName}</span>
           </div>
         </div>
+      )}
+
+      {/* Fullscreen Toggle Button */}
+      {!isJoining && (
+        <TooltipProvider>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={toggleFullscreen}
+                className="absolute top-4 right-4 z-10 bg-black/50 hover:bg-black/70 text-white h-9 w-9"
+                data-testid="button-toggle-fullscreen"
+              >
+                {isFullscreen ? (
+                  <Minimize className="h-5 w-5" />
+                ) : (
+                  <Maximize className="h-5 w-5" />
+                )}
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">
+              <p>{isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}</p>
+            </TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
       )}
 
       {/* Zero AI Participant Tile - Shows when AI is enabled */}
