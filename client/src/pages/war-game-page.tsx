@@ -58,6 +58,7 @@ interface Territory {
   adjacentTerritoryIds: string[];
   ownerId: string | null;
   ownerName: string | null;
+  ownerCountryName: string | null;
   defenseStrength: number;
 }
 
@@ -799,7 +800,7 @@ export default function WarGamePage() {
                             </CardTitle>
                             <CardDescription>
                               {selectedTerritory.ownerId 
-                                ? `Controlled by ${selectedTerritory.ownerName || "Unknown"}`
+                                ? `Controlled by ${selectedTerritory.ownerName || "Unknown"}${selectedTerritory.ownerCountryName ? ` of "${selectedTerritory.ownerCountryName}"` : ""}`
                                 : "Unclaimed Territory"}
                             </CardDescription>
                           </CardHeader>

@@ -1601,6 +1601,7 @@ export async function getMapState(seasonId: string): Promise<{
   territories: (WarGameTerritory & {
     ownerId: string | null;
     ownerName: string | null;
+    ownerCountryName: string | null;
     defenseStrength: number;
   })[];
 }> {
@@ -1651,20 +1652,30 @@ export async function getMapState(seasonId: string): Promise<{
   
   const ownershipMap = new Map(ownerships.map(o => [o.territoryId, o]));
   
+  // Get all player countries for this season to look up country names
+  const playerCountries = await db
+    .select()
+    .from(warGamePlayerCountries)
+    .where(eq(warGamePlayerCountries.seasonId, seasonId));
+  const playerCountryMap = new Map(playerCountries.map(pc => [pc.userId, pc.countryName]));
+  
   const result = [];
   for (const t of territories) {
     const ownership = ownershipMap.get(t.id);
     let ownerName = null;
+    let ownerCountryName = null;
     
     if (ownership?.ownerId) {
       const owner = await storage.getUser(ownership.ownerId);
       ownerName = owner?.name || null;
+      ownerCountryName = playerCountryMap.get(ownership.ownerId) || null;
     }
     
     result.push({
       ...t,
       ownerId: ownership?.ownerId || null,
       ownerName,
+      ownerCountryName,
       defenseStrength: ownership?.defenseStrength || 0,
     });
   }
