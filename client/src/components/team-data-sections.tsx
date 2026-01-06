@@ -76,7 +76,7 @@ interface TeamMeetingData {
 export function TeamDataSections({ meeting, section }: TeamDataSectionsProps) {
   // Fetch team data for meeting context
   const { data: teamData, isLoading: teamDataLoading, error } = useQuery<TeamMeetingData>({
-    queryKey: ["/api/teams", meeting.teamId, "meeting-data"],
+    queryKey: [`/api/teams/${meeting.teamId}/meeting-data`],
     enabled: !!meeting.teamId
   });
   
