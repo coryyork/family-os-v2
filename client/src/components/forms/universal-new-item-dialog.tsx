@@ -76,7 +76,7 @@ interface UniversalNewItemDialogProps {
 const todoFormSchema = insertTodoSchema.extend({
   dueDate: z.date().optional().nullable(),
   teamId: z.string().min(1, "Team is required"),
-  assigneeId: z.string().min(1, "Assignee is required"),
+  assigneeId: z.string().optional(), // Optional because we use selectedAssignees state for multi-select
 });
 
 const issueFormSchema = insertIssueSchema.extend({
@@ -123,6 +123,7 @@ const UniversalNewItemDialog = memo(({
   const [, setLocation] = useLocation();
   const [itemType, setItemType] = useState<ItemType>(defaultType);
   const [selectedTeams, setSelectedTeams] = useState<string[]>([]);
+  const [selectedAssignees, setSelectedAssignees] = useState<string[]>([]);
   const [selectedTime, setSelectedTime] = useState({ hours: "5", minutes: "00", period: "PM" });
   const [makeRecurring, setMakeRecurring] = useState(defaultMakeRecurring);
   const titleInputRef = useRef<HTMLInputElement>(null);
@@ -339,6 +340,7 @@ const UniversalNewItemDialog = memo(({
     } else {
       form.reset();
       setSelectedTeams([]);
+      setSelectedAssignees([]);
       setSelectedTemplateId("");
       setDialogOpenedAt(null);
     }
@@ -397,6 +399,18 @@ const UniversalNewItemDialog = memo(({
       }
     }
   }, [currentTeamId, teamMembers, itemType, user?.id, defaultAssigneeId]);
+
+  // Auto-select current user for todo assignees when team members load
+  useEffect(() => {
+    if (itemType === "todo" && teamMembers.length > 0 && selectedAssignees.length === 0 && isOpen) {
+      // Auto-select current user if they're in the team, or defaultAssigneeId if provided
+      if (defaultAssigneeId && teamMembers.some(m => m.id === defaultAssigneeId)) {
+        setSelectedAssignees([defaultAssigneeId]);
+      } else if (user?.id && teamMembers.some(m => m.id === user.id)) {
+        setSelectedAssignees([user.id]);
+      }
+    }
+  }, [itemType, teamMembers, user?.id, defaultAssigneeId, isOpen, selectedAssignees.length]);
 
   // Create mutations
   const createTodoMutation = useMutation({
@@ -460,6 +474,39 @@ const UniversalNewItemDialog = memo(({
       toast({
         title: "Error",
         description: `Failed to create todo: ${error.message}`,
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Bulk create todos for multiple assignees
+  const bulkCreateTodoMutation = useMutation({
+    mutationFn: async (data: { assigneeIds: string[]; todoData: Omit<TodoFormData, 'assigneeId'> }) => {
+      const response = await apiRequest("POST", "/api/todos/bulk", {
+        ...data.todoData,
+        assigneeIds: data.assigneeIds,
+      });
+      return await response.json();
+    },
+    onSuccess: async (result) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/teams"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/users", user?.id, "todos"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/dashboard/team-todos"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/dashboard/stats"] });
+      
+      toast({
+        title: "Success",
+        description: `Created ${result.count} todos for ${result.count} team members`,
+      });
+      
+      onSuccess?.("todo", result.todos[0]);
+      setSelectedAssignees([]);
+      handleClose();
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: `Failed to create todos: ${error.message}`,
         variant: "destructive",
       });
     },
@@ -609,6 +656,7 @@ const UniversalNewItemDialog = memo(({
   const handleClose = () => {
     form.reset();
     setSelectedTeams([]);
+    setSelectedAssignees([]);
     setSelectedTemplateId("");
     setMakeRecurring(false);
     setRecurringType("day");
@@ -634,7 +682,31 @@ const UniversalNewItemDialog = memo(({
   const handleSubmit = (data: FormDataMap[ItemType]) => {
     switch (itemType) {
       case "todo":
-        createTodoMutation.mutate(data as TodoFormData);
+        // Validate at least one assignee is selected
+        if (selectedAssignees.length === 0) {
+          toast({
+            title: "Assignee Required",
+            description: "Please select at least one assignee for this todo.",
+            variant: "destructive",
+          });
+          return;
+        }
+        // Use bulk creation if multiple assignees are selected
+        if (selectedAssignees.length > 1) {
+          const { assigneeId, ...todoData } = data as TodoFormData;
+          bulkCreateTodoMutation.mutate({
+            assigneeIds: selectedAssignees,
+            todoData,
+          });
+        } else {
+          // Single assignee - use normal creation
+          const todoData = data as TodoFormData;
+          // If one assignee selected via multi-select, use that instead of form value
+          if (selectedAssignees.length === 1) {
+            todoData.assigneeId = selectedAssignees[0];
+          }
+          createTodoMutation.mutate(todoData);
+        }
         break;
       case "issue":
         createIssueMutation.mutate(data as IssueFormData);
@@ -670,6 +742,7 @@ const UniversalNewItemDialog = memo(({
 
   const isLoading = 
     createTodoMutation.isPending || 
+    bulkCreateTodoMutation.isPending ||
     createIssueMutation.isPending || 
     createHeadlineMutation.isPending ||
     createGoalMutation.isPending ||
@@ -966,16 +1039,69 @@ const UniversalNewItemDialog = memo(({
                 </div>
               )}
 
-              {/* Assignee Selection for Todo/Issue */}
-              {(itemType === "todo" || itemType === "issue") && (
+              {/* Assignee Selection for Todo - Multi-select with checkboxes */}
+              {itemType === "todo" && (
+                <div className="space-y-2">
+                  <label className="text-sm font-medium text-foreground">
+                    Assignee(s) *
+                  </label>
+                  <p className="text-xs text-muted-foreground">
+                    Select multiple people to create separate copies of this todo for each person.
+                  </p>
+                  <div className="space-y-2 max-h-48 overflow-y-auto border rounded-md p-3">
+                    {usersLoading ? (
+                      <div className="text-sm text-muted-foreground">Loading team members...</div>
+                    ) : teamMembers.length === 0 ? (
+                      <div className="text-sm text-muted-foreground">No team members found</div>
+                    ) : (
+                      teamMembers.map((teamMember) => (
+                        <div key={teamMember.id} className="flex items-center space-x-2">
+                          <Checkbox
+                            id={`assignee-${teamMember.id}`}
+                            checked={selectedAssignees.includes(teamMember.id)}
+                            onCheckedChange={(checked) => {
+                              if (checked) {
+                                setSelectedAssignees([...selectedAssignees, teamMember.id]);
+                              } else {
+                                setSelectedAssignees(selectedAssignees.filter(id => id !== teamMember.id));
+                              }
+                            }}
+                            data-testid={`checkbox-assignee-${teamMember.id}`}
+                          />
+                          <label
+                            htmlFor={`assignee-${teamMember.id}`}
+                            className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
+                          >
+                            {teamMember.name} {teamMember.id === user?.id && "(You)"}
+                          </label>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                  {selectedAssignees.length === 0 && (
+                    <p className="text-sm text-destructive">At least one assignee must be selected</p>
+                  )}
+                  {selectedAssignees.length > 1 && (
+                    <div className="flex items-center gap-2 p-2 bg-blue-50 dark:bg-blue-950 rounded-md">
+                      <Badge variant="secondary" className="bg-blue-100 dark:bg-blue-900">
+                        {selectedAssignees.length} people selected
+                      </Badge>
+                      <span className="text-xs text-blue-700 dark:text-blue-300">
+                        This will create {selectedAssignees.length} separate todos
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Assignee Selection for Issue - Single select dropdown */}
+              {itemType === "issue" && (
                 <FormField
                   control={form.control}
                   name="assigneeId"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>
-                        {itemType === "todo" ? "Assignee" : "Assigned To"}
-                      </FormLabel>
+                      <FormLabel>Assigned To</FormLabel>
                       <Select
                         onValueChange={field.onChange}
                         value={field.value || undefined}

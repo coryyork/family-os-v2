@@ -232,6 +232,7 @@ export const todos = pgTable("todos", {
   nextRecurrenceDate: timestamp("next_recurrence_date"), // for spawn_at_due_date strategy
   generatedImageUrl: text("generated_image_url"), // Nano Banana AI-generated image URL
   generatedImagePrompt: text("generated_image_prompt"), // Prompt used to generate the image
+  bulkBatchId: varchar("bulk_batch_id"), // Links todos created in bulk to the same batch
   createdAt: timestamp("created_at").defaultNow(),
 });
 

@@ -7256,6 +7256,128 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
     }
   });
 
+  // Bulk create todos for multiple assignees
+  app.post("/api/todos/bulk", requireAuth, async (req, res, next) => {
+    try {
+      const { assigneeIds, ...todoData } = req.body;
+      
+      // Validate assigneeIds is an array with at least one ID
+      if (!Array.isArray(assigneeIds) || assigneeIds.length === 0) {
+        return res.status(400).json({ error: "assigneeIds must be a non-empty array" });
+      }
+      
+      // Generate a batch ID to link all created todos
+      const batchId = crypto.randomUUID();
+      
+      // Transform dates from string to Date if present
+      const body = { ...todoData };
+      if (body.dueDate) {
+        if (typeof body.dueDate === 'string') {
+          if (body.dueDate.trim() === '') {
+            delete body.dueDate;
+          } else {
+            body.dueDate = new Date(body.dueDate);
+          }
+        }
+      }
+      
+      if (body.startDate) {
+        if (typeof body.startDate === 'string') {
+          if (body.startDate.trim() === '') {
+            delete body.startDate;
+          } else {
+            body.startDate = new Date(body.startDate);
+          }
+        }
+      }
+      
+      // Handle recurrence dates
+      if (body.recurrenceStartDate) {
+        body.recurrenceStartDate = new Date(body.recurrenceStartDate);
+      }
+      if (body.recurrenceEndDate) {
+        body.recurrenceEndDate = new Date(body.recurrenceEndDate);
+      }
+      
+      const createdTodos = [];
+      
+      // Create a todo for each assignee
+      for (const assigneeId of assigneeIds) {
+        const validatedData = insertTodoSchema.parse({
+          ...body,
+          assigneeId,
+          bulkBatchId: batchId,
+          createdBy: req.user!.id,
+        });
+        
+        const todo = await storage.createTodo(validatedData);
+        createdTodos.push(todo);
+        
+        // Create todo activity for creation
+        try {
+          await storage.createTodoActivity({
+            todoId: todo.id,
+            userId: req.user!.id,
+            action: 'created',
+            changes: JSON.stringify({ created: true, bulkBatchId: batchId })
+          });
+        } catch (activityError) {
+          console.error('Failed to create todo activity:', activityError);
+        }
+        
+        // Create team activity entry for todo creation
+        try {
+          await storage.createTeamActivity({
+            teamId: todo.teamId,
+            userId: req.user!.id,
+            action: 'created_todo',
+            entityType: 'todo',
+            entityId: todo.id,
+            entityTitle: todo.title,
+            details: `Bulk created (${assigneeIds.length} copies)`,
+          });
+        } catch (activityError) {
+          console.error('Failed to create activity entry:', activityError);
+        }
+        
+        // Send notification and email if assignee is not the creator
+        if (assigneeId !== req.user!.id) {
+          try {
+            const { notifyTodoAssignment } = await import('./email');
+            await notifyTodoAssignment(
+              assigneeId,
+              todo.id,
+              todo.title,
+              req.user!.name,
+              todo.teamId,
+              req.user!.companyId,
+              todo.dueDate?.toISOString(),
+              false,
+              storage
+            );
+            
+            // Send Apple Wallet push notification if configured
+            if (isWalletPassConfigured()) {
+              const walletSent = await sendPassUpdateNotification(assigneeId);
+              console.log(`📲 Bulk todo assignment wallet notification result: ${walletSent ? 'SUCCESS' : 'FAILED'}`);
+            }
+          } catch (emailError) {
+            console.error('❌ Failed to send todo assignment notification:', emailError);
+          }
+        }
+      }
+      
+      console.log(`✅ Bulk created ${createdTodos.length} todos with batch ID: ${batchId}`);
+      res.status(201).json({ 
+        todos: createdTodos, 
+        batchId,
+        count: createdTodos.length 
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   app.patch("/api/todos/:id", requireAuth, async (req, res, next) => {
     try {
       const { id } = req.params;
