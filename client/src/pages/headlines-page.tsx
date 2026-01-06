@@ -37,13 +37,23 @@ export default function HeadlinesPage() {
 
   // Get headlines created by current user
   const { data: userHeadlines, isLoading: userHeadlinesLoading } = useQuery<(Headline & { createdBy: { id: string; name: string } })[]>({
-    queryKey: ["/api/headlines", { includeArchived: showArchived }],
+    queryKey: ["/api/headlines", "user", showArchived],
+    queryFn: async () => {
+      const res = await fetch(`/api/headlines?includeArchived=${showArchived}`, { credentials: "include" });
+      if (!res.ok) throw new Error("Failed to fetch headlines");
+      return res.json();
+    },
     enabled: !!user,
   });
 
   // Get headlines for selected teams
   const { data: teamHeadlines, isLoading: teamHeadlinesLoading } = useQuery<(Headline & { createdBy: { id: string; name: string } })[]>({
-    queryKey: ["/api/headlines", { teams: selectedTeamId, includeArchived: showArchived }],
+    queryKey: ["/api/headlines", "team", selectedTeamId, showArchived],
+    queryFn: async () => {
+      const res = await fetch(`/api/headlines?teams=${selectedTeamId}&includeArchived=${showArchived}`, { credentials: "include" });
+      if (!res.ok) throw new Error("Failed to fetch team headlines");
+      return res.json();
+    },
     enabled: !!selectedTeamId && selectedTeamId !== "ALL",
   });
 
