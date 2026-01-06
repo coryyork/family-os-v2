@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef } from "react";
-import { Bell, BellRing, X, Check, Clock, ArrowRight, BarChart3, Trophy } from "lucide-react";
+import { Bell, BellRing, X, Check, Clock, ArrowRight, BarChart3, Trophy, Archive } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
 import {
   Popover,
   PopoverContent,
@@ -15,13 +17,19 @@ import { useUIInteraction } from "@/contexts/ui-interaction-context";
 
 export function NotificationsCenter() {
   const [isOpen, setIsOpen] = useState(false);
+  const [showArchived, setShowArchived] = useState(false);
   const queryClient = useQueryClient();
   const previousCountRef = useRef<number>(0);
   const { isEditingForm } = useUIInteraction();
 
   // Fetch notifications - refetch immediately when popover opens
   const { data: notifications = [], isLoading, refetch: refetchNotifications } = useQuery<Notification[]>({
-    queryKey: ["/api/notifications"],
+    queryKey: ["/api/notifications", { includeArchived: showArchived }],
+    queryFn: async () => {
+      const response = await fetch(`/api/notifications?includeArchived=${showArchived}`);
+      if (!response.ok) throw new Error('Failed to fetch notifications');
+      return response.json();
+    },
     enabled: isOpen,
   });
 
@@ -116,7 +124,25 @@ export function NotificationsCenter() {
     },
   });
 
+  // Archive all read notifications
+  const archiveAllReadMutation = useMutation({
+    mutationFn: async () => {
+      const response = await fetch("/api/notifications/archive-all-read", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+      });
+      if (!response.ok) throw new Error('Failed to archive notifications');
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/notifications"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/notifications/unread-count"] });
+    },
+  });
+
   const unreadNotifications = notifications.filter(n => !n.read);
+  const readNotifications = notifications.filter(n => n.read && !(n as any).archived);
+  const archivedNotifications = notifications.filter(n => (n as any).archived);
 
   return (
     <Popover open={isOpen} onOpenChange={setIsOpen}>
@@ -144,21 +170,49 @@ export function NotificationsCenter() {
         align="end"
         data-testid="popup-notifications"
       >
-        <div className="flex items-center justify-between p-4 border-b border-cyan-500/20">
-          <h3 className="font-semibold text-cyan-400 text-lg">Notifications</h3>
-          {unreadNotifications.length > 0 && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => markAllAsReadMutation.mutate()}
-              disabled={markAllAsReadMutation.isPending}
-              className="text-cyan-400 hover:text-cyan-300 hover:bg-cyan-500/10"
-              data-testid="button-mark-all-read"
-            >
-              <Check className="h-4 w-4 mr-1" />
-              Mark all read
-            </Button>
-          )}
+        <div className="p-4 border-b border-cyan-500/20 space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="font-semibold text-cyan-400 text-lg">Notifications</h3>
+            {unreadNotifications.length > 0 && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => markAllAsReadMutation.mutate()}
+                disabled={markAllAsReadMutation.isPending}
+                className="text-cyan-400 hover:text-cyan-300 hover:bg-cyan-500/10"
+                data-testid="button-mark-all-read"
+              >
+                <Check className="h-4 w-4 mr-1" />
+                Mark all read
+              </Button>
+            )}
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Switch
+                id="show-archived"
+                checked={showArchived}
+                onCheckedChange={setShowArchived}
+                className="data-[state=checked]:bg-cyan-500"
+              />
+              <Label htmlFor="show-archived" className="text-xs text-gray-400 cursor-pointer">
+                Show archived
+              </Label>
+            </div>
+            {readNotifications.length > 0 && !showArchived && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => archiveAllReadMutation.mutate()}
+                disabled={archiveAllReadMutation.isPending}
+                className="text-gray-400 hover:text-cyan-300 hover:bg-cyan-500/10 text-xs"
+                data-testid="button-archive-all-read"
+              >
+                <Archive className="h-3 w-3 mr-1" />
+                Archive read
+              </Button>
+            )}
+          </div>
         </div>
         
         <div className="max-h-96 overflow-y-auto">
@@ -169,9 +223,19 @@ export function NotificationsCenter() {
             </div>
           ) : notifications.length === 0 ? (
             <div className="p-8 text-center text-gray-400">
-              <Bell className="h-12 w-12 mx-auto mb-4 opacity-50" />
-              <p className="text-lg font-medium">No notifications yet</p>
-              <p className="text-sm mt-1">You'll see notifications here when team members assign you tasks</p>
+              {showArchived ? (
+                <>
+                  <Archive className="h-12 w-12 mx-auto mb-4 opacity-50" />
+                  <p className="text-lg font-medium">No archived notifications</p>
+                  <p className="text-sm mt-1">Archived notifications will appear here</p>
+                </>
+              ) : (
+                <>
+                  <Bell className="h-12 w-12 mx-auto mb-4 opacity-50" />
+                  <p className="text-lg font-medium">No notifications yet</p>
+                  <p className="text-sm mt-1">You'll see notifications here when team members assign you tasks</p>
+                </>
+              )}
             </div>
           ) : (
             <div className="divide-y divide-cyan-500/10">

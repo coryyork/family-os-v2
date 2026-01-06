@@ -350,7 +350,7 @@ export interface IStorage {
   markNotificationAsRead(notificationId: string): Promise<Notification>;
   markAllNotificationsAsRead(userId: string): Promise<void>;
   getUnreadNotificationCount(userId: string): Promise<number>;
-  archiveNotification(notificationId: string): Promise<Notification>;
+  archiveNotification(notificationId: string, userId: string): Promise<Notification | undefined>;
   archiveAllReadNotifications(userId: string): Promise<void>;
 
   // Follower methods
@@ -4105,11 +4105,14 @@ export class DatabaseStorage implements IStorage {
     return result.count;
   }
 
-  async archiveNotification(notificationId: string): Promise<Notification> {
+  async archiveNotification(notificationId: string, userId: string): Promise<Notification | undefined> {
     const [result] = await db
       .update(notifications)
       .set({ archived: true })
-      .where(eq(notifications.id, notificationId))
+      .where(and(
+        eq(notifications.id, notificationId),
+        eq(notifications.userId, userId)
+      ))
       .returning();
     return result;
   }

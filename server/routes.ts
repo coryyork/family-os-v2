@@ -9538,7 +9538,11 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
   app.patch("/api/notifications/:id/archive", requireAuth, async (req, res, next) => {
     try {
       const { id } = req.params;
-      const notification = await storage.archiveNotification(id);
+      const userId = req.user!.id;
+      const notification = await storage.archiveNotification(id, userId);
+      if (!notification) {
+        return res.status(404).json({ message: "Notification not found" });
+      }
       res.json(notification);
     } catch (error) {
       next(error);
