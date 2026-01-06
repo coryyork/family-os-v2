@@ -9458,7 +9458,8 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
   app.get("/api/notifications", requireAuth, async (req, res, next) => {
     try {
       const userId = req.user!.id;
-      const notifications = await storage.getUserNotifications(userId);
+      const includeArchived = req.query.includeArchived === 'true';
+      const notifications = await storage.getUserNotifications(userId, includeArchived);
       res.json(notifications);
     } catch (error) {
       next(error);
@@ -9519,6 +9520,26 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
       const userId = req.user!.id;
       await storage.markAllNotificationsAsRead(userId);
       res.json({ success: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.patch("/api/notifications/archive-all-read", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      await storage.archiveAllReadNotifications(userId);
+      res.json({ success: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.patch("/api/notifications/:id/archive", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const notification = await storage.archiveNotification(id);
+      res.json(notification);
     } catch (error) {
       next(error);
     }

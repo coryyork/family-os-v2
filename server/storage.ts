@@ -345,11 +345,13 @@ export interface IStorage {
   }>;
 
   // Notification methods
-  getUserNotifications(userId: string): Promise<Notification[]>;
+  getUserNotifications(userId: string, includeArchived?: boolean): Promise<Notification[]>;
   createNotification(notification: InsertNotification): Promise<Notification>;
   markNotificationAsRead(notificationId: string): Promise<Notification>;
   markAllNotificationsAsRead(userId: string): Promise<void>;
   getUnreadNotificationCount(userId: string): Promise<number>;
+  archiveNotification(notificationId: string): Promise<Notification>;
+  archiveAllReadNotifications(userId: string): Promise<void>;
 
   // Follower methods
   followEntity(userId: string, entityType: string, entityId: string): Promise<Follower>;
@@ -4049,11 +4051,21 @@ export class DatabaseStorage implements IStorage {
 
 
   // Notification methods
-  async getUserNotifications(userId: string): Promise<Notification[]> {
+  async getUserNotifications(userId: string, includeArchived: boolean = false): Promise<Notification[]> {
+    if (includeArchived) {
+      return await db
+        .select()
+        .from(notifications)
+        .where(eq(notifications.userId, userId))
+        .orderBy(desc(notifications.createdAt));
+    }
     return await db
       .select()
       .from(notifications)
-      .where(eq(notifications.userId, userId))
+      .where(and(
+        eq(notifications.userId, userId),
+        eq(notifications.archived, false)
+      ))
       .orderBy(desc(notifications.createdAt));
   }
 
@@ -4085,8 +4097,32 @@ export class DatabaseStorage implements IStorage {
     const [result] = await db
       .select({ count: count() })
       .from(notifications)
-      .where(and(eq(notifications.userId, userId), eq(notifications.read, false)));
+      .where(and(
+        eq(notifications.userId, userId), 
+        eq(notifications.read, false),
+        eq(notifications.archived, false)
+      ));
     return result.count;
+  }
+
+  async archiveNotification(notificationId: string): Promise<Notification> {
+    const [result] = await db
+      .update(notifications)
+      .set({ archived: true })
+      .where(eq(notifications.id, notificationId))
+      .returning();
+    return result;
+  }
+
+  async archiveAllReadNotifications(userId: string): Promise<void> {
+    await db
+      .update(notifications)
+      .set({ archived: true })
+      .where(and(
+        eq(notifications.userId, userId), 
+        eq(notifications.read, true),
+        eq(notifications.archived, false)
+      ));
   }
 
   // Follower methods
