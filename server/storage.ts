@@ -175,6 +175,7 @@ export interface IStorage {
     isTemplate?: boolean;
   }): Promise<Goal>;
   getGoalWithDetails(goalId: string, userCompanyId?: string): Promise<any>;
+  reorderOwnerGoals(ownerId: string, goalIds: string[]): Promise<void>;
   
   // Goal-Team relationship methods
   addGoalToTeams(goalId: string, teamIds: string[]): Promise<void>;
@@ -1733,6 +1734,16 @@ export class DatabaseStorage implements IStorage {
     }, null, 2));
     
     return goal;
+  }
+
+  async reorderOwnerGoals(ownerId: string, goalIds: string[]): Promise<void> {
+    // Update ownerPriority for each goal in the specified order
+    for (let i = 0; i < goalIds.length; i++) {
+      await db
+        .update(goals)
+        .set({ ownerPriority: i + 1 })
+        .where(and(eq(goals.id, goalIds[i]), eq(goals.assigneeId, ownerId)));
+    }
   }
 
   async deleteGoal(id: string): Promise<void> {

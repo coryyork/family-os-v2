@@ -6012,6 +6012,22 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Reorder goals within an owner's section
+  app.post("/api/goals/reorder", requireAuth, async (req, res, next) => {
+    try {
+      const { ownerId, goalIds } = req.body;
+      
+      if (!ownerId || !Array.isArray(goalIds)) {
+        return res.status(400).json({ message: "ownerId and goalIds array are required" });
+      }
+      
+      await storage.reorderOwnerGoals(ownerId, goalIds);
+      res.json({ success: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   app.patch("/api/goals/:id", requireAuth, async (req, res, next) => {
     try {
       const { id } = req.params;
