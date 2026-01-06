@@ -1526,7 +1526,7 @@ export default function IssueDetailsPage() {
                       data-testid="div-issue-description"
                     >
                       {issue.description ? (
-                        <p className="text-gray-600 dark:text-gray-400 text-lg leading-relaxed flex-1">
+                        <p className="text-gray-600 dark:text-gray-400 text-lg leading-relaxed flex-1 whitespace-pre-wrap">
                           {issue.description}
                         </p>
                       ) : (
