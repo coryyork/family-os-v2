@@ -4007,7 +4007,7 @@ export function registerRoutes(app: Express): Server {
               teamId,
               createdBy: userId,
               assigneeId: assigneeId || null,
-              status: 'pending',
+              status: 'not_started',
               priority,
             })
             .returning();
