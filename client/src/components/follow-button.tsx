@@ -29,6 +29,7 @@ interface FollowerWithUser {
     id: string;
     name: string;
     email: string;
+    profilePhotoPath?: string | null;
   };
 }
 
@@ -155,7 +156,7 @@ export function FollowButton({
                       className="h-7 w-7 border-2 border-white dark:border-gray-800 ring-0"
                     >
                       <AvatarImage 
-                        src={`/api/avatar/${follower.user.id}`} 
+                        src={follower.user.profilePhotoPath || undefined} 
                         alt={follower.user.name} 
                       />
                       <AvatarFallback className="text-xs bg-gradient-to-br from-blue-500 to-purple-500 text-white">
@@ -181,7 +182,7 @@ export function FollowButton({
                     <div key={follower.id} className="flex items-center gap-2">
                       <Avatar className="h-5 w-5">
                         <AvatarImage 
-                          src={`/api/avatar/${follower.user.id}`} 
+                          src={follower.user.profilePhotoPath || undefined} 
                           alt={follower.user.name} 
                         />
                         <AvatarFallback className="text-xs">
