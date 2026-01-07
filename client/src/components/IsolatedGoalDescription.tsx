@@ -4,18 +4,32 @@ import { apiRequest } from "@/lib/queryClient";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { Edit, Save, X, Target } from "lucide-react";
+import { Edit, Save, X, Target, Sparkles, CheckCircle, AlertCircle, Loader2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 
 interface IsolatedGoalDescriptionProps {
   goalId: string;
   initialDescription: string | undefined;
 }
 
+interface SmartAnalysis {
+  overall: string;
+  specific: { score: 'good' | 'needs_work'; feedback: string };
+  measurable: { score: 'good' | 'needs_work'; feedback: string };
+  achievable: { score: 'good' | 'needs_work'; feedback: string };
+  relevant: { score: 'good' | 'needs_work'; feedback: string };
+  timely: { score: 'good' | 'needs_work'; feedback: string };
+  suggestions: string[];
+}
+
 // Memoized component that's isolated from context re-renders
 export const IsolatedGoalDescription = memo(({ goalId, initialDescription }: IsolatedGoalDescriptionProps) => {
   const [isEditing, setIsEditing] = useState(false);
   const [description, setDescription] = useState(initialDescription || "");
+  const [smartAnalysis, setSmartAnalysis] = useState<SmartAnalysis | null>(null);
+  const [showAnalysis, setShowAnalysis] = useState(false);
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
   const queryClient = useQueryClient();
   const { toast } = useToast();
 
@@ -51,6 +65,43 @@ export const IsolatedGoalDescription = memo(({ goalId, initialDescription }: Iso
   const handleChange = useCallback((e: React.ChangeEvent<HTMLTextAreaElement>) => {
     setDescription(e.target.value);
   }, []);
+
+  const handleSmartReview = useCallback(async () => {
+    const currentDescription = initialDescription || "";
+    if (!currentDescription.trim()) {
+      toast({ 
+        title: "No outcome goal to review", 
+        description: "Please add an outcome goal description first.",
+        variant: "destructive" 
+      });
+      return;
+    }
+
+    setIsAnalyzing(true);
+    try {
+      const response = await fetch('/api/ai/smart-review', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ goalDescription: currentDescription, goalId }),
+      });
+      
+      if (!response.ok) {
+        throw new Error('Failed to analyze goal');
+      }
+      
+      const analysis = await response.json();
+      setSmartAnalysis(analysis);
+      setShowAnalysis(true);
+    } catch (error) {
+      toast({ 
+        title: "Failed to analyze goal", 
+        description: "Please try again later.",
+        variant: "destructive" 
+      });
+    } finally {
+      setIsAnalyzing(false);
+    }
+  }, [initialDescription, goalId, toast]);
 
   return (
     <Card>
