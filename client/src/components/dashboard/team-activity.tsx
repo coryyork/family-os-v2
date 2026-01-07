@@ -56,6 +56,8 @@ function getActivityIcon(action: string) {
       return Users;
     case 'user_login':
       return Clock;
+    case 'created_headline':
+      return Calendar;
     default:
       return Activity;
   }
@@ -103,6 +105,8 @@ function getActivityMessage(activity: ActivityWithUser): string {
       return `joined the team`;
     case 'user_login':
       return `logged in`;
+    case 'created_headline':
+      return `shared headline "${entityTitle}"`;
     default:
       return `performed ${action.replace('_', ' ')}`;
   }
@@ -134,6 +138,8 @@ function getActivityColor(action: string): string {
     case 'joined_team':
     case 'user_login':
       return 'text-purple-600';
+    case 'created_headline':
+      return 'text-indigo-600';
     default:
       return 'text-gray-600';
   }

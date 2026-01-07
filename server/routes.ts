@@ -10621,6 +10621,22 @@ Keep the tone professional but conversational. Be specific about which metrics y
     try {
       const validatedData = insertHeadlineSchema.parse(req.body);
       const headline = await storage.createHeadline(validatedData, req.user!.id);
+      
+      // Create team activity for each team the headline is shared with
+      if (headline.teamIds && headline.teamIds.length > 0) {
+        for (const teamId of headline.teamIds) {
+          await storage.createTeamActivity({
+            teamId,
+            userId: req.user!.id,
+            action: 'created_headline',
+            entityType: 'headline',
+            entityId: headline.id,
+            entityTitle: headline.title,
+            details: headline.description || undefined,
+          });
+        }
+      }
+      
       res.status(201).json(headline);
     } catch (error) {
       next(error);
