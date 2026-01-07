@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -15,7 +15,10 @@ import {
   Loader2,
   Clock,
   X,
-  Monitor
+  Monitor,
+  Camera,
+  StopCircle,
+  Smartphone
 } from "lucide-react";
 import { format } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
@@ -46,15 +49,35 @@ const formatFileSize = (bytes: number | null) => {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 };
 
+// Detect if screen capture is supported (not available on mobile)
+const isScreenCaptureSupported = () => {
+  return !!(navigator.mediaDevices && 'getDisplayMedia' in navigator.mediaDevices);
+};
+
+// Detect mobile device
+const isMobileDevice = () => {
+  return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) ||
+    (window.innerWidth <= 768);
+};
+
 export function IssueRecorder({ issueId, issueTitle }: IssueRecorderProps) {
   const { toast } = useToast();
   const [showRecorder, setShowRecorder] = useState(false);
+  const [showCameraRecorder, setShowCameraRecorder] = useState(false);
   const [showTitleDialog, setShowTitleDialog] = useState(false);
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [pendingDuration, setPendingDuration] = useState<number>(0);
+  const [pendingRecordingType, setPendingRecordingType] = useState<"screen" | "camera">("screen");
   const [recordingTitle, setRecordingTitle] = useState("");
   const [isUploading, setIsUploading] = useState(false);
   const [playingRecordingId, setPlayingRecordingId] = useState<string | null>(null);
+  const [isMobile, setIsMobile] = useState(false);
+  const [screenCaptureSupported, setScreenCaptureSupported] = useState(true);
+
+  useEffect(() => {
+    setIsMobile(isMobileDevice());
+    setScreenCaptureSupported(isScreenCaptureSupported());
+  }, []);
 
   const { data: recordings = [], isLoading } = useQuery<IssueRecordingWithCreator[]>({
     queryKey: ["/api/issues", issueId, "recordings"],
@@ -88,6 +111,7 @@ export function IssueRecorder({ issueId, issueTitle }: IssueRecorderProps) {
         window.URL.revokeObjectURL(video.src);
         setPendingDuration(Math.round(video.duration));
         setPendingFile(file);
+        setPendingRecordingType("screen");
         setRecordingTitle(`Recording for ${issueTitle}`);
         setShowRecorder(false);
         setShowTitleDialog(true);
@@ -104,7 +128,7 @@ export function IssueRecorder({ issueId, issueTitle }: IssueRecorderProps) {
       // Step 1: Create recording record with processing status
       const recording = await apiRequest("POST", `/api/issues/${issueId}/recordings`, {
         title: recordingTitle.trim(),
-        recordingType: "screen",
+        recordingType: pendingRecordingType,
         durationSeconds: pendingDuration,
         fileSize: pendingFile.size,
       });
@@ -113,11 +137,12 @@ export function IssueRecorder({ issueId, issueTitle }: IssueRecorderProps) {
       const { uploadURL } = await apiRequest("POST", `/api/issues/${issueId}/recordings/${recording.id}/upload-url`);
 
       // Step 3: Upload blob to pre-signed URL (PUT, not POST multipart)
+      const contentType = pendingFile.type || 'video/webm';
       const uploadResponse = await fetch(uploadURL, {
         method: 'PUT',
         body: pendingFile,
         headers: {
-          'Content-Type': 'video/webm',
+          'Content-Type': contentType,
         },
       });
 
@@ -157,9 +182,17 @@ export function IssueRecorder({ issueId, issueTitle }: IssueRecorderProps) {
     }
   };
 
+  const handleRecordClick = () => {
+    if (isMobile || !screenCaptureSupported) {
+      setShowCameraRecorder(true);
+    } else {
+      setShowRecorder(true);
+    }
+  };
+
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between flex-wrap gap-2">
         <div className="flex items-center gap-2">
           <Video className="h-4 w-4 text-muted-foreground" />
           <span className="text-sm font-medium">Recordings</span>
@@ -169,15 +202,38 @@ export function IssueRecorder({ issueId, issueTitle }: IssueRecorderProps) {
             </Badge>
           )}
         </div>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => setShowRecorder(true)}
-          data-testid="button-start-recording"
-        >
-          <Video className="h-4 w-4 mr-2" />
-          Record
-        </Button>
+        <div className="flex items-center gap-2">
+          {!isMobile && screenCaptureSupported && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setShowCameraRecorder(true)}
+              data-testid="button-camera-recording"
+              className="hidden sm:flex"
+            >
+              <Camera className="h-4 w-4 mr-2" />
+              Camera
+            </Button>
+          )}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleRecordClick}
+            data-testid="button-start-recording"
+          >
+            {isMobile || !screenCaptureSupported ? (
+              <>
+                <Camera className="h-4 w-4 mr-2" />
+                Record
+              </>
+            ) : (
+              <>
+                <Monitor className="h-4 w-4 mr-2" />
+                Screen
+              </>
+            )}
+          </Button>
+        </div>
       </div>
 
       {isLoading ? (
@@ -212,6 +268,34 @@ export function IssueRecorder({ issueId, issueTitle }: IssueRecorderProps) {
           <ScreenCapture
             onCapture={handleCapture}
             onCancel={() => setShowRecorder(false)}
+          />
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={showCameraRecorder} onOpenChange={setShowCameraRecorder}>
+        <DialogContent className="max-w-lg w-full max-h-[90vh] overflow-y-auto p-4">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Camera className="h-5 w-5" />
+              Record Video
+            </DialogTitle>
+          </DialogHeader>
+          <CameraRecorder 
+            onCapture={(file) => {
+              const video = document.createElement('video');
+              video.preload = 'metadata';
+              video.onloadedmetadata = () => {
+                window.URL.revokeObjectURL(video.src);
+                setPendingDuration(Math.round(video.duration));
+                setPendingFile(file);
+                setPendingRecordingType("camera");
+                setRecordingTitle(`Recording for ${issueTitle}`);
+                setShowCameraRecorder(false);
+                setShowTitleDialog(true);
+              };
+              video.src = URL.createObjectURL(file);
+            }}
+            onCancel={() => setShowCameraRecorder(false)}
           />
         </DialogContent>
       </Dialog>
@@ -308,8 +392,17 @@ function RecordingCard({
                 </div>
                 <div className="flex items-center gap-1">
                   <Badge variant="outline" className="text-xs">
-                    <Monitor className="h-3 w-3 mr-1" />
-                    Screen
+                    {recording.recordingType === "camera" ? (
+                      <>
+                        <Camera className="h-3 w-3 mr-1" />
+                        Camera
+                      </>
+                    ) : (
+                      <>
+                        <Monitor className="h-3 w-3 mr-1" />
+                        Screen
+                      </>
+                    )}
                   </Badge>
                   {recording.status === "ready" && (
                     <Badge className="bg-green-500 text-white text-xs">Ready</Badge>
@@ -377,6 +470,258 @@ function RecordingCard({
         </DialogContent>
       </Dialog>
     </>
+  );
+}
+
+// Camera-only recorder for mobile devices
+function CameraRecorder({ 
+  onCapture, 
+  onCancel 
+}: { 
+  onCapture: (file: File) => void; 
+  onCancel: () => void;
+}) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const timerRef = useRef<NodeJS.Timeout | null>(null);
+  const detectedMimeTypeRef = useRef<string>('video/webm');
+  
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordedBlob, setRecordedBlob] = useState<Blob | null>(null);
+  const [recordedUrl, setRecordedUrl] = useState<string | null>(null);
+  const [recordingTime, setRecordingTime] = useState(0);
+  const [cameraReady, setCameraReady] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // Start camera preview
+  useEffect(() => {
+    const startCamera = async () => {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: true
+        });
+        streamRef.current = stream;
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          videoRef.current.play();
+        }
+        setCameraReady(true);
+      } catch (err) {
+        console.error('Camera access error:', err);
+        setError('Unable to access camera. Please ensure camera permissions are granted.');
+      }
+    };
+    startCamera();
+
+    return () => {
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach(track => track.stop());
+      }
+      if (timerRef.current) {
+        clearInterval(timerRef.current);
+      }
+      if (recordedUrl) {
+        URL.revokeObjectURL(recordedUrl);
+      }
+    };
+  }, []);
+
+  // Get the best supported MIME type for recording
+  const getSupportedMimeType = (): { mimeType: string; extension: string } => {
+    const types = [
+      { mimeType: 'video/webm;codecs=vp9', extension: 'webm' },
+      { mimeType: 'video/webm;codecs=vp8', extension: 'webm' },
+      { mimeType: 'video/webm', extension: 'webm' },
+      { mimeType: 'video/mp4;codecs=h264', extension: 'mp4' },
+      { mimeType: 'video/mp4', extension: 'mp4' },
+    ];
+    
+    for (const type of types) {
+      if (MediaRecorder.isTypeSupported(type.mimeType)) {
+        return type;
+      }
+    }
+    
+    // Fallback - let browser decide
+    return { mimeType: '', extension: 'webm' };
+  };
+
+  const startRecording = () => {
+    if (!streamRef.current) return;
+    
+    const { mimeType } = getSupportedMimeType();
+    
+    chunksRef.current = [];
+    
+    try {
+      const options: MediaRecorderOptions = mimeType ? { mimeType } : {};
+      const mediaRecorder = new MediaRecorder(streamRef.current, options);
+      
+      // Store the actual MIME type being used
+      detectedMimeTypeRef.current = mediaRecorder.mimeType || mimeType || 'video/webm';
+
+      mediaRecorder.ondataavailable = (event) => {
+        if (event.data.size > 0) {
+          chunksRef.current.push(event.data);
+          // Update detected type from actual data if available
+          if (event.data.type) {
+            detectedMimeTypeRef.current = event.data.type;
+          }
+        }
+      };
+
+      mediaRecorder.onstop = () => {
+        // Use the actual MIME type from the recorded data
+        const actualType = detectedMimeTypeRef.current;
+        const blob = new Blob(chunksRef.current, { type: actualType });
+        setRecordedBlob(blob);
+        const url = URL.createObjectURL(blob);
+        setRecordedUrl(url);
+        setIsRecording(false);
+      };
+
+      mediaRecorderRef.current = mediaRecorder;
+      mediaRecorder.start(1000);
+      setIsRecording(true);
+      setRecordingTime(0);
+      
+      timerRef.current = setInterval(() => {
+        setRecordingTime(prev => prev + 1);
+      }, 1000);
+    } catch (err) {
+      console.error('Failed to start MediaRecorder:', err);
+      setError('Unable to start recording. Your browser may not support video recording.');
+    }
+  };
+
+  const stopRecording = () => {
+    if (mediaRecorderRef.current && isRecording) {
+      mediaRecorderRef.current.stop();
+      if (timerRef.current) {
+        clearInterval(timerRef.current);
+      }
+    }
+  };
+
+  const discardRecording = () => {
+    if (recordedUrl) {
+      URL.revokeObjectURL(recordedUrl);
+    }
+    setRecordedBlob(null);
+    setRecordedUrl(null);
+    setRecordingTime(0);
+  };
+
+  const saveRecording = () => {
+    if (recordedBlob) {
+      // Use the blob's actual type and derive extension from it
+      const blobType = recordedBlob.type || 'video/webm';
+      const extension = blobType.includes('mp4') ? 'mp4' : 'webm';
+      const file = new File([recordedBlob], `camera-recording-${Date.now()}.${extension}`, { type: blobType });
+      onCapture(file);
+    }
+  };
+
+  const formatTime = (seconds: number) => {
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return `${mins}:${secs.toString().padStart(2, '0')}`;
+  };
+
+  if (error) {
+    return (
+      <div className="flex flex-col items-center gap-4 p-6">
+        <Smartphone className="h-12 w-12 text-muted-foreground" />
+        <p className="text-center text-sm text-muted-foreground">{error}</p>
+        <Button variant="outline" onClick={onCancel}>Close</Button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="relative aspect-video bg-black rounded-lg overflow-hidden">
+        {recordedUrl ? (
+          <video
+            src={recordedUrl}
+            controls
+            className="w-full h-full object-contain"
+            data-testid="video-preview"
+          />
+        ) : (
+          <video
+            ref={videoRef}
+            muted
+            playsInline
+            className="w-full h-full object-cover"
+            data-testid="camera-preview"
+          />
+        )}
+        
+        {isRecording && (
+          <div className="absolute top-3 left-3 flex items-center gap-2 bg-red-600 text-white px-3 py-1 rounded-full text-sm font-medium">
+            <span className="w-2 h-2 bg-white rounded-full animate-pulse" />
+            {formatTime(recordingTime)}
+          </div>
+        )}
+      </div>
+
+      <div className="flex items-center justify-center gap-3">
+        {!recordedUrl ? (
+          <>
+            {!isRecording ? (
+              <Button 
+                onClick={startRecording} 
+                disabled={!cameraReady}
+                size="lg"
+                className="gap-2"
+                data-testid="button-start-camera-recording"
+              >
+                <Video className="h-5 w-5" />
+                Start Recording
+              </Button>
+            ) : (
+              <Button 
+                onClick={stopRecording} 
+                variant="destructive"
+                size="lg"
+                className="gap-2"
+                data-testid="button-stop-camera-recording"
+              >
+                <StopCircle className="h-5 w-5" />
+                Stop
+              </Button>
+            )}
+          </>
+        ) : (
+          <>
+            <Button 
+              variant="outline" 
+              onClick={discardRecording}
+              data-testid="button-discard-camera-recording"
+            >
+              <Trash2 className="h-4 w-4 mr-2" />
+              Discard
+            </Button>
+            <Button 
+              onClick={saveRecording}
+              data-testid="button-save-camera-recording"
+            >
+              Use Recording
+            </Button>
+          </>
+        )}
+      </div>
+
+      {!recordedUrl && !isRecording && (
+        <Button variant="ghost" onClick={onCancel} className="w-full">
+          Cancel
+        </Button>
+      )}
+    </div>
   );
 }
 
