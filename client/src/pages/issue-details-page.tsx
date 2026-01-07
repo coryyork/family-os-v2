@@ -2355,8 +2355,10 @@ export default function IssueDetailsPage() {
                     </div>
                   </AccordionContent>
                 </AccordionItem>
-              </Accordion>
-            </div>
+                  </Accordion>
+                </CollapsibleContent>
+              </div>
+            </Collapsible>
 
             {/* Files Section - Full Width for Better Preview */}
             <Card className="mb-6">
