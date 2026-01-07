@@ -333,6 +333,45 @@ export function registerRoutes(app: Express): Server {
     }
   }
 
+  // PRIVACY: Check if user can access a goal (must have access to at least one of its teams)
+  // For goals with private teams or personal spaces, verifies membership
+  async function checkUserAccessToGoal(userId: string, goalId: string, userCompanyId: string): Promise<{ allowed: boolean; reason?: string }> {
+    try {
+      // First verify company-level access using getGoalWithDetails
+      const verifiedGoal = await storage.getGoalWithDetails(goalId, userCompanyId);
+      if (!verifiedGoal) {
+        return { allowed: false, reason: "Goal not found or access denied" };
+      }
+
+      // Get the goal's teams
+      const goalTeams = verifiedGoal.teams || [];
+      
+      // If goal has no teams (e.g., personal goal), only the assignee can access
+      if (goalTeams.length === 0) {
+        if (verifiedGoal.assigneeId === userId) {
+          return { allowed: true };
+        }
+        // For teamless goals, deny access to non-assignees for privacy
+        return { allowed: false, reason: "Access denied. Only the goal assignee can access this goal." };
+      }
+
+      // Check if user has access to at least one of the goal's teams
+      // checkPrivateTeamAccess internally fetches team details and checks isPrivate/isPersonalSpace
+      for (const team of goalTeams) {
+        const teamAccess = await checkPrivateTeamAccess(userId, team.id, userCompanyId);
+        if (teamAccess.allowed) {
+          return { allowed: true };
+        }
+      }
+
+      // User doesn't have access to any of the goal's teams
+      return { allowed: false, reason: "Access denied. You don't have access to this goal's teams." };
+    } catch (error) {
+      console.error('Error checking goal access:', error);
+      return { allowed: false, reason: "Access check failed" };
+    }
+  }
+
   // SECURITY: Centralized middleware for meeting authorization
   async function loadMeetingAndAuthorize(req: any, res: any, next: any) {
     try {
@@ -6032,6 +6071,31 @@ export function registerRoutes(app: Express): Server {
     try {
       const { id } = req.params;
       const updates = req.body;
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
+      
+      // Security: Verify goal access including private team checks
+      const accessCheck = await checkUserAccessToGoal(userId, id, userCompanyId);
+      if (!accessCheck.allowed) {
+        const basicGoal = await storage.getGoal(id);
+        if (!basicGoal) {
+          return res.status(404).json({ message: "Goal not found" });
+        }
+        return res.status(403).json({ message: accessCheck.reason || "Access denied" });
+      }
+      
+      // Validate strategies field if present - must be an array of strings
+      if ('strategies' in updates) {
+        if (updates.strategies !== null && !Array.isArray(updates.strategies)) {
+          return res.status(400).json({ message: "strategies must be an array of strings" });
+        }
+        if (Array.isArray(updates.strategies)) {
+          const allStrings = updates.strategies.every((s: unknown) => typeof s === 'string');
+          if (!allStrings) {
+            return res.status(400).json({ message: "strategies must be an array of strings" });
+          }
+        }
+      }
       
       // Get original goal to track changes
       const originalGoal = await storage.getGoal(id);
@@ -8498,6 +8562,146 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
     } catch (error) {
       console.error('AI suggestion error:', error);
       res.status(500).json({ error: "Failed to generate AI suggestion" });
+    }
+  });
+
+  // AI SMART Goal Review endpoint
+  app.post("/api/ai/smart-review", requireAuth, async (req, res, next) => {
+    try {
+      const { goalDescription, goalId } = req.body;
+      const userCompanyId = req.user!.companyId;
+      
+      if (!goalDescription || typeof goalDescription !== 'string') {
+        return res.status(400).json({ error: "Goal description is required" });
+      }
+
+      // Security: Verify goal access if goalId provided, including private team checks
+      if (goalId) {
+        const accessCheck = await checkUserAccessToGoal(req.user!.id, goalId, userCompanyId);
+        if (!accessCheck.allowed) {
+          return res.status(403).json({ error: accessCheck.reason || "Access denied" });
+        }
+      }
+
+      if (!process.env.OPENAI_API_KEY) {
+        return res.status(503).json({ error: "AI service not configured" });
+      }
+
+      const OpenAI = (await import('openai')).default;
+      const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+
+      const systemPrompt = `You are an expert in the SMART goal framework from the EOS/Traction methodology by Gino Wickman. 
+Analyze the provided goal description and evaluate it against each SMART criterion:
+
+- **Specific**: Is the goal clearly defined? Does it answer who, what, where, when, and why?
+- **Measurable**: Can progress be tracked? Are there quantifiable metrics or clear indicators of success?
+- **Achievable**: Is the goal realistic given available resources and constraints?
+- **Relevant**: Does the goal align with broader objectives? Is it worthwhile?
+- **Timely**: Is there a clear deadline or timeframe?
+
+Return your analysis as a JSON object with this exact structure:
+{
+  "overall": "A 1-2 sentence summary of the goal's SMART compliance",
+  "specific": { "score": "good" or "needs_work", "feedback": "Specific feedback about this criterion" },
+  "measurable": { "score": "good" or "needs_work", "feedback": "Specific feedback about this criterion" },
+  "achievable": { "score": "good" or "needs_work", "feedback": "Specific feedback about this criterion" },
+  "relevant": { "score": "good" or "needs_work", "feedback": "Specific feedback about this criterion" },
+  "timely": { "score": "good" or "needs_work", "feedback": "Specific feedback about this criterion" },
+  "suggestions": ["Array of 2-4 specific suggestions to improve the goal"]
+}
+
+Be constructive and helpful. Provide actionable feedback.`;
+
+      const completion = await openai.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: `Please analyze this goal description:\n\n"${goalDescription}"` }
+        ],
+        temperature: 0.3,
+        max_tokens: 1000,
+        response_format: { type: "json_object" }
+      });
+
+      const responseContent = completion.choices[0]?.message?.content;
+      if (!responseContent) {
+        return res.status(500).json({ error: "Failed to generate analysis" });
+      }
+
+      const analysis = JSON.parse(responseContent);
+      res.json(analysis);
+    } catch (error) {
+      console.error('SMART review error:', error);
+      res.status(500).json({ error: "Failed to analyze goal" });
+    }
+  });
+
+  // AI Strategy Suggestions endpoint
+  app.post("/api/ai/strategy-suggestions", requireAuth, async (req, res, next) => {
+    try {
+      const { goalDescription, goalId, existingStrategies } = req.body;
+      const userCompanyId = req.user!.companyId;
+      
+      if (!goalDescription || typeof goalDescription !== 'string') {
+        return res.status(400).json({ error: "Goal description is required" });
+      }
+
+      // Security: Verify goal access if goalId provided, including private team checks
+      if (goalId) {
+        const accessCheck = await checkUserAccessToGoal(req.user!.id, goalId, userCompanyId);
+        if (!accessCheck.allowed) {
+          return res.status(403).json({ error: accessCheck.reason || "Access denied" });
+        }
+      }
+
+      if (!process.env.OPENAI_API_KEY) {
+        return res.status(503).json({ error: "AI service not configured" });
+      }
+
+      const OpenAI = (await import('openai')).default;
+      const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+
+      const existingList = existingStrategies && existingStrategies.length > 0
+        ? `\n\nThe user already has these strategies:\n${existingStrategies.map((s: string, i: number) => `${i + 1}. ${s}`).join('\n')}\n\nSuggest NEW strategies that complement but don't duplicate the existing ones.`
+        : '';
+
+      const systemPrompt = `You are a strategic planning expert helping teams achieve their goals using proven methodologies from EOS/Traction.
+Given a goal description, suggest 3-5 actionable strategies that would help achieve this goal.
+
+Each strategy should be:
+- Specific and actionable (not vague platitudes)
+- Practical to implement
+- Directly contributing to the goal outcome
+- Based on best practices from business management and team productivity
+
+Return your response as a JSON object with this exact structure:
+{
+  "suggestions": ["Strategy 1", "Strategy 2", "Strategy 3", ...]
+}
+
+Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
+
+      const completion = await openai.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: `Please suggest strategies for achieving this goal:\n\n"${goalDescription}"${existingList}` }
+        ],
+        temperature: 0.7,
+        max_tokens: 800,
+        response_format: { type: "json_object" }
+      });
+
+      const responseContent = completion.choices[0]?.message?.content;
+      if (!responseContent) {
+        return res.status(500).json({ error: "Failed to generate suggestions" });
+      }
+
+      const result = JSON.parse(responseContent);
+      res.json(result);
+    } catch (error) {
+      console.error('Strategy suggestions error:', error);
+      res.status(500).json({ error: "Failed to generate strategy suggestions" });
     }
   });
 

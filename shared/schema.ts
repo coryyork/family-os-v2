@@ -115,6 +115,7 @@ export const goals = pgTable("goals", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   title: text("title").notNull(),
   description: text("description"),
+  strategies: text("strategies").array(), // List of strategies to achieve the goal
   progress: integer("progress").default(0),
   startDate: timestamp("start_date"),
   dueDate: timestamp("due_date"),
