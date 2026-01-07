@@ -1,9 +1,11 @@
 import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
+import { useQuery } from "@tanstack/react-query";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Target, Brain, Lightbulb, TrendingUp, Zap, ArrowRight, X, CheckCircle2 } from "lucide-react";
 import { VisuallyHidden } from "@radix-ui/react-visually-hidden";
+import type { Goal } from "@shared/schema";
 
 const STORAGE_KEY = "smart_goals_feedback_announcement_seen";
 
@@ -14,6 +16,16 @@ interface FeatureAnnouncementProps {
 export function GameLaunchAnnouncement({ onNavigateToFeature }: FeatureAnnouncementProps) {
   const [, navigate] = useLocation();
   const [isOpen, setIsOpen] = useState(false);
+
+  // Fetch user's goals to find their #1 priority goal
+  const { data: goals } = useQuery<Goal[]>({
+    queryKey: ["/api/goals"],
+  });
+
+  // Find the #1 priority goal (lowest displayOrder, or first goal if no displayOrder)
+  const topPriorityGoal = goals?.length 
+    ? [...goals].sort((a, b) => (a.displayOrder ?? 999) - (b.displayOrder ?? 999))[0]
+    : null;
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -38,7 +50,11 @@ export function GameLaunchAnnouncement({ onNavigateToFeature }: FeatureAnnouncem
     setTimeout(() => {
       if (onNavigateToFeature) {
         onNavigateToFeature();
+      } else if (topPriorityGoal) {
+        // Navigate to user's #1 priority goal details page
+        navigate(`/goals/${topPriorityGoal.id}`);
       } else {
+        // Fallback to goals list if no goals exist
         navigate("/goals");
       }
     }, 100);
