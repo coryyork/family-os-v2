@@ -1885,11 +1885,11 @@ function TodosSection({ todos, stats, teamId }: { todos: Todo[]; stats: TeamMeet
 
 // Issue Priority Options - Level 5 is highest (Critical), Level 1 is lowest (Info)
 const ISSUE_PRIORITY_OPTIONS = [
-  { value: '5', label: 'Critical', color: 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300' },
-  { value: '4', label: 'High', color: 'bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-300' },
-  { value: '3', label: 'Medium', color: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300' },
-  { value: '2', label: 'Low', color: 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300' },
-  { value: '1', label: 'Info', color: 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300' },
+  { value: '5', label: '5', fullLabel: 'Priority 5 (Highest)', color: 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300' },
+  { value: '4', label: '4', fullLabel: 'Priority 4', color: 'bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-300' },
+  { value: '3', label: '3', fullLabel: 'Priority 3', color: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300' },
+  { value: '2', label: '2', fullLabel: 'Priority 2', color: 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300' },
+  { value: '1', label: '1', fullLabel: 'Priority 1 (Lowest)', color: 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300' },
 ];
 
 // Issues Section
@@ -1975,14 +1975,7 @@ function IssuesSection({ issues, stats, teamId }: { issues: Issue[]; stats: Team
   };
 
   const getPriorityLabel = (priority: string) => {
-    switch (priority) {
-      case "1": return "Critical";
-      case "2": return "High";
-      case "3": return "Medium";
-      case "4": return "Low";
-      case "5": return "Info";
-      default: return "Unknown";
-    }
+    return priority || "3";
   };
 
   const getPriorityBadgeStyle = (priority: string) => {
@@ -2076,7 +2069,7 @@ function IssuesSection({ issues, stats, teamId }: { issues: Issue[]; stats: Team
                           disabled={updateIssuePriorityMutation.isPending}
                         >
                           <SelectTrigger 
-                            className={`w-[110px] h-8 text-xs font-medium ${getPriorityBadgeStyle(issue.priority || '3')}`}
+                            className={`w-[60px] h-8 text-sm font-bold ${getPriorityBadgeStyle(issue.priority || '3')}`}
                             data-testid={`select-issue-priority-${issue.id}`}
                           >
                             <SelectValue>{getPriorityLabel(issue.priority || '3')}</SelectValue>
@@ -2086,7 +2079,7 @@ function IssuesSection({ issues, stats, teamId }: { issues: Issue[]; stats: Team
                               <SelectItem key={option.value} value={option.value}>
                                 <div className="flex items-center gap-2">
                                   <div className={`w-2 h-2 rounded-full ${option.color.split(' ')[0]}`} />
-                                  {option.label}
+                                  {option.fullLabel}
                                 </div>
                               </SelectItem>
                             ))}
