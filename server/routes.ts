@@ -8,7 +8,7 @@ import { setupAuth } from "./auth";
 import { storage } from "./storage";
 import { db } from "./db";
 import { eq, and, inArray, ne, desc, sql, or, isNull } from "drizzle-orm";
-import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, delegateIssueSchema, sendBackIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema, updateOrgChartSeatSchema, updateOrgChartRoleSchema, insertAIKnowledgeItemSchema, insertAIKnowledgeFileSchema, insertAISettingsSchema, insertAIConversationSchema, insertMeetingTypeSchema, insertMeetingSchema, insertMeetingSessionSchema, insertMeetingAttendeeSchema, insertVisionMapSchema, visionMaps, visionAnnuals, visionQuarterlies, visionAnnualGoalSlots, visionQuarterlyGoalSlots, insertProcessMapSchema, insertProcessStageSchema, insertRoomSchema, insertRecordingSchema, User, issues, teams, meetings, meetingAttendees, meetingSessions, todos, todoComments, todoActivities, goals, goalTeams, goalMilestones, dailyPulseReports, scorecardEntries, scorecardLineItems, timeEntries, processMaps, processStages, teamMembers, aiKnowledgeItems, dashboardPreferences, aiSettings, users, companies, rooms, recordings, todoIceIdeas, peopleAnalyzerEntries, peopleAnalyzerRatings, userCompanies, quizQuestions, peopleAnalyzerReports, quarterlyDiscussions, quarterlyDiscussionFeedback, warGamePlayerCountries, warGameOrders, warGameResourceAwards, insertTeamTalkCommentSchema } from "@shared/schema";
+import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, delegateIssueSchema, sendBackIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema, updateOrgChartSeatSchema, updateOrgChartRoleSchema, insertAIKnowledgeItemSchema, insertAIKnowledgeFileSchema, insertAISettingsSchema, insertAIConversationSchema, insertMeetingTypeSchema, insertMeetingSchema, insertMeetingSessionSchema, insertMeetingAttendeeSchema, insertVisionMapSchema, visionMaps, visionAnnuals, visionQuarterlies, visionAnnualGoalSlots, visionQuarterlyGoalSlots, insertProcessMapSchema, insertProcessStageSchema, insertRoomSchema, insertRecordingSchema, User, issues, teams, meetings, meetingAttendees, meetingSessions, todos, todoComments, todoActivities, goals, goalTeams, goalMilestones, dailyPulseReports, scorecardEntries, scorecardLineItems, timeEntries, processMaps, processStages, teamMembers, aiKnowledgeItems, dashboardPreferences, aiSettings, users, companies, rooms, recordings, todoIceIdeas, peopleAnalyzerEntries, peopleAnalyzerRatings, userCompanies, quizQuestions, peopleAnalyzerReports, quarterlyDiscussions, quarterlyDiscussionFeedback, warGamePlayerCountries, warGameOrders, warGameResourceAwards, warGameTerritoryOwnership, insertTeamTalkCommentSchema } from "@shared/schema";
 import { createDailyRoom, deleteDailyRoom, getDailyRoom, testDailyApiKey, DailyAPIError, startRecording, stopRecording, getRecording, getRecordingAccessLink, updateDailyRoom, getTranscriptsForRoom, getTranscriptAccessLink, getBatchProcessorAccessLink, listRecordingsForRoom, createMeetingToken } from "./daily";
 import { z } from "zod";
 import { scrypt, randomBytes, timingSafeEqual, createHmac } from "crypto";
@@ -20380,6 +20380,36 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
     } catch (error) {
       console.error("Error fetching game config:", error);
       next(error);
+    }
+  });
+
+  // Check if user has claimed any territory (for showing announcement popup)
+  app.get("/api/war-game/has-territory", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      if (!user.companyId) {
+        return res.json({ hasTerritories: false });
+      }
+      
+      // Get current season
+      const season = await warGameEngine.getOrCreateCurrentSeason(user.companyId);
+      
+      // Check if user owns any territories
+      const ownedTerritories = await db
+        .select()
+        .from(warGameTerritoryOwnership)
+        .where(
+          and(
+            eq(warGameTerritoryOwnership.seasonId, season.id),
+            eq(warGameTerritoryOwnership.ownerId, user.id)
+          )
+        )
+        .limit(1);
+      
+      res.json({ hasTerritories: ownedTerritories.length > 0 });
+    } catch (error) {
+      console.error("Error checking territory ownership:", error);
+      res.json({ hasTerritories: false });
     }
   });
 

@@ -18,6 +18,7 @@ import { ActivityRingChallenge } from "@/components/dashboard/activity-ring-chal
 import { PhoneNumberPrompt } from "@/components/phone-number-prompt";
 import { PWAInstallPrompt } from "@/components/pwa-install-prompt";
 import { GameLaunchAnnouncement } from "@/components/game-launch-announcement";
+import { WarGameAnnouncement } from "@/components/war-game-announcement";
 import ScorecardMetricsDashboard from "@/components/scorecard-metrics-dashboard";
 import TrophyShelf from "@/components/dashboard/trophy-shelf";
 import { OnboardingCard, OnboardingWizard } from "@/components/onboarding";
@@ -248,8 +249,11 @@ export default function HomePage() {
       {/* PWA Install Prompt */}
       <PWAInstallPrompt />
 
-      {/* World at Work Game Launch Announcement */}
+      {/* Smart Goals Feature Announcement */}
       <GameLaunchAnnouncement />
+
+      {/* War Game Announcement - only shows if user hasn't claimed territory */}
+      <WarGameAnnouncement />
 
       {/* Onboarding Wizard for new company admins */}
       <OnboardingWizard
