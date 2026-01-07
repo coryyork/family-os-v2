@@ -646,7 +646,7 @@ export async function sendDailyMetricReminderEmail(
 ): Promise<boolean> {
   const baseUrl = getBaseUrl();
 
-  const scorecardUrl = `${baseUrl}/my-day-zero`;
+  const scorecardUrl = `${baseUrl}/dashboard`;
   const settingsUrl = `${baseUrl}/settings`;
   const today = new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
 
