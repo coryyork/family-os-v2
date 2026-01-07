@@ -25,6 +25,7 @@ import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
 import { 
   AlertCircle,
+  Archive,
   ArrowLeft, 
   Calendar,
   CheckCircle2,
@@ -769,6 +770,10 @@ export default function GoalDetailsPage() {
   // Public sharing state
   const [showShareDialog, setShowShareDialog] = useState(false);
   
+  // Archive state for related items
+  const [showArchivedTodos, setShowArchivedTodos] = useState(false);
+  const [showArchivedIssues, setShowArchivedIssues] = useState(false);
+  
   // Memoized callbacks for MilestoneForm to prevent focus loss during typing
   const handleMilestoneCreated = useCallback(() => {
     setShowAddMilestone(false);
@@ -1243,6 +1248,40 @@ export default function GoalDetailsPage() {
     },
     onError: () => {
       toast({ title: "Failed to update issue due date", variant: "destructive" });
+    },
+  });
+
+  // Archive completed todos mutation
+  const archiveCompletedTodosMutation = useMutation({
+    mutationFn: async () => {
+      return apiRequest('POST', `/api/goals/${goalId}/archive-completed-todos`, {});
+    },
+    onSuccess: (data: { archivedCount: number }) => {
+      queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
+      toast({ 
+        title: `${data.archivedCount} completed todo(s) archived`,
+        description: "Toggle 'Show archived' to view them"
+      });
+    },
+    onError: () => {
+      toast({ title: "Failed to archive completed todos", variant: "destructive" });
+    },
+  });
+
+  // Archive resolved issues mutation
+  const archiveResolvedIssuesMutation = useMutation({
+    mutationFn: async () => {
+      return apiRequest('POST', `/api/goals/${goalId}/archive-resolved-issues`, {});
+    },
+    onSuccess: (data: { archivedCount: number }) => {
+      queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
+      toast({ 
+        title: `${data.archivedCount} resolved issue(s) archived`,
+        description: "Toggle 'Show archived' to view them"
+      });
+    },
+    onError: () => {
+      toast({ title: "Failed to archive resolved issues", variant: "destructive" });
     },
   });
 
@@ -2700,11 +2739,40 @@ export default function GoalDetailsPage() {
                   <div className="lg:col-span-1 space-y-6">
                     {/* Related Issues */}
                     <Card>
-                  <CardHeader>
-                    <CardTitle className="flex items-center gap-2">
-                      <AlertCircle className="h-5 w-5 text-red-400" />
-                      Related Issues ({goal.goalIssues?.length || 0})
-                    </CardTitle>
+                  <CardHeader className="pb-3">
+                    <div className="flex items-center justify-between">
+                      <CardTitle className="flex items-center gap-2">
+                        <AlertCircle className="h-5 w-5 text-red-400" />
+                        Related Issues ({(goal.goalIssues?.filter(gi => showArchivedIssues || !gi.issue.archived) ?? []).length})
+                      </CardTitle>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 mt-3">
+                      <div className="flex items-center gap-2">
+                        <Switch
+                          id="show-archived-issues"
+                          checked={showArchivedIssues}
+                          onCheckedChange={setShowArchivedIssues}
+                          className="h-4 w-8"
+                          data-testid="switch-show-archived-issues"
+                        />
+                        <Label htmlFor="show-archived-issues" className="text-xs text-muted-foreground cursor-pointer">
+                          Show archived
+                        </Label>
+                      </div>
+                      {goal.goalIssues?.some(gi => (gi.issue.status === 'resolved' || gi.issue.status === 'cancelled') && !gi.issue.archived) && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => archiveResolvedIssuesMutation.mutate()}
+                          disabled={archiveResolvedIssuesMutation.isPending}
+                          className="h-7 text-xs"
+                          data-testid="button-archive-resolved-issues"
+                        >
+                          <Archive className="h-3 w-3 mr-1" />
+                          Archive Resolved
+                        </Button>
+                      )}
+                    </div>
                   </CardHeader>
                   <CardContent>
                     <div className="space-y-4">
@@ -2717,9 +2785,9 @@ export default function GoalDetailsPage() {
                       />
 
                       {/* Related Issues List */}
-                      {goal.goalIssues && goal.goalIssues.length > 0 ? (
+                      {goal.goalIssues && goal.goalIssues.filter(gi => showArchivedIssues || !gi.issue.archived).length > 0 ? (
                         <div className="space-y-2">
-                          {goal.goalIssues.map((gi) => (
+                          {goal.goalIssues.filter(gi => showArchivedIssues || !gi.issue.archived).map((gi) => (
                             <div 
                               key={gi.id} 
                               className="flex items-center gap-3 p-3 bg-gray-50 dark:bg-gray-800/50 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700/50 transition-colors group"
@@ -2762,6 +2830,12 @@ export default function GoalDetailsPage() {
                                     )}>
                                       {gi.issue.status?.replace('_', ' ') || 'Open'}
                                     </span>
+                                    {gi.issue.archived && (
+                                      <span className="px-2 py-0.5 rounded-full text-xs bg-gray-200 text-gray-600 dark:bg-gray-700 dark:text-gray-400 flex items-center gap-1">
+                                        <Archive className="h-2.5 w-2.5" />
+                                        Archived
+                                      </span>
+                                    )}
                                     {gi.issue.assigneeId && (
                                       <span className="flex items-center gap-1">
                                         <UserIcon className="h-3 w-3" />
@@ -2915,11 +2989,40 @@ export default function GoalDetailsPage() {
 
                 {/* Related Todos */}
                 <Card>
-                  <CardHeader>
-                    <CardTitle className="flex items-center gap-2">
-                      <Target className="h-5 w-5 text-cyan-400" />
-                      Related Todos ({goal.goalTodos?.length || 0})
-                    </CardTitle>
+                  <CardHeader className="pb-3">
+                    <div className="flex items-center justify-between">
+                      <CardTitle className="flex items-center gap-2">
+                        <Target className="h-5 w-5 text-cyan-400" />
+                        Related Todos ({(goal.goalTodos?.filter(gt => showArchivedTodos || !gt.todo.archived) ?? []).length})
+                      </CardTitle>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 mt-3">
+                      <div className="flex items-center gap-2">
+                        <Switch
+                          id="show-archived-todos"
+                          checked={showArchivedTodos}
+                          onCheckedChange={setShowArchivedTodos}
+                          className="h-4 w-8"
+                          data-testid="switch-show-archived-todos"
+                        />
+                        <Label htmlFor="show-archived-todos" className="text-xs text-muted-foreground cursor-pointer">
+                          Show archived
+                        </Label>
+                      </div>
+                      {goal.goalTodos?.some(gt => gt.todo.status === 'completed' && !gt.todo.archived) && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => archiveCompletedTodosMutation.mutate()}
+                          disabled={archiveCompletedTodosMutation.isPending}
+                          className="h-7 text-xs"
+                          data-testid="button-archive-completed-todos"
+                        >
+                          <Archive className="h-3 w-3 mr-1" />
+                          Archive Completed
+                        </Button>
+                      )}
+                    </div>
                   </CardHeader>
                   <CardContent>
                     <div className="space-y-4">
@@ -2932,9 +3035,9 @@ export default function GoalDetailsPage() {
                       />
 
                       {/* Related Todos List */}
-                      {goal.goalTodos && goal.goalTodos.length > 0 ? (
+                      {goal.goalTodos && goal.goalTodos.filter(gt => showArchivedTodos || !gt.todo.archived).length > 0 ? (
                         <div className="space-y-2">
-                          {goal.goalTodos.map((gt) => (
+                          {goal.goalTodos.filter(gt => showArchivedTodos || !gt.todo.archived).map((gt) => (
                             <div 
                               key={gt.id} 
                               className="flex items-center gap-3 p-3 bg-gray-50 dark:bg-gray-800/50 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700/50 transition-colors group"
@@ -2996,6 +3099,14 @@ export default function GoalDetailsPage() {
                                         Start
                                       </Badge>
                                     )
+                                  )}
+                                  
+                                  {/* Archived Badge */}
+                                  {gt.todo.archived && (
+                                    <span className="px-2 py-0.5 rounded-full text-xs bg-gray-200 text-gray-600 dark:bg-gray-700 dark:text-gray-400 flex items-center gap-1">
+                                      <Archive className="h-2.5 w-2.5" />
+                                      Archived
+                                    </span>
                                   )}
                                 </div>
                                 {gt.todo.description && (

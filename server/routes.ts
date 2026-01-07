@@ -6477,6 +6477,80 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Archive completed todos for a goal
+  app.post("/api/goals/:id/archive-completed-todos", requireAuth, async (req, res, next) => {
+    try {
+      const { id: goalId } = req.params;
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
+
+      // Verify goal access
+      const accessCheck = await checkUserAccessToGoal(userId, goalId, userCompanyId);
+      if (!accessCheck.allowed) {
+        return res.status(403).json({ error: accessCheck.reason || "Access denied" });
+      }
+
+      // Archive all completed todos for this goal
+      const result = await db
+        .update(todos)
+        .set({ archived: true })
+        .where(
+          and(
+            eq(todos.goalId, goalId),
+            eq(todos.status, 'completed'),
+            eq(todos.archived, false)
+          )
+        )
+        .returning({ id: todos.id });
+
+      res.json({ 
+        success: true, 
+        archivedCount: result.length,
+        message: `${result.length} completed todo(s) archived` 
+      });
+    } catch (error) {
+      console.error("Error archiving completed todos:", error);
+      next(error);
+    }
+  });
+
+  // Archive resolved issues for a goal
+  app.post("/api/goals/:id/archive-resolved-issues", requireAuth, async (req, res, next) => {
+    try {
+      const { id: goalId } = req.params;
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
+
+      // Verify goal access
+      const accessCheck = await checkUserAccessToGoal(userId, goalId, userCompanyId);
+      if (!accessCheck.allowed) {
+        return res.status(403).json({ error: accessCheck.reason || "Access denied" });
+      }
+
+      // Archive all resolved/cancelled issues for this goal
+      const result = await db
+        .update(issues)
+        .set({ archived: true })
+        .where(
+          and(
+            eq(issues.goalId, goalId),
+            or(eq(issues.status, 'resolved'), eq(issues.status, 'cancelled')),
+            eq(issues.archived, false)
+          )
+        )
+        .returning({ id: issues.id });
+
+      res.json({ 
+        success: true, 
+        archivedCount: result.length,
+        message: `${result.length} resolved issue(s) archived` 
+      });
+    } catch (error) {
+      console.error("Error archiving resolved issues:", error);
+      next(error);
+    }
+  });
+
   // Get goal with details (comments, milestones, related todos and issues)
   app.get("/api/goals/:goalId/details", requireAuth, async (req, res, next) => {
     try {
