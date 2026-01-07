@@ -62,13 +62,15 @@ import {
   Share2,
   Maximize2,
   ChevronDown,
-  ChevronUp
+  ChevronUp,
+  Video
 } from "lucide-react";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
 import IssueActivityFeed from "@/components/issue-activity-feed";
 import { ObjectUploader } from "@/components/ObjectUploader";
 import { FollowButton } from "@/components/follow-button";
+import { IssueRecorder } from "@/components/issue-recorder";
 
 interface IssueWithDetails extends Issue {
   assignee?: User;
@@ -2497,6 +2499,22 @@ export default function IssueDetailsPage() {
                   </div>
                   );
                 })()}
+              </CardContent>
+            </Card>
+
+            {/* Recordings Section - Loom-style screen recordings */}
+            <Card className="mb-6">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Video className="h-5 w-5 text-purple-500" />
+                  Screen Recordings
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <IssueRecorder 
+                  issueId={issueId || ''} 
+                  issueTitle={issue?.title || 'Issue'} 
+                />
               </CardContent>
             </Card>
 

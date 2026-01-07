@@ -226,6 +226,7 @@ export class ObjectStorageService {
   }
 
   // Tries to set the ACL policy for the object entity and return the normalized path.
+  // SECURITY: Refuses to reassign ownership if object is already owned by another user.
   async trySetObjectEntityAclPolicy(
     rawPath: string,
     aclPolicy: ObjectAclPolicy
@@ -236,6 +237,13 @@ export class ObjectStorageService {
     }
 
     const objectFile = await this.getObjectEntityFile(normalizedPath);
+    
+    // SECURITY: Check if object already has an owner and prevent reassignment to different user
+    const existingPolicy = await getObjectAclPolicy(objectFile);
+    if (existingPolicy?.owner && existingPolicy.owner !== aclPolicy.owner) {
+      throw new Error("Cannot reassign ownership of an object already owned by another user");
+    }
+    
     await setObjectAclPolicy(objectFile, aclPolicy);
     return normalizedPath;
   }
@@ -255,6 +263,20 @@ export class ObjectStorageService {
       objectFile,
       requestedPermission: requestedPermission ?? ObjectPermission.READ,
     });
+  }
+
+  // Deletes an object entity from storage.
+  async deleteObjectEntity(normalizedPath: string): Promise<void> {
+    try {
+      const objectFile = await this.getObjectEntityFile(normalizedPath);
+      await objectFile.delete();
+    } catch (error) {
+      // If object not found, consider it already deleted
+      if (error instanceof ObjectNotFoundError) {
+        return;
+      }
+      throw error;
+    }
   }
 }
 

@@ -1,6 +1,6 @@
 import { 
   companies, teams, teamMembers, userCompanies, goals, goalTeams, goalTemplates, goalPublicVisitors, goalPublicVisitorEvents, goalUpdates, todos, issues, users, dashboardPreferences, notifications, followers,
-  goalComments, goalTodos, goalIssues, goalMilestones, goalFiles, issueFiles, todoFiles, teamActivities, activityLikes, activityComments, userWorldClocks,
+  goalComments, goalTodos, goalIssues, goalMilestones, goalFiles, issueFiles, issueRecordings, todoFiles, teamActivities, activityLikes, activityComments, userWorldClocks,
   todoActivities, todoComments, issueActivities, issueComments, timeEntries, scorecards, scorecardLineItems, scorecardLineItemAssignments, scorecardEntries, headlines,
   orgChartSeats, orgChartRoles, aiKnowledgeItems, aiKnowledgeItemTeams, aiKnowledgeItemVersions, aiKnowledgeItemComments, aiKnowledgeFiles, aiKnowledgeItemViews, aiSettings, aiConversations, googleCalendarConnections,
   inboundEmailEvents, meetingTypes, meetings, meetingSessions, meetingAttendees, meetingAgendas, meetingAgendaSections, meetingAttendeeFeedback,
@@ -45,6 +45,7 @@ import {
   type Headline, type InsertHeadline,
   type GoalFile, type InsertGoalFile,
   type IssueFile, type InsertIssueFile,
+  type IssueRecording, type InsertIssueRecording,
   type TodoFile, type InsertTodoFile,
   type OrgChartSeat, type InsertOrgChartSeat,
   type OrgChartRole, type InsertOrgChartRole,
@@ -296,6 +297,13 @@ export interface IStorage {
   getIssueFiles(issueId: string): Promise<(IssueFile & { uploadedBy: User })[]>;
   getIssueFile(fileId: string): Promise<(IssueFile & { uploadedBy: User }) | undefined>;
   deleteIssueFile(fileId: string): Promise<void>;
+  
+  // Issue recordings methods (Loom-style)
+  createIssueRecording(recording: InsertIssueRecording): Promise<IssueRecording>;
+  getIssueRecordings(issueId: string): Promise<(IssueRecording & { creator: User })[]>;
+  getIssueRecording(recordingId: string): Promise<(IssueRecording & { creator: User }) | undefined>;
+  updateIssueRecording(recordingId: string, updates: Partial<IssueRecording>): Promise<IssueRecording>;
+  deleteIssueRecording(recordingId: string): Promise<void>;
   
   // Todo files methods
   createTodoFile(file: InsertTodoFile): Promise<TodoFile>;
@@ -2783,6 +2791,65 @@ export class DatabaseStorage implements IStorage {
     await db
       .delete(issueFiles)
       .where(eq(issueFiles.id, fileId));
+  }
+
+  // Issue Recordings methods (Loom-style)
+  async createIssueRecording(recording: InsertIssueRecording): Promise<IssueRecording> {
+    const [newRecording] = await db
+      .insert(issueRecordings)
+      .values(recording)
+      .returning();
+    return newRecording;
+  }
+
+  async getIssueRecordings(issueId: string): Promise<(IssueRecording & { creator: User })[]> {
+    const recordingsData = await db
+      .select({
+        recording: issueRecordings,
+        creatorUser: users
+      })
+      .from(issueRecordings)
+      .leftJoin(users, eq(issueRecordings.creatorId, users.id))
+      .where(eq(issueRecordings.issueId, issueId))
+      .orderBy(desc(issueRecordings.createdAt));
+
+    return recordingsData.map(row => ({
+      ...row.recording,
+      creator: row.creatorUser! as any
+    }) as any);
+  }
+
+  async getIssueRecording(recordingId: string): Promise<(IssueRecording & { creator: User }) | undefined> {
+    const [recording] = await db
+      .select({
+        recording: issueRecordings,
+        creatorUser: users
+      })
+      .from(issueRecordings)
+      .leftJoin(users, eq(issueRecordings.creatorId, users.id))
+      .where(eq(issueRecordings.id, recordingId));
+    
+    if (!recording) return undefined;
+    
+    return {
+      ...recording.recording,
+      creator: recording.creatorUser! as any
+    } as any;
+  }
+
+  async updateIssueRecording(recordingId: string, updates: Partial<IssueRecording>): Promise<IssueRecording> {
+    const [updated] = await db
+      .update(issueRecordings)
+      .set(updates)
+      .where(eq(issueRecordings.id, recordingId))
+      .returning();
+    return updated;
+  }
+
+  async deleteIssueRecording(recordingId: string): Promise<void> {
+    await db
+      .delete(issueRecordings)
+      .where(eq(issueRecordings.id, recordingId));
   }
 
   // Todo Files methods

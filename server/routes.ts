@@ -11420,6 +11420,259 @@ Keep the tone professional but conversational. Be specific about which metrics y
     }
   });
 
+  // =============================================
+  // ISSUE RECORDINGS (Loom-style recordings)
+  // =============================================
+
+  // Get all recordings for an issue
+  app.get("/api/issues/:issueId/recordings", requireAuth, async (req, res, next) => {
+    try {
+      const { issueId } = req.params;
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
+      
+      // Verify issue exists and user has access
+      const issue = await storage.getIssue(issueId);
+      if (!issue) {
+        return res.status(404).json({ error: "Issue not found" });
+      }
+
+      // SECURITY: Check user access to team
+      if (!await checkUserAccessToTeam(userId, issue.teamId, userCompanyId)) {
+        return res.status(403).json({ message: "Access denied. You can only access recordings within your teams." });
+      }
+
+      const recordings = await storage.getIssueRecordings(issueId);
+      res.json(recordings);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Get upload URL for issue recording (bound to a recording ID)
+  app.post("/api/issues/:issueId/recordings/:recordingId/upload-url", requireAuth, async (req, res, next) => {
+    try {
+      const { issueId, recordingId } = req.params;
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
+      
+      // Verify issue exists and user has access
+      const issue = await storage.getIssue(issueId);
+      if (!issue) {
+        return res.status(404).json({ error: "Issue not found" });
+      }
+
+      // SECURITY: Check user access to team
+      if (!await checkUserAccessToTeam(userId, issue.teamId, userCompanyId)) {
+        return res.status(403).json({ message: "Access denied. You can only upload recordings within your teams." });
+      }
+
+      // Verify recording exists and is owned by user
+      const recording = await storage.getIssueRecording(recordingId);
+      if (!recording || recording.issueId !== issueId) {
+        return res.status(404).json({ error: "Recording not found" });
+      }
+      if (recording.creatorId !== userId) {
+        return res.status(403).json({ error: "Only the recording creator can upload to this recording" });
+      }
+      if (recording.status !== "processing") {
+        return res.status(400).json({ error: "Recording is not in processing status" });
+      }
+
+      const objectStorageService = new ObjectStorageService();
+      const uploadURL = await objectStorageService.getObjectEntityUploadURL();
+      
+      // Extract and normalize the expected object path from upload URL for security binding
+      // This normalizes to the canonical form (e.g., /objects/xxx) that trySetObjectEntityAclPolicy returns
+      const fullUrlWithoutParams = uploadURL.split("?")[0];
+      const pendingObjectPath = objectStorageService.normalizeObjectEntityPath(fullUrlWithoutParams);
+      
+      // SECURITY: Reject if path doesn't normalize to our internal /objects/... format
+      if (!pendingObjectPath.startsWith("/objects/")) {
+        return res.status(500).json({ error: "Invalid storage path generated" });
+      }
+      
+      // Store the normalized expected object path with the recording for security verification during finalize
+      await storage.updateIssueRecording(recordingId, { pendingObjectPath });
+      
+      res.json({ uploadURL });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Create issue recording record (with processing status, before upload)
+  app.post("/api/issues/:issueId/recordings", requireAuth, async (req, res, next) => {
+    try {
+      const { issueId } = req.params;
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
+      
+      // Verify issue exists and user has access
+      const issue = await storage.getIssue(issueId);
+      if (!issue) {
+        return res.status(404).json({ error: "Issue not found" });
+      }
+
+      // SECURITY: Check user access to team
+      if (!await checkUserAccessToTeam(userId, issue.teamId, userCompanyId)) {
+        return res.status(403).json({ message: "Access denied. You can only create recordings within your teams." });
+      }
+
+      const { title, description, recordingType, durationSeconds, fileSize } = req.body;
+      
+      if (!title || !recordingType) {
+        return res.status(400).json({ error: "Missing required recording information" });
+      }
+
+      const recording = await storage.createIssueRecording({
+        issueId,
+        creatorId: userId,
+        title,
+        description,
+        recordingType,
+        status: "processing", // Processing while upload is in progress
+        durationSeconds: durationSeconds || null,
+        fileSize: fileSize || null,
+        annotations: [],
+      });
+
+      res.status(201).json(recording);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Finalize issue recording after upload (set ACLs and update status)
+  app.post("/api/issues/:issueId/recordings/:recordingId/finalize", requireAuth, async (req, res, next) => {
+    try {
+      const { issueId, recordingId } = req.params;
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
+      
+      // Verify issue exists and user has access
+      const issue = await storage.getIssue(issueId);
+      if (!issue) {
+        return res.status(404).json({ error: "Issue not found" });
+      }
+
+      // SECURITY: Check user access to team
+      if (!await checkUserAccessToTeam(userId, issue.teamId, userCompanyId)) {
+        return res.status(403).json({ message: "Access denied." });
+      }
+
+      // Verify recording exists and belongs to this issue
+      const recording = await storage.getIssueRecording(recordingId);
+      if (!recording || recording.issueId !== issueId) {
+        return res.status(404).json({ error: "Recording not found" });
+      }
+
+      // Only creator can finalize
+      if (recording.creatorId !== userId) {
+        return res.status(403).json({ error: "Only the recording creator can finalize it" });
+      }
+
+      // Verify recording is in processing status
+      if (recording.status !== "processing") {
+        return res.status(400).json({ error: "Recording has already been finalized" });
+      }
+
+      const { fileUrl, durationSeconds, fileSize } = req.body;
+      
+      if (!fileUrl) {
+        return res.status(400).json({ error: "Missing file URL" });
+      }
+
+      // SECURITY: Verify the file URL matches the pending object path that was issued during upload-url
+      const pendingPath = (recording as any).pendingObjectPath;
+      if (!pendingPath) {
+        return res.status(400).json({ error: "No upload URL was issued for this recording. Please request an upload URL first." });
+      }
+
+      const objectStorageService = new ObjectStorageService();
+      
+      // Normalize the incoming fileUrl to match the stored pendingPath format
+      const normalizedFileUrl = objectStorageService.normalizeObjectEntityPath(fileUrl);
+      
+      // SECURITY: Reject any path that doesn't normalize to our internal /objects/... format
+      if (!normalizedFileUrl.startsWith("/objects/")) {
+        return res.status(403).json({ error: "Invalid file path. Only internal storage paths are allowed." });
+      }
+      
+      // The normalized fileUrl from client should match the normalized pending path
+      if (normalizedFileUrl !== pendingPath) {
+        return res.status(403).json({ error: "File URL does not match the issued upload URL. Access denied." });
+      }
+      
+      // Set ACL policy for the recording - the path has been verified to match what was issued
+      const objectPath = await objectStorageService.trySetObjectEntityAclPolicy(fileUrl, {
+        owner: userId,
+        visibility: "private",
+        aclRules: [],
+      });
+
+      // Update recording with file URL and ready status, clear pending path
+      const updatedRecording = await storage.updateIssueRecording(recordingId, {
+        fileUrl: objectPath,
+        status: "ready",
+        durationSeconds: durationSeconds || recording.durationSeconds,
+        fileSize: fileSize || recording.fileSize,
+        pendingObjectPath: null,
+      });
+
+      res.json(updatedRecording);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Delete issue recording
+  app.delete("/api/issues/:issueId/recordings/:recordingId", requireAuth, async (req, res, next) => {
+    try {
+      const { issueId, recordingId } = req.params;
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
+      
+      // Verify issue exists and user has access
+      const issue = await storage.getIssue(issueId);
+      if (!issue) {
+        return res.status(404).json({ error: "Issue not found" });
+      }
+
+      // SECURITY: Check user access to team
+      if (!await checkUserAccessToTeam(userId, issue.teamId, userCompanyId)) {
+        return res.status(403).json({ message: "Access denied." });
+      }
+
+      // Get recording to verify ownership
+      const recording = await storage.getIssueRecording(recordingId);
+      if (!recording) {
+        return res.status(404).json({ error: "Recording not found" });
+      }
+
+      // Only the creator can delete it
+      if (recording.creatorId !== userId) {
+        return res.status(403).json({ error: "Only the recording creator can delete this recording" });
+      }
+
+      // Delete from object storage first (to prevent orphaned files)
+      if (recording.fileUrl) {
+        try {
+          const objectStorageService = new ObjectStorageService();
+          await objectStorageService.deleteObjectEntity(recording.fileUrl);
+        } catch (storageError) {
+          console.error('Failed to delete recording from storage:', storageError);
+          // Continue with database deletion even if storage deletion fails
+        }
+      }
+
+      await storage.deleteIssueRecording(recordingId);
+      res.status(204).send();
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Todo Files endpoints
   // Get upload URL for todo file
   app.post("/api/todos/:todoId/files/upload-url", requireAuth, async (req, res, next) => {

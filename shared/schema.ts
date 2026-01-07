@@ -3572,6 +3572,7 @@ export const issueRecordings = pgTable("issue_recordings", {
   fileUrl: text("file_url"),
   thumbnailUrl: text("thumbnail_url"),
   fileSize: integer("file_size"), // In bytes
+  pendingObjectPath: text("pending_object_path"), // Tracks expected upload path for security binding
   // Annotations stored as JSON array of draw actions with timestamps
   annotations: jsonb("annotations").default([]),
   createdAt: timestamp("created_at").defaultNow(),
