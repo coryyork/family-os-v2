@@ -28,6 +28,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { 
   ArrowLeft, 
   Bug, 
@@ -59,7 +60,9 @@ import {
   Star,
   ArrowRight,
   Share2,
-  Maximize2
+  Maximize2,
+  ChevronDown,
+  ChevronUp
 } from "lucide-react";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
@@ -618,6 +621,7 @@ export default function IssueDetailsPage() {
   const [editedDescription, setEditedDescription] = useState("");
   
   // IDS workflow states
+  const [idsExpanded, setIdsExpanded] = useState(true);
   const [whyAnswers, setWhyAnswers] = useState<WhyAnswer[]>([]);
   const [coreIssueStatement, setCoreIssueStatement] = useState("");
   const [proposedSolution, setProposedSolution] = useState("");
@@ -1760,20 +1764,34 @@ export default function IssueDetailsPage() {
             </div>
 
             {/* IDS Workflow Section - Main Feature */}
-            <div className="bg-gradient-to-br from-blue-50 to-indigo-50 dark:from-gray-900 dark:to-gray-800 border-2 border-blue-200 dark:border-blue-800 rounded-xl p-6 shadow-lg">
-              <div className="flex items-center gap-3 mb-6">
-                <Target className="h-7 w-7 text-blue-600 dark:text-blue-400" />
-                <div>
-                  <h2 className="text-2xl font-bold text-gray-900 dark:text-gray-100">
-                    IDS Framework
-                  </h2>
-                  <p className="text-sm text-gray-600 dark:text-gray-400">
-                    Identify • Discuss • Solve
-                  </p>
-                </div>
-              </div>
+            <Collapsible open={idsExpanded} onOpenChange={setIdsExpanded}>
+              <div className="bg-gradient-to-br from-blue-50 to-indigo-50 dark:from-gray-900 dark:to-gray-800 border-2 border-blue-200 dark:border-blue-800 rounded-xl p-6 shadow-lg">
+                <CollapsibleTrigger asChild>
+                  <button 
+                    className="flex items-center justify-between w-full text-left cursor-pointer hover:opacity-80 transition-opacity"
+                    data-testid="button-toggle-ids-framework"
+                  >
+                    <div className="flex items-center gap-3">
+                      <Target className="h-7 w-7 text-blue-600 dark:text-blue-400" />
+                      <div>
+                        <h2 className="text-2xl font-bold text-gray-900 dark:text-gray-100">
+                          IDS Framework
+                        </h2>
+                        <p className="text-sm text-gray-600 dark:text-gray-400">
+                          Identify • Discuss • Solve
+                        </p>
+                      </div>
+                    </div>
+                    {idsExpanded ? (
+                      <ChevronUp className="h-6 w-6 text-blue-600 dark:text-blue-400" />
+                    ) : (
+                      <ChevronDown className="h-6 w-6 text-blue-600 dark:text-blue-400" />
+                    )}
+                  </button>
+                </CollapsibleTrigger>
 
-              <Accordion type="single" collapsible defaultValue="identify" className="space-y-4">
+                <CollapsibleContent className="mt-6">
+                  <Accordion type="single" collapsible defaultValue="identify" className="space-y-4">
                 {/* IDENTIFY STAGE */}
                 <AccordionItem value="identify" className="bg-white dark:bg-gray-800 border-2 border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
                   <AccordionTrigger className="px-6 py-4 hover:no-underline hover:bg-gray-50 dark:hover:bg-gray-700">
