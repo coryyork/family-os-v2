@@ -318,7 +318,10 @@ function HorizontalMilestoneTimeline({
       </div>
       
       {/* Horizontal Timeline */}
-      <div className="overflow-x-auto pb-2">
+      <div 
+        className="overflow-x-auto pb-2"
+        style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-x' }}
+      >
         <div className="flex items-start gap-1 min-w-max">
           {sortedMilestones.map((milestone, index, arr) => {
             const owner = getOwner(milestone.assigneeId);
