@@ -3552,6 +3552,54 @@ export type TeamTalkComment = typeof teamTalkComments.$inferSelect;
 export type InsertTeamTalkComment = z.infer<typeof insertTeamTalkCommentSchema>;
 
 // =============================================
+// ISSUE RECORDINGS (Loom-style recordings on issues)
+// =============================================
+
+// Issue recording type and status enums
+export const issueRecordingTypeEnum = pgEnum("issue_recording_type", ["screen", "camera", "screen_camera"]);
+export const issueRecordingStatusEnum = pgEnum("issue_recording_status", ["processing", "ready", "failed"]);
+
+// Issue recordings table - stores Loom-style recordings attached to issues
+export const issueRecordings = pgTable("issue_recordings", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  issueId: varchar("issue_id").references(() => issues.id, { onDelete: "cascade" }).notNull(),
+  creatorId: varchar("creator_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+  title: text("title").notNull(),
+  description: text("description"),
+  recordingType: issueRecordingTypeEnum("recording_type").notNull(),
+  status: issueRecordingStatusEnum("status").default("processing").notNull(),
+  durationSeconds: integer("duration_seconds"),
+  fileUrl: text("file_url"),
+  thumbnailUrl: text("thumbnail_url"),
+  fileSize: integer("file_size"), // In bytes
+  // Annotations stored as JSON array of draw actions with timestamps
+  annotations: jsonb("annotations").default([]),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Issue Recordings Relations
+export const issueRecordingsRelations = relations(issueRecordings, ({ one }) => ({
+  issue: one(issues, {
+    fields: [issueRecordings.issueId],
+    references: [issues.id],
+  }),
+  creator: one(users, {
+    fields: [issueRecordings.creatorId],
+    references: [users.id],
+  }),
+}));
+
+// Issue Recording Insert Schema
+export const insertIssueRecordingSchema = createInsertSchema(issueRecordings).omit({
+  id: true,
+  createdAt: true,
+});
+
+// Issue Recording Types
+export type IssueRecording = typeof issueRecordings.$inferSelect;
+export type InsertIssueRecording = z.infer<typeof insertIssueRecordingSchema>;
+
+// =============================================
 // WORLD AT WORK - WAR GAME SYSTEM
 // =============================================
 
