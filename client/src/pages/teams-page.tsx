@@ -21,7 +21,6 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Plus, Users, Settings, Crown, Loader2, Trash2, Lock, UserPlus, X, Edit2, Check, Copy, Download, Share2, Link2, QrCode, Search } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import QRCode from "qrcode";
 
 const createTeamSchema = z.object({
@@ -675,7 +674,10 @@ export default function TeamsPage() {
                   <h4 className="font-medium text-foreground">Current Members</h4>
                   <span className="text-sm text-muted-foreground">{teamMembers.length} member{teamMembers.length !== 1 ? 's' : ''}</span>
                 </div>
-                <ScrollArea className="max-h-[280px] pr-3">
+                <div 
+                  className="max-h-[280px] overflow-y-auto pr-3"
+                  style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-y' }}
+                >
                 <div className="space-y-3">
                 {teamMembers.map((member, index) => (
                   <div 
@@ -733,7 +735,7 @@ export default function TeamsPage() {
                   </div>
                 ))}
                 </div>
-                </ScrollArea>
+                </div>
               </div>
             ) : (
               <div className="text-center py-8">
