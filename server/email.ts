@@ -559,6 +559,79 @@ To manage your notification preferences, visit: ${settingsUrl}`;
   });
 }
 
+export async function sendIssueMentionEmail(
+  mentionedUserEmail: string,
+  mentionedUserName: string,
+  commenterName: string,
+  issueTitle: string,
+  issueId: string
+): Promise<boolean> {
+  const baseUrl = getBaseUrl();
+  
+  const issueUrl = `${baseUrl}/issues/${issueId}`;
+  const settingsUrl = `${baseUrl}/settings`;
+  
+  const subject = `${commenterName} mentioned you on issue "${issueTitle}"`;
+  const text = `Hi ${mentionedUserName},
+
+${commenterName} mentioned you in a comment on issue "${issueTitle}".
+
+View and reply: ${issueUrl}
+
+---
+You received this email because you were mentioned in a comment on DayZero.
+To manage your notification preferences, visit: ${settingsUrl}`;
+
+  const html = `
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    </head>
+    <body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background-color: #f9fafb;">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width: 600px; margin: 0 auto; background-color: #ffffff;">
+        <tr>
+          <td style="padding: 32px 24px;">
+            <p style="margin: 0 0 16px 0; font-size: 16px; line-height: 24px; color: #374151;">Hi ${mentionedUserName},</p>
+            
+            <p style="margin: 0 0 24px 0; font-size: 16px; line-height: 24px; color: #374151;">
+              <strong>${commenterName}</strong> mentioned you in a comment on issue:
+            </p>
+            
+            <p style="margin: 0 0 24px 0; font-size: 14px; color: #6b7280;">
+              Issue: <strong>${issueTitle}</strong>
+            </p>
+            
+            <table role="presentation" cellspacing="0" cellpadding="0" style="margin: 0 0 24px 0;">
+              <tr>
+                <td style="background-color: #ef4444; border-radius: 6px;">
+                  <a href="${issueUrl}" style="display: inline-block; padding: 12px 24px; font-size: 14px; font-weight: 600; color: #ffffff; text-decoration: none;">View Issue & Reply</a>
+                </td>
+              </tr>
+            </table>
+            
+            <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 24px 0;">
+            
+            <p style="margin: 0; font-size: 12px; line-height: 18px; color: #9ca3af;">
+              You received this email because you were mentioned in a comment on DayZero.<br>
+              <a href="${settingsUrl}" style="color: #6b7280;">Manage notification preferences</a>
+            </p>
+          </td>
+        </tr>
+      </table>
+    </body>
+    </html>
+  `;
+
+  return sendEmail({
+    to: mentionedUserEmail,
+    subject,
+    text,
+    html,
+  });
+}
+
 interface DailyMetricInfo {
   id: string;
   title: string;
