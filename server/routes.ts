@@ -67,6 +67,13 @@ async function hashPassword(password: string) {
   return `${buf.toString("hex")}.${salt}`;
 }
 
+async function comparePasswords(supplied: string, stored: string) {
+  const [hashedPassword, salt] = stored.split(".");
+  const hashedPasswordBuf = Buffer.from(hashedPassword, "hex");
+  const suppliedPasswordBuf = (await scryptAsync(supplied, salt, 64)) as Buffer;
+  return timingSafeEqual(hashedPasswordBuf, suppliedPasswordBuf);
+}
+
 // HMAC verification for Daily.co webhooks
 // Per Daily.co docs: signature = HMAC-SHA256(base64_decode(secret), timestamp + '.' + JSON.stringify(body))
 function verifyDailyWebhookSignature(
@@ -5820,6 +5827,46 @@ export function registerRoutes(app: Express): Server {
         .where(eq(users.id, userId));
       
       console.log(`Password reset for user ${userId} by admin ${requestingUserId}`);
+      res.json({ success: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+  
+  // User self-service password change
+  app.post("/api/user/change-password", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const { currentPassword, newPassword } = req.body;
+      
+      // Validate inputs
+      if (!currentPassword || typeof currentPassword !== 'string') {
+        return res.status(400).json({ error: "Current password is required" });
+      }
+      
+      if (!newPassword || typeof newPassword !== 'string' || newPassword.length < 6) {
+        return res.status(400).json({ error: "New password must be at least 6 characters" });
+      }
+      
+      // Get the user's current password hash
+      const user = await storage.getUser(userId);
+      if (!user || !user.password) {
+        return res.status(400).json({ error: "Unable to change password for this account type" });
+      }
+      
+      // Verify current password
+      const isValid = await comparePasswords(currentPassword, user.password);
+      if (!isValid) {
+        return res.status(401).json({ error: "Current password is incorrect" });
+      }
+      
+      // Hash and save new password
+      const hashedPassword = await hashPassword(newPassword);
+      await db.update(users)
+        .set({ password: hashedPassword })
+        .where(eq(users.id, userId));
+      
+      console.log(`Password changed by user ${userId}`);
       res.json({ success: true });
     } catch (error) {
       next(error);
