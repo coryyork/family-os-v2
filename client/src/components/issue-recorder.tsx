@@ -64,6 +64,7 @@ export function IssueRecorder({ issueId, issueTitle }: IssueRecorderProps) {
   const { toast } = useToast();
   const [showRecorder, setShowRecorder] = useState(false);
   const [showCameraRecorder, setShowCameraRecorder] = useState(false);
+  const [showMobileOptions, setShowMobileOptions] = useState(false);
   const [showTitleDialog, setShowTitleDialog] = useState(false);
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [pendingDuration, setPendingDuration] = useState<number>(0);
@@ -183,11 +184,49 @@ export function IssueRecorder({ issueId, issueTitle }: IssueRecorderProps) {
   };
 
   const handleRecordClick = () => {
-    if (isMobile || !screenCaptureSupported) {
+    if (isMobile) {
+      // On mobile, always show options - let user try screen sharing
+      // Screen sharing might work on newer browsers (Android Chrome 94+, iOS Safari 17+)
+      setShowMobileOptions(true);
+    } else if (!screenCaptureSupported) {
       setShowCameraRecorder(true);
     } else {
       setShowRecorder(true);
     }
+  };
+
+  const handleMobileScreenRecord = async () => {
+    setShowMobileOptions(false);
+    
+    // Try to detect screen sharing support with a test call
+    try {
+      // Check if getDisplayMedia exists
+      if (!navigator.mediaDevices?.getDisplayMedia) {
+        toast({
+          title: "Screen sharing not available",
+          description: "Your browser doesn't support screen sharing. Try using the camera instead, or update to a newer browser version.",
+          variant: "destructive",
+        });
+        setShowCameraRecorder(true);
+        return;
+      }
+      
+      // On mobile, proceed to ScreenCapture which will handle the actual capture
+      setShowRecorder(true);
+    } catch (err) {
+      console.error('Screen sharing check failed:', err);
+      toast({
+        title: "Screen sharing failed",
+        description: "Unable to access screen sharing. Try using the camera instead.",
+        variant: "destructive",
+      });
+      setShowCameraRecorder(true);
+    }
+  };
+
+  const handleMobileCameraRecord = () => {
+    setShowMobileOptions(false);
+    setShowCameraRecorder(true);
   };
 
   return (
@@ -259,6 +298,43 @@ export function IssueRecorder({ issueId, issueTitle }: IssueRecorderProps) {
           ))}
         </div>
       )}
+
+      {/* Mobile Options Dialog */}
+      <Dialog open={showMobileOptions} onOpenChange={setShowMobileOptions}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Smartphone className="h-5 w-5" />
+              Choose Recording Type
+            </DialogTitle>
+          </DialogHeader>
+          <div className="grid gap-3 py-4">
+            <Button
+              variant="outline"
+              className="h-20 flex flex-col items-center justify-center gap-2"
+              onClick={handleMobileScreenRecord}
+              data-testid="button-mobile-screen-record"
+            >
+              <Monitor className="h-6 w-6" />
+              <span className="font-medium">Share Screen</span>
+              <span className="text-xs text-muted-foreground">Record your screen or app</span>
+            </Button>
+            <Button
+              variant="outline"
+              className="h-20 flex flex-col items-center justify-center gap-2"
+              onClick={handleMobileCameraRecord}
+              data-testid="button-mobile-camera-record"
+            >
+              <Camera className="h-6 w-6" />
+              <span className="font-medium">Use Camera</span>
+              <span className="text-xs text-muted-foreground">Record with your camera</span>
+            </Button>
+          </div>
+          <p className="text-xs text-muted-foreground text-center">
+            Screen sharing requires a supported browser (Android Chrome 94+, iOS Safari 17+)
+          </p>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={showRecorder} onOpenChange={setShowRecorder}>
         <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">

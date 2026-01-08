@@ -73,6 +73,7 @@ export default function ScreenCapture({ onCapture, onCancel }: ScreenCaptureProp
   // Screenshot state
   const [screenshotImage, setScreenshotImage] = useState<string | null>(null);
   const [isCapturing, setIsCapturing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   
   // Annotation state
   const [selectedTool, setSelectedTool] = useState<Tool>('pen');
@@ -359,8 +360,16 @@ export default function ScreenCapture({ onCapture, onCancel }: ScreenCaptureProp
         setRecordingTime(prev => prev + 1);
       }, 1000);
 
-    } catch (error) {
+    } catch (error: any) {
       console.error('Failed to start recording:', error);
+      // Provide user-friendly error message for common issues
+      const errorMessage = error?.name === 'NotAllowedError' 
+        ? 'Screen sharing permission was denied. Please allow screen sharing to record.'
+        : error?.name === 'NotSupportedError'
+        ? 'Screen sharing is not supported on this device or browser. Try using a camera recording instead.'
+        : 'Unable to start screen recording. Please try again or use camera recording.';
+      
+      setError(errorMessage);
     }
   };
 
@@ -767,6 +776,20 @@ export default function ScreenCapture({ onCapture, onCancel }: ScreenCaptureProp
                     Share your screen to show us exactly what you see
                   </p>
                 </div>
+                
+                {error && (
+                  <div className="bg-destructive/10 text-destructive border border-destructive/20 rounded-md p-3 text-sm">
+                    {error}
+                    <Button 
+                      variant="ghost" 
+                      size="sm" 
+                      className="ml-2" 
+                      onClick={() => setError(null)}
+                    >
+                      Dismiss
+                    </Button>
+                  </div>
+                )}
                 
                 <div className="flex items-center justify-center gap-2">
                   <Button
