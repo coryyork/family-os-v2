@@ -75,7 +75,8 @@ function isDateInRange(dateStr: string, startDate: string, endDate: string): boo
 export default function PreloadedYearPage() {
   const { user } = useAuth();
   const { selectedTeamId, setSelectedTeamId } = useTeam();
-  const [selectedYear, setSelectedYear] = useState(2025);
+  const currentYear = new Date().getFullYear();
+  const [selectedYear, setSelectedYear] = useState(currentYear);
   const [draggingEvent, setDraggingEvent] = useState<{ type: string; label: string; color: string } | null>(null);
   const [dragStartDate, setDragStartDate] = useState<string | null>(null);
   const [dragEndDate, setDragEndDate] = useState<string | null>(null);
@@ -217,8 +218,9 @@ export default function PreloadedYearPage() {
     setSelectedTeamId(teamId);
   };
 
-  const canGoBack = selectedYear > 2025;
-  const canGoForward = selectedYear < 2028;
+  const MIN_YEAR = 2025;
+  const canGoBack = selectedYear > MIN_YEAR;
+  const canGoForward = selectedYear < currentYear + 3;
   const isAdmin = user?.role === "company_admin";
 
   const navigateYear = (direction: "prev" | "next") => {
