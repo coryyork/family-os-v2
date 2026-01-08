@@ -1,7 +1,14 @@
 import sgMail from '@sendgrid/mail';
 
-// Base URL helper - prioritizes production domain over development
+// Base URL helper - prioritizes custom APP_URL, then production domain, then development
 function getBaseUrl(): string {
+  // APP_URL is a custom override set by the user (e.g., https://day0.team)
+  const customUrl = process.env.APP_URL;
+  if (customUrl) {
+    // Remove trailing slash if present
+    return customUrl.replace(/\/$/, '');
+  }
+  
   // REPLIT_DEPLOYMENT_URL contains the production URL (e.g., day0.team)
   const deploymentUrl = process.env.REPLIT_DEPLOYMENT_URL;
   if (deploymentUrl) {
