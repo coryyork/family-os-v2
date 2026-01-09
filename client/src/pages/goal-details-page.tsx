@@ -354,6 +354,136 @@ const IsolatedMilestoneTitle = memo(({
   );
 });
 
+// Isolated Milestone Description Component - Prevents focus loss during typing
+const IsolatedMilestoneDescription = memo(({
+  goalId,
+  milestoneId,
+  initialDescription
+}: {
+  goalId: string;
+  milestoneId: string;
+  initialDescription: string | null | undefined;
+}) => {
+  const [isEditing, setIsEditing] = useState(false);
+  const [editedDescription, setEditedDescription] = useState(initialDescription || '');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+
+  // Update local state when prop changes
+  useEffect(() => {
+    setEditedDescription(initialDescription || '');
+  }, [initialDescription]);
+
+  const handleStartEdit = useCallback(() => {
+    setEditedDescription(initialDescription || '');
+    setIsEditing(true);
+  }, [initialDescription]);
+
+  const handleCancel = useCallback(() => {
+    setIsEditing(false);
+    setEditedDescription(initialDescription || '');
+  }, [initialDescription]);
+
+  const handleSave = useCallback(async () => {
+    if (isSubmitting) return;
+    
+    const trimmed = editedDescription.trim();
+    // Allow saving empty string to clear description
+    if (trimmed === (initialDescription || '')) {
+      setIsEditing(false);
+      return;
+    }
+
+    setIsSubmitting(true);
+    
+    try {
+      await apiRequest('PATCH', `/api/milestones/${milestoneId}`, { description: trimmed || null });
+      
+      // Invalidate both general goals query and specific goal details query
+      queryClient.invalidateQueries({ queryKey: ['/api/goals'] });
+      queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
+      
+      setIsEditing(false);
+      toast({ title: "Milestone description updated" });
+      
+    } catch (error: any) {
+      console.error('Milestone description update error:', error);
+      toast({ 
+        title: "Failed to update description", 
+        description: error.message || "Please try again",
+        variant: "destructive" 
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  }, [editedDescription, initialDescription, milestoneId, goalId, isSubmitting, queryClient, toast]);
+
+  const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      handleCancel();
+    }
+    // Don't save on Enter for textarea - allow multiline
+  }, [handleCancel]);
+
+  if (isEditing) {
+    return (
+      <div className="flex flex-col gap-1 mt-1">
+        <Textarea
+          value={editedDescription}
+          onChange={(e) => setEditedDescription(e.target.value)}
+          onKeyDown={handleKeyDown}
+          className="text-xs min-h-[60px] resize-none"
+          placeholder="Add a description..."
+          autoFocus
+          disabled={isSubmitting}
+          data-testid={`textarea-milestone-description-${milestoneId}`}
+        />
+        <div className="flex gap-1 justify-center">
+          <Button
+            size="sm"
+            onClick={handleSave}
+            disabled={isSubmitting}
+            className="h-5 px-2 text-xs"
+            data-testid={`button-save-milestone-description-${milestoneId}`}
+          >
+            <Save className="h-3 w-3" />
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={handleCancel}
+            disabled={isSubmitting}
+            className="h-5 px-2 text-xs"
+            data-testid={`button-cancel-milestone-description-${milestoneId}`}
+          >
+            <X className="h-3 w-3" />
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <p 
+      className="text-xs text-gray-600 dark:text-gray-400 mt-1 leading-tight cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-800 rounded px-1 py-0.5 transition-colors group"
+      onClick={handleStartEdit}
+      data-testid={`text-milestone-description-${milestoneId}`}
+    >
+      {initialDescription ? (
+        <>
+          {initialDescription}
+          <Edit className="h-2.5 w-2.5 inline-block ml-1 opacity-0 group-hover:opacity-50 transition-opacity" />
+        </>
+      ) : (
+        <span className="text-gray-400 dark:text-gray-500 italic">
+          + Add description
+        </span>
+      )}
+    </p>
+  );
+});
+
 interface GoalWithDetails extends Goal {
   assignee?: User;
   teams?: Team[];
@@ -2542,11 +2672,11 @@ export default function GoalDetailsPage() {
                                             }
                                           }}
                                         />
-                                        {milestone.description && (
-                                          <p className="text-xs text-gray-600 dark:text-gray-400 mt-1 leading-tight">
-                                            {milestone.description}
-                                          </p>
-                                        )}
+                                        <IsolatedMilestoneDescription
+                                          goalId={goalId!}
+                                          milestoneId={milestone.id}
+                                          initialDescription={milestone.description}
+                                        />
                                         {milestone.dueDate || editingMilestoneDueDate === milestone.id ? (
                                           <div className="text-xs text-gray-500 mt-1">
                                             {editingMilestoneDueDate === milestone.id ? (
