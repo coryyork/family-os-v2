@@ -695,6 +695,14 @@ export default function GoalsPage() {
     enabled: !!selectedTeamId
   });
 
+  // Get company-level goals (goals with companyPriority set)
+  const { data: companyLevelGoals = [] } = useQuery<GoalWithMilestones[]>({
+    queryKey: ["/api/goals/company-level"],
+  });
+  
+  // State for company goals section
+  const [companyGoalsExpanded, setCompanyGoalsExpanded] = useState<boolean>(true);
+
   // AI Summary mutation
   const generateAiSummaryMutation = useMutation({
     mutationFn: async () => {
@@ -1550,6 +1558,111 @@ export default function GoalsPage() {
                               </div>
                             </div>
                           )}
+                        </CardContent>
+                      </CollapsibleContent>
+                    </Card>
+                  </Collapsible>
+                )}
+
+                {/* Company-Level Goals Section */}
+                {companyLevelGoals.length > 0 && (
+                  <Collapsible open={companyGoalsExpanded} onOpenChange={setCompanyGoalsExpanded}>
+                    <Card className="border border-indigo-200 dark:border-indigo-800 bg-gradient-to-r from-indigo-50 to-blue-50 dark:from-indigo-950/30 dark:to-blue-950/30">
+                      <CollapsibleTrigger asChild>
+                        <div className="flex items-center justify-between p-4 cursor-pointer hover:bg-indigo-100/50 dark:hover:bg-indigo-900/20 transition-colors" data-testid="button-toggle-company-goals">
+                          <div className="flex items-center space-x-2">
+                            <Building2 className="h-5 w-5 text-indigo-600 dark:text-indigo-400" />
+                            <span className="text-sm font-medium text-indigo-700 dark:text-indigo-300">Company Goals</span>
+                            <Badge variant="secondary" className="bg-indigo-100 dark:bg-indigo-900 text-indigo-700 dark:text-indigo-300 text-xs">
+                              {companyLevelGoals.length}
+                            </Badge>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            {companyGoalsExpanded ? (
+                              <ChevronDown className="h-4 w-4 text-indigo-600" />
+                            ) : (
+                              <ChevronRight className="h-4 w-4 text-indigo-600" />
+                            )}
+                          </div>
+                        </div>
+                      </CollapsibleTrigger>
+                      <CollapsibleContent>
+                        <CardContent className="pt-0 pb-4 px-4">
+                          <div className="space-y-2">
+                            {companyLevelGoals.map((goal) => {
+                              const statusOption = getStatusOption(goal.status);
+                              const assignee = allCompanyMembers?.find(m => m.id === goal.assigneeId);
+                              const assigneeName = assignee?.name || `${assignee?.firstName || ''} ${assignee?.lastName || ''}`.trim() || 'Unassigned';
+                              
+                              return (
+                                <div 
+                                  key={goal.id}
+                                  className="flex items-center gap-3 p-3 bg-white dark:bg-gray-800 rounded-lg border border-indigo-100 dark:border-indigo-800 hover:border-indigo-300 dark:hover:border-indigo-600 transition-colors cursor-pointer"
+                                  onClick={() => setLocation(`/goals/${goal.id}`)}
+                                  data-testid={`company-goal-${goal.id}`}
+                                >
+                                  {/* Priority Badge */}
+                                  <div className={`flex-shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold ${
+                                    (goal as any).companyPriority === 1 ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-400' :
+                                    (goal as any).companyPriority === 2 ? 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400' :
+                                    (goal as any).companyPriority === 3 ? 'bg-orange-100 text-orange-700 dark:bg-orange-900/50 dark:text-orange-400' :
+                                    'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/50 dark:text-indigo-400'
+                                  }`}>
+                                    #{(goal as any).companyPriority || '?'}
+                                  </div>
+                                  
+                                  {/* Goal Title and Description */}
+                                  <div className="flex-1 min-w-0">
+                                    <div className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">
+                                      {goal.title}
+                                    </div>
+                                    {goal.description && (
+                                      <div className="text-xs text-gray-500 dark:text-gray-400 truncate mt-0.5">
+                                        {goal.description}
+                                      </div>
+                                    )}
+                                    {/* Teams */}
+                                    {(goal as any).teams && (goal as any).teams.length > 0 && (
+                                      <div className="flex items-center gap-1 mt-1">
+                                        {(goal as any).teams.slice(0, 3).map((team: any) => (
+                                          <span key={team.id} className="text-xs bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 px-1.5 py-0.5 rounded">
+                                            {team.name}
+                                          </span>
+                                        ))}
+                                        {(goal as any).teams.length > 3 && (
+                                          <span className="text-xs text-gray-400">+{(goal as any).teams.length - 3}</span>
+                                        )}
+                                      </div>
+                                    )}
+                                  </div>
+                                  
+                                  {/* Assignee Avatar */}
+                                  <Avatar className="h-7 w-7 flex-shrink-0">
+                                    {assignee?.profilePhoto ? (
+                                      <AvatarImage src={`/api/files/${encodeURIComponent(assignee.profilePhoto)}`} alt={assigneeName} />
+                                    ) : null}
+                                    <AvatarFallback className="text-xs bg-indigo-100 text-indigo-700 dark:bg-indigo-900 dark:text-indigo-300">
+                                      {assigneeName.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2)}
+                                    </AvatarFallback>
+                                  </Avatar>
+                                  
+                                  {/* Status Badge */}
+                                  <Badge className={`${statusOption.color} text-white text-xs flex-shrink-0`}>
+                                    {statusOption.label}
+                                  </Badge>
+                                  
+                                  {/* Due Date */}
+                                  {goal.dueDate && (
+                                    <span className={`text-xs flex-shrink-0 ${
+                                      new Date(goal.dueDate) < new Date() ? 'text-orange-500 font-medium' : 'text-gray-500 dark:text-gray-400'
+                                    }`}>
+                                      {format(new Date(goal.dueDate), 'MMM d')}
+                                    </span>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
                         </CardContent>
                       </CollapsibleContent>
                     </Card>

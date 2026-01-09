@@ -5305,6 +5305,17 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Get company-level goals (goals with companyPriority set)
+  app.get("/api/goals/company-level", requireAuth, async (req, res, next) => {
+    try {
+      const companyId = req.user!.companyId;
+      const companyGoals = await storage.getCompanyLevelGoals(companyId);
+      res.json(companyGoals);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Get issues from all teams the current user is a member of (filtered by active company)
   app.get("/api/issues", requireAuth, async (req, res, next) => {
     try {

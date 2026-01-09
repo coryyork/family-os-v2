@@ -164,6 +164,7 @@ export interface IStorage {
   getGoalsByTeam(teamId: string): Promise<Goal[]>;
   getGoalsByUser(userId: string, companyId?: string): Promise<Goal[]>;
   getGoalsByAllTeams(userId: string, companyId?: string): Promise<Goal[]>;
+  getCompanyLevelGoals(companyId: string): Promise<Goal[]>;
   createGoal(goal: InsertGoal, teamIds: string[]): Promise<Goal>;
   updateGoal(id: string, updates: Partial<Goal>): Promise<Goal>;
   deleteGoal(id: string): Promise<void>;
@@ -1694,6 +1695,83 @@ export class DatabaseStorage implements IStorage {
     );
 
     return goalsWithMilestones;
+  }
+
+  async getCompanyLevelGoals(companyId: string): Promise<Goal[]> {
+    // Get all goals with companyPriority set (company-level goals)
+    // These are the goals that have been designated as company priorities
+    
+    // Get goals through the junction table (modern approach)
+    const goalsFromJunction = await db
+      .select({
+        goal: goals
+      })
+      .from(goalTeams)
+      .innerJoin(goals, eq(goalTeams.goalId, goals.id))
+      .innerJoin(teams, eq(goalTeams.teamId, teams.id))
+      .where(and(
+        eq(teams.companyId, companyId),
+        isNotNull(goals.companyPriority),
+        eq(goals.archived, false),
+        ne(goals.status, 'cancelled'),
+        or(eq(goals.isTemplate, false), isNull(goals.isTemplate))
+      ))
+      .orderBy(goals.companyPriority, desc(goals.createdAt));
+
+    // Also get goals with legacy direct teamId association
+    const goalsFromLegacy = await db
+      .select()
+      .from(goals)
+      .innerJoin(teams, eq(goals.teamId, teams.id))
+      .where(and(
+        eq(teams.companyId, companyId),
+        isNotNull(goals.companyPriority),
+        eq(goals.archived, false),
+        ne(goals.status, 'cancelled'),
+        or(eq(goals.isTemplate, false), isNull(goals.isTemplate))
+      ))
+      .orderBy(goals.companyPriority, desc(goals.createdAt));
+
+    // Deduplicate (a goal might be on multiple teams or in both query results)
+    const uniqueGoals = new Map<string, Goal>();
+    goalsFromJunction.forEach(({ goal }) => {
+      if (!uniqueGoals.has(goal.id)) {
+        uniqueGoals.set(goal.id, goal);
+      }
+    });
+    goalsFromLegacy.forEach(({ goals: goal }) => {
+      if (!uniqueGoals.has(goal.id)) {
+        uniqueGoals.set(goal.id, goal);
+      }
+    });
+
+    // Get milestones and teams for each goal
+    const goalsWithDetails = await Promise.all(
+      Array.from(uniqueGoals.values()).map(async (goal) => {
+        const milestones = await db
+          .select()
+          .from(goalMilestones)
+          .where(eq(goalMilestones.goalId, goal.id))
+          .orderBy(goalMilestones.dueDate, goalMilestones.createdAt);
+
+        const associatedTeams = await db
+          .select({ team: teams })
+          .from(goalTeams)
+          .innerJoin(teams, eq(goalTeams.teamId, teams.id))
+          .where(eq(goalTeams.goalId, goal.id));
+
+        return {
+          ...goal,
+          milestones,
+          teams: associatedTeams.map(at => at.team)
+        };
+      })
+    );
+
+    // Sort by companyPriority
+    return goalsWithDetails.sort((a, b) => 
+      (a.companyPriority ?? 999) - (b.companyPriority ?? 999)
+    );
   }
 
   async createGoal(insertGoal: InsertGoal, teamIds: string[]): Promise<Goal> {
