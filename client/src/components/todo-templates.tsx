@@ -499,7 +499,7 @@ interface IceIdeaCardProps {
   idea: TodoIceIdeaWithAuthor;
   allIdeas: TodoIceIdeaWithAuthor[];
   combiningIdea: TodoIceIdeaWithAuthor | null;
-  onUpdate: (updates: { impact?: number; confidence?: number; ease?: number; killed?: boolean }) => void;
+  onUpdate: (updates: { impact?: number; confidence?: number; ease?: number; killed?: boolean; content?: string }) => void;
   onKeep: () => void;
   onCombineStart: () => void;
   onCombineWith: (targetId: string) => void;
@@ -524,12 +524,15 @@ function IceIdeaCard({
   const [localConfidence, setLocalConfidence] = useState(idea.confidence);
   const [localEase, setLocalEase] = useState(idea.ease);
   const [showSliders, setShowSliders] = useState(true);
+  const [isEditingTitle, setIsEditingTitle] = useState(false);
+  const [editedTitle, setEditedTitle] = useState(idea.content);
 
   useEffect(() => {
     setLocalImpact(idea.impact);
     setLocalConfidence(idea.confidence);
     setLocalEase(idea.ease);
-  }, [idea.impact, idea.confidence, idea.ease]);
+    setEditedTitle(idea.content);
+  }, [idea.impact, idea.confidence, idea.ease, idea.content]);
 
   const handleSliderChange = useCallback((field: 'impact' | 'confidence' | 'ease', value: number[]) => {
     const newValue = value[0];
@@ -568,7 +571,43 @@ function IceIdeaCard({
             <AvatarFallback className="text-xs">{getInitials(idea.author?.name || '')}</AvatarFallback>
           </Avatar>
           <div className="flex-1 min-w-0">
-            <p className={`text-sm font-medium break-words ${idea.killed ? 'line-through text-muted-foreground' : ''}`}>{idea.content}</p>
+            {isEditingTitle ? (
+              <Input
+                value={editedTitle}
+                onChange={(e) => setEditedTitle(e.target.value)}
+                onBlur={() => {
+                  if (editedTitle.trim() && editedTitle !== idea.content) {
+                    onUpdate({ content: editedTitle.trim() });
+                  }
+                  setIsEditingTitle(false);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    if (editedTitle.trim() && editedTitle !== idea.content) {
+                      onUpdate({ content: editedTitle.trim() });
+                    }
+                    setIsEditingTitle(false);
+                  }
+                  if (e.key === 'Escape') {
+                    setEditedTitle(idea.content);
+                    setIsEditingTitle(false);
+                  }
+                }}
+                className="h-7 text-sm font-medium"
+                autoFocus
+                onClick={(e) => e.stopPropagation()}
+                data-testid={`input-edit-idea-${idea.id}`}
+              />
+            ) : (
+              <p 
+                className={`text-sm font-medium break-words cursor-pointer hover:text-primary ${idea.killed ? 'line-through text-muted-foreground' : ''}`}
+                onClick={(e) => { e.stopPropagation(); setIsEditingTitle(true); }}
+                title="Click to edit"
+                data-testid={`idea-title-${idea.id}`}
+              >
+                {idea.content}
+              </p>
+            )}
             <p className="text-xs text-muted-foreground mt-1">{idea.author?.name}</p>
           </div>
         </div>
