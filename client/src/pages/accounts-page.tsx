@@ -768,26 +768,51 @@ export default function AccountsPage() {
                       </div>
                     </div>
 
-                    {(selectedAccount.website || selectedAccount.email) && (
-                      <div className="grid grid-cols-2 gap-4">
+                    <div className="grid grid-cols-2 gap-4">
+                      <div>
+                        <Label className="text-sm text-muted-foreground mb-1">Website</Label>
+                        <Input
+                          placeholder="https://example.com"
+                          defaultValue={selectedAccount.website || ""}
+                          onBlur={(e) => {
+                            const newValue = e.target.value.trim();
+                            if (newValue !== (selectedAccount.website || "")) {
+                              updateAccountMutation.mutate({ 
+                                id: selectedAccount.id, 
+                                updates: { website: newValue || null } 
+                              });
+                            }
+                          }}
+                        />
                         {selectedAccount.website && (
-                          <div>
-                            <h4 className="text-sm font-medium mb-1">Website</h4>
-                            <a href={selectedAccount.website} target="_blank" rel="noopener noreferrer" className="text-sm text-blue-600 hover:underline">
-                              {selectedAccount.website}
-                            </a>
-                          </div>
-                        )}
-                        {selectedAccount.email && (
-                          <div>
-                            <h4 className="text-sm font-medium mb-1">Email</h4>
-                            <a href={`mailto:${selectedAccount.email}`} className="text-sm text-blue-600 hover:underline">
-                              {selectedAccount.email}
-                            </a>
-                          </div>
+                          <a href={selectedAccount.website} target="_blank" rel="noopener noreferrer" className="text-xs text-blue-600 hover:underline mt-1 block">
+                            Open link
+                          </a>
                         )}
                       </div>
-                    )}
+                      <div>
+                        <Label className="text-sm text-muted-foreground mb-1">Email</Label>
+                        <Input
+                          type="email"
+                          placeholder="contact@example.com"
+                          defaultValue={selectedAccount.email || ""}
+                          onBlur={(e) => {
+                            const newValue = e.target.value.trim();
+                            if (newValue !== (selectedAccount.email || "")) {
+                              updateAccountMutation.mutate({ 
+                                id: selectedAccount.id, 
+                                updates: { email: newValue || null } 
+                              });
+                            }
+                          }}
+                        />
+                        {selectedAccount.email && (
+                          <a href={`mailto:${selectedAccount.email}`} className="text-xs text-blue-600 hover:underline mt-1 block">
+                            Send email
+                          </a>
+                        )}
+                      </div>
+                    </div>
 
                     {selectedAccount.description && (
                       <div>
