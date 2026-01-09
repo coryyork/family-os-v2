@@ -369,14 +369,14 @@ export default function AccountsPage() {
         
         <main className="flex-1 overflow-y-auto overscroll-contain p-3 sm:p-6">
           <div className="container mx-auto max-w-7xl">
-        <div className="flex items-center justify-between mb-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
           <div>
-            <h1 className="text-3xl font-bold">Accounts</h1>
-            <p className="text-muted-foreground">Manage your customer accounts and track performance</p>
+            <h1 className="text-2xl sm:text-3xl font-bold">Accounts</h1>
+            <p className="text-sm sm:text-base text-muted-foreground">Manage your customer accounts and track performance</p>
           </div>
           <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
             <DialogTrigger asChild>
-              <Button>
+              <Button className="w-full sm:w-auto">
                 <Plus className="h-4 w-4 mr-2" />
                 New Account
               </Button>
@@ -506,37 +506,37 @@ export default function AccountsPage() {
           </Dialog>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4 mb-6">
           <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">Total Accounts</CardTitle>
+            <CardHeader className="pb-1 md:pb-2 p-3 md:p-6">
+              <CardTitle className="text-xs md:text-sm font-medium text-muted-foreground">Total Accounts</CardTitle>
             </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{accounts.length}</div>
+            <CardContent className="p-3 pt-0 md:p-6 md:pt-0">
+              <div className="text-xl md:text-2xl font-bold">{accounts.length}</div>
             </CardContent>
           </Card>
           <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">Total Revenue</CardTitle>
+            <CardHeader className="pb-1 md:pb-2 p-3 md:p-6">
+              <CardTitle className="text-xs md:text-sm font-medium text-muted-foreground">Total Revenue</CardTitle>
             </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{formatCurrency(totalRevenue)}</div>
+            <CardContent className="p-3 pt-0 md:p-6 md:pt-0">
+              <div className="text-xl md:text-2xl font-bold">{formatCurrency(totalRevenue)}</div>
             </CardContent>
           </Card>
           <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">Annual Value</CardTitle>
+            <CardHeader className="pb-1 md:pb-2 p-3 md:p-6">
+              <CardTitle className="text-xs md:text-sm font-medium text-muted-foreground">Annual Value</CardTitle>
             </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{formatCurrency(totalAnnualValue)}</div>
+            <CardContent className="p-3 pt-0 md:p-6 md:pt-0">
+              <div className="text-xl md:text-2xl font-bold">{formatCurrency(totalAnnualValue)}</div>
             </CardContent>
           </Card>
           <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">Avg Health Score</CardTitle>
+            <CardHeader className="pb-1 md:pb-2 p-3 md:p-6">
+              <CardTitle className="text-xs md:text-sm font-medium text-muted-foreground">Avg Health</CardTitle>
             </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{avgHealthScore}%</div>
+            <CardContent className="p-3 pt-0 md:p-6 md:pt-0">
+              <div className="text-xl md:text-2xl font-bold">{avgHealthScore}%</div>
             </CardContent>
           </Card>
         </div>
@@ -616,21 +616,21 @@ export default function AccountsPage() {
         </div>
 
         <Card>
-          <CardHeader>
-            <div className="flex items-center justify-between">
-              <CardTitle>All Accounts</CardTitle>
-              <div className="flex items-center gap-4">
+          <CardHeader className="p-3 md:p-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <CardTitle className="text-lg md:text-xl">All Accounts</CardTitle>
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-4">
                 <div className="relative">
                   <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                   <Input 
                     placeholder="Search accounts..." 
-                    className="pl-10 w-64"
+                    className="pl-10 w-full sm:w-64"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                   />
                 </div>
                 <Select value={sortBy} onValueChange={(v: any) => setSortBy(v)}>
-                  <SelectTrigger className="w-40">
+                  <SelectTrigger className="w-full sm:w-40">
                     <ArrowUpDown className="h-4 w-4 mr-2" />
                     <SelectValue />
                   </SelectTrigger>
@@ -656,33 +656,33 @@ export default function AccountsPage() {
                 {filteredAccounts.map((account) => (
                   <div 
                     key={account.id} 
-                    className="flex items-center gap-4 p-4 rounded-lg border hover:bg-muted/50 cursor-pointer transition-colors"
+                    className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 p-3 sm:p-4 rounded-lg border hover:bg-muted/50 cursor-pointer transition-colors"
                     onClick={() => setSelectedAccount(account)}
                   >
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2">
-                        <h3 className="font-medium truncate">{account.name}</h3>
-                        <Badge variant="outline" className={getStatusColor(account.status)}>
+                      <div className="flex flex-wrap items-center gap-1 sm:gap-2">
+                        <h3 className="font-medium truncate text-sm sm:text-base">{account.name}</h3>
+                        <Badge variant="outline" className={`text-xs ${getStatusColor(account.status)}`}>
                           {getStatusLabel(account.status)}
                         </Badge>
-                        <Badge variant="secondary">{tierLabels[account.tier]}</Badge>
+                        <Badge variant="secondary" className="text-xs">{tierLabels[account.tier]}</Badge>
                       </div>
                       {account.industry && (
-                        <p className="text-sm text-muted-foreground mt-1">{account.industry}</p>
+                        <p className="text-xs sm:text-sm text-muted-foreground mt-1">{account.industry}</p>
                       )}
                     </div>
-                    <div className="flex items-center gap-6">
-                      <div className="text-right">
-                        <p className="font-medium">{formatCurrency(account.revenue)}</p>
+                    <div className="flex items-center justify-between sm:justify-end gap-4 sm:gap-6">
+                      <div className="text-left sm:text-right">
+                        <p className="font-medium text-sm sm:text-base">{formatCurrency(account.revenue)}</p>
                         <p className="text-xs text-muted-foreground">Revenue</p>
                       </div>
-                      <div className="text-right">
-                        <p className="font-medium">{account.healthScore}%</p>
+                      <div className="text-left sm:text-right">
+                        <p className="font-medium text-sm sm:text-base">{account.healthScore}%</p>
                         <p className="text-xs text-muted-foreground">Health</p>
                       </div>
                       <div className="flex -space-x-2">
                         {account.owners.slice(0, 3).map((owner) => (
-                          <Avatar key={owner.id} className="h-8 w-8 border-2 border-background">
+                          <Avatar key={owner.id} className="h-6 w-6 sm:h-8 sm:w-8 border-2 border-background">
                             {owner.profilePhotoPath ? (
                               <AvatarImage src={owner.profilePhotoPath} alt={owner.name} />
                             ) : null}
@@ -690,7 +690,7 @@ export default function AccountsPage() {
                           </Avatar>
                         ))}
                         {account.owners.length > 3 && (
-                          <div className="h-8 w-8 rounded-full bg-muted border-2 border-background flex items-center justify-center text-xs">
+                          <div className="h-6 w-6 sm:h-8 sm:w-8 rounded-full bg-muted border-2 border-background flex items-center justify-center text-xs">
                             +{account.owners.length - 3}
                           </div>
                         )}
@@ -704,7 +704,7 @@ export default function AccountsPage() {
         </Card>
 
         <Sheet open={!!selectedAccount} onOpenChange={(open) => !open && setSelectedAccount(null)}>
-          <SheetContent className="w-[500px] sm:max-w-[500px]">
+          <SheetContent className="w-full sm:w-[500px] sm:max-w-[500px]">
             {selectedAccount && (
               <>
                 <SheetHeader>
