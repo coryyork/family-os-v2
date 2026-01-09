@@ -630,6 +630,17 @@ export const orgChartRoles = pgTable("org_chart_roles", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
+// Organizational Chart Seat Assignments - junction table for multiple users per seat
+export const orgChartSeatAssignments = pgTable("org_chart_seat_assignments", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  seatId: varchar("seat_id").references(() => orgChartSeats.id, { onDelete: "cascade" }).notNull(),
+  userId: varchar("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+  isPrimary: boolean("is_primary").default(false), // Primary seat holder
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => ({
+  uniqueSeatUser: unique().on(table.seatId, table.userId),
+}));
+
 // Meeting system tables
 
 // Meeting Types table - defines meeting templates and configurations
@@ -1520,6 +1531,7 @@ export const orgChartSeatsRelations = relations(orgChartSeats, ({ one, many }) =
     relationName: "parentChild",
   }),
   roles: many(orgChartRoles),
+  assignments: many(orgChartSeatAssignments),
 }));
 
 // Organizational Chart Roles relations
@@ -1527,6 +1539,18 @@ export const orgChartRolesRelations = relations(orgChartRoles, ({ one }) => ({
   seat: one(orgChartSeats, {
     fields: [orgChartRoles.seatId],
     references: [orgChartSeats.id],
+  }),
+}));
+
+// Organizational Chart Seat Assignments relations
+export const orgChartSeatAssignmentsRelations = relations(orgChartSeatAssignments, ({ one }) => ({
+  seat: one(orgChartSeats, {
+    fields: [orgChartSeatAssignments.seatId],
+    references: [orgChartSeats.id],
+  }),
+  user: one(users, {
+    fields: [orgChartSeatAssignments.userId],
+    references: [users.id],
   }),
 }));
 
@@ -1573,6 +1597,14 @@ export const updateOrgChartSeatSchema = insertOrgChartSeatSchema.partial().omit(
   companyId: true // Prevent updating companyId
 });
 export type UpdateOrgChartSeat = z.infer<typeof updateOrgChartSeatSchema>;
+
+// Organizational Chart Seat Assignments schema and types
+export const insertOrgChartSeatAssignmentSchema = createInsertSchema(orgChartSeatAssignments).omit({ 
+  id: true, 
+  createdAt: true 
+});
+export type OrgChartSeatAssignment = typeof orgChartSeatAssignments.$inferSelect;
+export type InsertOrgChartSeatAssignment = z.infer<typeof insertOrgChartSeatAssignmentSchema>;
 
 // Organizational Chart Roles schema and types
 export const insertOrgChartRoleSchema = createInsertSchema(orgChartRoles).omit({ 
@@ -3363,6 +3395,17 @@ export const draftOrgChartSeats = pgTable("draft_org_chart_seats", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
+// Draft Org Chart Seat Assignments - junction table for multiple users per draft seat
+export const draftOrgChartSeatAssignments = pgTable("draft_org_chart_seat_assignments", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  seatId: varchar("seat_id").references(() => draftOrgChartSeats.id, { onDelete: "cascade" }).notNull(),
+  userId: varchar("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+  isPrimary: boolean("is_primary").default(false),
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => ({
+  uniqueDraftSeatUser: unique().on(table.seatId, table.userId),
+}));
+
 // Draft Org Chart Roles
 export const draftOrgChartRoles = pgTable("draft_org_chart_roles", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -3405,12 +3448,24 @@ export const draftOrgChartSeatsRelations = relations(draftOrgChartSeats, ({ one,
     relationName: "parentChild",
   }),
   roles: many(draftOrgChartRoles),
+  assignments: many(draftOrgChartSeatAssignments),
 }));
 
 export const draftOrgChartRolesRelations = relations(draftOrgChartRoles, ({ one }) => ({
   seat: one(draftOrgChartSeats, {
     fields: [draftOrgChartRoles.seatId],
     references: [draftOrgChartSeats.id],
+  }),
+}));
+
+export const draftOrgChartSeatAssignmentsRelations = relations(draftOrgChartSeatAssignments, ({ one }) => ({
+  seat: one(draftOrgChartSeats, {
+    fields: [draftOrgChartSeatAssignments.seatId],
+    references: [draftOrgChartSeats.id],
+  }),
+  user: one(users, {
+    fields: [draftOrgChartSeatAssignments.userId],
+    references: [users.id],
   }),
 }));
 
@@ -3440,6 +3495,14 @@ export type DraftOrgChartSeat = typeof draftOrgChartSeats.$inferSelect;
 export type InsertDraftOrgChartSeat = z.infer<typeof insertDraftOrgChartSeatSchema>;
 export type DraftOrgChartRole = typeof draftOrgChartRoles.$inferSelect;
 export type InsertDraftOrgChartRole = z.infer<typeof insertDraftOrgChartRoleSchema>;
+
+// Draft Org Chart Seat Assignments schema and types
+export const insertDraftOrgChartSeatAssignmentSchema = createInsertSchema(draftOrgChartSeatAssignments).omit({ 
+  id: true, 
+  createdAt: true 
+});
+export type DraftOrgChartSeatAssignment = typeof draftOrgChartSeatAssignments.$inferSelect;
+export type InsertDraftOrgChartSeatAssignment = z.infer<typeof insertDraftOrgChartSeatAssignmentSchema>;
 
 // Draft User Shares - for sharing drafts with internal organization users
 export const draftUserShares = pgTable("draft_user_shares", {

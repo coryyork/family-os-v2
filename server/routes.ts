@@ -12185,6 +12185,122 @@ Keep the tone professional but conversational. Be specific about which metrics y
     }
   });
 
+  // 8. GET /api/org-chart/seats/:seatId/assignments - Get all user assignments for a seat
+  app.get("/api/org-chart/seats/:seatId/assignments", requireAuth, async (req, res, next) => {
+    try {
+      const { seatId } = req.params;
+      const userCompanyId = req.user!.companyId;
+      
+      const existingSeat = await storage.getOrgChartSeat(seatId);
+      if (!existingSeat) {
+        return res.status(404).json({ message: "Seat not found" });
+      }
+      
+      if (existingSeat.companyId !== userCompanyId) {
+        return res.status(403).json({ message: "Access denied to this seat" });
+      }
+      
+      const assignments = await storage.getSeatAssignments(seatId);
+      res.json(assignments);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // 9. PUT /api/org-chart/seats/:seatId/assignments - Set all user assignments for a seat
+  app.put("/api/org-chart/seats/:seatId/assignments", requireAuth, async (req, res, next) => {
+    try {
+      const { seatId } = req.params;
+      const userCompanyId = req.user!.companyId;
+      const { userIds } = req.body;
+      
+      if (!Array.isArray(userIds)) {
+        return res.status(400).json({ message: "userIds must be an array" });
+      }
+      
+      const existingSeat = await storage.getOrgChartSeat(seatId);
+      if (!existingSeat) {
+        return res.status(404).json({ message: "Seat not found" });
+      }
+      
+      if (existingSeat.companyId !== userCompanyId) {
+        return res.status(403).json({ message: "Access denied to this seat" });
+      }
+      
+      // Validate that all user IDs belong to the same company
+      if (userIds.length > 0) {
+        const companyUsers = await storage.getCompanyUsers(userCompanyId);
+        const companyUserIds = new Set(companyUsers.map(u => u.id));
+        const invalidUserIds = userIds.filter((id: string) => !companyUserIds.has(id));
+        if (invalidUserIds.length > 0) {
+          return res.status(400).json({ message: "One or more user IDs are invalid or do not belong to this company" });
+        }
+      }
+      
+      await storage.setSeatAssignments(seatId, userIds);
+      const assignments = await storage.getSeatAssignments(seatId);
+      res.json(assignments);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // 10. POST /api/org-chart/seats/:seatId/assignments - Add a user to a seat
+  app.post("/api/org-chart/seats/:seatId/assignments", requireAuth, async (req, res, next) => {
+    try {
+      const { seatId } = req.params;
+      const userCompanyId = req.user!.companyId;
+      const { userId, isPrimary } = req.body;
+      
+      if (!userId) {
+        return res.status(400).json({ message: "userId is required" });
+      }
+      
+      const existingSeat = await storage.getOrgChartSeat(seatId);
+      if (!existingSeat) {
+        return res.status(404).json({ message: "Seat not found" });
+      }
+      
+      if (existingSeat.companyId !== userCompanyId) {
+        return res.status(403).json({ message: "Access denied to this seat" });
+      }
+      
+      // Validate that user belongs to the same company
+      const companyUsers = await storage.getCompanyUsers(userCompanyId);
+      const userBelongsToCompany = companyUsers.some(u => u.id === userId);
+      if (!userBelongsToCompany) {
+        return res.status(400).json({ message: "User does not belong to this company" });
+      }
+      
+      const assignment = await storage.addSeatAssignment(seatId, userId, isPrimary || false);
+      res.status(201).json(assignment);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // 11. DELETE /api/org-chart/seats/:seatId/assignments/:userId - Remove a user from a seat
+  app.delete("/api/org-chart/seats/:seatId/assignments/:userId", requireAuth, async (req, res, next) => {
+    try {
+      const { seatId, userId } = req.params;
+      const userCompanyId = req.user!.companyId;
+      
+      const existingSeat = await storage.getOrgChartSeat(seatId);
+      if (!existingSeat) {
+        return res.status(404).json({ message: "Seat not found" });
+      }
+      
+      if (existingSeat.companyId !== userCompanyId) {
+        return res.status(403).json({ message: "Access denied to this seat" });
+      }
+      
+      await storage.removeSeatAssignment(seatId, userId);
+      res.status(204).send();
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // ========================================
   // Accountability Chart Drafts API Routes
   // ========================================

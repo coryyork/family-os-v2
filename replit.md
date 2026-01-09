@@ -37,6 +37,7 @@ Preferred communication style: Simple, everyday language.
 - **Activity Ring Challenges**: Head-to-head challenges between team members based on activity ring completion, with timezone-aware scoring.
 - **Apple Wallet Integration**: Day Zero pass for iPhone users providing push notifications for key updates.
 - **Accountability Chart Drafts**: Allows creation and management of multiple draft versions of the organizational chart for planning, with options for sharing and publishing.
+- **Multi-User Seat Assignments**: Accountability chart seats can now have multiple users assigned, allowing shared responsibilities. The UI displays stacked avatars for multi-user seats and provides checkbox-based user selection in seat edit dialogs.
 
 # External Dependencies
 

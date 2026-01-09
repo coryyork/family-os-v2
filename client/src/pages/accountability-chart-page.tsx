@@ -46,8 +46,14 @@ interface SharedDraft extends Draft {
 }
 
 // Extended seat interface with relations
+interface AssignedUser extends Pick<User, 'id' | 'name'> {
+  isPrimary: boolean;
+  profilePhotoPath?: string | null;
+}
+
 interface SeatWithDetails extends OrgChartSeat {
   assignedUser?: User;
+  assignedUsers?: AssignedUser[];
   roles?: OrgChartRole[];
   childSeats?: SeatWithDetails[];
 }
@@ -62,7 +68,7 @@ export default function AccountabilityChartPage() {
   const [editingSeat, setEditingSeat] = useState<SeatWithDetails | null>(null);
   const [isAddingSeat, setIsAddingSeat] = useState(false);
   const [parentSeatForNew, setParentSeatForNew] = useState<string | null>(null);
-  const [editSeatForm, setEditSeatForm] = useState({ title: "", assignedUserId: "" });
+  const [editSeatForm, setEditSeatForm] = useState({ title: "", assignedUserIds: [] as string[] });
   const [newRoleForm, setNewRoleForm] = useState({ title: "", description: "" });
   const [isAddingRole, setIsAddingRole] = useState(false);
   const [editingRoleId, setEditingRoleId] = useState<string | null>(null);
@@ -152,7 +158,7 @@ export default function AccountabilityChartPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/org-chart", user?.companyId] });
       setIsAddingSeat(false);
-      setEditSeatForm({ title: "", assignedUserId: "" });
+      setEditSeatForm({ title: "", assignedUserIds: [] });
       setParentSeatForNew(null);
       toast({ title: "Seat created successfully" });
     },
@@ -170,7 +176,7 @@ export default function AccountabilityChartPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/org-chart", user?.companyId] });
       setEditingSeat(null);
-      setEditSeatForm({ title: "", assignedUserId: "" });
+      setEditSeatForm({ title: "", assignedUserIds: [] });
       setEditingRoleId(null);
       setEditRoleForm({ title: "", description: "" });
       toast({ title: "Seat updated successfully" });
@@ -374,36 +380,79 @@ export default function AccountabilityChartPage() {
   // Handle edit seat
   const handleEditSeat = (seat: SeatWithDetails) => {
     setEditingSeat(seat);
+    const userIds = seat.assignedUsers?.map(u => u.id) || (seat.assignedUserId ? [seat.assignedUserId] : []);
     setEditSeatForm({
       title: seat.title,
-      assignedUserId: seat.assignedUserId || "unassigned",
+      assignedUserIds: userIds,
     });
   };
 
   // Handle save seat
-  const handleSaveSeat = () => {
+  const handleSaveSeat = async () => {
     if (!editingSeat) return;
     
-    updateSeatMutation.mutate({
-      seatId: editingSeat.id,
-      data: {
-        title: editSeatForm.title,
-        assignedUserId: editSeatForm.assignedUserId || null,
-      },
-    });
+    // Capture form values before any mutations that might reset them
+    const seatId = editingSeat.id;
+    const title = editSeatForm.title;
+    const assignedUserIds = [...editSeatForm.assignedUserIds];
+    
+    try {
+      // Update seat title first
+      await updateSeatMutation.mutateAsync({
+        seatId,
+        data: { title },
+      });
+      
+      // Update seat assignments via the new API
+      const response = await apiRequest("PUT", `/api/org-chart/seats/${seatId}/assignments`, {
+        userIds: assignedUserIds,
+      });
+      
+      if (!response.ok) {
+        throw new Error("Failed to update seat assignments");
+      }
+      
+      await queryClient.invalidateQueries({ queryKey: ["/api/org-chart", user?.companyId] });
+      setEditingSeat(null);
+      toast({ title: "Seat updated successfully" });
+    } catch (error) {
+      toast({ title: "Failed to save seat", variant: "destructive" });
+    }
   };
 
   // Handle add new seat
-  const handleAddSeat = () => {
+  const handleAddSeat = async () => {
     if (!editSeatForm.title) return;
     
-    createSeatMutation.mutate({
-      title: editSeatForm.title,
-      companyId: user!.companyId,
-      assignedUserId: editSeatForm.assignedUserId || null,
-      parentSeatId: parentSeatForNew,
-      sortOrder: 0,
-    });
+    // Capture form values before any mutations that might reset them
+    const title = editSeatForm.title;
+    const assignedUserIds = [...editSeatForm.assignedUserIds];
+    const parentId = parentSeatForNew;
+    
+    try {
+      const newSeat = await createSeatMutation.mutateAsync({
+        title,
+        companyId: user!.companyId,
+        assignedUserId: assignedUserIds[0] || null,
+        parentSeatId: parentId,
+        sortOrder: 0,
+      });
+      
+      // Set assignments if multiple users selected
+      if (assignedUserIds.length > 1 && newSeat?.id) {
+        const response = await apiRequest("PUT", `/api/org-chart/seats/${newSeat.id}/assignments`, {
+          userIds: assignedUserIds,
+        });
+        
+        if (!response.ok) {
+          throw new Error("Failed to set seat assignments");
+        }
+        
+        await queryClient.invalidateQueries({ queryKey: ["/api/org-chart", user?.companyId] });
+      }
+    } catch (error) {
+      toast({ title: "Failed to create seat", variant: "destructive" });
+    }
   };
 
   // Handle add role
@@ -572,7 +621,7 @@ export default function AccountabilityChartPage() {
                     onClick={() => {
                       setParentSeatForNew(seat.id);
                       setIsAddingSeat(true);
-                      setEditSeatForm({ title: "", assignedUserId: "" });
+                      setEditSeatForm({ title: "", assignedUserIds: [] });
                     }}
                     data-testid={`menu-add-child-seat-${seat.id}`}
                   >
@@ -600,20 +649,42 @@ export default function AccountabilityChartPage() {
           )}
           
           <CardContent className="pt-3 pb-2 px-3">
-            {/* Profile Photo - Smaller */}
+            {/* Profile Photos - Support multiple users */}
             <div className="flex justify-center mb-2">
-              <Avatar className="h-10 w-10">
-                <AvatarImage src={assignedUser?.profilePhotoPath || undefined} />
-                <AvatarFallback className="text-xs font-medium">
-                  {assignedUser ? getUserInitials(assignedUser.name) : <Users className="h-5 w-5" />}
-                </AvatarFallback>
-              </Avatar>
+              {seat.assignedUsers && seat.assignedUsers.length > 1 ? (
+                <div className="flex -space-x-2">
+                  {seat.assignedUsers.slice(0, 3).map((au, idx) => (
+                    <Avatar key={au.id} className="h-8 w-8 border-2 border-background" style={{ zIndex: 3 - idx }}>
+                      <AvatarImage src={au.profilePhotoPath || undefined} />
+                      <AvatarFallback className="text-[10px] font-medium">
+                        {getUserInitials(au.name)}
+                      </AvatarFallback>
+                    </Avatar>
+                  ))}
+                  {seat.assignedUsers.length > 3 && (
+                    <Avatar className="h-8 w-8 border-2 border-background">
+                      <AvatarFallback className="text-[10px] font-medium bg-muted">
+                        +{seat.assignedUsers.length - 3}
+                      </AvatarFallback>
+                    </Avatar>
+                  )}
+                </div>
+              ) : (
+                <Avatar className="h-10 w-10">
+                  <AvatarImage src={assignedUser?.profilePhotoPath || undefined} />
+                  <AvatarFallback className="text-xs font-medium">
+                    {assignedUser ? getUserInitials(assignedUser.name) : <Users className="h-5 w-5" />}
+                  </AvatarFallback>
+                </Avatar>
+              )}
             </div>
             
             {/* Name and Title - Compact */}
             <div className="text-center mb-2">
               <h3 className="font-semibold text-sm text-foreground leading-tight">
-                {assignedUser ? assignedUser.name : "Unassigned"}
+                {seat.assignedUsers && seat.assignedUsers.length > 1
+                  ? seat.assignedUsers.map(u => u.name.split(' ')[0]).join(', ')
+                  : (assignedUser ? assignedUser.name : "Unassigned")}
               </h3>
               <p className="text-xs text-muted-foreground">{seat.title}</p>
             </div>
@@ -682,7 +753,7 @@ export default function AccountabilityChartPage() {
               onClick={() => {
                 setParentSeatForNew(seat.id);
                 setIsAddingSeat(true);
-                setEditSeatForm({ title: "", assignedUserId: "" });
+                setEditSeatForm({ title: "", assignedUserIds: [] });
               }}
               data-testid={`button-add-child-${seat.id}`}
             >
@@ -1171,23 +1242,47 @@ export default function AccountabilityChartPage() {
             </div>
             
             <div>
-              <Label htmlFor="assigned-user">Assigned User</Label>
-              <Select
-                value={editSeatForm.assignedUserId || "unassigned"}
-                onValueChange={(value) => setEditSeatForm(prev => ({ ...prev, assignedUserId: value === "unassigned" ? "" : value }))}
-              >
-                <SelectTrigger data-testid="select-assigned-user">
-                  <SelectValue placeholder="Select user" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="unassigned">Unassigned</SelectItem>
-                  {companyUsers?.map((user) => (
-                    <SelectItem key={user.id} value={user.id}>
-                      {user.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <Label>Assigned Users</Label>
+              <p className="text-xs text-muted-foreground mb-2">Select one or more users to assign to this seat</p>
+              <div className="max-h-32 overflow-y-auto border rounded-md p-2 space-y-1">
+                {companyUsers?.map((compUser) => (
+                  <label key={compUser.id} className="flex items-center gap-2 py-1 px-2 hover:bg-muted rounded cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={editSeatForm.assignedUserIds.includes(compUser.id)}
+                      onChange={(e) => {
+                        if (e.target.checked) {
+                          setEditSeatForm(prev => ({ ...prev, assignedUserIds: [...prev.assignedUserIds, compUser.id] }));
+                        } else {
+                          setEditSeatForm(prev => ({ ...prev, assignedUserIds: prev.assignedUserIds.filter(id => id !== compUser.id) }));
+                        }
+                      }}
+                      className="h-4 w-4 rounded border-gray-300"
+                      data-testid={`checkbox-user-${compUser.id}`}
+                    />
+                    <span className="text-sm">{compUser.name}</span>
+                  </label>
+                ))}
+              </div>
+              {editSeatForm.assignedUserIds.length > 0 && (
+                <div className="mt-2 flex flex-wrap gap-1">
+                  {editSeatForm.assignedUserIds.map(userId => {
+                    const selectedUser = companyUsers?.find(u => u.id === userId);
+                    return selectedUser ? (
+                      <Badge key={userId} variant="secondary" className="text-xs">
+                        {selectedUser.name}
+                        <button
+                          type="button"
+                          className="ml-1 hover:text-destructive"
+                          onClick={() => setEditSeatForm(prev => ({ ...prev, assignedUserIds: prev.assignedUserIds.filter(id => id !== userId) }))}
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      </Badge>
+                    ) : null;
+                  })}
+                </div>
+              )}
             </div>
             
             {editingSeat && (
@@ -1367,23 +1462,47 @@ export default function AccountabilityChartPage() {
             </div>
             
             <div>
-              <Label htmlFor="new-assigned-user">Assigned User</Label>
-              <Select
-                value={editSeatForm.assignedUserId || "unassigned"}
-                onValueChange={(value) => setEditSeatForm(prev => ({ ...prev, assignedUserId: value === "unassigned" ? "" : value }))}
-              >
-                <SelectTrigger data-testid="select-new-assigned-user">
-                  <SelectValue placeholder="Select user" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="unassigned">Unassigned</SelectItem>
-                  {companyUsers?.map((user) => (
-                    <SelectItem key={user.id} value={user.id}>
-                      {user.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <Label>Assigned Users</Label>
+              <p className="text-xs text-muted-foreground mb-2">Select one or more users to assign to this seat</p>
+              <div className="max-h-32 overflow-y-auto border rounded-md p-2 space-y-1">
+                {companyUsers?.map((compUser) => (
+                  <label key={compUser.id} className="flex items-center gap-2 py-1 px-2 hover:bg-muted rounded cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={editSeatForm.assignedUserIds.includes(compUser.id)}
+                      onChange={(e) => {
+                        if (e.target.checked) {
+                          setEditSeatForm(prev => ({ ...prev, assignedUserIds: [...prev.assignedUserIds, compUser.id] }));
+                        } else {
+                          setEditSeatForm(prev => ({ ...prev, assignedUserIds: prev.assignedUserIds.filter(id => id !== compUser.id) }));
+                        }
+                      }}
+                      className="h-4 w-4 rounded border-gray-300"
+                      data-testid={`checkbox-new-user-${compUser.id}`}
+                    />
+                    <span className="text-sm">{compUser.name}</span>
+                  </label>
+                ))}
+              </div>
+              {editSeatForm.assignedUserIds.length > 0 && (
+                <div className="mt-2 flex flex-wrap gap-1">
+                  {editSeatForm.assignedUserIds.map(userId => {
+                    const selectedUser = companyUsers?.find(u => u.id === userId);
+                    return selectedUser ? (
+                      <Badge key={userId} variant="secondary" className="text-xs">
+                        {selectedUser.name}
+                        <button
+                          type="button"
+                          className="ml-1 hover:text-destructive"
+                          onClick={() => setEditSeatForm(prev => ({ ...prev, assignedUserIds: prev.assignedUserIds.filter(id => id !== userId) }))}
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      </Badge>
+                    ) : null;
+                  })}
+                </div>
+              )}
             </div>
           </div>
           

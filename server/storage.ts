@@ -2,7 +2,7 @@ import {
   companies, teams, teamMembers, userCompanies, goals, goalTeams, goalTemplates, goalPublicVisitors, goalPublicVisitorEvents, goalUpdates, todos, issues, users, dashboardPreferences, notifications, followers,
   goalComments, goalTodos, goalIssues, goalMilestones, goalFiles, issueFiles, issueRecordings, todoFiles, teamActivities, activityLikes, activityComments, userWorldClocks,
   todoActivities, todoComments, issueActivities, issueComments, timeEntries, scorecards, scorecardLineItems, scorecardLineItemAssignments, scorecardEntries, headlines,
-  orgChartSeats, orgChartRoles, aiKnowledgeItems, aiKnowledgeItemTeams, aiKnowledgeItemVersions, aiKnowledgeItemComments, aiKnowledgeFiles, aiKnowledgeItemViews, aiSettings, aiConversations, googleCalendarConnections,
+  orgChartSeats, orgChartRoles, orgChartSeatAssignments, aiKnowledgeItems, aiKnowledgeItemTeams, aiKnowledgeItemVersions, aiKnowledgeItemComments, aiKnowledgeFiles, aiKnowledgeItemViews, aiSettings, aiConversations, googleCalendarConnections,
   inboundEmailEvents, meetingTypes, meetings, meetingSessions, meetingAttendees, meetingAgendas, meetingAgendaSections, meetingAttendeeFeedback,
   visionMaps, visionAnnuals, visionAnnualGoalSlots, visionQuarterlies, visionQuarterlyGoalSlots, dailyPulseReports,
   processMaps, processStages, processMapTeams, walletPassRegistrations,
@@ -49,6 +49,7 @@ import {
   type TodoFile, type InsertTodoFile,
   type OrgChartSeat, type InsertOrgChartSeat,
   type OrgChartRole, type InsertOrgChartRole,
+  type OrgChartSeatAssignment, type InsertOrgChartSeatAssignment,
   type AIKnowledgeItem, type InsertAIKnowledgeItem,
   type AIKnowledgeItemTeam, type InsertAIKnowledgeItemTeam,
   type AIKnowledgeItemWithTeams,
@@ -492,7 +493,7 @@ export interface IStorage {
   deleteHeadline(id: string): Promise<void>;
 
   // Organizational Chart methods
-  getOrgChartSeatsByCompany(companyId: string): Promise<(OrgChartSeat & { assignedUser?: Pick<User, 'id' | 'name'>, roles: OrgChartRole[] })[]>;
+  getOrgChartSeatsByCompany(companyId: string): Promise<(OrgChartSeat & { assignedUser?: Pick<User, 'id' | 'name'>, assignedUsers: Array<Pick<User, 'id' | 'name'> & { isPrimary: boolean }>, roles: OrgChartRole[] })[]>;
   getOrgChartSeat(id: string): Promise<OrgChartSeat | undefined>;
   createOrgChartSeat(seat: InsertOrgChartSeat): Promise<OrgChartSeat>;
   updateOrgChartSeat(id: string, updates: Partial<OrgChartSeat>): Promise<OrgChartSeat>;
@@ -503,6 +504,10 @@ export interface IStorage {
   updateOrgChartRole(id: string, updates: Partial<OrgChartRole>): Promise<OrgChartRole>;
   deleteOrgChartRole(id: string): Promise<void>;
   getOrgChartRolesBySeat(seatId: string): Promise<OrgChartRole[]>;
+  getSeatAssignments(seatId: string): Promise<Array<OrgChartSeatAssignment & { user: Pick<User, 'id' | 'name'> }>>;
+  addSeatAssignment(seatId: string, userId: string, isPrimary?: boolean): Promise<OrgChartSeatAssignment>;
+  removeSeatAssignment(seatId: string, userId: string): Promise<void>;
+  setSeatAssignments(seatId: string, userIds: string[]): Promise<void>;
 
   // Accountability Chart Drafts methods
   getAccountabilityChartDrafts(companyId: string): Promise<any[]>;
@@ -6673,23 +6678,46 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Organizational Chart Seat methods
-  async getOrgChartSeatsByCompany(companyId: string): Promise<(OrgChartSeat & { assignedUser?: Pick<User, 'id' | 'name'>, roles: OrgChartRole[] })[]> {
-    // Get all seats for the company with their assigned users
+  async getOrgChartSeatsByCompany(companyId: string): Promise<(OrgChartSeat & { assignedUser?: Pick<User, 'id' | 'name'>, assignedUsers: Array<Pick<User, 'id' | 'name'> & { isPrimary: boolean }>, roles: OrgChartRole[] })[]> {
+    // Get all seats for the company
     const seatsResult = await db
+      .select()
+      .from(orgChartSeats)
+      .where(eq(orgChartSeats.companyId, companyId))
+      .orderBy(orgChartSeats.sortOrder, orgChartSeats.createdAt);
+
+    const seatIds = seatsResult.map(r => r.id);
+    
+    if (seatIds.length === 0) {
+      return [];
+    }
+
+    // Get all assignments for these seats (multiple users per seat)
+    const assignmentsResult = await db
       .select({
-        seat: orgChartSeats,
-        assignedUser: {
+        assignment: orgChartSeatAssignments,
+        user: {
           id: users.id,
           name: users.name
         }
       })
-      .from(orgChartSeats)
-      .leftJoin(users, eq(orgChartSeats.assignedUserId, users.id))
-      .where(eq(orgChartSeats.companyId, companyId))
-      .orderBy(orgChartSeats.sortOrder, orgChartSeats.createdAt);
+      .from(orgChartSeatAssignments)
+      .innerJoin(users, eq(orgChartSeatAssignments.userId, users.id))
+      .where(inArray(orgChartSeatAssignments.seatId, seatIds));
+
+    // Group assignments by seat ID
+    const assignmentsBySeatId = new Map<string, Array<Pick<User, 'id' | 'name'> & { isPrimary: boolean }>>();
+    assignmentsResult.forEach(r => {
+      const seatAssignments = assignmentsBySeatId.get(r.assignment.seatId) || [];
+      seatAssignments.push({
+        id: r.user.id,
+        name: r.user.name,
+        isPrimary: r.assignment.isPrimary ?? false
+      });
+      assignmentsBySeatId.set(r.assignment.seatId, seatAssignments);
+    });
 
     // Get all roles for these seats
-    const seatIds = seatsResult.map(r => r.seat.id);
     const rolesResult = await db
       .select()
       .from(orgChartRoles)
@@ -6705,11 +6733,16 @@ export class DatabaseStorage implements IStorage {
     });
 
     // Combine seats with their roles and assigned users
-    return seatsResult.map(r => ({
-      ...r.seat,
-      assignedUser: r.assignedUser?.id ? r.assignedUser : undefined,
-      roles: rolesBySeatId.get(r.seat.id) || []
-    }));
+    return seatsResult.map(seat => {
+      const seatAssignments = assignmentsBySeatId.get(seat.id) || [];
+      const primaryUser = seatAssignments.find(u => u.isPrimary) || seatAssignments[0];
+      return {
+        ...seat,
+        assignedUser: primaryUser ? { id: primaryUser.id, name: primaryUser.name } : undefined,
+        assignedUsers: seatAssignments,
+        roles: rolesBySeatId.get(seat.id) || []
+      };
+    });
   }
 
   async getOrgChartSeat(id: string): Promise<OrgChartSeat | undefined> {
@@ -6743,6 +6776,9 @@ export class DatabaseStorage implements IStorage {
   async deleteOrgChartSeat(id: string): Promise<void> {
     // First delete all roles associated with this seat
     await db.delete(orgChartRoles).where(eq(orgChartRoles.seatId, id));
+    
+    // Delete all seat assignments
+    await db.delete(orgChartSeatAssignments).where(eq(orgChartSeatAssignments.seatId, id));
     
     // Clear any process stages that reference this seat (set seatId to null)
     await db.update(processStages).set({ seatId: null }).where(eq(processStages.seatId, id));
@@ -6805,6 +6841,71 @@ export class DatabaseStorage implements IStorage {
       .from(orgChartRoles)
       .where(eq(orgChartRoles.seatId, seatId))
       .orderBy(orgChartRoles.sortOrder, orgChartRoles.createdAt);
+  }
+
+  // Organizational Chart Seat Assignment methods
+  async getSeatAssignments(seatId: string): Promise<Array<OrgChartSeatAssignment & { user: Pick<User, 'id' | 'name'> }>> {
+    const result = await db
+      .select({
+        assignment: orgChartSeatAssignments,
+        user: {
+          id: users.id,
+          name: users.name
+        }
+      })
+      .from(orgChartSeatAssignments)
+      .innerJoin(users, eq(orgChartSeatAssignments.userId, users.id))
+      .where(eq(orgChartSeatAssignments.seatId, seatId));
+    
+    return result.map(r => ({
+      ...r.assignment,
+      user: r.user
+    }));
+  }
+
+  async addSeatAssignment(seatId: string, userId: string, isPrimary: boolean = false): Promise<OrgChartSeatAssignment> {
+    // If setting as primary, unset other primaries first
+    if (isPrimary) {
+      await db
+        .update(orgChartSeatAssignments)
+        .set({ isPrimary: false })
+        .where(eq(orgChartSeatAssignments.seatId, seatId));
+    }
+    
+    const [assignment] = await db
+      .insert(orgChartSeatAssignments)
+      .values({ seatId, userId, isPrimary })
+      .onConflictDoUpdate({
+        target: [orgChartSeatAssignments.seatId, orgChartSeatAssignments.userId],
+        set: { isPrimary }
+      })
+      .returning();
+    
+    return assignment;
+  }
+
+  async removeSeatAssignment(seatId: string, userId: string): Promise<void> {
+    await db
+      .delete(orgChartSeatAssignments)
+      .where(and(
+        eq(orgChartSeatAssignments.seatId, seatId),
+        eq(orgChartSeatAssignments.userId, userId)
+      ));
+  }
+
+  async setSeatAssignments(seatId: string, userIds: string[]): Promise<void> {
+    // Delete existing assignments for this seat
+    await db.delete(orgChartSeatAssignments).where(eq(orgChartSeatAssignments.seatId, seatId));
+    
+    // Insert new assignments (first one is primary)
+    if (userIds.length > 0) {
+      const values = userIds.map((userId, index) => ({
+        seatId,
+        userId,
+        isPrimary: index === 0
+      }));
+      await db.insert(orgChartSeatAssignments).values(values);
+    }
   }
 
   // Accountability Chart Drafts methods
