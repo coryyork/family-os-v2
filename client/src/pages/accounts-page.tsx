@@ -36,6 +36,7 @@ type Account = {
   annualValue: number;
   pipelineAmount: number;
   website: string | null;
+  email: string | null;
   industry: string | null;
   description: string | null;
   tags: string[];
@@ -112,6 +113,7 @@ export default function AccountsPage() {
     revenue: 0,
     annualValue: 0,
     website: "",
+    email: "",
     industry: "",
     description: "",
   });
@@ -143,7 +145,7 @@ export default function AccountsPage() {
       queryClient.invalidateQueries({ queryKey: ['/api/accounts/owner-summary'] });
       queryClient.invalidateQueries({ queryKey: ['/api/accounts/capacity'] });
       setShowCreateDialog(false);
-      setNewAccount({ name: "", status: "active", tier: "smb", revenue: 0, annualValue: 0, website: "", industry: "", description: "" });
+      setNewAccount({ name: "", status: "active", tier: "smb", revenue: 0, annualValue: 0, website: "", email: "", industry: "", description: "" });
       toast({ title: "Account created successfully" });
     },
     onError: () => {
@@ -325,14 +327,26 @@ export default function AccountsPage() {
                     placeholder="e.g., Technology, Healthcare"
                   />
                 </div>
-                <div>
-                  <Label htmlFor="website">Website</Label>
-                  <Input 
-                    id="website" 
-                    value={newAccount.website} 
-                    onChange={(e) => setNewAccount({ ...newAccount, website: e.target.value })}
-                    placeholder="https://..."
-                  />
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <Label htmlFor="website">Website</Label>
+                    <Input 
+                      id="website" 
+                      value={newAccount.website} 
+                      onChange={(e) => setNewAccount({ ...newAccount, website: e.target.value })}
+                      placeholder="https://..."
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="email">Email</Label>
+                    <Input 
+                      id="email" 
+                      type="email"
+                      value={newAccount.email} 
+                      onChange={(e) => setNewAccount({ ...newAccount, email: e.target.value })}
+                      placeholder="contact@company.com"
+                    />
+                  </div>
                 </div>
                 <div>
                   <Label htmlFor="description">Description</Label>
@@ -614,12 +628,24 @@ export default function AccountsPage() {
                       </div>
                     </div>
 
-                    {selectedAccount.website && (
-                      <div>
-                        <h4 className="text-sm font-medium mb-1">Website</h4>
-                        <a href={selectedAccount.website} target="_blank" rel="noopener noreferrer" className="text-sm text-blue-600 hover:underline">
-                          {selectedAccount.website}
-                        </a>
+                    {(selectedAccount.website || selectedAccount.email) && (
+                      <div className="grid grid-cols-2 gap-4">
+                        {selectedAccount.website && (
+                          <div>
+                            <h4 className="text-sm font-medium mb-1">Website</h4>
+                            <a href={selectedAccount.website} target="_blank" rel="noopener noreferrer" className="text-sm text-blue-600 hover:underline">
+                              {selectedAccount.website}
+                            </a>
+                          </div>
+                        )}
+                        {selectedAccount.email && (
+                          <div>
+                            <h4 className="text-sm font-medium mb-1">Email</h4>
+                            <a href={`mailto:${selectedAccount.email}`} className="text-sm text-blue-600 hover:underline">
+                              {selectedAccount.email}
+                            </a>
+                          </div>
+                        )}
                       </div>
                     )}
 

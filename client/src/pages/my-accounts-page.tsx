@@ -33,6 +33,7 @@ type Account = {
   annualValue: number;
   pipelineAmount: number;
   website: string | null;
+  email: string | null;
   industry: string | null;
   description: string | null;
   tags: string[];
@@ -363,12 +364,24 @@ export default function MyAccountsPage() {
                       </div>
                     </div>
 
-                    {selectedAccount.website && (
-                      <div>
-                        <h4 className="text-sm font-medium mb-1">Website</h4>
-                        <a href={selectedAccount.website} target="_blank" rel="noopener noreferrer" className="text-sm text-blue-600 hover:underline">
-                          {selectedAccount.website}
-                        </a>
+                    {(selectedAccount.website || selectedAccount.email) && (
+                      <div className="grid grid-cols-2 gap-4">
+                        {selectedAccount.website && (
+                          <div>
+                            <h4 className="text-sm font-medium mb-1">Website</h4>
+                            <a href={selectedAccount.website} target="_blank" rel="noopener noreferrer" className="text-sm text-blue-600 hover:underline">
+                              {selectedAccount.website}
+                            </a>
+                          </div>
+                        )}
+                        {selectedAccount.email && (
+                          <div>
+                            <h4 className="text-sm font-medium mb-1">Email</h4>
+                            <a href={`mailto:${selectedAccount.email}`} className="text-sm text-blue-600 hover:underline">
+                              {selectedAccount.email}
+                            </a>
+                          </div>
+                        )}
                       </div>
                     )}
 

@@ -4030,6 +4030,7 @@ export const accounts = pgTable("accounts", {
   annualValue: real("annual_value").default(0),
   pipelineAmount: real("pipeline_amount").default(0),
   website: text("website"),
+  email: text("email"),
   industry: text("industry"),
   description: text("description"),
   tags: jsonb("tags").default([]),
