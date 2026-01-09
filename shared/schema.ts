@@ -4126,3 +4126,32 @@ export type AccountAssignment = typeof accountAssignments.$inferSelect;
 export type InsertAccountAssignment = z.infer<typeof insertAccountAssignmentSchema>;
 export type AccountNote = typeof accountNotes.$inferSelect;
 export type InsertAccountNote = z.infer<typeof insertAccountNoteSchema>;
+
+// ==================== ACCOUNT SETTINGS ====================
+
+// Custom account statuses - company-level configuration
+export const accountCustomStatuses = pgTable("account_custom_statuses", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  companyId: varchar("company_id").references(() => companies.id, { onDelete: "cascade" }).notNull(),
+  name: text("name").notNull(),
+  label: text("label").notNull(),
+  color: text("color").notNull().default("gray"),
+  sortOrder: integer("sort_order").default(0),
+  isDefault: boolean("is_default").default(false),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const accountCustomStatusesRelations = relations(accountCustomStatuses, ({ one }) => ({
+  company: one(companies, {
+    fields: [accountCustomStatuses.companyId],
+    references: [companies.id],
+  }),
+}));
+
+export const insertAccountCustomStatusSchema = createInsertSchema(accountCustomStatuses).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type AccountCustomStatus = typeof accountCustomStatuses.$inferSelect;
+export type InsertAccountCustomStatus = z.infer<typeof insertAccountCustomStatusSchema>;

@@ -71,6 +71,7 @@ import WarGamePage from "@/pages/war-game-page";
 import TeamTalkPage from "@/pages/team-talk-page";
 import AccountsPage from "@/pages/accounts-page";
 import MyAccountsPage from "@/pages/my-accounts-page";
+import AccountsSettingsPage from "@/pages/accounts-settings-page";
 
 function Router() {
   const { user } = useAuth();
@@ -127,6 +128,7 @@ function Router() {
         <ProtectedRoute path="/war-game" component={WarGamePage} />
         <ProtectedRoute path="/team-talk" component={TeamTalkPage} />
         <ProtectedRoute path="/accounts/my" component={MyAccountsPage} />
+        <ProtectedRoute path="/accounts/settings" component={AccountsSettingsPage} />
         <ProtectedRoute path="/accounts" component={AccountsPage} />
         <ProtectedRoute path="/profile/:userId" component={ProfilePage} />
         <Route path="/install" component={InstallPage} />

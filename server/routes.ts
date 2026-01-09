@@ -22073,5 +22073,106 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
     }
   });
   
+  // ==================== ACCOUNT CUSTOM STATUSES ====================
+  
+  // Get account custom statuses for company
+  app.get("/api/account-statuses", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      if (!user.companyId) {
+        return res.status(400).json({ error: "User must belong to a company" });
+      }
+      
+      // Initialize default statuses if none exist
+      const statuses = await storage.initializeDefaultAccountStatuses(user.companyId);
+      res.json(statuses);
+    } catch (error) {
+      console.error("Error fetching account statuses:", error);
+      next(error);
+    }
+  });
+  
+  // Create account custom status
+  app.post("/api/account-statuses", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      if (!user.companyId) {
+        return res.status(400).json({ error: "User must belong to a company" });
+      }
+      
+      const { name, label, color, sortOrder, isDefault } = req.body;
+      
+      if (!name || !label) {
+        return res.status(400).json({ error: "Name and label are required" });
+      }
+      
+      const status = await storage.createAccountCustomStatus({
+        companyId: user.companyId,
+        name: name.toLowerCase().replace(/\s+/g, '_'),
+        label,
+        color: color || "gray",
+        sortOrder: sortOrder ?? 0,
+        isDefault: isDefault ?? false,
+      });
+      
+      res.status(201).json(status);
+    } catch (error) {
+      console.error("Error creating account status:", error);
+      next(error);
+    }
+  });
+  
+  // Update account custom status
+  app.patch("/api/account-statuses/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const user = req.user as User;
+      const updates = req.body;
+      
+      const status = await storage.getAccountCustomStatus(id);
+      if (!status) {
+        return res.status(404).json({ error: "Status not found" });
+      }
+      
+      if (status.companyId !== user.companyId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      // If updating name, ensure it's lowercase with underscores
+      if (updates.name) {
+        updates.name = updates.name.toLowerCase().replace(/\s+/g, '_');
+      }
+      
+      const updatedStatus = await storage.updateAccountCustomStatus(id, updates);
+      res.json(updatedStatus);
+    } catch (error) {
+      console.error("Error updating account status:", error);
+      next(error);
+    }
+  });
+  
+  // Delete account custom status
+  app.delete("/api/account-statuses/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const user = req.user as User;
+      
+      const status = await storage.getAccountCustomStatus(id);
+      if (!status) {
+        return res.status(404).json({ error: "Status not found" });
+      }
+      
+      if (status.companyId !== user.companyId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      await storage.deleteAccountCustomStatus(id);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting account status:", error);
+      next(error);
+    }
+  });
+  
   return httpServer;
 }

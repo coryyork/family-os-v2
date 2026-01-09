@@ -1,5 +1,5 @@
 import { Button } from "@/components/ui/button";
-import { Plus, Download, Mic, RefreshCw, Pause, Play, Calendar, Home, Bot } from "lucide-react";
+import { Plus, Download, Mic, RefreshCw, Pause, Play, Calendar, Home, Bot, Settings } from "lucide-react";
 import { NotificationsCenter } from "@/components/notifications/notifications-center";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { usePWAInstall } from "@/hooks/use-pwa-install";
@@ -218,6 +218,11 @@ export default function Header({ teams = [], selectedTeamId, onTeamChange, user,
               ))}
             </SelectContent>
           </Select>
+          <Link href="/accounts/settings">
+            <Button variant="ghost" size="sm" className="h-7 px-2" title="Accounts Settings">
+              <Settings className="h-3.5 w-3.5" />
+            </Button>
+          </Link>
           {teamBarActions && (
             <div className="flex items-center gap-3 ml-auto">
               {teamBarActions}

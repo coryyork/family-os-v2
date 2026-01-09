@@ -98,7 +98,8 @@ import {
   type TeamTalkComment, type InsertTeamTalkComment, teamTalkComments,
   type Account, type InsertAccount, accounts,
   type AccountAssignment, type InsertAccountAssignment, accountAssignments,
-  type AccountNote, type InsertAccountNote, accountNotes
+  type AccountNote, type InsertAccountNote, accountNotes,
+  type AccountCustomStatus, type InsertAccountCustomStatus, accountCustomStatuses
 } from "@shared/schema";
 import { db, pool } from "./db";
 import { eq, and, or, desc, count, isNull, isNotNull, inArray, ne, sql, lt, gt, asc, gte, lte } from "drizzle-orm";
@@ -902,6 +903,14 @@ export interface IStorage {
   createAccountNote(data: InsertAccountNote): Promise<AccountNote>;
   updateAccountNote(id: string, updates: Partial<AccountNote>): Promise<AccountNote>;
   deleteAccountNote(id: string): Promise<void>;
+  
+  // Account Custom Status methods
+  getAccountCustomStatuses(companyId: string): Promise<AccountCustomStatus[]>;
+  getAccountCustomStatus(id: string): Promise<AccountCustomStatus | undefined>;
+  createAccountCustomStatus(data: InsertAccountCustomStatus): Promise<AccountCustomStatus>;
+  updateAccountCustomStatus(id: string, updates: Partial<AccountCustomStatus>): Promise<AccountCustomStatus>;
+  deleteAccountCustomStatus(id: string): Promise<void>;
+  initializeDefaultAccountStatuses(companyId: string): Promise<AccountCustomStatus[]>;
 }
 
 // Helper function to calculate period bounds for scorecard entries
@@ -13052,6 +13061,62 @@ export class DatabaseStorage implements IStorage {
 
   async deleteAccountNote(id: string): Promise<void> {
     await db.delete(accountNotes).where(eq(accountNotes.id, id));
+  }
+
+  // Account Custom Status methods
+  async getAccountCustomStatuses(companyId: string): Promise<AccountCustomStatus[]> {
+    return await db.select()
+      .from(accountCustomStatuses)
+      .where(eq(accountCustomStatuses.companyId, companyId))
+      .orderBy(asc(accountCustomStatuses.sortOrder));
+  }
+
+  async getAccountCustomStatus(id: string): Promise<AccountCustomStatus | undefined> {
+    const [status] = await db.select()
+      .from(accountCustomStatuses)
+      .where(eq(accountCustomStatuses.id, id));
+    return status;
+  }
+
+  async createAccountCustomStatus(data: InsertAccountCustomStatus): Promise<AccountCustomStatus> {
+    const [status] = await db.insert(accountCustomStatuses).values(data).returning();
+    return status;
+  }
+
+  async updateAccountCustomStatus(id: string, updates: Partial<AccountCustomStatus>): Promise<AccountCustomStatus> {
+    const [status] = await db.update(accountCustomStatuses)
+      .set(updates)
+      .where(eq(accountCustomStatuses.id, id))
+      .returning();
+    return status;
+  }
+
+  async deleteAccountCustomStatus(id: string): Promise<void> {
+    await db.delete(accountCustomStatuses).where(eq(accountCustomStatuses.id, id));
+  }
+
+  async initializeDefaultAccountStatuses(companyId: string): Promise<AccountCustomStatus[]> {
+    const existing = await this.getAccountCustomStatuses(companyId);
+    if (existing.length > 0) {
+      return existing;
+    }
+    
+    const defaultStatuses = [
+      { name: "active", label: "Active", color: "green", sortOrder: 0, isDefault: true },
+      { name: "prospect", label: "Prospect", color: "blue", sortOrder: 1, isDefault: false },
+      { name: "onboarding", label: "Onboarding", color: "yellow", sortOrder: 2, isDefault: false },
+      { name: "inactive", label: "Inactive", color: "gray", sortOrder: 3, isDefault: false },
+      { name: "churned", label: "Churned", color: "red", sortOrder: 4, isDefault: false },
+    ];
+    
+    const created: AccountCustomStatus[] = [];
+    for (const status of defaultStatuses) {
+      const [s] = await db.insert(accountCustomStatuses)
+        .values({ ...status, companyId })
+        .returning();
+      created.push(s);
+    }
+    return created;
   }
 }
 

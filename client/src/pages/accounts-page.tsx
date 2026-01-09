@@ -76,6 +76,28 @@ type CapacitySummary = {
   accountCount: number;
 };
 
+type AccountCustomStatus = {
+  id: string;
+  companyId: string;
+  name: string;
+  label: string;
+  color: string;
+  sortOrder: number;
+  isDefault: boolean;
+  createdAt: string;
+};
+
+const colorClasses: Record<string, string> = {
+  green: "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300",
+  gray: "bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-300",
+  red: "bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-300",
+  blue: "bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-300",
+  yellow: "bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-300",
+  purple: "bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-300",
+  orange: "bg-orange-100 text-orange-800 dark:bg-orange-900 dark:text-orange-300",
+  pink: "bg-pink-100 text-pink-800 dark:bg-pink-900 dark:text-pink-300",
+};
+
 const statusColors: Record<string, string> = {
   active: "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300",
   inactive: "bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-300",
@@ -169,6 +191,24 @@ export default function AccountsPage() {
     },
     enabled: !!selectedTeam?.id,
   });
+
+  // Get custom account statuses
+  const { data: customStatuses = [] } = useQuery<AccountCustomStatus[]>({
+    queryKey: ['/api/account-statuses'],
+  });
+
+  const getStatusLabel = (statusName: string) => {
+    const custom = customStatuses.find(s => s.name === statusName);
+    return custom?.label || statusName;
+  };
+
+  const getStatusColor = (statusName: string) => {
+    const custom = customStatuses.find(s => s.name === statusName);
+    if (custom) {
+      return colorClasses[custom.color] || colorClasses.gray;
+    }
+    return statusColors[statusName] || colorClasses.gray;
+  };
 
   const assignOwnerMutation = useMutation({
     mutationFn: async ({ accountId, userId }: { accountId: string; userId: string }) => {
@@ -362,11 +402,23 @@ export default function AccountsPage() {
                     <Select value={newAccount.status} onValueChange={(v: any) => setNewAccount({ ...newAccount, status: v })}>
                       <SelectTrigger><SelectValue /></SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="prospect">Prospect</SelectItem>
-                        <SelectItem value="onboarding">Onboarding</SelectItem>
-                        <SelectItem value="active">Active</SelectItem>
-                        <SelectItem value="inactive">Inactive</SelectItem>
-                        <SelectItem value="churned">Churned</SelectItem>
+                        {customStatuses.length > 0 ? (
+                          customStatuses.map((status) => (
+                            <SelectItem key={status.id} value={status.name}>
+                              <Badge className={colorClasses[status.color] || colorClasses.gray}>
+                                {status.label}
+                              </Badge>
+                            </SelectItem>
+                          ))
+                        ) : (
+                          <>
+                            <SelectItem value="prospect">Prospect</SelectItem>
+                            <SelectItem value="onboarding">Onboarding</SelectItem>
+                            <SelectItem value="active">Active</SelectItem>
+                            <SelectItem value="inactive">Inactive</SelectItem>
+                            <SelectItem value="churned">Churned</SelectItem>
+                          </>
+                        )}
                       </SelectContent>
                     </Select>
                   </div>
@@ -610,8 +662,8 @@ export default function AccountsPage() {
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2">
                         <h3 className="font-medium truncate">{account.name}</h3>
-                        <Badge variant="outline" className={statusColors[account.status]}>
-                          {account.status}
+                        <Badge variant="outline" className={getStatusColor(account.status)}>
+                          {getStatusLabel(account.status)}
                         </Badge>
                         <Badge variant="secondary">{tierLabels[account.tier]}</Badge>
                       </div>
@@ -685,8 +737,8 @@ export default function AccountsPage() {
                 <ScrollArea className="h-[calc(100vh-140px)] mt-6">
                   <div className="space-y-6 pr-4">
                     <div className="flex items-center gap-2">
-                      <Badge variant="outline" className={statusColors[selectedAccount.status]}>
-                        {selectedAccount.status}
+                      <Badge variant="outline" className={getStatusColor(selectedAccount.status)}>
+                        {getStatusLabel(selectedAccount.status)}
                       </Badge>
                       <Badge variant="secondary">{tierLabels[selectedAccount.tier]}</Badge>
                     </div>
