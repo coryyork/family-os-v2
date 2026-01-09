@@ -4002,3 +4002,121 @@ export const insertGoalUpdateSchema = createInsertSchema(goalUpdates).omit({
 
 export type GoalUpdate = typeof goalUpdates.$inferSelect;
 export type InsertGoalUpdate = z.infer<typeof insertGoalUpdateSchema>;
+
+// ==================== CRM ACCOUNTS ====================
+
+// Account status enum
+export const accountStatusEnum = pgEnum("account_status", ["active", "inactive", "churned", "prospect", "onboarding"]);
+
+// Account tier enum
+export const accountTierEnum = pgEnum("account_tier", ["enterprise", "mid_market", "smb", "startup", "free"]);
+
+// Account assignment role enum
+export const accountRoleEnum = pgEnum("account_role", ["owner", "collaborator", "observer"]);
+
+// Account note visibility enum
+export const accountNoteVisibilityEnum = pgEnum("account_note_visibility", ["private", "team", "company"]);
+
+// Accounts table - CRM accounts linked to company
+export const accounts = pgTable("accounts", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  companyId: varchar("company_id").references(() => companies.id, { onDelete: "cascade" }).notNull(),
+  name: text("name").notNull(),
+  status: accountStatusEnum("status").default("active"),
+  tier: accountTierEnum("tier").default("smb"),
+  healthScore: integer("health_score").default(100),
+  capacityWeight: integer("capacity_weight").default(1),
+  revenue: real("revenue").default(0),
+  annualValue: real("annual_value").default(0),
+  pipelineAmount: real("pipeline_amount").default(0),
+  website: text("website"),
+  industry: text("industry"),
+  description: text("description"),
+  tags: jsonb("tags").default([]),
+  nextReviewDate: timestamp("next_review_date"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Account assignments - links users to accounts with roles
+export const accountAssignments = pgTable("account_assignments", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  accountId: varchar("account_id").references(() => accounts.id, { onDelete: "cascade" }).notNull(),
+  userId: varchar("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+  role: accountRoleEnum("role").default("collaborator").notNull(),
+  capacityContribution: integer("capacity_contribution").default(1),
+  isPrimary: boolean("is_primary").default(false),
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => ({
+  uniqueAccountUser: unique().on(table.accountId, table.userId),
+}));
+
+// Account notes - CRM-style activity notes
+export const accountNotes = pgTable("account_notes", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  accountId: varchar("account_id").references(() => accounts.id, { onDelete: "cascade" }).notNull(),
+  authorId: varchar("author_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+  content: text("content").notNull(),
+  visibility: accountNoteVisibilityEnum("visibility").default("team"),
+  isPinned: boolean("is_pinned").default(false),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Account relations
+export const accountsRelations = relations(accounts, ({ one, many }) => ({
+  company: one(companies, {
+    fields: [accounts.companyId],
+    references: [companies.id],
+  }),
+  assignments: many(accountAssignments),
+  notes: many(accountNotes),
+}));
+
+export const accountAssignmentsRelations = relations(accountAssignments, ({ one }) => ({
+  account: one(accounts, {
+    fields: [accountAssignments.accountId],
+    references: [accounts.id],
+  }),
+  user: one(users, {
+    fields: [accountAssignments.userId],
+    references: [users.id],
+  }),
+}));
+
+export const accountNotesRelations = relations(accountNotes, ({ one }) => ({
+  account: one(accounts, {
+    fields: [accountNotes.accountId],
+    references: [accounts.id],
+  }),
+  author: one(users, {
+    fields: [accountNotes.authorId],
+    references: [users.id],
+  }),
+}));
+
+// Account Insert Schemas
+export const insertAccountSchema = createInsertSchema(accounts).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const insertAccountAssignmentSchema = createInsertSchema(accountAssignments).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertAccountNoteSchema = createInsertSchema(accountNotes).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+// Account Types
+export type Account = typeof accounts.$inferSelect;
+export type InsertAccount = z.infer<typeof insertAccountSchema>;
+export type AccountAssignment = typeof accountAssignments.$inferSelect;
+export type InsertAccountAssignment = z.infer<typeof insertAccountAssignmentSchema>;
+export type AccountNote = typeof accountNotes.$inferSelect;
+export type InsertAccountNote = z.infer<typeof insertAccountNoteSchema>;

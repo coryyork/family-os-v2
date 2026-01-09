@@ -95,7 +95,10 @@ import {
   type DraftOrgChartRole, type InsertDraftOrgChartRole, draftOrgChartRoles,
   type DraftUserShare, type InsertDraftUserShare, draftUserShares,
   type TeamTalkRecording, type InsertTeamTalkRecording, teamTalkRecordings,
-  type TeamTalkComment, type InsertTeamTalkComment, teamTalkComments
+  type TeamTalkComment, type InsertTeamTalkComment, teamTalkComments,
+  type Account, type InsertAccount, accounts,
+  type AccountAssignment, type InsertAccountAssignment, accountAssignments,
+  type AccountNote, type InsertAccountNote, accountNotes
 } from "@shared/schema";
 import { db, pool } from "./db";
 import { eq, and, or, desc, count, isNull, isNotNull, inArray, ne, sql, lt, gt, asc, gte, lte } from "drizzle-orm";
@@ -876,6 +879,28 @@ export interface IStorage {
   getTeamTalkComment(id: string): Promise<TeamTalkComment | undefined>;
   createTeamTalkComment(data: InsertTeamTalkComment): Promise<TeamTalkComment>;
   deleteTeamTalkComment(id: string): Promise<void>;
+  
+  // CRM Account methods
+  getAccounts(companyId: string): Promise<(Account & { owners: Pick<User, 'id' | 'name' | 'profilePhotoPath'>[] })[]>;
+  getAccountsByOwner(userId: string, companyId: string): Promise<(Account & { owners: Pick<User, 'id' | 'name' | 'profilePhotoPath'>[] })[]>;
+  getAccount(id: string): Promise<(Account & { assignments: (AccountAssignment & { user: Pick<User, 'id' | 'name' | 'profilePhotoPath'> })[] }) | undefined>;
+  createAccount(data: InsertAccount): Promise<Account>;
+  updateAccount(id: string, updates: Partial<Account>): Promise<Account>;
+  deleteAccount(id: string): Promise<void>;
+  getAccountOwnerSummary(companyId: string): Promise<{ userId: string; userName: string; profilePhotoPath: string | null; accountCount: number; totalRevenue: number; totalAnnualValue: number }[]>;
+  getAccountCapacitySummary(companyId: string): Promise<{ userId: string; userName: string; profilePhotoPath: string | null; totalCapacity: number; accountCount: number }[]>;
+  
+  // Account Assignment methods
+  getAccountAssignments(accountId: string): Promise<(AccountAssignment & { user: Pick<User, 'id' | 'name' | 'profilePhotoPath'> })[]>;
+  createAccountAssignment(data: InsertAccountAssignment): Promise<AccountAssignment>;
+  updateAccountAssignment(id: string, updates: Partial<AccountAssignment>): Promise<AccountAssignment>;
+  deleteAccountAssignment(id: string): Promise<void>;
+  
+  // Account Note methods
+  getAccountNotes(accountId: string): Promise<(AccountNote & { author: Pick<User, 'id' | 'name' | 'profilePhotoPath'> })[]>;
+  createAccountNote(data: InsertAccountNote): Promise<AccountNote>;
+  updateAccountNote(id: string, updates: Partial<AccountNote>): Promise<AccountNote>;
+  deleteAccountNote(id: string): Promise<void>;
 }
 
 // Helper function to calculate period bounds for scorecard entries
@@ -12758,6 +12783,248 @@ export class DatabaseStorage implements IStorage {
   
   async deleteTeamTalkComment(id: string): Promise<void> {
     await db.delete(teamTalkComments).where(eq(teamTalkComments.id, id));
+  }
+
+  // CRM Account methods
+  async getAccounts(companyId: string): Promise<(Account & { owners: Pick<User, 'id' | 'name' | 'profilePhotoPath'>[] })[]> {
+    const accountsData = await db.select().from(accounts)
+      .where(eq(accounts.companyId, companyId))
+      .orderBy(desc(accounts.createdAt));
+    
+    const accountsWithOwners = await Promise.all(accountsData.map(async (account) => {
+      const assignments = await db.select({
+        user: {
+          id: users.id,
+          name: users.name,
+          profilePhotoPath: users.profilePhotoPath,
+        }
+      })
+      .from(accountAssignments)
+      .innerJoin(users, eq(accountAssignments.userId, users.id))
+      .where(and(
+        eq(accountAssignments.accountId, account.id),
+        eq(accountAssignments.role, 'owner')
+      ));
+      
+      return {
+        ...account,
+        owners: assignments.map(a => a.user)
+      };
+    }));
+    
+    return accountsWithOwners;
+  }
+
+  async getAccountsByOwner(userId: string, companyId: string): Promise<(Account & { owners: Pick<User, 'id' | 'name' | 'profilePhotoPath'>[] })[]> {
+    const userAccountIds = await db.select({ accountId: accountAssignments.accountId })
+      .from(accountAssignments)
+      .where(and(
+        eq(accountAssignments.userId, userId),
+        eq(accountAssignments.role, 'owner')
+      ));
+    
+    if (userAccountIds.length === 0) return [];
+    
+    const accountIds = userAccountIds.map(a => a.accountId);
+    const accountsData = await db.select().from(accounts)
+      .where(and(
+        eq(accounts.companyId, companyId),
+        inArray(accounts.id, accountIds)
+      ))
+      .orderBy(desc(accounts.createdAt));
+    
+    const accountsWithOwners = await Promise.all(accountsData.map(async (account) => {
+      const assignments = await db.select({
+        user: {
+          id: users.id,
+          name: users.name,
+          profilePhotoPath: users.profilePhotoPath,
+        }
+      })
+      .from(accountAssignments)
+      .innerJoin(users, eq(accountAssignments.userId, users.id))
+      .where(and(
+        eq(accountAssignments.accountId, account.id),
+        eq(accountAssignments.role, 'owner')
+      ));
+      
+      return {
+        ...account,
+        owners: assignments.map(a => a.user)
+      };
+    }));
+    
+    return accountsWithOwners;
+  }
+
+  async getAccount(id: string): Promise<(Account & { assignments: (AccountAssignment & { user: Pick<User, 'id' | 'name' | 'profilePhotoPath'> })[] }) | undefined> {
+    const [account] = await db.select().from(accounts).where(eq(accounts.id, id));
+    if (!account) return undefined;
+    
+    const assignmentsData = await db.select({
+      assignment: accountAssignments,
+      user: {
+        id: users.id,
+        name: users.name,
+        profilePhotoPath: users.profilePhotoPath,
+      }
+    })
+    .from(accountAssignments)
+    .innerJoin(users, eq(accountAssignments.userId, users.id))
+    .where(eq(accountAssignments.accountId, id));
+    
+    return {
+      ...account,
+      assignments: assignmentsData.map(a => ({
+        ...a.assignment,
+        user: a.user
+      }))
+    };
+  }
+
+  async createAccount(data: InsertAccount): Promise<Account> {
+    const [account] = await db.insert(accounts).values(data).returning();
+    return account;
+  }
+
+  async updateAccount(id: string, updates: Partial<Account>): Promise<Account> {
+    const [account] = await db.update(accounts)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(accounts.id, id))
+      .returning();
+    return account;
+  }
+
+  async deleteAccount(id: string): Promise<void> {
+    await db.delete(accounts).where(eq(accounts.id, id));
+  }
+
+  async getAccountOwnerSummary(companyId: string): Promise<{ userId: string; userName: string; profilePhotoPath: string | null; accountCount: number; totalRevenue: number; totalAnnualValue: number }[]> {
+    const results = await db.select({
+      userId: users.id,
+      userName: users.name,
+      profilePhotoPath: users.profilePhotoPath,
+      accountCount: count(accounts.id),
+      totalRevenue: sql<number>`COALESCE(SUM(${accounts.revenue}), 0)`,
+      totalAnnualValue: sql<number>`COALESCE(SUM(${accounts.annualValue}), 0)`,
+    })
+    .from(accountAssignments)
+    .innerJoin(users, eq(accountAssignments.userId, users.id))
+    .innerJoin(accounts, eq(accountAssignments.accountId, accounts.id))
+    .where(and(
+      eq(accounts.companyId, companyId),
+      eq(accountAssignments.role, 'owner')
+    ))
+    .groupBy(users.id, users.name, users.profilePhotoPath)
+    .orderBy(desc(sql`COUNT(${accounts.id})`));
+    
+    return results.map(r => ({
+      userId: r.userId,
+      userName: r.userName,
+      profilePhotoPath: r.profilePhotoPath,
+      accountCount: Number(r.accountCount),
+      totalRevenue: Number(r.totalRevenue),
+      totalAnnualValue: Number(r.totalAnnualValue),
+    }));
+  }
+
+  async getAccountCapacitySummary(companyId: string): Promise<{ userId: string; userName: string; profilePhotoPath: string | null; totalCapacity: number; accountCount: number }[]> {
+    const results = await db.select({
+      userId: users.id,
+      userName: users.name,
+      profilePhotoPath: users.profilePhotoPath,
+      totalCapacity: sql<number>`COALESCE(SUM(${accountAssignments.capacityContribution}), 0)`,
+      accountCount: count(accounts.id),
+    })
+    .from(accountAssignments)
+    .innerJoin(users, eq(accountAssignments.userId, users.id))
+    .innerJoin(accounts, eq(accountAssignments.accountId, accounts.id))
+    .where(eq(accounts.companyId, companyId))
+    .groupBy(users.id, users.name, users.profilePhotoPath)
+    .orderBy(desc(sql`SUM(${accountAssignments.capacityContribution})`));
+    
+    return results.map(r => ({
+      userId: r.userId,
+      userName: r.userName,
+      profilePhotoPath: r.profilePhotoPath,
+      totalCapacity: Number(r.totalCapacity),
+      accountCount: Number(r.accountCount),
+    }));
+  }
+
+  // Account Assignment methods
+  async getAccountAssignments(accountId: string): Promise<(AccountAssignment & { user: Pick<User, 'id' | 'name' | 'profilePhotoPath'> })[]> {
+    const results = await db.select({
+      assignment: accountAssignments,
+      user: {
+        id: users.id,
+        name: users.name,
+        profilePhotoPath: users.profilePhotoPath,
+      }
+    })
+    .from(accountAssignments)
+    .innerJoin(users, eq(accountAssignments.userId, users.id))
+    .where(eq(accountAssignments.accountId, accountId));
+    
+    return results.map(r => ({
+      ...r.assignment,
+      user: r.user
+    }));
+  }
+
+  async createAccountAssignment(data: InsertAccountAssignment): Promise<AccountAssignment> {
+    const [assignment] = await db.insert(accountAssignments).values(data).returning();
+    return assignment;
+  }
+
+  async updateAccountAssignment(id: string, updates: Partial<AccountAssignment>): Promise<AccountAssignment> {
+    const [assignment] = await db.update(accountAssignments)
+      .set(updates)
+      .where(eq(accountAssignments.id, id))
+      .returning();
+    return assignment;
+  }
+
+  async deleteAccountAssignment(id: string): Promise<void> {
+    await db.delete(accountAssignments).where(eq(accountAssignments.id, id));
+  }
+
+  // Account Note methods
+  async getAccountNotes(accountId: string): Promise<(AccountNote & { author: Pick<User, 'id' | 'name' | 'profilePhotoPath'> })[]> {
+    const results = await db.select({
+      note: accountNotes,
+      author: {
+        id: users.id,
+        name: users.name,
+        profilePhotoPath: users.profilePhotoPath,
+      }
+    })
+    .from(accountNotes)
+    .innerJoin(users, eq(accountNotes.authorId, users.id))
+    .where(eq(accountNotes.accountId, accountId))
+    .orderBy(desc(accountNotes.createdAt));
+    
+    return results.map(r => ({
+      ...r.note,
+      author: r.author
+    }));
+  }
+
+  async createAccountNote(data: InsertAccountNote): Promise<AccountNote> {
+    const [note] = await db.insert(accountNotes).values(data).returning();
+    return note;
+  }
+
+  async updateAccountNote(id: string, updates: Partial<AccountNote>): Promise<AccountNote> {
+    const [note] = await db.update(accountNotes)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(accountNotes.id, id))
+      .returning();
+    return note;
+  }
+
+  async deleteAccountNote(id: string): Promise<void> {
+    await db.delete(accountNotes).where(eq(accountNotes.id, id));
   }
 }
 

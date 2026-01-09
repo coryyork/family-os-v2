@@ -69,6 +69,8 @@ import WeeklyPlanningPage from "@/pages/weekly-planning-page";
 import PreloadedYearPage from "@/pages/preloaded-year-page";
 import WarGamePage from "@/pages/war-game-page";
 import TeamTalkPage from "@/pages/team-talk-page";
+import AccountsPage from "@/pages/accounts-page";
+import MyAccountsPage from "@/pages/my-accounts-page";
 
 function Router() {
   const { user } = useAuth();
@@ -124,6 +126,8 @@ function Router() {
         <ProtectedRoute path="/trophy-case" component={TrophyCasePage} />
         <ProtectedRoute path="/war-game" component={WarGamePage} />
         <ProtectedRoute path="/team-talk" component={TeamTalkPage} />
+        <ProtectedRoute path="/accounts/my" component={MyAccountsPage} />
+        <ProtectedRoute path="/accounts" component={AccountsPage} />
         <ProtectedRoute path="/profile/:userId" component={ProfilePage} />
         <Route path="/install" component={InstallPage} />
         <Route path="/team-invite/:teamId" component={TeamInvitePage} />

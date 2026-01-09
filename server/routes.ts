@@ -8,7 +8,7 @@ import { setupAuth } from "./auth";
 import { storage } from "./storage";
 import { db } from "./db";
 import { eq, and, inArray, ne, desc, sql, or, isNull } from "drizzle-orm";
-import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, delegateIssueSchema, sendBackIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema, updateOrgChartSeatSchema, updateOrgChartRoleSchema, insertAIKnowledgeItemSchema, insertAIKnowledgeFileSchema, insertAISettingsSchema, insertAIConversationSchema, insertMeetingTypeSchema, insertMeetingSchema, insertMeetingSessionSchema, insertMeetingAttendeeSchema, insertVisionMapSchema, visionMaps, visionAnnuals, visionQuarterlies, visionAnnualGoalSlots, visionQuarterlyGoalSlots, insertProcessMapSchema, insertProcessStageSchema, insertRoomSchema, insertRecordingSchema, User, issues, teams, meetings, meetingAttendees, meetingSessions, todos, todoComments, todoActivities, goals, goalTeams, goalMilestones, dailyPulseReports, scorecardEntries, scorecardLineItems, timeEntries, processMaps, processStages, teamMembers, aiKnowledgeItems, dashboardPreferences, aiSettings, users, companies, rooms, recordings, todoIceIdeas, peopleAnalyzerEntries, peopleAnalyzerRatings, userCompanies, quizQuestions, peopleAnalyzerReports, quarterlyDiscussions, quarterlyDiscussionFeedback, warGamePlayerCountries, warGameOrders, warGameResourceAwards, warGameTerritoryOwnership, insertTeamTalkCommentSchema } from "@shared/schema";
+import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, delegateIssueSchema, sendBackIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema, updateOrgChartSeatSchema, updateOrgChartRoleSchema, insertAIKnowledgeItemSchema, insertAIKnowledgeFileSchema, insertAISettingsSchema, insertAIConversationSchema, insertMeetingTypeSchema, insertMeetingSchema, insertMeetingSessionSchema, insertMeetingAttendeeSchema, insertVisionMapSchema, visionMaps, visionAnnuals, visionQuarterlies, visionAnnualGoalSlots, visionQuarterlyGoalSlots, insertProcessMapSchema, insertProcessStageSchema, insertRoomSchema, insertRecordingSchema, User, issues, teams, meetings, meetingAttendees, meetingSessions, todos, todoComments, todoActivities, goals, goalTeams, goalMilestones, dailyPulseReports, scorecardEntries, scorecardLineItems, timeEntries, processMaps, processStages, teamMembers, aiKnowledgeItems, dashboardPreferences, aiSettings, users, companies, rooms, recordings, todoIceIdeas, peopleAnalyzerEntries, peopleAnalyzerRatings, userCompanies, quizQuestions, peopleAnalyzerReports, quarterlyDiscussions, quarterlyDiscussionFeedback, warGamePlayerCountries, warGameOrders, warGameResourceAwards, warGameTerritoryOwnership, insertTeamTalkCommentSchema, accounts, accountAssignments, accountNotes } from "@shared/schema";
 import { createDailyRoom, deleteDailyRoom, getDailyRoom, testDailyApiKey, DailyAPIError, startRecording, stopRecording, getRecording, getRecordingAccessLink, updateDailyRoom, getTranscriptsForRoom, getTranscriptAccessLink, getBatchProcessorAccessLink, listRecordingsForRoom, createMeetingToken } from "./daily";
 import { z } from "zod";
 import { scrypt, randomBytes, timingSafeEqual, createHmac } from "crypto";
@@ -21491,6 +21491,430 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
       res.json({ uploadURL });
     } catch (error) {
       console.error("Error getting comment upload URL:", error);
+      next(error);
+    }
+  });
+  
+  // ==================== CRM ACCOUNTS ====================
+  
+  // Get all accounts for company
+  app.get("/api/accounts", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const accountsList = await storage.getAccounts(user.companyId);
+      res.json(accountsList);
+    } catch (error) {
+      console.error("Error getting accounts:", error);
+      next(error);
+    }
+  });
+  
+  // Get accounts by owner (my accounts)
+  app.get("/api/accounts/my", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const myAccounts = await storage.getAccountsByOwner(user.id, user.companyId);
+      res.json(myAccounts);
+    } catch (error) {
+      console.error("Error getting my accounts:", error);
+      next(error);
+    }
+  });
+  
+  // Get owner summary (for capacity/totals view)
+  app.get("/api/accounts/owner-summary", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const summary = await storage.getAccountOwnerSummary(user.companyId);
+      res.json(summary);
+    } catch (error) {
+      console.error("Error getting account owner summary:", error);
+      next(error);
+    }
+  });
+  
+  // Get capacity summary
+  app.get("/api/accounts/capacity", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const capacity = await storage.getAccountCapacitySummary(user.companyId);
+      res.json(capacity);
+    } catch (error) {
+      console.error("Error getting account capacity summary:", error);
+      next(error);
+    }
+  });
+  
+  // Get single account
+  app.get("/api/accounts/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const user = req.user as User;
+      
+      const account = await storage.getAccount(id);
+      if (!account) {
+        return res.status(404).json({ error: "Account not found" });
+      }
+      
+      // Verify company access
+      if (account.companyId !== user.companyId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      res.json(account);
+    } catch (error) {
+      console.error("Error getting account:", error);
+      next(error);
+    }
+  });
+  
+  // Create account
+  app.post("/api/accounts", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const { name, status, tier, healthScore, capacityWeight, revenue, annualValue, pipelineAmount, website, industry, description, tags, assignOwner } = req.body;
+      
+      if (!name?.trim()) {
+        return res.status(400).json({ error: "Account name is required" });
+      }
+      
+      const account = await storage.createAccount({
+        companyId: user.companyId,
+        name: name.trim(),
+        status: status || 'active',
+        tier: tier || 'smb',
+        healthScore: healthScore ?? 100,
+        capacityWeight: capacityWeight ?? 1,
+        revenue: revenue ?? 0,
+        annualValue: annualValue ?? 0,
+        pipelineAmount: pipelineAmount ?? 0,
+        website: website?.trim() || null,
+        industry: industry?.trim() || null,
+        description: description?.trim() || null,
+        tags: tags || [],
+      });
+      
+      // If assignOwner is true, automatically assign the creator as owner
+      if (assignOwner !== false) {
+        await storage.createAccountAssignment({
+          accountId: account.id,
+          userId: user.id,
+          role: 'owner',
+          isPrimary: true,
+          capacityContribution: capacityWeight ?? 1,
+        });
+      }
+      
+      res.status(201).json(account);
+    } catch (error) {
+      console.error("Error creating account:", error);
+      next(error);
+    }
+  });
+  
+  // Update account
+  app.patch("/api/accounts/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const user = req.user as User;
+      const updates = req.body;
+      
+      const account = await storage.getAccount(id);
+      if (!account) {
+        return res.status(404).json({ error: "Account not found" });
+      }
+      
+      if (account.companyId !== user.companyId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      const updatedAccount = await storage.updateAccount(id, updates);
+      res.json(updatedAccount);
+    } catch (error) {
+      console.error("Error updating account:", error);
+      next(error);
+    }
+  });
+  
+  // Delete account
+  app.delete("/api/accounts/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const user = req.user as User;
+      
+      const account = await storage.getAccount(id);
+      if (!account) {
+        return res.status(404).json({ error: "Account not found" });
+      }
+      
+      if (account.companyId !== user.companyId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      await storage.deleteAccount(id);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting account:", error);
+      next(error);
+    }
+  });
+  
+  // ==================== ACCOUNT ASSIGNMENTS ====================
+  
+  // Get account assignments
+  app.get("/api/accounts/:id/assignments", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const user = req.user as User;
+      
+      const account = await storage.getAccount(id);
+      if (!account) {
+        return res.status(404).json({ error: "Account not found" });
+      }
+      
+      if (account.companyId !== user.companyId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      const assignments = await storage.getAccountAssignments(id);
+      res.json(assignments);
+    } catch (error) {
+      console.error("Error getting account assignments:", error);
+      next(error);
+    }
+  });
+  
+  // Add account assignment
+  app.post("/api/accounts/:id/assignments", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const user = req.user as User;
+      const { userId, role, isPrimary, capacityContribution } = req.body;
+      
+      const account = await storage.getAccount(id);
+      if (!account) {
+        return res.status(404).json({ error: "Account not found" });
+      }
+      
+      if (account.companyId !== user.companyId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      // Verify assigned user belongs to same company
+      const assignedUser = await storage.getUser(userId);
+      if (!assignedUser || assignedUser.companyId !== user.companyId) {
+        return res.status(400).json({ error: "Invalid user" });
+      }
+      
+      const assignment = await storage.createAccountAssignment({
+        accountId: id,
+        userId,
+        role: role || 'collaborator',
+        isPrimary: isPrimary || false,
+        capacityContribution: capacityContribution ?? 1,
+      });
+      
+      res.status(201).json(assignment);
+    } catch (error) {
+      console.error("Error creating account assignment:", error);
+      next(error);
+    }
+  });
+  
+  // Update account assignment
+  app.patch("/api/account-assignments/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const user = req.user as User;
+      const updates = req.body;
+      
+      // Get the assignment to verify company access
+      const assignments = await db.select({
+        assignment: accountAssignments,
+        account: accounts
+      })
+      .from(accountAssignments)
+      .innerJoin(accounts, eq(accountAssignments.accountId, accounts.id))
+      .where(eq(accountAssignments.id, id));
+      
+      if (assignments.length === 0) {
+        return res.status(404).json({ error: "Assignment not found" });
+      }
+      
+      if (assignments[0].account.companyId !== user.companyId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      const assignment = await storage.updateAccountAssignment(id, updates);
+      res.json(assignment);
+    } catch (error) {
+      console.error("Error updating account assignment:", error);
+      next(error);
+    }
+  });
+  
+  // Delete account assignment
+  app.delete("/api/account-assignments/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const user = req.user as User;
+      
+      // Get the assignment to verify company access
+      const assignments = await db.select({
+        assignment: accountAssignments,
+        account: accounts
+      })
+      .from(accountAssignments)
+      .innerJoin(accounts, eq(accountAssignments.accountId, accounts.id))
+      .where(eq(accountAssignments.id, id));
+      
+      if (assignments.length === 0) {
+        return res.status(404).json({ error: "Assignment not found" });
+      }
+      
+      if (assignments[0].account.companyId !== user.companyId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      await storage.deleteAccountAssignment(id);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting account assignment:", error);
+      next(error);
+    }
+  });
+  
+  // ==================== ACCOUNT NOTES ====================
+  
+  // Get account notes
+  app.get("/api/accounts/:id/notes", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const user = req.user as User;
+      
+      const account = await storage.getAccount(id);
+      if (!account) {
+        return res.status(404).json({ error: "Account not found" });
+      }
+      
+      if (account.companyId !== user.companyId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      const notes = await storage.getAccountNotes(id);
+      res.json(notes);
+    } catch (error) {
+      console.error("Error getting account notes:", error);
+      next(error);
+    }
+  });
+  
+  // Create account note
+  app.post("/api/accounts/:id/notes", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const user = req.user as User;
+      const { content, visibility, isPinned } = req.body;
+      
+      const account = await storage.getAccount(id);
+      if (!account) {
+        return res.status(404).json({ error: "Account not found" });
+      }
+      
+      if (account.companyId !== user.companyId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      if (!content?.trim()) {
+        return res.status(400).json({ error: "Note content is required" });
+      }
+      
+      const note = await storage.createAccountNote({
+        accountId: id,
+        authorId: user.id,
+        content: content.trim(),
+        visibility: visibility || 'team',
+        isPinned: isPinned || false,
+      });
+      
+      res.status(201).json(note);
+    } catch (error) {
+      console.error("Error creating account note:", error);
+      next(error);
+    }
+  });
+  
+  // Update account note
+  app.patch("/api/account-notes/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const user = req.user as User;
+      const updates = req.body;
+      
+      // Get the note to verify ownership and company access
+      const notes = await db.select({
+        note: accountNotes,
+        account: accounts
+      })
+      .from(accountNotes)
+      .innerJoin(accounts, eq(accountNotes.accountId, accounts.id))
+      .where(eq(accountNotes.id, id));
+      
+      if (notes.length === 0) {
+        return res.status(404).json({ error: "Note not found" });
+      }
+      
+      // Must be in same company
+      if (notes[0].account.companyId !== user.companyId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      // Only note author can edit their own note
+      if (notes[0].note.authorId !== user.id && user.role !== "company_admin") {
+        return res.status(403).json({ error: "You can only edit your own notes" });
+      }
+      
+      const note = await storage.updateAccountNote(id, updates);
+      res.json(note);
+    } catch (error) {
+      console.error("Error updating account note:", error);
+      next(error);
+    }
+  });
+  
+  // Delete account note
+  app.delete("/api/account-notes/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const user = req.user as User;
+      
+      // Get the note to verify ownership and company access
+      const notes = await db.select({
+        note: accountNotes,
+        account: accounts
+      })
+      .from(accountNotes)
+      .innerJoin(accounts, eq(accountNotes.accountId, accounts.id))
+      .where(eq(accountNotes.id, id));
+      
+      if (notes.length === 0) {
+        return res.status(404).json({ error: "Note not found" });
+      }
+      
+      // Must be in same company
+      if (notes[0].account.companyId !== user.companyId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      // Only note author or company admin can delete
+      if (notes[0].note.authorId !== user.id && user.role !== "company_admin") {
+        return res.status(403).json({ error: "You can only delete your own notes" });
+      }
+      
+      await storage.deleteAccountNote(id);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting account note:", error);
       next(error);
     }
   });
