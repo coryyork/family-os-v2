@@ -12,7 +12,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
-import { Plus, Target, Calendar, ChevronDown, Check, Loader2, GripVertical } from "lucide-react";
+import { Plus, Target, Calendar, ChevronDown, ChevronUp, Check, Loader2, GripVertical, ExternalLink, FileText } from "lucide-react";
+import { Link } from "wouter";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { InsertVisionMap, VisionMap } from "@shared/schema";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -267,11 +268,12 @@ export default function VisionMapPage() {
   const currentYear = new Date().getFullYear();
   const yearOptions = Array.from({ length: 10 }, (_, i) => currentYear - 2 + i);
   
+  type GoalData = { id: string; title: string; dueDate: string; status: string; description?: string | null };
   type QuarterlyGoalsData = {
-    Q1: Array<{ id: string; title: string; dueDate: string; status: string }>;
-    Q2: Array<{ id: string; title: string; dueDate: string; status: string }>;
-    Q3: Array<{ id: string; title: string; dueDate: string; status: string }>;
-    Q4: Array<{ id: string; title: string; dueDate: string; status: string }>;
+    Q1: Array<GoalData>;
+    Q2: Array<GoalData>;
+    Q3: Array<GoalData>;
+    Q4: Array<GoalData>;
   };
   
   const { data: quarterlyGoalsY1 = {} as QuarterlyGoalsData } = useQuery<QuarterlyGoalsData>({
@@ -293,7 +295,10 @@ export default function VisionMapPage() {
   };
 
   // State for tracking the currently dragged goal
-  const [activeGoal, setActiveGoal] = useState<{ id: string; title: string; dueDate: string; status: string } | null>(null);
+  const [activeGoal, setActiveGoal] = useState<GoalData | null>(null);
+  
+  // State for expanded goal details
+  const [expandedGoalId, setExpandedGoalId] = useState<string | null>(null);
 
   // Helper function to get the last day of a quarter
   const getQuarterEndDate = (year: number, quarter: string): Date => {
@@ -493,16 +498,23 @@ export default function VisionMapPage() {
     { label: "Y3", year: visionStartYear + 2, title: "Year 3 Strategic Plan" },
   ];
 
-  // Draggable goal component
-  const DraggableGoal = ({ goal, goalIndex }: { goal: { id: string; title: string; dueDate: string; status: string }; goalIndex: number }) => {
+  // Draggable goal component with expandable details
+  const DraggableGoal = ({ goal, goalIndex }: { goal: GoalData; goalIndex: number }) => {
     const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
       id: goal.id,
     });
+    
+    const isExpanded = expandedGoalId === goal.id;
 
     const style = transform ? {
       transform: `translate3d(${transform.x}px, ${transform.y}px, 0)`,
       opacity: isDragging ? 0.5 : 1,
     } : undefined;
+
+    const toggleExpand = (e: React.MouseEvent) => {
+      e.stopPropagation();
+      setExpandedGoalId(isExpanded ? null : goal.id);
+    };
 
     return (
       <div
@@ -520,7 +532,21 @@ export default function VisionMapPage() {
             <GripVertical className="h-4 w-4" />
           </div>
           <div className="flex-1">
-            <div className="text-sm font-medium text-gray-800 dark:text-gray-100 mb-1">{goalIndex + 1}. {goal.title}</div>
+            <div className="flex items-start justify-between gap-2">
+              <div 
+                className="text-sm font-medium text-gray-800 dark:text-gray-100 mb-1 cursor-pointer hover:text-blue-600 dark:hover:text-blue-400"
+                onClick={toggleExpand}
+              >
+                {goalIndex + 1}. {goal.title}
+              </div>
+              <button
+                onClick={toggleExpand}
+                className="flex-shrink-0 p-1 rounded hover:bg-blue-100 dark:hover:bg-blue-800 text-gray-500 dark:text-gray-400"
+                title={isExpanded ? "Collapse" : "View details"}
+              >
+                {isExpanded ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+              </button>
+            </div>
             <div className="text-xs text-gray-600 dark:text-gray-400">
               Due: {new Date(goal.dueDate).toLocaleDateString()}
             </div>
@@ -531,6 +557,31 @@ export default function VisionMapPage() {
             }`}>
               {goal.status.replace('_', ' ').toUpperCase()}
             </div>
+            
+            {/* Expanded details section */}
+            {isExpanded && (
+              <div className="mt-3 pt-3 border-t border-blue-200 dark:border-blue-700 space-y-2">
+                {goal.description ? (
+                  <div className="text-xs text-gray-700 dark:text-gray-300">
+                    <div className="flex items-center gap-1 font-medium text-gray-600 dark:text-gray-400 mb-1">
+                      <FileText className="h-3 w-3" />
+                      Description:
+                    </div>
+                    <p className="whitespace-pre-wrap">{goal.description}</p>
+                  </div>
+                ) : (
+                  <p className="text-xs text-gray-500 dark:text-gray-400 italic">No description available</p>
+                )}
+                <Link 
+                  href={`/goals/${goal.id}`}
+                  className="inline-flex items-center gap-1 text-xs text-blue-600 dark:text-blue-400 hover:underline mt-2"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <ExternalLink className="h-3 w-3" />
+                  View full details & milestones
+                </Link>
+              </div>
+            )}
           </div>
         </div>
       </div>

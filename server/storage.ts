@@ -9885,7 +9885,8 @@ export class DatabaseStorage implements IStorage {
             eq(goals.priority, 'company'),
             gte(goals.dueDate, start),
             lte(goals.dueDate, end),
-            ne(goals.status, 'archived')
+            ne(goals.status, 'archived'),
+            ne(goals.status, 'cancelled')
           )
         )
         .orderBy(goals.dueDate);
