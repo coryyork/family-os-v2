@@ -340,6 +340,47 @@ export function registerRoutes(app: Express): Server {
     }
   }
 
+  // EDIT PERMISSION: Check if user can EDIT a goal (must be a MEMBER of at least one of its teams)
+  // This is stricter than view access - even if a goal is in a public team, only members can edit
+  async function checkUserCanEditGoal(userId: string, goalId: string, userCompanyId: string): Promise<{ allowed: boolean; reason?: string }> {
+    try {
+      // First verify company-level access using getGoalWithDetails
+      const verifiedGoal = await storage.getGoalWithDetails(goalId, userCompanyId);
+      if (!verifiedGoal) {
+        return { allowed: false, reason: "Goal not found or access denied" };
+      }
+
+      // Get the goal's teams
+      const goalTeams = verifiedGoal.teams || [];
+      
+      // If goal has no teams (e.g., personal goal), only the assignee can edit
+      if (goalTeams.length === 0) {
+        if (verifiedGoal.assigneeId === userId) {
+          return { allowed: true };
+        }
+        return { allowed: false, reason: "Only the goal assignee can edit this goal." };
+      }
+
+      // Get user's teams in this company
+      const userTeams = await storage.getUserTeams(userId, userCompanyId);
+      const userTeamIds = userTeams.map(t => t.id);
+
+      // Check if user is a MEMBER of at least one of the goal's teams
+      // Unlike view access, this requires actual membership - not just public team access
+      for (const team of goalTeams) {
+        if (userTeamIds.includes(team.id)) {
+          return { allowed: true };
+        }
+      }
+
+      // User is not a member of any of the goal's teams
+      return { allowed: false, reason: "You can only edit goals for teams you're a member of." };
+    } catch (error) {
+      console.error('Error checking goal edit permission:', error);
+      return { allowed: false, reason: "Permission check failed" };
+    }
+  }
+
   // PRIVACY: Check if user can access a goal (must have access to at least one of its teams)
   // For goals with private teams or personal spaces, verifies membership
   async function checkUserAccessToGoal(userId: string, goalId: string, userCompanyId: string): Promise<{ allowed: boolean; reason?: string }> {
@@ -6153,14 +6194,15 @@ export function registerRoutes(app: Express): Server {
       const userId = req.user!.id;
       const userCompanyId = req.user!.companyId;
       
-      // Security: Verify goal access including private team checks
-      const accessCheck = await checkUserAccessToGoal(userId, id, userCompanyId);
-      if (!accessCheck.allowed) {
+      // Security: Verify EDIT permission - requires team MEMBERSHIP, not just view access
+      // Users can view company-level goals but can only edit if they're a member of the goal's teams
+      const editCheck = await checkUserCanEditGoal(userId, id, userCompanyId);
+      if (!editCheck.allowed) {
         const basicGoal = await storage.getGoal(id);
         if (!basicGoal) {
           return res.status(404).json({ message: "Goal not found" });
         }
-        return res.status(403).json({ message: accessCheck.reason || "Access denied" });
+        return res.status(403).json({ message: editCheck.reason || "You can only edit goals for teams you're a member of." });
       }
       
       // Validate strategies field if present - must be an array of strings
@@ -6388,6 +6430,19 @@ export function registerRoutes(app: Express): Server {
   app.delete("/api/goals/:id", requireAuth, async (req, res, next) => {
     try {
       const { id } = req.params;
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
+      
+      // Security: Verify EDIT permission - requires team MEMBERSHIP
+      const editCheck = await checkUserCanEditGoal(userId, id, userCompanyId);
+      if (!editCheck.allowed) {
+        const basicGoal = await storage.getGoal(id);
+        if (!basicGoal) {
+          return res.status(404).json({ message: "Goal not found" });
+        }
+        return res.status(403).json({ message: editCheck.reason || "You can only delete goals for teams you're a member of." });
+      }
+      
       await storage.deleteGoal(id);
       res.json({ success: true, message: "Goal deleted successfully" });
     } catch (error) {
@@ -6408,32 +6463,16 @@ export function registerRoutes(app: Express): Server {
         return res.status(400).json({ error: "teamIds must be an array" });
       }
 
-      // Verify the goal exists and user has access to it
+      // Verify the goal exists
       const goal = await storage.getGoal(goalId);
       if (!goal) {
         return res.status(404).json({ error: "Goal not found" });
       }
 
-      // Check if goal belongs to user's company through existing team associations
-      const existingGoalTeams = await storage.getGoalTeams(goalId);
-      if (existingGoalTeams.length > 0) {
-        // Check if any existing team belongs to user's company
-        const hasAccess = existingGoalTeams.some(team => team.companyId === userCompanyId);
-        if (!hasAccess) {
-          return res.status(403).json({ error: "Access denied - goal belongs to different company" });
-        }
-      } else if (goal.teamId) {
-        // Check the goal's direct team assignment
-        const goalTeam = await storage.getTeam(goal.teamId);
-        if (!goalTeam || goalTeam.companyId !== userCompanyId) {
-          return res.status(403).json({ error: "Access denied - goal belongs to different company" });
-        }
-      } else {
-        // If no team associations exist, check user access through teams
-        const userTeams = await storage.getUserTeams(userId);
-        if (userTeams.length === 0) {
-          return res.status(403).json({ error: "Access denied - no team access" });
-        }
+      // Security: Verify EDIT permission - requires team MEMBERSHIP
+      const editCheck = await checkUserCanEditGoal(userId, goalId, userCompanyId);
+      if (!editCheck.allowed) {
+        return res.status(403).json({ error: editCheck.reason || "You can only modify team associations for goals where you're a team member." });
       }
 
       // Validate that all provided teamIds belong to the user's company
@@ -6527,24 +6566,16 @@ export function registerRoutes(app: Express): Server {
       const userId = req.user!.id;
       const userCompanyId = req.user!.companyId;
 
-      // Verify the goal exists and user has access
+      // Verify the goal exists
       const goal = await storage.getGoal(goalId);
       if (!goal) {
         return res.status(404).json({ error: "Goal not found" });
       }
 
-      // Check if goal belongs to user's company
-      const goalTeams = await storage.getGoalTeams(goalId);
-      if (goalTeams.length > 0) {
-        const hasAccess = goalTeams.some(team => team.companyId === userCompanyId);
-        if (!hasAccess) {
-          return res.status(403).json({ error: "Access denied" });
-        }
-      } else if (goal.teamId) {
-        const goalTeam = await storage.getTeam(goal.teamId);
-        if (!goalTeam || goalTeam.companyId !== userCompanyId) {
-          return res.status(403).json({ error: "Access denied" });
-        }
+      // Security: Verify EDIT permission - requires team MEMBERSHIP
+      const editCheck = await checkUserCanEditGoal(userId, goalId, userCompanyId);
+      if (!editCheck.allowed) {
+        return res.status(403).json({ error: editCheck.reason || "You can only change public status for goals where you're a team member." });
       }
 
       // Toggle public status
@@ -6563,10 +6594,10 @@ export function registerRoutes(app: Express): Server {
       const userId = req.user!.id;
       const userCompanyId = req.user!.companyId;
 
-      // Verify goal access
-      const accessCheck = await checkUserAccessToGoal(userId, goalId, userCompanyId);
-      if (!accessCheck.allowed) {
-        return res.status(403).json({ error: accessCheck.reason || "Access denied" });
+      // Security: Verify EDIT permission - requires team MEMBERSHIP
+      const editCheck = await checkUserCanEditGoal(userId, goalId, userCompanyId);
+      if (!editCheck.allowed) {
+        return res.status(403).json({ error: editCheck.reason || "You can only archive todos for goals where you're a team member." });
       }
 
       // Archive all completed todos for this goal
@@ -6600,10 +6631,10 @@ export function registerRoutes(app: Express): Server {
       const userId = req.user!.id;
       const userCompanyId = req.user!.companyId;
 
-      // Verify goal access
-      const accessCheck = await checkUserAccessToGoal(userId, goalId, userCompanyId);
-      if (!accessCheck.allowed) {
-        return res.status(403).json({ error: accessCheck.reason || "Access denied" });
+      // Security: Verify EDIT permission - requires team MEMBERSHIP
+      const editCheck = await checkUserCanEditGoal(userId, goalId, userCompanyId);
+      if (!editCheck.allowed) {
+        return res.status(403).json({ error: editCheck.reason || "You can only archive issues for goals where you're a team member." });
       }
 
       // Archive all resolved/cancelled issues for this goal
@@ -7098,9 +7129,17 @@ export function registerRoutes(app: Express): Server {
     try {
       const { goalId } = req.params;
       const { title, description, dueDate } = req.body;
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
       
       if (!title?.trim()) {
         return res.status(400).json({ error: 'Milestone title is required' });
+      }
+
+      // Security: Verify EDIT permission - requires team MEMBERSHIP
+      const editCheck = await checkUserCanEditGoal(userId, goalId, userCompanyId);
+      if (!editCheck.allowed) {
+        return res.status(403).json({ error: editCheck.reason || "You can only add milestones to goals for teams you're a member of." });
       }
 
       const milestone = await storage.createGoalMilestone({
@@ -7142,9 +7181,20 @@ export function registerRoutes(app: Express): Server {
     try {
       const { milestoneId } = req.params;
       const updates = req.body;
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
       
       // Get original milestone to track changes
       const originalMilestone = await storage.getMilestone(milestoneId);
+      if (!originalMilestone) {
+        return res.status(404).json({ error: 'Milestone not found' });
+      }
+      
+      // Security: Verify EDIT permission on the parent goal - requires team MEMBERSHIP
+      const editCheck = await checkUserCanEditGoal(userId, originalMilestone.goalId, userCompanyId);
+      if (!editCheck.allowed) {
+        return res.status(403).json({ error: editCheck.reason || "You can only update milestones for goals where you're a team member." });
+      }
       
       // Convert dueDate string to Date object if present
       if (updates.dueDate !== undefined) {
@@ -7201,9 +7251,20 @@ export function registerRoutes(app: Express): Server {
   app.delete("/api/milestones/:milestoneId", requireAuth, async (req, res, next) => {
     try {
       const { milestoneId } = req.params;
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
       
       // Get milestone info before deletion for activity logging
       const milestone = await storage.getMilestone(milestoneId);
+      if (!milestone) {
+        return res.status(404).json({ error: 'Milestone not found' });
+      }
+      
+      // Security: Verify EDIT permission on the parent goal - requires team MEMBERSHIP
+      const editCheck = await checkUserCanEditGoal(userId, milestone.goalId, userCompanyId);
+      if (!editCheck.allowed) {
+        return res.status(403).json({ error: editCheck.reason || "You can only delete milestones for goals where you're a team member." });
+      }
       
       await storage.deleteGoalMilestone(milestoneId);
       
