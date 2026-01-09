@@ -44,6 +44,13 @@ export const companies = pgTable("companies", {
   mission: text("mission"),
   vision: text("vision"),
   coreValues: jsonb("core_values").default([]),
+  coreFocusPurpose: text("core_focus_purpose"), // Purpose/Cause/Passion
+  coreFocusNiche: text("core_focus_niche"), // Niche description
+  coreTarget: text("core_target"), // Core Target (e.g., "$1B exit by 2029")
+  targetMarket: text("target_market"), // Go to Market: Target Market
+  threeUniques: text("three_uniques"), // Go to Market: Three Uniques™
+  provenProcess: text("proven_process"), // Go to Market: Proven Process
+  guarantee: text("guarantee"), // Go to Market: Guarantee
   createdAt: timestamp("created_at").defaultNow(),
 });
 

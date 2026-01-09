@@ -10,7 +10,8 @@ import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
-import { Edit, Save, X, Plus, Trash2, Loader2, Target, Eye, Heart, Sparkles } from "lucide-react";
+import { Edit, Save, X, Plus, Trash2, Loader2, Target, Eye, Heart, Sparkles, Focus, Crosshair, Rocket, Badge } from "lucide-react";
+import { Badge as BadgeUI } from "@/components/ui/badge";
 
 interface CoreValue {
   id: string;
@@ -24,6 +25,13 @@ interface MissionVisionValues {
   mission: string | null;
   vision: string | null;
   coreValues: CoreValue[];
+  coreFocusPurpose: string | null;
+  coreFocusNiche: string | null;
+  coreTarget: string | null;
+  targetMarket: string | null;
+  threeUniques: string | null;
+  provenProcess: string | null;
+  guarantee: string | null;
 }
 
 export default function MissionVisionValuesPage() {
@@ -35,11 +43,17 @@ export default function MissionVisionValuesPage() {
   const [isEditingVision, setIsEditingVision] = useState(false);
   const [editingValueId, setEditingValueId] = useState<string | null>(null);
   const [isAddingValue, setIsAddingValue] = useState(false);
+  const [isEditingCoreFocus, setIsEditingCoreFocus] = useState(false);
+  const [isEditingCoreTarget, setIsEditingCoreTarget] = useState(false);
+  const [isEditingMarketStrategy, setIsEditingMarketStrategy] = useState(false);
   
   const [missionDraft, setMissionDraft] = useState("");
   const [visionDraft, setVisionDraft] = useState("");
   const [valueDraft, setValueDraft] = useState({ title: "", description: "" });
   const [newValueDraft, setNewValueDraft] = useState({ title: "", description: "" });
+  const [coreFocusDraft, setCoreFocusDraft] = useState({ purpose: "", niche: "" });
+  const [coreTargetDraft, setCoreTargetDraft] = useState("");
+  const [marketStrategyDraft, setMarketStrategyDraft] = useState({ targetMarket: "", threeUniques: "", provenProcess: "", guarantee: "" });
 
   const { data: mvv, isLoading } = useQuery<MissionVisionValues>({
     queryKey: ["/api/mission-vision-values", { companyId: user?.companyId }],
@@ -73,6 +87,29 @@ export default function MissionVisionValuesPage() {
   const handleSaveVision = () => {
     updateMutation.mutate({ vision: visionDraft });
     setIsEditingVision(false);
+  };
+
+  const handleSaveCoreFocus = () => {
+    updateMutation.mutate({ 
+      coreFocusPurpose: coreFocusDraft.purpose,
+      coreFocusNiche: coreFocusDraft.niche 
+    });
+    setIsEditingCoreFocus(false);
+  };
+
+  const handleSaveCoreTarget = () => {
+    updateMutation.mutate({ coreTarget: coreTargetDraft });
+    setIsEditingCoreTarget(false);
+  };
+
+  const handleSaveMarketStrategy = () => {
+    updateMutation.mutate({ 
+      targetMarket: marketStrategyDraft.targetMarket,
+      threeUniques: marketStrategyDraft.threeUniques,
+      provenProcess: marketStrategyDraft.provenProcess,
+      guarantee: marketStrategyDraft.guarantee
+    });
+    setIsEditingMarketStrategy(false);
   };
 
   const handleAddValue = () => {
@@ -470,6 +507,324 @@ export default function MissionVisionValuesPage() {
                         ))
                       )}
                     </div>
+                  </CardContent>
+                </Card>
+
+                {/* Core Focus Section */}
+                <Card className="border-border">
+                  <CardHeader className="pb-3">
+                    <div className="flex items-center gap-3">
+                      <div className="h-10 w-10 rounded-full bg-orange-500/10 flex items-center justify-center">
+                        <Focus className="h-5 w-5 text-orange-500" />
+                      </div>
+                      <div className="flex-1">
+                        <CardTitle className="text-lg">Core Focus™</CardTitle>
+                        <p className="text-sm text-muted-foreground">Your organization's purpose and niche</p>
+                      </div>
+                      <BadgeUI variant="outline" className="bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400 border-orange-300">
+                        Leadership
+                      </BadgeUI>
+                      {!isEditingCoreFocus && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            setCoreFocusDraft({ 
+                              purpose: mvv?.coreFocusPurpose || "",
+                              niche: mvv?.coreFocusNiche || ""
+                            });
+                            setIsEditingCoreFocus(true);
+                          }}
+                          data-testid="button-edit-core-focus"
+                        >
+                          <Edit className="h-4 w-4 mr-1" />
+                          Edit
+                        </Button>
+                      )}
+                    </div>
+                  </CardHeader>
+                  <CardContent>
+                    {isEditingCoreFocus ? (
+                      <div className="space-y-4">
+                        <div>
+                          <label className="text-sm font-medium text-muted-foreground mb-2 block">Purpose/Cause/Passion</label>
+                          <Textarea
+                            value={coreFocusDraft.purpose}
+                            onChange={(e) => setCoreFocusDraft({ ...coreFocusDraft, purpose: e.target.value })}
+                            placeholder="Why does your organization exist? What drives your team?"
+                            className="min-h-[80px] resize-none"
+                            data-testid="input-core-focus-purpose"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-sm font-medium text-muted-foreground mb-2 block">Niche</label>
+                          <Textarea
+                            value={coreFocusDraft.niche}
+                            onChange={(e) => setCoreFocusDraft({ ...coreFocusDraft, niche: e.target.value })}
+                            placeholder="What is your organization uniquely qualified to do?"
+                            className="min-h-[100px] resize-none"
+                            data-testid="input-core-focus-niche"
+                          />
+                        </div>
+                        <div className="flex gap-2 justify-end">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setIsEditingCoreFocus(false)}
+                            data-testid="button-cancel-core-focus"
+                          >
+                            <X className="h-4 w-4 mr-1" />
+                            Cancel
+                          </Button>
+                          <Button
+                            size="sm"
+                            onClick={handleSaveCoreFocus}
+                            disabled={updateMutation.isPending}
+                            data-testid="button-save-core-focus"
+                          >
+                            {updateMutation.isPending ? (
+                              <Loader2 className="h-4 w-4 mr-1 animate-spin" />
+                            ) : (
+                              <Save className="h-4 w-4 mr-1" />
+                            )}
+                            Save
+                          </Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="space-y-4">
+                        <div>
+                          <p className="text-sm font-medium text-muted-foreground mb-1">Purpose/Cause/Passion</p>
+                          <p className="text-foreground whitespace-pre-wrap" data-testid="text-core-focus-purpose">
+                            {mvv?.coreFocusPurpose || (
+                              <span className="text-muted-foreground italic">Not defined yet</span>
+                            )}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-sm font-medium text-muted-foreground mb-1">Niche</p>
+                          <p className="text-foreground whitespace-pre-wrap" data-testid="text-core-focus-niche">
+                            {mvv?.coreFocusNiche || (
+                              <span className="text-muted-foreground italic">Not defined yet</span>
+                            )}
+                          </p>
+                        </div>
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+
+                {/* Core Target Section */}
+                <Card className="border-border">
+                  <CardHeader className="pb-3">
+                    <div className="flex items-center gap-3">
+                      <div className="h-10 w-10 rounded-full bg-amber-500/10 flex items-center justify-center">
+                        <Crosshair className="h-5 w-5 text-amber-500" />
+                      </div>
+                      <div className="flex-1">
+                        <CardTitle className="text-lg">Core Target</CardTitle>
+                        <p className="text-sm text-muted-foreground">Your big, audacious goal</p>
+                      </div>
+                      <BadgeUI variant="outline" className="bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400 border-orange-300">
+                        Leadership
+                      </BadgeUI>
+                      {!isEditingCoreTarget && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            setCoreTargetDraft(mvv?.coreTarget || "");
+                            setIsEditingCoreTarget(true);
+                          }}
+                          data-testid="button-edit-core-target"
+                        >
+                          <Edit className="h-4 w-4 mr-1" />
+                          Edit
+                        </Button>
+                      )}
+                    </div>
+                  </CardHeader>
+                  <CardContent>
+                    {isEditingCoreTarget ? (
+                      <div className="space-y-3">
+                        <Textarea
+                          value={coreTargetDraft}
+                          onChange={(e) => setCoreTargetDraft(e.target.value)}
+                          placeholder="e.g., $1,000,000,000 (1 Billion Dollar) exit by January 2029"
+                          className="min-h-[80px] resize-none"
+                          data-testid="input-core-target"
+                        />
+                        <div className="flex gap-2 justify-end">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setIsEditingCoreTarget(false)}
+                            data-testid="button-cancel-core-target"
+                          >
+                            <X className="h-4 w-4 mr-1" />
+                            Cancel
+                          </Button>
+                          <Button
+                            size="sm"
+                            onClick={handleSaveCoreTarget}
+                            disabled={updateMutation.isPending}
+                            data-testid="button-save-core-target"
+                          >
+                            {updateMutation.isPending ? (
+                              <Loader2 className="h-4 w-4 mr-1 animate-spin" />
+                            ) : (
+                              <Save className="h-4 w-4 mr-1" />
+                            )}
+                            Save
+                          </Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="text-foreground whitespace-pre-wrap" data-testid="text-core-target">
+                        {mvv?.coreTarget || (
+                          <span className="text-muted-foreground italic">No core target defined yet. Click Edit to add one.</span>
+                        )}
+                      </p>
+                    )}
+                  </CardContent>
+                </Card>
+
+                {/* Go to Market Strategy Section */}
+                <Card className="border-border">
+                  <CardHeader className="pb-3">
+                    <div className="flex items-center gap-3">
+                      <div className="h-10 w-10 rounded-full bg-green-500/10 flex items-center justify-center">
+                        <Rocket className="h-5 w-5 text-green-500" />
+                      </div>
+                      <div className="flex-1">
+                        <CardTitle className="text-lg">Go to Market Strategy</CardTitle>
+                        <p className="text-sm text-muted-foreground">How you reach and serve your customers</p>
+                      </div>
+                      {!isEditingMarketStrategy && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            setMarketStrategyDraft({
+                              targetMarket: mvv?.targetMarket || "",
+                              threeUniques: mvv?.threeUniques || "",
+                              provenProcess: mvv?.provenProcess || "",
+                              guarantee: mvv?.guarantee || ""
+                            });
+                            setIsEditingMarketStrategy(true);
+                          }}
+                          data-testid="button-edit-market-strategy"
+                        >
+                          <Edit className="h-4 w-4 mr-1" />
+                          Edit
+                        </Button>
+                      )}
+                    </div>
+                  </CardHeader>
+                  <CardContent>
+                    {isEditingMarketStrategy ? (
+                      <div className="space-y-4">
+                        <div>
+                          <label className="text-sm font-medium text-muted-foreground mb-2 block">Target Market</label>
+                          <Textarea
+                            value={marketStrategyDraft.targetMarket}
+                            onChange={(e) => setMarketStrategyDraft({ ...marketStrategyDraft, targetMarket: e.target.value })}
+                            placeholder="Who is your ideal customer?"
+                            className="min-h-[60px] resize-none"
+                            data-testid="input-target-market"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-sm font-medium text-muted-foreground mb-2 block">Three Uniques™</label>
+                          <Textarea
+                            value={marketStrategyDraft.threeUniques}
+                            onChange={(e) => setMarketStrategyDraft({ ...marketStrategyDraft, threeUniques: e.target.value })}
+                            placeholder="What three things make you unique in the market?"
+                            className="min-h-[80px] resize-none"
+                            data-testid="input-three-uniques"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-sm font-medium text-muted-foreground mb-2 block">Proven Process</label>
+                          <Textarea
+                            value={marketStrategyDraft.provenProcess}
+                            onChange={(e) => setMarketStrategyDraft({ ...marketStrategyDraft, provenProcess: e.target.value })}
+                            placeholder="What is your step-by-step process for delivering value?"
+                            className="min-h-[60px] resize-none"
+                            data-testid="input-proven-process"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-sm font-medium text-muted-foreground mb-2 block">Guarantee</label>
+                          <Textarea
+                            value={marketStrategyDraft.guarantee}
+                            onChange={(e) => setMarketStrategyDraft({ ...marketStrategyDraft, guarantee: e.target.value })}
+                            placeholder="What guarantee do you offer your customers?"
+                            className="min-h-[60px] resize-none"
+                            data-testid="input-guarantee"
+                          />
+                        </div>
+                        <div className="flex gap-2 justify-end">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setIsEditingMarketStrategy(false)}
+                            data-testid="button-cancel-market-strategy"
+                          >
+                            <X className="h-4 w-4 mr-1" />
+                            Cancel
+                          </Button>
+                          <Button
+                            size="sm"
+                            onClick={handleSaveMarketStrategy}
+                            disabled={updateMutation.isPending}
+                            data-testid="button-save-market-strategy"
+                          >
+                            {updateMutation.isPending ? (
+                              <Loader2 className="h-4 w-4 mr-1 animate-spin" />
+                            ) : (
+                              <Save className="h-4 w-4 mr-1" />
+                            )}
+                            Save
+                          </Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="space-y-4">
+                        <div className="border-b border-border pb-3">
+                          <p className="text-sm font-medium text-muted-foreground mb-1">Target Market</p>
+                          <p className="text-foreground whitespace-pre-wrap" data-testid="text-target-market">
+                            {mvv?.targetMarket || (
+                              <span className="text-muted-foreground italic">Not defined yet</span>
+                            )}
+                          </p>
+                        </div>
+                        <div className="border-b border-border pb-3">
+                          <p className="text-sm font-medium text-muted-foreground mb-1">Three Uniques™</p>
+                          <p className="text-foreground whitespace-pre-wrap" data-testid="text-three-uniques">
+                            {mvv?.threeUniques || (
+                              <span className="text-muted-foreground italic">Not defined yet</span>
+                            )}
+                          </p>
+                        </div>
+                        <div className="border-b border-border pb-3">
+                          <p className="text-sm font-medium text-muted-foreground mb-1">Proven Process</p>
+                          <p className="text-foreground whitespace-pre-wrap" data-testid="text-proven-process">
+                            {mvv?.provenProcess || (
+                              <span className="text-muted-foreground italic">Not defined yet</span>
+                            )}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-sm font-medium text-muted-foreground mb-1">Guarantee</p>
+                          <p className="text-foreground whitespace-pre-wrap" data-testid="text-guarantee">
+                            {mvv?.guarantee || (
+                              <span className="text-muted-foreground italic">Not defined yet</span>
+                            )}
+                          </p>
+                        </div>
+                      </div>
+                    )}
                   </CardContent>
                 </Card>
               </div>

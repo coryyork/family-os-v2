@@ -767,6 +767,13 @@ export function registerRoutes(app: Express): Server {
         mission: company[0].mission,
         vision: company[0].vision,
         coreValues: company[0].coreValues || [],
+        coreFocusPurpose: company[0].coreFocusPurpose,
+        coreFocusNiche: company[0].coreFocusNiche,
+        coreTarget: company[0].coreTarget,
+        targetMarket: company[0].targetMarket,
+        threeUniques: company[0].threeUniques,
+        provenProcess: company[0].provenProcess,
+        guarantee: company[0].guarantee,
       });
     } catch (error) {
       next(error);
@@ -793,12 +800,19 @@ export function registerRoutes(app: Express): Server {
         return res.status(403).json({ message: "Only company admins can update mission, vision, and values" });
       }
       
-      const { mission, vision, coreValues } = req.body;
+      const { mission, vision, coreValues, coreFocusPurpose, coreFocusNiche, coreTarget, targetMarket, threeUniques, provenProcess, guarantee } = req.body;
       
       const updateData: Record<string, any> = {};
       if (mission !== undefined) updateData.mission = mission;
       if (vision !== undefined) updateData.vision = vision;
       if (coreValues !== undefined) updateData.coreValues = coreValues;
+      if (coreFocusPurpose !== undefined) updateData.coreFocusPurpose = coreFocusPurpose;
+      if (coreFocusNiche !== undefined) updateData.coreFocusNiche = coreFocusNiche;
+      if (coreTarget !== undefined) updateData.coreTarget = coreTarget;
+      if (targetMarket !== undefined) updateData.targetMarket = targetMarket;
+      if (threeUniques !== undefined) updateData.threeUniques = threeUniques;
+      if (provenProcess !== undefined) updateData.provenProcess = provenProcess;
+      if (guarantee !== undefined) updateData.guarantee = guarantee;
       
       await db.update(companies)
         .set(updateData)
@@ -812,6 +826,13 @@ export function registerRoutes(app: Express): Server {
         mission: updatedCompany[0].mission,
         vision: updatedCompany[0].vision,
         coreValues: updatedCompany[0].coreValues || [],
+        coreFocusPurpose: updatedCompany[0].coreFocusPurpose,
+        coreFocusNiche: updatedCompany[0].coreFocusNiche,
+        coreTarget: updatedCompany[0].coreTarget,
+        targetMarket: updatedCompany[0].targetMarket,
+        threeUniques: updatedCompany[0].threeUniques,
+        provenProcess: updatedCompany[0].provenProcess,
+        guarantee: updatedCompany[0].guarantee,
       });
     } catch (error) {
       next(error);
