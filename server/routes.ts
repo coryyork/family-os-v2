@@ -21685,15 +21685,41 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
         return res.status(403).json({ error: "Access denied" });
       }
       
-      // Verify user has access to the account's team
+      // Verify user has access to the account's current team
       const teamMembership = await storage.getTeamMembershipByUserAndTeam(user.id, account.teamId);
       if (!teamMembership) {
         return res.status(403).json({ error: "Access denied: not a member of this team" });
       }
       
-      // Prevent changing teamId (accounts should remain in their original team)
+      // Handle team reassignment if requested
       if (updates.teamId && updates.teamId !== account.teamId) {
-        return res.status(400).json({ error: "Cannot move account to a different team" });
+        // Verify destination team exists and belongs to same company
+        const destTeam = await storage.getTeam(updates.teamId);
+        if (!destTeam || destTeam.companyId !== user.companyId) {
+          return res.status(400).json({ error: "Invalid destination team" });
+        }
+        
+        // Verify user has access to destination team
+        const destTeamMembership = await storage.getTeamMembershipByUserAndTeam(user.id, updates.teamId);
+        if (!destTeamMembership) {
+          return res.status(403).json({ error: "Access denied: not a member of destination team" });
+        }
+        
+        // Get current assignments and remove those whose users aren't in the new team
+        const assignments = await storage.getAccountAssignments(id);
+        const removedAssignments: string[] = [];
+        for (const assignment of assignments) {
+          const userInDestTeam = await storage.getTeamMembershipByUserAndTeam(assignment.userId, updates.teamId);
+          if (!userInDestTeam) {
+            await storage.deleteAccountAssignment(assignment.id);
+            removedAssignments.push(assignment.user?.name || assignment.userId);
+          }
+        }
+        
+        // Log removed assignments for debugging
+        if (removedAssignments.length > 0) {
+          console.log(`Removed ${removedAssignments.length} assignments when moving account ${id} to team ${updates.teamId}`);
+        }
       }
       
       const updatedAccount = await storage.updateAccount(id, updates);

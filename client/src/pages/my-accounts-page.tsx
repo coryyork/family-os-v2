@@ -396,11 +396,33 @@ export default function MyAccountsPage() {
                     </div>
                     
                     <div>
-                      <Label className="text-sm text-muted-foreground flex items-center gap-2">
+                      <Label className="text-sm text-muted-foreground flex items-center gap-2 mb-2">
                         <Users className="h-4 w-4" />
                         Team
                       </Label>
-                      <p className="text-sm font-medium mt-1">{getTeamName(selectedAccount.teamId)}</p>
+                      <Select
+                        value={selectedAccount.teamId}
+                        onValueChange={(newTeamId) => {
+                          if (newTeamId !== selectedAccount.teamId) {
+                            updateAccountMutation.mutate({ 
+                              id: selectedAccount.id, 
+                              updates: { teamId: newTeamId } 
+                            });
+                            setSelectedAccount({ ...selectedAccount, teamId: newTeamId });
+                          }
+                        }}
+                      >
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select team..." />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {teams?.map((team) => (
+                            <SelectItem key={team.id} value={team.id}>
+                              {team.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                     </div>
 
                     <div>
