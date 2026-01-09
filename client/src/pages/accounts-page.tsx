@@ -659,6 +659,14 @@ export default function AccountsPage() {
                       </Badge>
                       <Badge variant="secondary">{tierLabels[selectedAccount.tier]}</Badge>
                     </div>
+                    
+                    <div>
+                      <Label className="text-sm text-muted-foreground flex items-center gap-2">
+                        <Users className="h-4 w-4" />
+                        Team
+                      </Label>
+                      <p className="text-sm font-medium mt-1">{selectedTeam?.name || "Unknown Team"}</p>
+                    </div>
 
                     <div className="grid grid-cols-2 gap-4">
                       <Card>

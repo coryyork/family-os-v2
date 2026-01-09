@@ -17,7 +17,8 @@ import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
-import { Briefcase, Search, ArrowUpDown, DollarSign, TrendingUp, Trash2, MessageSquare, Pin, MoreVertical } from "lucide-react";
+import { Briefcase, Search, ArrowUpDown, DollarSign, TrendingUp, Trash2, MessageSquare, Pin, MoreVertical, Users } from "lucide-react";
+import { Label } from "@/components/ui/label";
 import { format } from "date-fns";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
@@ -78,6 +79,7 @@ function formatCurrency(value: number): string {
 
 export default function MyAccountsPage() {
   const { user } = useAuth();
+  const { teams } = useTeam();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [searchQuery, setSearchQuery] = useState("");
@@ -89,6 +91,11 @@ export default function MyAccountsPage() {
   const { data: myAccounts = [], isLoading } = useQuery<Account[]>({
     queryKey: ['/api/accounts/my'],
   });
+  
+  const getTeamName = (teamId: string) => {
+    const team = teams?.find(t => t.id === teamId);
+    return team?.name || "Unknown Team";
+  };
 
   const { data: accountNotes = [] } = useQuery<AccountNote[]>({
     queryKey: ['/api/accounts', selectedAccount?.id, 'notes'],
@@ -149,7 +156,7 @@ export default function MyAccountsPage() {
     ? Math.round(myAccounts.reduce((sum, a) => sum + (a.healthScore || 0), 0) / myAccounts.length) 
     : 0;
 
-  const { teams, selectedTeamId, setSelectedTeamId } = useTeam();
+  const { selectedTeamId, setSelectedTeamId } = useTeam();
   
   return (
     <div className="flex h-screen bg-background">
@@ -340,6 +347,14 @@ export default function MyAccountsPage() {
                         {selectedAccount.status}
                       </Badge>
                       <Badge variant="secondary">{tierLabels[selectedAccount.tier]}</Badge>
+                    </div>
+                    
+                    <div>
+                      <Label className="text-sm text-muted-foreground flex items-center gap-2">
+                        <Users className="h-4 w-4" />
+                        Team
+                      </Label>
+                      <p className="text-sm font-medium mt-1">{getTeamName(selectedAccount.teamId)}</p>
                     </div>
 
                     <div className="grid grid-cols-2 gap-4">
