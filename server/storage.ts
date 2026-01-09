@@ -12816,12 +12816,10 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getAccountsByOwner(userId: string, companyId: string): Promise<(Account & { owners: Pick<User, 'id' | 'name' | 'profilePhotoPath'>[] })[]> {
+    // Get all accounts where the user has any assignment (owner, collaborator, or observer)
     const userAccountIds = await db.select({ accountId: accountAssignments.accountId })
       .from(accountAssignments)
-      .where(and(
-        eq(accountAssignments.userId, userId),
-        eq(accountAssignments.role, 'owner')
-      ));
+      .where(eq(accountAssignments.userId, userId));
     
     if (userAccountIds.length === 0) return [];
     
