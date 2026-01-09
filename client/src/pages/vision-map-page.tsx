@@ -489,6 +489,9 @@ export default function VisionMapPage() {
   };
 
   const currentDate = new Date().toLocaleDateString();
+  
+  // Check if user is a company admin for drag and drop permissions
+  const isCompanyAdmin = user?.role === "company_admin";
 
   const periods3Year = ["Today", "Y1", "Y2", "Y3"];
   const quarters = ["Q1", "Q2", "Q3", "Q4"];
@@ -502,6 +505,7 @@ export default function VisionMapPage() {
   const DraggableGoal = ({ goal, goalIndex }: { goal: GoalData; goalIndex: number }) => {
     const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
       id: goal.id,
+      disabled: !isCompanyAdmin, // Only company admins can drag
     });
     
     const isExpanded = expandedGoalId === goal.id;
@@ -520,17 +524,22 @@ export default function VisionMapPage() {
       <div
         ref={setNodeRef}
         style={style}
-        className="p-3 bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-700 rounded cursor-grab active:cursor-grabbing"
+        className={`p-3 bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-700 rounded ${
+          isCompanyAdmin ? 'cursor-grab active:cursor-grabbing' : ''
+        }`}
         data-testid={`draggable-goal-${goal.id}`}
       >
         <div className="flex items-start gap-2">
-          <div
-            {...attributes}
-            {...listeners}
-            className="mt-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 cursor-grab"
-          >
-            <GripVertical className="h-4 w-4" />
-          </div>
+          {/* Only show drag handle for company admins */}
+          {isCompanyAdmin && (
+            <div
+              {...attributes}
+              {...listeners}
+              className="mt-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 cursor-grab"
+            >
+              <GripVertical className="h-4 w-4" />
+            </div>
+          )}
           <div className="flex-1">
             <div className="flex items-start justify-between gap-2">
               <div 
