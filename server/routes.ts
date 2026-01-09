@@ -2492,8 +2492,8 @@ export function registerRoutes(app: Express): Server {
       const userCompanyId = req.user!.companyId;
       
       if (teamId === "ALL") {
-        // For company admins requesting ALL teams' members
-        const members = await storage.getAllTeamMembers(userId);
+        // For company admins requesting ALL teams' members - use active company for multi-org isolation
+        const members = await storage.getAllTeamMembers(userId, userCompanyId);
         res.json(sanitizeUsers(members));
       } else {
         // PRIVACY: Check access for private teams

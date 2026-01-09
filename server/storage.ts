@@ -159,7 +159,7 @@ export interface IStorage {
   addTeamMember(teamMember: InsertTeamMember): Promise<TeamMember>;
   removeTeamMember(teamId: string, userId: string): Promise<void>;
   getTeamMembers(teamId: string): Promise<User[]>;
-  getAllTeamMembers(userId: string): Promise<User[]>;
+  getAllTeamMembers(userId: string, companyId?: string): Promise<User[]>;
   getTeamMembershipByUserAndTeam(userId: string, teamId: string): Promise<TeamMember | undefined>;
   getTeamsByNames(names: string[], companyId: string): Promise<Team[]>;
   updateTeamQRCode(teamId: string, qrCode: string): Promise<Team>;
@@ -1337,24 +1337,29 @@ export class DatabaseStorage implements IStorage {
     return result.map(r => r.user);
   }
 
-  async getAllTeamMembers(userId: string): Promise<User[]> {
-    // Get the requesting user's company
-    const [requestingUser] = await db
-      .select({ companyId: users.companyId })
-      .from(users)
-      .where(eq(users.id, userId));
+  async getAllTeamMembers(userId: string, companyId?: string): Promise<User[]> {
+    // Use provided companyId for multi-org isolation, or fallback to user's default company
+    let activeCompanyId = companyId;
+    
+    if (!activeCompanyId) {
+      const [requestingUser] = await db
+        .select({ companyId: users.companyId })
+        .from(users)
+        .where(eq(users.id, userId));
 
-    if (!requestingUser) {
-      return [];
+      if (!requestingUser) {
+        return [];
+      }
+      activeCompanyId = requestingUser.companyId;
     }
 
-    // Get all teams in the user's company and their members
+    // Get all teams in the active company and their members
     const result = await db
       .select({ user: users })
       .from(teamMembers)
       .innerJoin(users, eq(teamMembers.userId, users.id))
       .innerJoin(teams, eq(teamMembers.teamId, teams.id))
-      .where(eq(teams.companyId, requestingUser.companyId));
+      .where(eq(teams.companyId, activeCompanyId));
     
     // Remove duplicates by user ID
     const uniqueUsers = new Map();
