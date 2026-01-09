@@ -104,6 +104,7 @@ import { encryptToken, decryptToken } from "./token-encryption";
 import { hashInboundEmailToken, generateInboundEmailTokenAndHash, verifyInboundEmailToken } from "./token-hashing";
 import { randomBytes } from "crypto";
 import { startOfDay, endOfDay, startOfWeek, endOfWeek, startOfMonth, endOfMonth, startOfQuarter, endOfQuarter, startOfYear, endOfYear } from "date-fns";
+import { nanoid } from "nanoid";
 
 const PostgresSessionStore = connectPg(session);
 
