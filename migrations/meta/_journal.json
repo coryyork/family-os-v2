@@ -8,6 +8,13 @@
       "when": 1762660844760,
       "tag": "0000_sturdy_johnny_storm",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1767963335291,
+      "tag": "0001_round_ted_forrester",
+      "breakpoints": true
     }
   ]
 }
