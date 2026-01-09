@@ -912,7 +912,7 @@ export default function TodosPage() {
                               <div 
                                 key={todo.id} 
                                 className={cn(
-                                  "flex items-center gap-4 px-4 py-3 rounded-lg hover:bg-muted/50 transition-colors border-b border-border/50",
+                                  "flex items-start sm:items-center gap-2 sm:gap-4 px-4 py-3 rounded-lg hover:bg-muted/50 transition-colors border-b border-border/50",
                                   todo.status === "completed" && "opacity-60"
                                 )}
                                 data-testid={`card-todo-${todo.id}`}
@@ -926,7 +926,7 @@ export default function TodosPage() {
                                       updates: { status: todo.status === "completed" ? "pending" : "completed" }
                                     });
                                   }}
-                                  className="cursor-pointer flex-shrink-0"
+                                  className="cursor-pointer flex-shrink-0 mt-0.5 sm:mt-0"
                                 >
                                   {todo.status === "completed" ? (
                                     <CheckCircle className="h-5 w-5 text-green-500" />
@@ -935,14 +935,15 @@ export default function TodosPage() {
                                   )}
                                 </div>
 
-                                {/* Todo title - clickable to navigate */}
+                                {/* Todo content - title and metadata */}
                                 <div 
-                                  className="flex-1 min-w-0 cursor-pointer overflow-hidden"
+                                  className="flex-1 min-w-0 cursor-pointer"
                                   onClick={() => setLocation(`/todos/${todo.id}`)}
                                 >
-                                  <div className="flex items-center gap-2 overflow-hidden">
+                                  {/* Title row */}
+                                  <div className="flex items-center gap-2">
                                     <span className={cn(
-                                      "font-medium truncate flex-1 min-w-0",
+                                      "font-medium line-clamp-2 sm:truncate flex-1 min-w-0",
                                       todo.status === "completed" && "line-through text-muted-foreground"
                                     )}>
                                       {todo.title}
@@ -982,13 +983,14 @@ export default function TodosPage() {
                                     <button
                                       onClick={(e) => e.stopPropagation()}
                                       className={cn(
-                                        "flex items-center gap-1 text-sm px-2 py-1 rounded hover:bg-muted transition-colors flex-shrink-0",
+                                        "flex items-center gap-1 text-xs sm:text-sm px-1 sm:px-2 py-1 rounded hover:bg-muted transition-colors flex-shrink-0",
                                         isOverdue ? "text-red-500" : "text-muted-foreground"
                                       )}
                                       data-testid={`button-due-date-${todo.id}`}
                                     >
                                       {isOverdue && <AlertCircle className="h-3 w-3" />}
-                                      {todo.dueDate ? format(new Date(todo.dueDate), "MMM d h:mm a") : "No date"}
+                                      <span className="hidden sm:inline">{todo.dueDate ? format(new Date(todo.dueDate), "MMM d h:mm a") : "No date"}</span>
+                                      <span className="sm:hidden">{todo.dueDate ? format(new Date(todo.dueDate), "M/d") : "Date"}</span>
                                     </button>
                                   </PopoverTrigger>
                                   <PopoverContent className="w-auto p-3" align="center" onClick={(e) => e.stopPropagation()}>
@@ -1054,7 +1056,7 @@ export default function TodosPage() {
                                 {/* Actions dropdown */}
                                 <DropdownMenu>
                                   <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
-                                    <Button variant="ghost" size="sm" className="h-8 w-8 p-0 flex-shrink-0">
+                                    <Button variant="ghost" size="sm" className="h-8 w-8 p-0 flex-shrink-0 self-start sm:self-center">
                                       <MoreHorizontal className="h-4 w-4" />
                                     </Button>
                                   </DropdownMenuTrigger>
@@ -1110,7 +1112,7 @@ export default function TodosPage() {
                         <div 
                           key={todo.id} 
                           className={cn(
-                            "flex items-center gap-4 px-4 py-3 rounded-lg hover:bg-muted/50 transition-colors border-b border-border/50",
+                            "flex items-start sm:items-center gap-2 sm:gap-4 px-4 py-3 rounded-lg hover:bg-muted/50 transition-colors border-b border-border/50",
                             todo.status === "completed" && "opacity-60"
                           )}
                           data-testid={`card-todo-${todo.id}`}
@@ -1124,7 +1126,7 @@ export default function TodosPage() {
                                 updates: { status: todo.status === "completed" ? "pending" : "completed" }
                               });
                             }}
-                            className="cursor-pointer flex-shrink-0"
+                            className="cursor-pointer flex-shrink-0 mt-0.5 sm:mt-0"
                           >
                             {todo.status === "completed" ? (
                               <CheckCircle className="h-5 w-5 text-green-500" />
@@ -1133,14 +1135,15 @@ export default function TodosPage() {
                             )}
                           </div>
 
-                          {/* Todo title - clickable to navigate */}
+                          {/* Todo content - title and metadata */}
                           <div 
-                            className="flex-1 min-w-0 cursor-pointer overflow-hidden"
+                            className="flex-1 min-w-0 cursor-pointer"
                             onClick={() => setLocation(`/todos/${todo.id}`)}
                           >
-                            <div className="flex items-center gap-2 overflow-hidden">
+                            {/* Title row */}
+                            <div className="flex items-center gap-2">
                               <span className={cn(
-                                "font-medium truncate flex-1 min-w-0",
+                                "font-medium line-clamp-2 sm:truncate flex-1 min-w-0",
                                 todo.status === "completed" && "line-through text-muted-foreground"
                               )}>
                                 {todo.title}
@@ -1180,13 +1183,14 @@ export default function TodosPage() {
                               <button
                                 onClick={(e) => e.stopPropagation()}
                                 className={cn(
-                                  "flex items-center gap-1 text-sm px-2 py-1 rounded hover:bg-muted transition-colors flex-shrink-0",
+                                  "flex items-center gap-1 text-xs sm:text-sm px-1 sm:px-2 py-1 rounded hover:bg-muted transition-colors flex-shrink-0",
                                   isOverdue ? "text-red-500" : "text-muted-foreground"
                                 )}
                                 data-testid={`button-due-date-${todo.id}`}
                               >
                                 {isOverdue && <AlertCircle className="h-3 w-3" />}
-                                {todo.dueDate ? format(new Date(todo.dueDate), "MMM d h:mm a") : "No date"}
+                                <span className="hidden sm:inline">{todo.dueDate ? format(new Date(todo.dueDate), "MMM d h:mm a") : "No date"}</span>
+                                <span className="sm:hidden">{todo.dueDate ? format(new Date(todo.dueDate), "M/d") : "Date"}</span>
                               </button>
                             </PopoverTrigger>
                             <PopoverContent className="w-auto p-3" align="center" onClick={(e) => e.stopPropagation()}>
@@ -1249,8 +1253,8 @@ export default function TodosPage() {
                             </PopoverContent>
                           </Popover>
 
-                          {/* Owner avatar */}
-                          <div className="flex-shrink-0 w-8">
+                          {/* Owner avatar - hidden on mobile */}
+                          <div className="hidden sm:block flex-shrink-0 w-8">
                             {assignee ? (
                               <Avatar className="h-8 w-8">
                                 <AvatarImage src={assignee.profilePhotoPath || undefined} />
@@ -1268,7 +1272,7 @@ export default function TodosPage() {
                           {/* Actions dropdown */}
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
-                              <Button variant="ghost" size="sm" className="h-8 w-8 p-0 flex-shrink-0">
+                              <Button variant="ghost" size="sm" className="h-8 w-8 p-0 flex-shrink-0 self-start sm:self-center">
                                 <MoreHorizontal className="h-4 w-4" />
                               </Button>
                             </DropdownMenuTrigger>
