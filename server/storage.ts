@@ -493,7 +493,7 @@ export interface IStorage {
   deleteHeadline(id: string): Promise<void>;
 
   // Organizational Chart methods
-  getOrgChartSeatsByCompany(companyId: string): Promise<(OrgChartSeat & { assignedUser?: Pick<User, 'id' | 'name'>, assignedUsers: Array<Pick<User, 'id' | 'name'> & { isPrimary: boolean }>, roles: OrgChartRole[] })[]>;
+  getOrgChartSeatsByCompany(companyId: string): Promise<(OrgChartSeat & { assignedUser?: Pick<User, 'id' | 'name' | 'profilePhotoPath'>, assignedUsers: Array<Pick<User, 'id' | 'name' | 'profilePhotoPath'> & { isPrimary: boolean }>, roles: OrgChartRole[] })[]>;
   getOrgChartSeat(id: string): Promise<OrgChartSeat | undefined>;
   createOrgChartSeat(seat: InsertOrgChartSeat): Promise<OrgChartSeat>;
   updateOrgChartSeat(id: string, updates: Partial<OrgChartSeat>): Promise<OrgChartSeat>;
@@ -6678,7 +6678,7 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Organizational Chart Seat methods
-  async getOrgChartSeatsByCompany(companyId: string): Promise<(OrgChartSeat & { assignedUser?: Pick<User, 'id' | 'name'>, assignedUsers: Array<Pick<User, 'id' | 'name'> & { isPrimary: boolean }>, roles: OrgChartRole[] })[]> {
+  async getOrgChartSeatsByCompany(companyId: string): Promise<(OrgChartSeat & { assignedUser?: Pick<User, 'id' | 'name' | 'profilePhotoPath'>, assignedUsers: Array<Pick<User, 'id' | 'name' | 'profilePhotoPath'> & { isPrimary: boolean }>, roles: OrgChartRole[] })[]> {
     // Get all seats for the company
     const seatsResult = await db
       .select()
@@ -6698,7 +6698,8 @@ export class DatabaseStorage implements IStorage {
         assignment: orgChartSeatAssignments,
         user: {
           id: users.id,
-          name: users.name
+          name: users.name,
+          profilePhotoPath: users.profilePhotoPath
         }
       })
       .from(orgChartSeatAssignments)
@@ -6706,12 +6707,13 @@ export class DatabaseStorage implements IStorage {
       .where(inArray(orgChartSeatAssignments.seatId, seatIds));
 
     // Group assignments by seat ID
-    const assignmentsBySeatId = new Map<string, Array<Pick<User, 'id' | 'name'> & { isPrimary: boolean }>>();
+    const assignmentsBySeatId = new Map<string, Array<Pick<User, 'id' | 'name' | 'profilePhotoPath'> & { isPrimary: boolean }>>();
     assignmentsResult.forEach(r => {
       const seatAssignments = assignmentsBySeatId.get(r.assignment.seatId) || [];
       seatAssignments.push({
         id: r.user.id,
         name: r.user.name,
+        profilePhotoPath: r.user.profilePhotoPath,
         isPrimary: r.assignment.isPrimary ?? false
       });
       assignmentsBySeatId.set(r.assignment.seatId, seatAssignments);
@@ -6738,7 +6740,7 @@ export class DatabaseStorage implements IStorage {
       const primaryUser = seatAssignments.find(u => u.isPrimary) || seatAssignments[0];
       return {
         ...seat,
-        assignedUser: primaryUser ? { id: primaryUser.id, name: primaryUser.name } : undefined,
+        assignedUser: primaryUser ? { id: primaryUser.id, name: primaryUser.name, profilePhotoPath: primaryUser.profilePhotoPath } : undefined,
         assignedUsers: seatAssignments,
         roles: rolesBySeatId.get(seat.id) || []
       };
