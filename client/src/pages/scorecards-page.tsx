@@ -592,6 +592,26 @@ export default function ScorecardsPage() {
     }
   };
 
+  // Format metric value based on unit type
+  const formatMetricValue = (value: number | string, unitType: string | null): string => {
+    const numValue = typeof value === 'string' ? parseFloat(value) : value;
+    if (isNaN(numValue)) return '—';
+    
+    switch (unitType) {
+      case 'currency':
+        return new Intl.NumberFormat('en-US', { 
+          style: 'currency', 
+          currency: 'USD',
+          minimumFractionDigits: 0,
+          maximumFractionDigits: 2
+        }).format(numValue);
+      case 'percentage':
+        return `${numValue.toFixed(1).replace(/\.0$/, '')}%`;
+      default:
+        return numValue.toFixed(1).replace(/\.0$/, '');
+    }
+  };
+
   // Goal comparison helper - checks if value meets goal based on orientation rule
   const isOnGoal = (value: string | number, goalValue: string | null, orientationRule: string | null): boolean | null => {
     if (!goalValue || !orientationRule || value === '' || value === null || value === undefined) {
@@ -1850,7 +1870,7 @@ export default function ScorecardsPage() {
                                     {assignment.lineItem.showGoal && assignment.lineItem.goalValue && (
                                       <div className="flex items-center gap-1">
                                         <span className="text-muted-foreground">Goal:</span>
-                                        <span className="font-medium">{assignment.lineItem.goalValue}</span>
+                                        <span className="font-medium">{formatMetricValue(assignment.lineItem.goalValue, assignment.lineItem.unitType)}</span>
                                       </div>
                                     )}
                                     {assignment.lineItem.showTotal && (
@@ -1867,7 +1887,7 @@ export default function ScorecardsPage() {
                                               const value = parseFloat(existingEntry?.value || dailyData[entryKey] || '0') || 0;
                                               return sum + value;
                                             }, 0);
-                                            return total > 0 ? total.toFixed(1).replace(/\.0$/, '') : '—';
+                                            return formatMetricValue(total, assignment.lineItem.unitType);
                                           })()}
                                         </span>
                                       </div>
@@ -2204,7 +2224,7 @@ export default function ScorecardsPage() {
                                                 const value = parseFloat(existingEntry?.value || dailyData[entryKey] || '0') || 0;
                                                 return sum + value;
                                               }, 0);
-                                              return total > 0 ? total.toFixed(1).replace(/\.0$/, '') : '—';
+                                              return formatMetricValue(total, assignment.lineItem.unitType);
                                             })()}
                                           </div>
                                         ) : (
@@ -2230,7 +2250,7 @@ export default function ScorecardsPage() {
                                               
                                               if (values.length === 0) return '—';
                                               const average = values.reduce((sum, val) => sum + val, 0) / values.length;
-                                              return average.toFixed(1).replace(/\.0$/, '');
+                                              return formatMetricValue(average, assignment.lineItem.unitType);
                                             })()}
                                           </div>
                                         ) : (
@@ -2244,7 +2264,7 @@ export default function ScorecardsPage() {
                                       <td className="p-2 bg-yellow-50 dark:bg-yellow-900/20 sticky z-10 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.1)]" style={{ left: `${340 + (assignments[scorecard.id]?.some((a: any) => a.lineItem.showTotal) ? 100 : 0) + (assignments[scorecard.id]?.some((a: any) => a.lineItem.showAverage) ? 100 : 0)}px` }}>
                                         {assignment.lineItem.showGoal ? (
                                           <div className="text-center text-sm font-semibold text-yellow-700 dark:text-yellow-300 min-h-[2rem] flex items-center justify-center">
-                                            {assignment.lineItem.goalValue || '—'}
+                                            {formatMetricValue(assignment.lineItem.goalValue || 0, assignment.lineItem.unitType)}
                                           </div>
                                         ) : (
                                           <div className="min-h-[2rem]" />
