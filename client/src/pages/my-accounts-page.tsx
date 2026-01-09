@@ -102,6 +102,37 @@ export default function MyAccountsPage() {
     enabled: !!selectedAccount,
   });
 
+  // Get team members for the selected account's team
+  const { data: teamMembers = [] } = useQuery<{ id: string; name: string; profilePhotoPath: string | null }[]>({
+    queryKey: ['/api/teams', selectedAccount?.teamId, 'members'],
+    queryFn: async () => {
+      if (!selectedAccount?.teamId) return [];
+      const res = await fetch(`/api/teams/${selectedAccount.teamId}/members`, { credentials: 'include' });
+      if (!res.ok) return [];
+      return res.json();
+    },
+    enabled: !!selectedAccount?.teamId,
+  });
+
+  const assignOwnerMutation = useMutation({
+    mutationFn: async ({ accountId, userId }: { accountId: string; userId: string }) => {
+      const res = await apiRequest('POST', `/api/accounts/${accountId}/assignments`, { 
+        userId, 
+        role: 'owner',
+        isPrimary: true 
+      });
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/accounts/my'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/accounts'] });
+      toast({ title: "Owner assigned successfully" });
+    },
+    onError: (error: any) => {
+      toast({ title: "Failed to assign owner", description: error.message, variant: "destructive" });
+    },
+  });
+
   const deleteAccountMutation = useMutation({
     mutationFn: async (id: string) => {
       await apiRequest('DELETE', `/api/accounts/${id}`);
@@ -355,6 +386,52 @@ export default function MyAccountsPage() {
                         Team
                       </Label>
                       <p className="text-sm font-medium mt-1">{getTeamName(selectedAccount.teamId)}</p>
+                    </div>
+
+                    <div>
+                      <Label className="text-sm text-muted-foreground flex items-center gap-2 mb-2">
+                        <Users className="h-4 w-4" />
+                        Account Owner
+                      </Label>
+                      <div className="flex items-center gap-2">
+                        {selectedAccount.owners.length > 0 ? (
+                          <div className="flex items-center gap-2">
+                            <Avatar className="h-8 w-8">
+                              {selectedAccount.owners[0].profilePhotoPath ? (
+                                <AvatarImage src={selectedAccount.owners[0].profilePhotoPath} alt={selectedAccount.owners[0].name} />
+                              ) : null}
+                              <AvatarFallback className="text-xs">{selectedAccount.owners[0].name.charAt(0)}</AvatarFallback>
+                            </Avatar>
+                            <span className="text-sm font-medium">{selectedAccount.owners[0].name}</span>
+                          </div>
+                        ) : (
+                          <span className="text-sm text-muted-foreground">No owner assigned</span>
+                        )}
+                      </div>
+                      <Select
+                        onValueChange={(userId) => {
+                          assignOwnerMutation.mutate({ accountId: selectedAccount.id, userId });
+                        }}
+                      >
+                        <SelectTrigger className="mt-2">
+                          <SelectValue placeholder="Assign new owner..." />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {teamMembers.map((member) => (
+                            <SelectItem key={member.id} value={member.id}>
+                              <div className="flex items-center gap-2">
+                                <Avatar className="h-5 w-5">
+                                  {member.profilePhotoPath ? (
+                                    <AvatarImage src={member.profilePhotoPath} alt={member.name} />
+                                  ) : null}
+                                  <AvatarFallback className="text-[10px]">{member.name.charAt(0)}</AvatarFallback>
+                                </Avatar>
+                                {member.name}
+                              </div>
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                     </div>
 
                     <div className="grid grid-cols-2 gap-4">
