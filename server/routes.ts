@@ -21525,9 +21525,9 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
   app.get("/api/accounts/my", requireAuth, async (req, res, next) => {
     try {
       const user = req.user as User;
-      // Get user's team memberships to filter accounts by accessible teams
-      const teamMemberships = await storage.getTeamMemberships(user.id);
-      const teamIds = teamMemberships.map(tm => tm.teamId);
+      // Get user's teams to filter accounts by accessible teams
+      const userTeams = await storage.getUserTeams(user.id, user.companyId);
+      const teamIds = userTeams.map(t => t.id);
       const myAccounts = await storage.getAccountsByOwner(user.id, user.companyId, teamIds.length > 0 ? teamIds : undefined);
       res.json(myAccounts);
     } catch (error) {
