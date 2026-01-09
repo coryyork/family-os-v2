@@ -21501,7 +21501,9 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
   app.get("/api/accounts", requireAuth, async (req, res, next) => {
     try {
       const user = req.user as User;
+      console.log(`[Accounts API] Fetching accounts for companyId: ${user.companyId}`);
       const accountsList = await storage.getAccounts(user.companyId);
+      console.log(`[Accounts API] Found ${accountsList.length} accounts`);
       res.json(accountsList);
     } catch (error) {
       console.error("Error getting accounts:", error);
