@@ -27,6 +27,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 type Account = {
   id: string;
   companyId: string;
+  teamId: string;
   name: string;
   status: 'active' | 'inactive' | 'churned' | 'prospect' | 'onboarding';
   tier: 'enterprise' | 'mid_market' | 'smb' | 'startup' | 'free';
@@ -97,6 +98,7 @@ function formatCurrency(value: number): string {
 
 export default function AccountsPage() {
   const { user } = useAuth();
+  const { selectedTeam } = useTeam();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [searchQuery, setSearchQuery] = useState("");
@@ -119,15 +121,36 @@ export default function AccountsPage() {
   });
 
   const { data: accounts = [], isLoading: accountsLoading } = useQuery<Account[]>({
-    queryKey: ['/api/accounts'],
+    queryKey: ['/api/accounts', selectedTeam?.id],
+    queryFn: async () => {
+      const url = selectedTeam?.id ? `/api/accounts?teamId=${selectedTeam.id}` : '/api/accounts';
+      const res = await fetch(url, { credentials: 'include' });
+      if (!res.ok) throw new Error('Failed to fetch accounts');
+      return res.json();
+    },
+    enabled: !!selectedTeam,
   });
 
   const { data: ownerSummary = [] } = useQuery<OwnerSummary[]>({
-    queryKey: ['/api/accounts/owner-summary'],
+    queryKey: ['/api/accounts/owner-summary', selectedTeam?.id],
+    queryFn: async () => {
+      const url = selectedTeam?.id ? `/api/accounts/owner-summary?teamId=${selectedTeam.id}` : '/api/accounts/owner-summary';
+      const res = await fetch(url, { credentials: 'include' });
+      if (!res.ok) throw new Error('Failed to fetch owner summary');
+      return res.json();
+    },
+    enabled: !!selectedTeam,
   });
 
   const { data: capacitySummary = [] } = useQuery<CapacitySummary[]>({
-    queryKey: ['/api/accounts/capacity'],
+    queryKey: ['/api/accounts/capacity', selectedTeam?.id],
+    queryFn: async () => {
+      const url = selectedTeam?.id ? `/api/accounts/capacity?teamId=${selectedTeam.id}` : '/api/accounts/capacity';
+      const res = await fetch(url, { credentials: 'include' });
+      if (!res.ok) throw new Error('Failed to fetch capacity summary');
+      return res.json();
+    },
+    enabled: !!selectedTeam,
   });
 
   const { data: accountNotes = [], refetch: refetchNotes } = useQuery<AccountNote[]>({
@@ -137,19 +160,22 @@ export default function AccountsPage() {
 
   const createAccountMutation = useMutation({
     mutationFn: async (data: typeof newAccount) => {
-      const res = await apiRequest('POST', '/api/accounts', data);
+      if (!selectedTeam?.id) {
+        throw new Error('Please select a team first');
+      }
+      const res = await apiRequest('POST', '/api/accounts', { ...data, teamId: selectedTeam.id });
       return res.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/accounts'] });
-      queryClient.invalidateQueries({ queryKey: ['/api/accounts/owner-summary'] });
-      queryClient.invalidateQueries({ queryKey: ['/api/accounts/capacity'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/accounts', selectedTeam?.id] });
+      queryClient.invalidateQueries({ queryKey: ['/api/accounts/owner-summary', selectedTeam?.id] });
+      queryClient.invalidateQueries({ queryKey: ['/api/accounts/capacity', selectedTeam?.id] });
       setShowCreateDialog(false);
       setNewAccount({ name: "", status: "active", tier: "smb", revenue: 0, annualValue: 0, website: "", email: "", industry: "", description: "" });
       toast({ title: "Account created successfully" });
     },
-    onError: () => {
-      toast({ title: "Failed to create account", variant: "destructive" });
+    onError: (error: Error) => {
+      toast({ title: error.message || "Failed to create account", variant: "destructive" });
     },
   });
 
@@ -159,8 +185,8 @@ export default function AccountsPage() {
       return res.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/accounts'] });
-      queryClient.invalidateQueries({ queryKey: ['/api/accounts/owner-summary'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/accounts', selectedTeam?.id] });
+      queryClient.invalidateQueries({ queryKey: ['/api/accounts/owner-summary', selectedTeam?.id] });
       toast({ title: "Account updated" });
     },
   });
@@ -170,9 +196,9 @@ export default function AccountsPage() {
       await apiRequest('DELETE', `/api/accounts/${id}`);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/accounts'] });
-      queryClient.invalidateQueries({ queryKey: ['/api/accounts/owner-summary'] });
-      queryClient.invalidateQueries({ queryKey: ['/api/accounts/capacity'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/accounts', selectedTeam?.id] });
+      queryClient.invalidateQueries({ queryKey: ['/api/accounts/owner-summary', selectedTeam?.id] });
+      queryClient.invalidateQueries({ queryKey: ['/api/accounts/capacity', selectedTeam?.id] });
       setSelectedAccount(null);
       toast({ title: "Account deleted" });
     },
@@ -223,6 +249,35 @@ export default function AccountsPage() {
   const maxCapacity = 10;
 
   const { teams, selectedTeamId, setSelectedTeamId } = useTeam();
+
+  if (!selectedTeam) {
+    return (
+      <div className="flex h-screen bg-background">
+        <Sidebar 
+          user={user} 
+          teams={teams || []} 
+          selectedTeamId={selectedTeamId} 
+          onTeamChange={setSelectedTeamId}
+        />
+        <div className="flex-1 flex flex-col min-h-0">
+          <Header 
+            teams={teams || []}
+            selectedTeamId={selectedTeamId}
+            onTeamChange={setSelectedTeamId}
+            user={user || undefined}
+          />
+          <main className="flex-1 overflow-y-auto p-6">
+            <div className="flex items-center justify-center h-64">
+              <div className="text-center text-muted-foreground">
+                <Building2 className="h-12 w-12 mx-auto mb-4 opacity-50" />
+                <p>Please select a team to view accounts</p>
+              </div>
+            </div>
+          </main>
+        </div>
+      </div>
+    );
+  }
   
   return (
     <div className="flex h-screen bg-background">

@@ -881,14 +881,14 @@ export interface IStorage {
   deleteTeamTalkComment(id: string): Promise<void>;
   
   // CRM Account methods
-  getAccounts(companyId: string): Promise<(Account & { owners: Pick<User, 'id' | 'name' | 'profilePhotoPath'>[] })[]>;
-  getAccountsByOwner(userId: string, companyId: string): Promise<(Account & { owners: Pick<User, 'id' | 'name' | 'profilePhotoPath'>[] })[]>;
+  getAccounts(companyId: string, teamId?: string): Promise<(Account & { owners: Pick<User, 'id' | 'name' | 'profilePhotoPath'>[] })[]>;
+  getAccountsByOwner(userId: string, companyId: string, teamIds?: string[]): Promise<(Account & { owners: Pick<User, 'id' | 'name' | 'profilePhotoPath'>[] })[]>;
   getAccount(id: string): Promise<(Account & { assignments: (AccountAssignment & { user: Pick<User, 'id' | 'name' | 'profilePhotoPath'> })[] }) | undefined>;
   createAccount(data: InsertAccount): Promise<Account>;
   updateAccount(id: string, updates: Partial<Account>): Promise<Account>;
   deleteAccount(id: string): Promise<void>;
-  getAccountOwnerSummary(companyId: string): Promise<{ userId: string; userName: string; profilePhotoPath: string | null; accountCount: number; totalRevenue: number; totalAnnualValue: number }[]>;
-  getAccountCapacitySummary(companyId: string): Promise<{ userId: string; userName: string; profilePhotoPath: string | null; totalCapacity: number; accountCount: number }[]>;
+  getAccountOwnerSummary(companyId: string, teamId?: string): Promise<{ userId: string; userName: string; profilePhotoPath: string | null; accountCount: number; totalRevenue: number; totalAnnualValue: number }[]>;
+  getAccountCapacitySummary(companyId: string, teamId?: string): Promise<{ userId: string; userName: string; profilePhotoPath: string | null; totalCapacity: number; accountCount: number }[]>;
   
   // Account Assignment methods
   getAccountAssignments(accountId: string): Promise<(AccountAssignment & { user: Pick<User, 'id' | 'name' | 'profilePhotoPath'> })[]>;
@@ -12786,9 +12786,13 @@ export class DatabaseStorage implements IStorage {
   }
 
   // CRM Account methods
-  async getAccounts(companyId: string): Promise<(Account & { owners: Pick<User, 'id' | 'name' | 'profilePhotoPath'>[] })[]> {
+  async getAccounts(companyId: string, teamId?: string): Promise<(Account & { owners: Pick<User, 'id' | 'name' | 'profilePhotoPath'>[] })[]> {
+    const conditions = [eq(accounts.companyId, companyId)];
+    if (teamId) {
+      conditions.push(eq(accounts.teamId, teamId));
+    }
     const accountsData = await db.select().from(accounts)
-      .where(eq(accounts.companyId, companyId))
+      .where(and(...conditions))
       .orderBy(desc(accounts.createdAt));
     
     const accountsWithOwners = await Promise.all(accountsData.map(async (account) => {
@@ -12815,7 +12819,7 @@ export class DatabaseStorage implements IStorage {
     return accountsWithOwners;
   }
 
-  async getAccountsByOwner(userId: string, companyId: string): Promise<(Account & { owners: Pick<User, 'id' | 'name' | 'profilePhotoPath'>[] })[]> {
+  async getAccountsByOwner(userId: string, companyId: string, teamIds?: string[]): Promise<(Account & { owners: Pick<User, 'id' | 'name' | 'profilePhotoPath'>[] })[]> {
     // Get all accounts where the user has any assignment (owner, collaborator, or observer)
     const userAccountIds = await db.select({ accountId: accountAssignments.accountId })
       .from(accountAssignments)
@@ -12824,11 +12828,16 @@ export class DatabaseStorage implements IStorage {
     if (userAccountIds.length === 0) return [];
     
     const accountIds = userAccountIds.map(a => a.accountId);
+    const conditions = [
+      eq(accounts.companyId, companyId),
+      inArray(accounts.id, accountIds)
+    ];
+    // Filter by accessible teams if provided
+    if (teamIds && teamIds.length > 0) {
+      conditions.push(inArray(accounts.teamId, teamIds));
+    }
     const accountsData = await db.select().from(accounts)
-      .where(and(
-        eq(accounts.companyId, companyId),
-        inArray(accounts.id, accountIds)
-      ))
+      .where(and(...conditions))
       .orderBy(desc(accounts.createdAt));
     
     const accountsWithOwners = await Promise.all(accountsData.map(async (account) => {
@@ -12897,7 +12906,14 @@ export class DatabaseStorage implements IStorage {
     await db.delete(accounts).where(eq(accounts.id, id));
   }
 
-  async getAccountOwnerSummary(companyId: string): Promise<{ userId: string; userName: string; profilePhotoPath: string | null; accountCount: number; totalRevenue: number; totalAnnualValue: number }[]> {
+  async getAccountOwnerSummary(companyId: string, teamId?: string): Promise<{ userId: string; userName: string; profilePhotoPath: string | null; accountCount: number; totalRevenue: number; totalAnnualValue: number }[]> {
+    const conditions = [
+      eq(accounts.companyId, companyId),
+      eq(accountAssignments.role, 'owner')
+    ];
+    if (teamId) {
+      conditions.push(eq(accounts.teamId, teamId));
+    }
     const results = await db.select({
       userId: users.id,
       userName: users.name,
@@ -12909,10 +12925,7 @@ export class DatabaseStorage implements IStorage {
     .from(accountAssignments)
     .innerJoin(users, eq(accountAssignments.userId, users.id))
     .innerJoin(accounts, eq(accountAssignments.accountId, accounts.id))
-    .where(and(
-      eq(accounts.companyId, companyId),
-      eq(accountAssignments.role, 'owner')
-    ))
+    .where(and(...conditions))
     .groupBy(users.id, users.name, users.profilePhotoPath)
     .orderBy(desc(sql`COUNT(${accounts.id})`));
     
@@ -12926,7 +12939,11 @@ export class DatabaseStorage implements IStorage {
     }));
   }
 
-  async getAccountCapacitySummary(companyId: string): Promise<{ userId: string; userName: string; profilePhotoPath: string | null; totalCapacity: number; accountCount: number }[]> {
+  async getAccountCapacitySummary(companyId: string, teamId?: string): Promise<{ userId: string; userName: string; profilePhotoPath: string | null; totalCapacity: number; accountCount: number }[]> {
+    const conditions = [eq(accounts.companyId, companyId)];
+    if (teamId) {
+      conditions.push(eq(accounts.teamId, teamId));
+    }
     const results = await db.select({
       userId: users.id,
       userName: users.name,
@@ -12937,7 +12954,7 @@ export class DatabaseStorage implements IStorage {
     .from(accountAssignments)
     .innerJoin(users, eq(accountAssignments.userId, users.id))
     .innerJoin(accounts, eq(accountAssignments.accountId, accounts.id))
-    .where(eq(accounts.companyId, companyId))
+    .where(and(...conditions))
     .groupBy(users.id, users.name, users.profilePhotoPath)
     .orderBy(desc(sql`SUM(${accountAssignments.capacityContribution})`));
     

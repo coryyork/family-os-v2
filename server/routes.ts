@@ -21497,12 +21497,22 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
   
   // ==================== CRM ACCOUNTS ====================
   
-  // Get all accounts for company
+  // Get all accounts for company (filtered by team)
   app.get("/api/accounts", requireAuth, async (req, res, next) => {
     try {
       const user = req.user as User;
-      console.log(`[Accounts API] Fetching accounts for companyId: ${user.companyId}`);
-      const accountsList = await storage.getAccounts(user.companyId);
+      const teamId = req.query.teamId as string | undefined;
+      
+      // If teamId provided, verify user has access to that team
+      if (teamId) {
+        const teamMembership = await storage.getTeamMembershipByUserAndTeam(user.id, teamId);
+        if (!teamMembership) {
+          return res.status(403).json({ error: "Access denied: not a member of this team" });
+        }
+      }
+      
+      console.log(`[Accounts API] Fetching accounts for companyId: ${user.companyId}, teamId: ${teamId || 'all'}`);
+      const accountsList = await storage.getAccounts(user.companyId, teamId);
       console.log(`[Accounts API] Found ${accountsList.length} accounts`);
       res.json(accountsList);
     } catch (error) {
@@ -21511,11 +21521,14 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
     }
   });
   
-  // Get accounts by owner (my accounts)
+  // Get accounts by owner (my accounts) - filtered by user's accessible teams
   app.get("/api/accounts/my", requireAuth, async (req, res, next) => {
     try {
       const user = req.user as User;
-      const myAccounts = await storage.getAccountsByOwner(user.id, user.companyId);
+      // Get user's team memberships to filter accounts by accessible teams
+      const teamMemberships = await storage.getTeamMemberships(user.id);
+      const teamIds = teamMemberships.map(tm => tm.teamId);
+      const myAccounts = await storage.getAccountsByOwner(user.id, user.companyId, teamIds.length > 0 ? teamIds : undefined);
       res.json(myAccounts);
     } catch (error) {
       console.error("Error getting my accounts:", error);
@@ -21527,7 +21540,16 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
   app.get("/api/accounts/owner-summary", requireAuth, async (req, res, next) => {
     try {
       const user = req.user as User;
-      const summary = await storage.getAccountOwnerSummary(user.companyId);
+      const teamId = req.query.teamId as string | undefined;
+      
+      if (teamId) {
+        const teamMembership = await storage.getTeamMembershipByUserAndTeam(user.id, teamId);
+        if (!teamMembership) {
+          return res.status(403).json({ error: "Access denied: not a member of this team" });
+        }
+      }
+      
+      const summary = await storage.getAccountOwnerSummary(user.companyId, teamId);
       res.json(summary);
     } catch (error) {
       console.error("Error getting account owner summary:", error);
@@ -21539,7 +21561,16 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
   app.get("/api/accounts/capacity", requireAuth, async (req, res, next) => {
     try {
       const user = req.user as User;
-      const capacity = await storage.getAccountCapacitySummary(user.companyId);
+      const teamId = req.query.teamId as string | undefined;
+      
+      if (teamId) {
+        const teamMembership = await storage.getTeamMembershipByUserAndTeam(user.id, teamId);
+        if (!teamMembership) {
+          return res.status(403).json({ error: "Access denied: not a member of this team" });
+        }
+      }
+      
+      const capacity = await storage.getAccountCapacitySummary(user.companyId, teamId);
       res.json(capacity);
     } catch (error) {
       console.error("Error getting account capacity summary:", error);
@@ -21563,6 +21594,12 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
         return res.status(403).json({ error: "Access denied" });
       }
       
+      // Verify team membership
+      const teamMembership = await storage.getTeamMembershipByUserAndTeam(user.id, account.teamId);
+      if (!teamMembership) {
+        return res.status(403).json({ error: "Access denied: not a member of this team" });
+      }
+      
       res.json(account);
     } catch (error) {
       console.error("Error getting account:", error);
@@ -21574,14 +21611,31 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
   app.post("/api/accounts", requireAuth, async (req, res, next) => {
     try {
       const user = req.user as User;
-      const { name, status, tier, healthScore, capacityWeight, revenue, annualValue, pipelineAmount, website, industry, description, tags, assignOwner } = req.body;
+      const { name, teamId, status, tier, healthScore, capacityWeight, revenue, annualValue, pipelineAmount, website, email, industry, description, tags, assignOwner } = req.body;
       
       if (!name?.trim()) {
         return res.status(400).json({ error: "Account name is required" });
       }
       
+      if (!teamId) {
+        return res.status(400).json({ error: "Team is required for creating an account" });
+      }
+      
+      // Verify user has access to the team
+      const teamMembership = await storage.getTeamMembershipByUserAndTeam(user.id, teamId);
+      if (!teamMembership) {
+        return res.status(403).json({ error: "Access denied: not a member of this team" });
+      }
+      
+      // Verify team belongs to user's company
+      const team = await storage.getTeam(teamId);
+      if (!team || team.companyId !== user.companyId) {
+        return res.status(403).json({ error: "Invalid team" });
+      }
+      
       const account = await storage.createAccount({
         companyId: user.companyId,
+        teamId,
         name: name.trim(),
         status: status || 'active',
         tier: tier || 'smb',
@@ -21591,6 +21645,7 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
         annualValue: annualValue ?? 0,
         pipelineAmount: pipelineAmount ?? 0,
         website: website?.trim() || null,
+        email: email?.trim() || null,
         industry: industry?.trim() || null,
         description: description?.trim() || null,
         tags: tags || [],
@@ -21630,6 +21685,17 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
         return res.status(403).json({ error: "Access denied" });
       }
       
+      // Verify user has access to the account's team
+      const teamMembership = await storage.getTeamMembershipByUserAndTeam(user.id, account.teamId);
+      if (!teamMembership) {
+        return res.status(403).json({ error: "Access denied: not a member of this team" });
+      }
+      
+      // Prevent changing teamId (accounts should remain in their original team)
+      if (updates.teamId && updates.teamId !== account.teamId) {
+        return res.status(400).json({ error: "Cannot move account to a different team" });
+      }
+      
       const updatedAccount = await storage.updateAccount(id, updates);
       res.json(updatedAccount);
     } catch (error) {
@@ -21651,6 +21717,12 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
       
       if (account.companyId !== user.companyId) {
         return res.status(403).json({ error: "Access denied" });
+      }
+      
+      // Verify user has access to the account's team
+      const teamMembership = await storage.getTeamMembershipByUserAndTeam(user.id, account.teamId);
+      if (!teamMembership) {
+        return res.status(403).json({ error: "Access denied: not a member of this team" });
       }
       
       await storage.deleteAccount(id);
@@ -21678,6 +21750,12 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
         return res.status(403).json({ error: "Access denied" });
       }
       
+      // Verify team membership
+      const teamMembership = await storage.getTeamMembershipByUserAndTeam(user.id, account.teamId);
+      if (!teamMembership) {
+        return res.status(403).json({ error: "Access denied: not a member of this team" });
+      }
+      
       const assignments = await storage.getAccountAssignments(id);
       res.json(assignments);
     } catch (error) {
@@ -21702,10 +21780,22 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
         return res.status(403).json({ error: "Access denied" });
       }
       
+      // Verify team membership
+      const teamMembership = await storage.getTeamMembershipByUserAndTeam(user.id, account.teamId);
+      if (!teamMembership) {
+        return res.status(403).json({ error: "Access denied: not a member of this team" });
+      }
+      
       // Verify assigned user belongs to same company
       const assignedUser = await storage.getUser(userId);
       if (!assignedUser || assignedUser.companyId !== user.companyId) {
         return res.status(400).json({ error: "Invalid user" });
+      }
+      
+      // Verify assigned user is also a member of this team
+      const assignedUserTeamMembership = await storage.getTeamMembershipByUserAndTeam(userId, account.teamId);
+      if (!assignedUserTeamMembership) {
+        return res.status(400).json({ error: "User must be a member of this team to be assigned" });
       }
       
       const assignment = await storage.createAccountAssignment({
@@ -21747,6 +21837,12 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
         return res.status(403).json({ error: "Access denied" });
       }
       
+      // Verify team membership
+      const teamMembership = await storage.getTeamMembershipByUserAndTeam(user.id, assignments[0].account.teamId);
+      if (!teamMembership) {
+        return res.status(403).json({ error: "Access denied: not a member of this team" });
+      }
+      
       const assignment = await storage.updateAccountAssignment(id, updates);
       res.json(assignment);
     } catch (error) {
@@ -21778,6 +21874,12 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
         return res.status(403).json({ error: "Access denied" });
       }
       
+      // Verify team membership
+      const teamMembership = await storage.getTeamMembershipByUserAndTeam(user.id, assignments[0].account.teamId);
+      if (!teamMembership) {
+        return res.status(403).json({ error: "Access denied: not a member of this team" });
+      }
+      
       await storage.deleteAccountAssignment(id);
       res.json({ success: true });
     } catch (error) {
@@ -21803,6 +21905,12 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
         return res.status(403).json({ error: "Access denied" });
       }
       
+      // Verify team membership
+      const teamMembership = await storage.getTeamMembershipByUserAndTeam(user.id, account.teamId);
+      if (!teamMembership) {
+        return res.status(403).json({ error: "Access denied: not a member of this team" });
+      }
+      
       const notes = await storage.getAccountNotes(id);
       res.json(notes);
     } catch (error) {
@@ -21825,6 +21933,12 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
       
       if (account.companyId !== user.companyId) {
         return res.status(403).json({ error: "Access denied" });
+      }
+      
+      // Verify team membership
+      const teamMembership = await storage.getTeamMembershipByUserAndTeam(user.id, account.teamId);
+      if (!teamMembership) {
+        return res.status(403).json({ error: "Access denied: not a member of this team" });
       }
       
       if (!content?.trim()) {
@@ -21871,6 +21985,12 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
         return res.status(403).json({ error: "Access denied" });
       }
       
+      // Verify team membership
+      const teamMembership = await storage.getTeamMembershipByUserAndTeam(user.id, notes[0].account.teamId);
+      if (!teamMembership) {
+        return res.status(403).json({ error: "Access denied: not a member of this team" });
+      }
+      
       // Only note author can edit their own note
       if (notes[0].note.authorId !== user.id && user.role !== "company_admin") {
         return res.status(403).json({ error: "You can only edit your own notes" });
@@ -21906,6 +22026,12 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
       // Must be in same company
       if (notes[0].account.companyId !== user.companyId) {
         return res.status(403).json({ error: "Access denied" });
+      }
+      
+      // Verify team membership
+      const teamMembership = await storage.getTeamMembershipByUserAndTeam(user.id, notes[0].account.teamId);
+      if (!teamMembership) {
+        return res.status(403).json({ error: "Access denied: not a member of this team" });
       }
       
       // Only note author or company admin can delete

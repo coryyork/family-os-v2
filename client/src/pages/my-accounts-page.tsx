@@ -24,6 +24,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 type Account = {
   id: string;
   companyId: string;
+  teamId: string;
   name: string;
   status: 'active' | 'inactive' | 'churned' | 'prospect' | 'onboarding';
   tier: 'enterprise' | 'mid_market' | 'smb' | 'startup' | 'free';

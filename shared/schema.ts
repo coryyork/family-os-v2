@@ -4017,10 +4017,11 @@ export const accountRoleEnum = pgEnum("account_role", ["owner", "collaborator", 
 // Account note visibility enum
 export const accountNoteVisibilityEnum = pgEnum("account_note_visibility", ["private", "team", "company"]);
 
-// Accounts table - CRM accounts linked to company
+// Accounts table - CRM accounts linked to company and team
 export const accounts = pgTable("accounts", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   companyId: varchar("company_id").references(() => companies.id, { onDelete: "cascade" }).notNull(),
+  teamId: varchar("team_id").references(() => teams.id, { onDelete: "cascade" }).notNull(),
   name: text("name").notNull(),
   status: accountStatusEnum("status").default("active"),
   tier: accountTierEnum("tier").default("smb"),
@@ -4069,6 +4070,10 @@ export const accountsRelations = relations(accounts, ({ one, many }) => ({
   company: one(companies, {
     fields: [accounts.companyId],
     references: [companies.id],
+  }),
+  team: one(teams, {
+    fields: [accounts.teamId],
+    references: [teams.id],
   }),
   assignments: many(accountAssignments),
   notes: many(accountNotes),

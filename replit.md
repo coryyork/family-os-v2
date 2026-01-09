@@ -38,6 +38,7 @@ Preferred communication style: Simple, everyday language.
 - **Apple Wallet Integration**: Day Zero pass for iPhone users providing push notifications for key updates.
 - **Accountability Chart Drafts**: Allows creation and management of multiple draft versions of the organizational chart for planning, with options for sharing and publishing.
 - **Multi-User Seat Assignments**: Accountability chart seats can now have multiple users assigned, allowing shared responsibilities. The UI displays stacked avatars for multi-user seats and provides checkbox-based user selection in seat edit dialogs.
+- **CRM Accounts (Team-Scoped)**: Customer account management module with team-based access control. Accounts are scoped to specific teams (similar to issues/todos), requiring team membership for all CRUD operations. Features include account assignments (owner/collaborator/observer roles), notes with visibility levels, health scores, revenue tracking, and capacity management. All endpoints enforce team membership validation to ensure proper data isolation.
 
 # External Dependencies
 
