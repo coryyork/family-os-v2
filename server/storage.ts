@@ -9747,7 +9747,7 @@ export class DatabaseStorage implements IStorage {
           .where(
             and(
               // Headlines must be from teams the user has access to (array overlap check)
-              sql`${headlines.teamIds} && ARRAY[${sql.join(accessibleTeamIds.map(id => sql`${id}`), sql`, `)}]::varchar[]`,
+              sql`${headlines.teamIds} && ARRAY[${sql.join(accessibleTeamIds.map(id => sql`${id}`), sql`, `)}]::text[]`,
               or(
                 sql`LOWER(${headlines.title}) LIKE ${searchTerms}`,
                 sql`LOWER(${headlines.description}) LIKE ${searchTerms}`
