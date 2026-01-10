@@ -9609,33 +9609,41 @@ export class DatabaseStorage implements IStorage {
     // Combined accessible team IDs: user's company teams + public company teams (all within same company)
     const accessibleTeamIds = [...new Set([...userTeamIds, ...publicTeamIds])];
 
-    // Search Goals - only from teams user has access to
+    // Search Goals - from accessible teams, company-scoped, or user-assigned
     if (shouldSearch('goals') || shouldSearch('goal')) {
-      if (accessibleTeamIds.length > 0) {
-        const goalResults = await db
-          .select({
-            goal: goals,
-            assignee: users,
-            team: teams
-          })
-          .from(goals)
-          .leftJoin(users, eq(goals.assigneeId, users.id))
-          .leftJoin(goalTeams, eq(goals.id, goalTeams.goalId))
-          .leftJoin(teams, eq(goalTeams.teamId, teams.id))
-          .where(
-            and(
-              eq(goals.archived, false),
-              // Goals must be associated with teams the user has access to
-              inArray(goalTeams.teamId, accessibleTeamIds),
-              or(
-                sql`LOWER(${goals.title}) LIKE ${searchTerms}`,
-                sql`LOWER(${goals.description}) LIKE ${searchTerms}`
-              )
+      const goalResults = await db
+        .select({
+          goal: goals,
+          assignee: users,
+          team: teams
+        })
+        .from(goals)
+        .leftJoin(users, eq(goals.assigneeId, users.id))
+        .leftJoin(goalTeams, eq(goals.id, goalTeams.goalId))
+        .leftJoin(teams, eq(goalTeams.teamId, teams.id))
+        .where(
+          and(
+            eq(goals.archived, false),
+            eq(goals.companyId, companyId),
+            or(
+              sql`LOWER(${goals.title}) LIKE ${searchTerms}`,
+              sql`LOWER(${goals.description}) LIKE ${searchTerms}`
+            ),
+            // Goals must be: in accessible teams, OR company-scoped, OR user is assignee
+            or(
+              accessibleTeamIds.length > 0 ? inArray(goalTeams.teamId, accessibleTeamIds) : sql`false`,
+              eq(goals.scope, 'company'),
+              eq(goals.assigneeId, userId)
             )
           )
-          .limit(Math.ceil(options.limit / 5)); // Distribute limit across entity types
+        )
+        .limit(Math.ceil(options.limit / 5)); // Distribute limit across entity types
 
-        goalResults.forEach(row => {
+      // Deduplicate goals (might appear multiple times due to multiple team associations)
+      const seenGoalIds = new Set<string>();
+      goalResults.forEach(row => {
+        if (!seenGoalIds.has(row.goal.id)) {
+          seenGoalIds.add(row.goal.id);
           results.push({
             id: row.goal.id,
             type: 'goal',
@@ -9648,115 +9656,130 @@ export class DatabaseStorage implements IStorage {
             dueDate: row.goal.dueDate || undefined,
             createdAt: row.goal.createdAt || new Date()
           });
-        });
-      }
+        }
+      });
     }
 
-    // Search Todos - only from teams user has access to
+    // Search Todos - from accessible teams or user is assignee/creator
     if (shouldSearch('todos') || shouldSearch('todo')) {
-      if (accessibleTeamIds.length > 0) {
-        const todoResults = await db
-          .select({
-            todo: todos,
-            assignee: users,
-            team: teams
-          })
-          .from(todos)
-          .leftJoin(users, eq(todos.assigneeId, users.id))
-          .leftJoin(teams, eq(todos.teamId, teams.id))
-          .where(
-            and(
-              eq(todos.archived, false),
-              // Todos must be from teams the user has access to
-              inArray(todos.teamId, accessibleTeamIds),
-              or(
-                sql`LOWER(${todos.title}) LIKE ${searchTerms}`,
-                sql`LOWER(${todos.description}) LIKE ${searchTerms}`
-              )
+      const todoResults = await db
+        .select({
+          todo: todos,
+          assignee: users,
+          team: teams
+        })
+        .from(todos)
+        .leftJoin(users, eq(todos.assigneeId, users.id))
+        .leftJoin(teams, eq(todos.teamId, teams.id))
+        .where(
+          and(
+            eq(todos.archived, false),
+            eq(todos.companyId, companyId),
+            or(
+              sql`LOWER(${todos.title}) LIKE ${searchTerms}`,
+              sql`LOWER(${todos.description}) LIKE ${searchTerms}`
+            ),
+            // Todos must be: in accessible teams, OR user is assignee, OR user created it
+            or(
+              accessibleTeamIds.length > 0 ? inArray(todos.teamId, accessibleTeamIds) : sql`false`,
+              eq(todos.assigneeId, userId),
+              eq(todos.createdById, userId)
             )
           )
-          .limit(Math.ceil(options.limit / 5));
+        )
+        .limit(Math.ceil(options.limit / 5));
 
-        todoResults.forEach(row => {
-          results.push({
-            id: row.todo.id,
-            type: 'todo',
-            title: row.todo.title,
-            description: row.todo.description || undefined,
-            assignee: row.assignee ? { id: row.assignee.id, name: row.assignee.name } : undefined,
-            team: row.team ? { id: row.team.id, name: row.team.name } : undefined,
-            status: row.todo.status || undefined,
-            priority: row.todo.priority || undefined,
-            dueDate: row.todo.dueDate || undefined,
-            createdAt: row.todo.createdAt || new Date()
-          });
+      todoResults.forEach(row => {
+        results.push({
+          id: row.todo.id,
+          type: 'todo',
+          title: row.todo.title,
+          description: row.todo.description || undefined,
+          assignee: row.assignee ? { id: row.assignee.id, name: row.assignee.name } : undefined,
+          team: row.team ? { id: row.team.id, name: row.team.name } : undefined,
+          status: row.todo.status || undefined,
+          priority: row.todo.priority || undefined,
+          dueDate: row.todo.dueDate || undefined,
+          createdAt: row.todo.createdAt || new Date()
         });
-      }
+      });
     }
 
-    // Search Issues - only from teams user has access to
+    // Search Issues - from accessible teams or user is assignee/creator
     if (shouldSearch('issues') || shouldSearch('issue')) {
-      if (accessibleTeamIds.length > 0) {
-        const issueResults = await db
-          .select({
-            issue: issues,
-            assignee: users,
-            team: teams
-          })
-          .from(issues)
-          .leftJoin(users, eq(issues.assigneeId, users.id))
-          .leftJoin(teams, eq(issues.teamId, teams.id))
-          .where(
-            and(
-              // Issues must be from teams the user has access to
-              inArray(issues.teamId, accessibleTeamIds),
-              or(
-                sql`LOWER(${issues.title}) LIKE ${searchTerms}`,
-                sql`LOWER(${issues.description}) LIKE ${searchTerms}`
-              )
+      const issueResults = await db
+        .select({
+          issue: issues,
+          assignee: users,
+          team: teams
+        })
+        .from(issues)
+        .leftJoin(users, eq(issues.assigneeId, users.id))
+        .leftJoin(teams, eq(issues.teamId, teams.id))
+        .where(
+          and(
+            eq(issues.companyId, companyId),
+            or(
+              sql`LOWER(${issues.title}) LIKE ${searchTerms}`,
+              sql`LOWER(${issues.description}) LIKE ${searchTerms}`
+            ),
+            // Issues must be: in accessible teams, OR user is assignee, OR user created it
+            or(
+              accessibleTeamIds.length > 0 ? inArray(issues.teamId, accessibleTeamIds) : sql`false`,
+              eq(issues.assigneeId, userId),
+              eq(issues.createdById, userId)
             )
           )
-          .limit(Math.ceil(options.limit / 5));
+        )
+        .limit(Math.ceil(options.limit / 5));
 
-        issueResults.forEach(row => {
-          results.push({
-            id: row.issue.id,
-            type: 'issue',
-            title: row.issue.title,
-            description: row.issue.description || undefined,
-            assignee: row.assignee ? { id: row.assignee.id, name: row.assignee.name } : undefined,
-            team: row.team ? { id: row.team.id, name: row.team.name } : undefined,
-            status: row.issue.status || undefined,
-            priority: row.issue.priority || undefined,
-            createdAt: row.issue.createdAt || new Date()
-          });
+      issueResults.forEach(row => {
+        results.push({
+          id: row.issue.id,
+          type: 'issue',
+          title: row.issue.title,
+          description: row.issue.description || undefined,
+          assignee: row.assignee ? { id: row.assignee.id, name: row.assignee.name } : undefined,
+          team: row.team ? { id: row.team.id, name: row.team.name } : undefined,
+          status: row.issue.status || undefined,
+          priority: row.issue.priority || undefined,
+          createdAt: row.issue.createdAt || new Date()
         });
-      }
+      });
     }
 
-    // Search Headlines - only from teams user has access to
+    // Search Headlines - from accessible teams or user created it
     if (shouldSearch('headlines') || shouldSearch('headline')) {
-      if (accessibleTeamIds.length > 0) {
-        const headlineResults = await db
-          .select({
-            headline: headlines,
-            team: teams
-          })
-          .from(headlines)
-          .leftJoin(teams, sql`${teams.id} = ANY(${headlines.teamIds})`)
-          .where(
-            and(
-              // Headlines must be from teams the user has access to (array overlap check)
-              sql`${headlines.teamIds} && ARRAY[${sql.join(accessibleTeamIds.map(id => sql`${id}`), sql`, `)}]::text[]`,
-              or(
-                sql`LOWER(${headlines.title}) LIKE ${searchTerms}`,
-                sql`LOWER(${headlines.description}) LIKE ${searchTerms}`
-              )
+      const headlineResults = await db
+        .select({
+          headline: headlines,
+          team: teams
+        })
+        .from(headlines)
+        .leftJoin(teams, sql`${teams.id} = ANY(${headlines.teamIds})`)
+        .where(
+          and(
+            eq(headlines.companyId, companyId),
+            or(
+              sql`LOWER(${headlines.title}) LIKE ${searchTerms}`,
+              sql`LOWER(${headlines.description}) LIKE ${searchTerms}`
+            ),
+            // Headlines must be: from accessible teams, OR user created it
+            or(
+              accessibleTeamIds.length > 0 
+                ? sql`${headlines.teamIds} && ARRAY[${sql.join(accessibleTeamIds.map(id => sql`${id}`), sql`, `)}]::text[]`
+                : sql`false`,
+              eq(headlines.createdById, userId)
             )
           )
-          .limit(Math.ceil(options.limit / 5));
+        )
+        .limit(Math.ceil(options.limit / 5));
 
-        headlineResults.forEach(row => {
+      // Deduplicate headlines
+      const seenHeadlineIds = new Set<string>();
+      headlineResults.forEach(row => {
+        if (!seenHeadlineIds.has(row.headline.id)) {
+          seenHeadlineIds.add(row.headline.id);
           results.push({
             id: row.headline.id,
             type: 'headline',
@@ -9766,8 +9789,8 @@ export class DatabaseStorage implements IStorage {
             status: row.headline.status || undefined,
             createdAt: row.headline.createdAt || new Date()
           });
-        });
-      }
+        }
+      });
     }
 
     // Search Knowledge Base - respect scope and team access
