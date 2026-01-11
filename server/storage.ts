@@ -9631,7 +9631,7 @@ export class DatabaseStorage implements IStorage {
             ),
             // Goals must be: in accessible teams, OR company-scoped, OR user is assignee
             or(
-              accessibleTeamIds.length > 0 ? inArray(goalTeams.teamId, accessibleTeamIds) : sql`false`,
+              accessibleTeamIds.length > 0 ? inArray(goalTeams.teamId, accessibleTeamIds) : sql`1=0`,
               eq(goals.scope, 'company'),
               eq(goals.assigneeId, userId)
             )
@@ -9681,7 +9681,7 @@ export class DatabaseStorage implements IStorage {
             ),
             // Todos must be: in accessible teams, OR user is assignee, OR user created it
             or(
-              accessibleTeamIds.length > 0 ? inArray(todos.teamId, accessibleTeamIds) : sql`false`,
+              accessibleTeamIds.length > 0 ? inArray(todos.teamId, accessibleTeamIds) : sql`1=0`,
               eq(todos.assigneeId, userId),
               eq(todos.createdById, userId)
             )
@@ -9725,7 +9725,7 @@ export class DatabaseStorage implements IStorage {
             ),
             // Issues must be: in accessible teams, OR user is assignee, OR user created it
             or(
-              accessibleTeamIds.length > 0 ? inArray(issues.teamId, accessibleTeamIds) : sql`false`,
+              accessibleTeamIds.length > 0 ? inArray(issues.teamId, accessibleTeamIds) : sql`1=0`,
               eq(issues.assigneeId, userId),
               eq(issues.createdById, userId)
             )
@@ -9768,7 +9768,7 @@ export class DatabaseStorage implements IStorage {
             or(
               accessibleTeamIds.length > 0 
                 ? sql`${headlines.teamIds} && ARRAY[${sql.join(accessibleTeamIds.map(id => sql`${id}`), sql`, `)}]::text[]`
-                : sql`false`,
+                : sql`1=0`,
               eq(headlines.createdById, userId)
             )
           )
@@ -9818,7 +9818,7 @@ export class DatabaseStorage implements IStorage {
                     sql`${aiKnowledgeItems.scope} = 'team'`,
                     inArray(aiKnowledgeItems.teamId, accessibleTeamIds)
                   )
-                : sql`false`
+                : sql`1=0`
             )
           )
         )
