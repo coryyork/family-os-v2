@@ -14,7 +14,7 @@ import { z } from "zod";
 import { scrypt, randomBytes, timingSafeEqual, createHmac } from "crypto";
 import { promisify } from "util";
 import * as QRCode from "qrcode";
-import { sendInvitationEmail, sendRingChallengeEmail, sendTeamAddedEmail, sendGoalVisitorActionEmail, sendBadgeNotificationEmail, sendTeamTalkCommentEmail } from "./email";
+import { sendInvitationEmail, sendWelcomeEmail, sendRingChallengeEmail, sendTeamAddedEmail, sendGoalVisitorActionEmail, sendBadgeNotificationEmail, sendTeamTalkCommentEmail } from "./email";
 import { notifyFollowers } from "./follower-notifications";
 import { notifyPublicGoalEvent } from "./public-goal-notifications";
 import { milestoneReminderScheduler } from "./milestone-reminder-scheduler";
@@ -2251,8 +2251,21 @@ export function registerRoutes(app: Express): Server {
         } else {
           console.error(`Failed to send invitation email to ${username}`);
         }
+        
+        // Also send welcome email with onboarding info
+        const welcomeEmailSent = await sendWelcomeEmail(
+          username,
+          name,
+          company?.name || 'Your Company'
+        );
+        
+        if (welcomeEmailSent) {
+          console.log(`Welcome email sent successfully to ${username}`);
+        } else {
+          console.error(`Failed to send welcome email to ${username}`);
+        }
       } catch (emailError) {
-        console.error('Error sending invitation email:', emailError);
+        console.error('Error sending invitation/welcome email:', emailError);
         // Don't fail the request if email fails - user was still created
       }
       
@@ -2999,6 +3012,27 @@ export function registerRoutes(app: Express): Server {
         teamId,
         userId: newUser.id,
       });
+
+      // Send welcome email to the new user
+      try {
+        const team = await storage.getTeam(teamId);
+        const company = await storage.getCompany(companyId);
+        
+        const welcomeEmailSent = await sendWelcomeEmail(
+          username,
+          name,
+          company?.name || 'Your Team'
+        );
+        
+        if (welcomeEmailSent) {
+          console.log(`Welcome email sent successfully to ${username}`);
+        } else {
+          console.error(`Failed to send welcome email to ${username}`);
+        }
+      } catch (emailError) {
+        console.error('Error sending welcome email:', emailError);
+        // Don't fail the request if email fails - user was still created
+      }
 
       res.status(201).json({ 
         message: "Successfully joined team", 

@@ -1339,6 +1339,219 @@ Keep up the great work! Your achievements are being recognized.`;
   });
 }
 
+export async function sendWelcomeEmail(
+  userEmail: string,
+  userName: string,
+  companyName: string
+): Promise<boolean> {
+  const baseUrl = getBaseUrl();
+  const homeUrl = `${baseUrl}/`;
+  const settingsUrl = `${baseUrl}/settings`;
+  const todosUrl = `${baseUrl}/todos`;
+  const goalsUrl = `${baseUrl}/goals`;
+  const issuesUrl = `${baseUrl}/issues`;
+  
+  const subject = `Welcome to DayZero - Let's get you started!`;
+  
+  const htmlContent = `
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    </head>
+    <body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background-color: #f9fafb;">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width: 600px; margin: 0 auto; background-color: #ffffff;">
+        <tr>
+          <td style="padding: 32px 24px;">
+            <div style="text-align: center; margin-bottom: 24px;">
+              <h1 style="margin: 0; font-size: 28px; color: #1f2937;">Welcome to DayZero!</h1>
+            </div>
+            
+            <p style="margin: 0 0 16px 0; font-size: 16px; line-height: 24px; color: #374151;">Hi ${userName},</p>
+            
+            <p style="margin: 0 0 24px 0; font-size: 16px; line-height: 24px; color: #374151;">
+              Welcome to <strong>${companyName}</strong> on DayZero! We're excited to have you on the team. DayZero is your all-in-one platform for team coordination, goal tracking, and getting things done together.
+            </p>
+            
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin: 0 0 24px 0;">
+              <tr>
+                <td style="padding: 20px; background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%); border-radius: 12px; text-align: center;">
+                  <p style="margin: 0 0 8px 0; font-size: 20px; font-weight: 600; color: #ffffff;">Your Team Management Hub</p>
+                  <p style="margin: 0; font-size: 14px; color: #dbeafe;">Track goals, manage tasks, collaborate with your team</p>
+                </td>
+              </tr>
+            </table>
+            
+            <h2 style="margin: 0 0 16px 0; font-size: 18px; color: #1f2937;">What you can do with DayZero:</h2>
+            
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin: 0 0 24px 0;">
+              <tr>
+                <td style="padding: 12px 16px; background-color: #f0fdf4; border-left: 4px solid #22c55e; margin-bottom: 8px;">
+                  <p style="margin: 0; font-size: 14px; color: #166534;"><strong>Track Goals</strong> - Set and monitor team and personal goals with milestones</p>
+                </td>
+              </tr>
+            </table>
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin: 0 0 24px 0;">
+              <tr>
+                <td style="padding: 12px 16px; background-color: #eff6ff; border-left: 4px solid #3b82f6; margin-bottom: 8px;">
+                  <p style="margin: 0; font-size: 14px; color: #1e40af;"><strong>Manage Tasks</strong> - Create, assign, and complete todos with your team</p>
+                </td>
+              </tr>
+            </table>
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin: 0 0 24px 0;">
+              <tr>
+                <td style="padding: 12px 16px; background-color: #fef3c7; border-left: 4px solid #f59e0b; margin-bottom: 8px;">
+                  <p style="margin: 0; font-size: 14px; color: #92400e;"><strong>Resolve Issues</strong> - Track and resolve blockers as a team</p>
+                </td>
+              </tr>
+            </table>
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin: 0 0 24px 0;">
+              <tr>
+                <td style="padding: 12px 16px; background-color: #fdf4ff; border-left: 4px solid #a855f7; margin-bottom: 8px;">
+                  <p style="margin: 0; font-size: 14px; color: #7e22ce;"><strong>Daily Pulse</strong> - Check in daily to stay aligned with your team</p>
+                </td>
+              </tr>
+            </table>
+            
+            <table role="presentation" cellspacing="0" cellpadding="0" style="margin: 0 auto 24px auto;">
+              <tr>
+                <td style="background-color: #3b82f6; border-radius: 6px;">
+                  <a href="${homeUrl}" style="display: inline-block; padding: 14px 32px; font-size: 16px; font-weight: 600; color: #ffffff; text-decoration: none;">Open DayZero</a>
+                </td>
+              </tr>
+            </table>
+            
+            <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 24px 0;">
+            
+            <h2 style="margin: 0 0 16px 0; font-size: 18px; color: #1f2937;">Quick Access Anywhere</h2>
+            
+            <p style="margin: 0 0 16px 0; font-size: 14px; line-height: 22px; color: #6b7280;">
+              DayZero works great on any device. For the best experience, add it to your home screen:
+            </p>
+            
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin: 0 0 16px 0;">
+              <tr>
+                <td style="padding: 12px 16px; background-color: #f3f4f6; border-radius: 8px;">
+                  <p style="margin: 0 0 8px 0; font-size: 14px; font-weight: 600; color: #1f2937;">On iPhone/iPad:</p>
+                  <p style="margin: 0; font-size: 13px; color: #6b7280;">Open ${baseUrl} in Safari → Tap the Share button → "Add to Home Screen"</p>
+                </td>
+              </tr>
+            </table>
+            
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin: 0 0 16px 0;">
+              <tr>
+                <td style="padding: 12px 16px; background-color: #f3f4f6; border-radius: 8px;">
+                  <p style="margin: 0 0 8px 0; font-size: 14px; font-weight: 600; color: #1f2937;">On Android:</p>
+                  <p style="margin: 0; font-size: 13px; color: #6b7280;">Open ${baseUrl} in Chrome → Tap the menu (⋮) → "Add to Home screen"</p>
+                </td>
+              </tr>
+            </table>
+            
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin: 0 0 24px 0;">
+              <tr>
+                <td style="padding: 12px 16px; background-color: #f3f4f6; border-radius: 8px;">
+                  <p style="margin: 0 0 8px 0; font-size: 14px; font-weight: 600; color: #1f2937;">On Desktop:</p>
+                  <p style="margin: 0; font-size: 13px; color: #6b7280;">Bookmark ${baseUrl} or press Ctrl+D (Cmd+D on Mac) for quick access</p>
+                </td>
+              </tr>
+            </table>
+            
+            <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 24px 0;">
+            
+            <h2 style="margin: 0 0 16px 0; font-size: 18px; color: #1f2937;">Quick Links</h2>
+            
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin: 0 0 24px 0;">
+              <tr>
+                <td style="padding: 8px 0;">
+                  <a href="${homeUrl}" style="font-size: 14px; color: #3b82f6; text-decoration: none;">📊 My Day Dashboard</a>
+                </td>
+              </tr>
+              <tr>
+                <td style="padding: 8px 0;">
+                  <a href="${todosUrl}" style="font-size: 14px; color: #3b82f6; text-decoration: none;">✅ My Tasks</a>
+                </td>
+              </tr>
+              <tr>
+                <td style="padding: 8px 0;">
+                  <a href="${goalsUrl}" style="font-size: 14px; color: #3b82f6; text-decoration: none;">🎯 Goals</a>
+                </td>
+              </tr>
+              <tr>
+                <td style="padding: 8px 0;">
+                  <a href="${issuesUrl}" style="font-size: 14px; color: #3b82f6; text-decoration: none;">🔧 Issues</a>
+                </td>
+              </tr>
+              <tr>
+                <td style="padding: 8px 0;">
+                  <a href="${settingsUrl}" style="font-size: 14px; color: #3b82f6; text-decoration: none;">⚙️ Settings & Notifications</a>
+                </td>
+              </tr>
+            </table>
+            
+            <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 24px 0;">
+            
+            <p style="margin: 0; font-size: 12px; line-height: 18px; color: #9ca3af; text-align: center;">
+              Welcome to the team! If you have questions, reach out to your team leader or company admin.<br>
+              <a href="${settingsUrl}" style="color: #6b7280;">Manage notification preferences</a>
+            </p>
+          </td>
+        </tr>
+      </table>
+    </body>
+    </html>
+  `;
+  
+  const textContent = `Welcome to DayZero!
+
+Hi ${userName},
+
+Welcome to ${companyName} on DayZero! We're excited to have you on the team.
+
+DayZero is your all-in-one platform for team coordination, goal tracking, and getting things done together.
+
+WHAT YOU CAN DO:
+- Track Goals: Set and monitor team and personal goals with milestones
+- Manage Tasks: Create, assign, and complete todos with your team
+- Resolve Issues: Track and resolve blockers as a team
+- Daily Pulse: Check in daily to stay aligned with your team
+
+Open DayZero: ${homeUrl}
+
+---
+
+QUICK ACCESS ANYWHERE
+
+DayZero works great on any device. Add it to your home screen for the best experience:
+
+iPhone/iPad: Open ${baseUrl} in Safari → Tap Share → "Add to Home Screen"
+Android: Open ${baseUrl} in Chrome → Tap menu (⋮) → "Add to Home screen"
+Desktop: Bookmark ${baseUrl} or press Ctrl+D (Cmd+D on Mac)
+
+---
+
+QUICK LINKS:
+- My Day Dashboard: ${homeUrl}
+- My Tasks: ${todosUrl}
+- Goals: ${goalsUrl}
+- Issues: ${issuesUrl}
+- Settings: ${settingsUrl}
+
+---
+
+Welcome to the team! If you have questions, reach out to your team leader or company admin.
+To manage your notification preferences, visit: ${settingsUrl}`;
+
+  console.log(`📧 Sending welcome email to ${userEmail}`);
+  
+  return sendEmail({
+    to: userEmail,
+    subject,
+    html: htmlContent,
+    text: textContent,
+  });
+}
+
 interface TeamTalkCommentNotificationParams {
   recipientEmail: string;
   recipientName: string;
