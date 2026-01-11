@@ -9820,7 +9820,7 @@ export class DatabaseStorage implements IStorage {
             // Knowledge items must be company-scoped, created by user (private), or from teams user has access to
             or(
               eq(aiKnowledgeItems.scope, 'company'),
-              eq(aiKnowledgeItems.createdById, userId),
+              eq(aiKnowledgeItems.userId, userId),
               accessibleTeamIds.length > 0 
                 ? and(
                     eq(aiKnowledgeItems.scope, 'team'),
