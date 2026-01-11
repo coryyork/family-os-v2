@@ -7848,6 +7848,30 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
                 })
               );
               await Promise.all(activityPromises);
+              
+              // Notify goal owner if they're not the person linking the todo
+              if (goal.assigneeId && goal.assigneeId !== req.user!.id) {
+                await storage.createNotification({
+                  userId: goal.assigneeId,
+                  type: 'goal_todo_linked',
+                  title: 'Todo linked to your goal',
+                  message: `${req.user!.name} linked todo "${todo.title}" to goal "${goal.title}"`,
+                  relatedEntityId: goal.id,
+                  relatedEntityType: 'goal'
+                });
+              }
+              
+              // Notify goal followers
+              await notifyFollowers({
+                entityType: 'goal',
+                entityId: todo.goalId!,
+                entityTitle: goal.title,
+                action: 'updated',
+                actorName: req.user!.name,
+                actorId: req.user!.id,
+                details: `Todo "${todo.title}" was linked`,
+                excludeUserIds: [req.user!.id, goal.assigneeId].filter(Boolean) as string[],
+              });
             }
           } catch (goalActivityError) {
             console.error('Failed to create goal-todo link activity:', goalActivityError);
@@ -7951,6 +7975,42 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
           }
         } catch (goalError) {
           console.error('Failed to check goal for public visitor notifications:', goalError);
+        }
+      }
+      
+      // Notify goal owner and followers when linked todo status changes
+      if (originalTodo.status !== todo.status && todo.goalId && req.user) {
+        try {
+          const linkedGoal = await storage.getGoal(todo.goalId);
+          if (linkedGoal) {
+            const statusLabel = todo.status === 'completed' ? 'completed' : `changed to ${todo.status}`;
+            
+            // Notify goal owner if they're not the person making the change
+            if (linkedGoal.assigneeId && linkedGoal.assigneeId !== req.user.id) {
+              await storage.createNotification({
+                userId: linkedGoal.assigneeId,
+                type: 'goal_todo_status_changed',
+                title: 'Todo status changed on your goal',
+                message: `${req.user.name} ${statusLabel} todo "${todo.title}" on goal "${linkedGoal.title}"`,
+                relatedEntityId: linkedGoal.id,
+                relatedEntityType: 'goal'
+              });
+            }
+            
+            // Notify goal followers
+            await notifyFollowers({
+              entityType: 'goal',
+              entityId: todo.goalId,
+              entityTitle: linkedGoal.title,
+              action: todo.status === 'completed' ? 'completed' : 'status_changed',
+              actorName: req.user.name,
+              actorId: req.user.id,
+              details: `Todo "${todo.title}" was ${statusLabel}`,
+              excludeUserIds: [req.user.id, linkedGoal.assigneeId].filter(Boolean) as string[],
+            });
+          }
+        } catch (goalNotifyError) {
+          console.error('Failed to notify goal owner/followers of todo status change:', goalNotifyError);
         }
       }
       
@@ -9064,6 +9124,30 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
                 })
               );
               await Promise.all(activityPromises);
+              
+              // Notify goal owner if they're not the person linking the issue
+              if (goal.assigneeId && goal.assigneeId !== req.user!.id) {
+                await storage.createNotification({
+                  userId: goal.assigneeId,
+                  type: 'goal_issue_linked',
+                  title: 'Issue linked to your goal',
+                  message: `${req.user!.name} linked issue "${issue.title}" to goal "${goal.title}"`,
+                  relatedEntityId: goal.id,
+                  relatedEntityType: 'goal'
+                });
+              }
+              
+              // Notify goal followers
+              await notifyFollowers({
+                entityType: 'goal',
+                entityId: issue.goalId!,
+                entityTitle: goal.title,
+                action: 'updated',
+                actorName: req.user!.name,
+                actorId: req.user!.id,
+                details: `Issue "${issue.title}" was linked`,
+                excludeUserIds: [req.user!.id, goal.assigneeId].filter(Boolean) as string[],
+              });
             }
           } catch (goalActivityError) {
             console.error('Failed to create goal-issue link activity:', goalActivityError);
@@ -9148,6 +9232,42 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
           }
         } catch (goalError) {
           console.error('Failed to check goal for public visitor notifications:', goalError);
+        }
+      }
+      
+      // Notify goal owner and followers when linked issue status changes
+      if (originalIssue.status !== issue.status && issue.goalId && req.user) {
+        try {
+          const linkedGoal = await storage.getGoal(issue.goalId);
+          if (linkedGoal) {
+            const statusLabel = issue.status === 'resolved' ? 'resolved' : `changed to ${issue.status}`;
+            
+            // Notify goal owner if they're not the person making the change
+            if (linkedGoal.assigneeId && linkedGoal.assigneeId !== req.user.id) {
+              await storage.createNotification({
+                userId: linkedGoal.assigneeId,
+                type: 'goal_issue_status_changed',
+                title: 'Issue status changed on your goal',
+                message: `${req.user.name} ${statusLabel} issue "${issue.title}" on goal "${linkedGoal.title}"`,
+                relatedEntityId: linkedGoal.id,
+                relatedEntityType: 'goal'
+              });
+            }
+            
+            // Notify goal followers
+            await notifyFollowers({
+              entityType: 'goal',
+              entityId: issue.goalId,
+              entityTitle: linkedGoal.title,
+              action: issue.status === 'resolved' ? 'completed' : 'status_changed',
+              actorName: req.user.name,
+              actorId: req.user.id,
+              details: `Issue "${issue.title}" was ${statusLabel}`,
+              excludeUserIds: [req.user.id, linkedGoal.assigneeId].filter(Boolean) as string[],
+            });
+          }
+        } catch (goalNotifyError) {
+          console.error('Failed to notify goal owner/followers of issue status change:', goalNotifyError);
         }
       }
       
