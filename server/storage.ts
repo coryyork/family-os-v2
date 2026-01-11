@@ -102,7 +102,7 @@ import {
   type AccountCustomStatus, type InsertAccountCustomStatus, accountCustomStatuses
 } from "@shared/schema";
 import { db, pool } from "./db";
-import { eq, and, or, desc, count, isNull, isNotNull, inArray, ne, sql, lt, gt, asc, gte, lte } from "drizzle-orm";
+import { eq, and, or, desc, count, isNull, isNotNull, inArray, ne, sql, lt, gt, asc, gte, lte, ilike } from "drizzle-orm";
 import session from "express-session";
 import connectPg from "connect-pg-simple";
 import { encryptToken, decryptToken } from "./token-encryption";
@@ -9608,6 +9608,7 @@ export class DatabaseStorage implements IStorage {
     
     // Combined accessible team IDs: user's company teams + public company teams (all within same company)
     const accessibleTeamIds = [...new Set([...userTeamIds, ...publicTeamIds])];
+    console.log(`🔍 [SEARCH DEBUG] accessibleTeamIds:`, accessibleTeamIds, `length:`, accessibleTeamIds.length);
 
     // Search Goals - from accessible teams, company-scoped, or user-assigned
     if (shouldSearch('goals') || shouldSearch('goal')) {
@@ -9626,13 +9627,13 @@ export class DatabaseStorage implements IStorage {
             eq(goals.archived, false),
             eq(goals.companyId, companyId),
             or(
-              sql`LOWER(${goals.title}) LIKE ${searchTerms}`,
-              sql`LOWER(${goals.description}) LIKE ${searchTerms}`
+              ilike(goals.title, searchTerms),
+              ilike(goals.description, searchTerms)
             ),
-            // Goals must be: in accessible teams, OR company-scoped, OR user is assignee
+            // Goals must be: in accessible teams, OR company-level priority, OR user is assignee
             or(
               accessibleTeamIds.length > 0 ? inArray(goalTeams.teamId, accessibleTeamIds) : sql`1=0`,
-              eq(goals.scope, 'company'),
+              eq(goals.priority, 'company'),
               eq(goals.assigneeId, userId)
             )
           )
@@ -9676,8 +9677,8 @@ export class DatabaseStorage implements IStorage {
             eq(todos.archived, false),
             eq(todos.companyId, companyId),
             or(
-              sql`LOWER(${todos.title}) LIKE ${searchTerms}`,
-              sql`LOWER(${todos.description}) LIKE ${searchTerms}`
+              ilike(todos.title, searchTerms),
+              ilike(todos.description, searchTerms)
             ),
             // Todos must be: in accessible teams, OR user is assignee, OR user created it
             or(
@@ -9720,8 +9721,8 @@ export class DatabaseStorage implements IStorage {
           and(
             eq(issues.companyId, companyId),
             or(
-              sql`LOWER(${issues.title}) LIKE ${searchTerms}`,
-              sql`LOWER(${issues.description}) LIKE ${searchTerms}`
+              ilike(issues.title, searchTerms),
+              ilike(issues.description, searchTerms)
             ),
             // Issues must be: in accessible teams, OR user is assignee, OR user created it
             or(
@@ -9761,8 +9762,8 @@ export class DatabaseStorage implements IStorage {
           and(
             eq(headlines.companyId, companyId),
             or(
-              sql`LOWER(${headlines.title}) LIKE ${searchTerms}`,
-              sql`LOWER(${headlines.description}) LIKE ${searchTerms}`
+              ilike(headlines.title, searchTerms),
+              ilike(headlines.description, searchTerms)
             ),
             // Headlines must be: from accessible teams, OR user created it
             or(
@@ -9806,16 +9807,16 @@ export class DatabaseStorage implements IStorage {
           and(
             eq(aiKnowledgeItems.companyId, companyId),
             or(
-              sql`LOWER(${aiKnowledgeItems.title}) LIKE ${searchTerms}`,
-              sql`LOWER(${aiKnowledgeItems.content}) LIKE ${searchTerms}`
+              ilike(aiKnowledgeItems.title, searchTerms),
+              ilike(aiKnowledgeItems.content, searchTerms)
             ),
             // Knowledge items must be company-scoped, created by user (private), or from teams user has access to
             or(
-              sql`${aiKnowledgeItems.scope} = 'company'`,
+              eq(aiKnowledgeItems.scope, 'company'),
               eq(aiKnowledgeItems.createdById, userId),
               accessibleTeamIds.length > 0 
                 ? and(
-                    sql`${aiKnowledgeItems.scope} = 'team'`,
+                    eq(aiKnowledgeItems.scope, 'team'),
                     inArray(aiKnowledgeItems.teamId, accessibleTeamIds)
                   )
                 : sql`1=0`
