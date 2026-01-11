@@ -224,9 +224,11 @@ export default function Header({ teams = [], selectedTeamId, onTeamChange, user,
             size="sm" 
             className="h-7 px-2" 
             title="Accounts Settings"
-            onClick={() => setLocation("/accounts/settings")}
+            asChild
           >
-            <Settings className="h-3.5 w-3.5" />
+            <a href="/accounts/settings">
+              <Settings className="h-3.5 w-3.5" />
+            </a>
           </Button>
           {teamBarActions && (
             <div className="flex items-center gap-3 ml-auto">
