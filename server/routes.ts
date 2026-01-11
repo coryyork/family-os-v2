@@ -9435,7 +9435,8 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
                     mentionedUser.name,
                     commenter.name,
                     issue.title,
-                    issueId
+                    issueId,
+                    content
                   );
                   console.log(`📧 Issue mention email notification result: ${emailSent ? 'SUCCESS' : 'FAILED'} to ${mentionedUser.username}`);
                 }
