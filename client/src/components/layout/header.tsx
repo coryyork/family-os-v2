@@ -3,7 +3,7 @@ import { Plus, Download, Mic, RefreshCw, Pause, Play, Calendar, Home, Bot, Setti
 import { NotificationsCenter } from "@/components/notifications/notifications-center";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { usePWAInstall } from "@/hooks/use-pwa-install";
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
 import { SuperSearch } from "@/components/search/super-search";
 import { useAI } from "@/contexts/ai-context";
 import { useQueryClient } from "@tanstack/react-query";
@@ -29,6 +29,7 @@ export default function Header({ teams = [], selectedTeamId, onTeamChange, user,
   const { isVoiceEnabled, isVoiceConnected, setVoiceEnabled, isVoiceMuted, setVoiceMuted, setIsOpen: setAIChatOpen } = useAI();
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  const [, setLocation] = useLocation();
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [showNewItemDialog, setShowNewItemDialog] = useState(false);
   const [showCalendarDrawer, setShowCalendarDrawer] = useState(false);
@@ -218,11 +219,15 @@ export default function Header({ teams = [], selectedTeamId, onTeamChange, user,
               ))}
             </SelectContent>
           </Select>
-          <Link href="/accounts/settings">
-            <Button variant="ghost" size="sm" className="h-7 px-2" title="Accounts Settings">
-              <Settings className="h-3.5 w-3.5" />
-            </Button>
-          </Link>
+          <Button 
+            variant="ghost" 
+            size="sm" 
+            className="h-7 px-2" 
+            title="Accounts Settings"
+            onClick={() => setLocation("/accounts/settings")}
+          >
+            <Settings className="h-3.5 w-3.5" />
+          </Button>
           {teamBarActions && (
             <div className="flex items-center gap-3 ml-auto">
               {teamBarActions}
