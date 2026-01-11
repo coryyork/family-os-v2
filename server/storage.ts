@@ -9625,7 +9625,11 @@ export class DatabaseStorage implements IStorage {
         .where(
           and(
             eq(goals.archived, false),
-            eq(goals.companyId, companyId),
+            // Filter by company through team association (teams.companyId)
+            or(
+              eq(teams.companyId, companyId),
+              isNull(teams.id) // Include goals without team assignments (personal goals)
+            ),
             or(
               ilike(goals.title, searchTerms),
               ilike(goals.description, searchTerms)
@@ -9675,7 +9679,8 @@ export class DatabaseStorage implements IStorage {
         .where(
           and(
             eq(todos.archived, false),
-            eq(todos.companyId, companyId),
+            // Filter by company through team (teams.companyId)
+            eq(teams.companyId, companyId),
             or(
               ilike(todos.title, searchTerms),
               ilike(todos.description, searchTerms)
@@ -9684,7 +9689,7 @@ export class DatabaseStorage implements IStorage {
             or(
               accessibleTeamIds.length > 0 ? inArray(todos.teamId, accessibleTeamIds) : sql`1=0`,
               eq(todos.assigneeId, userId),
-              eq(todos.createdById, userId)
+              eq(todos.createdBy, userId)
             )
           )
         )
@@ -9719,16 +9724,17 @@ export class DatabaseStorage implements IStorage {
         .leftJoin(teams, eq(issues.teamId, teams.id))
         .where(
           and(
-            eq(issues.companyId, companyId),
+            // Filter by company through team (teams.companyId)
+            eq(teams.companyId, companyId),
             or(
               ilike(issues.title, searchTerms),
               ilike(issues.description, searchTerms)
             ),
-            // Issues must be: in accessible teams, OR user is assignee, OR user created it
+            // Issues must be: in accessible teams, OR user is assignee, OR user is reporter
             or(
               accessibleTeamIds.length > 0 ? inArray(issues.teamId, accessibleTeamIds) : sql`1=0`,
               eq(issues.assigneeId, userId),
-              eq(issues.createdById, userId)
+              eq(issues.reporterId, userId)
             )
           )
         )
@@ -9760,7 +9766,8 @@ export class DatabaseStorage implements IStorage {
         .leftJoin(teams, sql`${teams.id} = ANY(${headlines.teamIds})`)
         .where(
           and(
-            eq(headlines.companyId, companyId),
+            // Filter by company through team (teams.companyId)
+            eq(teams.companyId, companyId),
             or(
               ilike(headlines.title, searchTerms),
               ilike(headlines.description, searchTerms)
@@ -9770,7 +9777,7 @@ export class DatabaseStorage implements IStorage {
               accessibleTeamIds.length > 0 
                 ? sql`${headlines.teamIds} && ARRAY[${sql.join(accessibleTeamIds.map(id => sql`${id}`), sql`, `)}]::text[]`
                 : sql`1=0`,
-              eq(headlines.createdById, userId)
+              eq(headlines.createdBy, userId)
             )
           )
         )
