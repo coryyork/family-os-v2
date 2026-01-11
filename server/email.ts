@@ -571,7 +571,8 @@ export async function sendIssueMentionEmail(
   mentionedUserName: string,
   commenterName: string,
   issueTitle: string,
-  issueId: string
+  issueId: string,
+  commentContent: string
 ): Promise<boolean> {
   const baseUrl = getBaseUrl();
   
@@ -581,7 +582,11 @@ export async function sendIssueMentionEmail(
   const subject = `${commenterName} mentioned you on issue "${issueTitle}"`;
   const text = `Hi ${mentionedUserName},
 
-${commenterName} mentioned you in a comment on issue "${issueTitle}".
+${commenterName} mentioned you in a comment:
+
+"${commentContent}"
+
+Issue: ${issueTitle}
 
 View and reply: ${issueUrl}
 
@@ -603,11 +608,19 @@ To manage your notification preferences, visit: ${settingsUrl}`;
             <p style="margin: 0 0 16px 0; font-size: 16px; line-height: 24px; color: #374151;">Hi ${mentionedUserName},</p>
             
             <p style="margin: 0 0 24px 0; font-size: 16px; line-height: 24px; color: #374151;">
-              <strong>${commenterName}</strong> mentioned you in a comment on issue:
+              <strong>${commenterName}</strong> mentioned you in a comment:
             </p>
             
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin: 0 0 16px 0;">
+              <tr>
+                <td style="padding: 16px; background-color: #f3f4f6; border-left: 4px solid #ef4444; border-radius: 4px;">
+                  <p style="margin: 0; font-size: 15px; color: #374151; font-style: italic;">"${commentContent}"</p>
+                </td>
+              </tr>
+            </table>
+            
             <p style="margin: 0 0 24px 0; font-size: 14px; color: #6b7280;">
-              Issue: <strong>${issueTitle}</strong>
+              On issue: <strong>${issueTitle}</strong>
             </p>
             
             <table role="presentation" cellspacing="0" cellpadding="0" style="margin: 0 0 24px 0;">
