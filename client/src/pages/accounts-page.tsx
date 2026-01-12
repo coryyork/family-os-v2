@@ -928,14 +928,26 @@ export default function AccountsPage() {
                         <div className="grid gap-2">
                           {accountFieldValues.map((fv) => {
                             const definition = fieldDefinitions.find(d => d.id === fv.definitionId);
+                            const isUrl = fv.value?.startsWith('http://') || fv.value?.startsWith('https://');
                             return (
-                              <div key={fv.id} className="flex items-center justify-between py-2 px-3 bg-muted/50 rounded-md">
-                                <span className="text-sm text-muted-foreground">
+                              <div key={fv.id} className="py-2 px-3 bg-muted/50 rounded-md">
+                                <span className="text-xs text-muted-foreground block mb-1">
                                   {definition?.label || 'Unknown Field'}
                                 </span>
-                                <span className="text-sm font-medium truncate max-w-[200px]">
-                                  {fv.value || '—'}
-                                </span>
+                                {isUrl ? (
+                                  <a 
+                                    href={fv.value} 
+                                    target="_blank" 
+                                    rel="noopener noreferrer" 
+                                    className="text-sm text-blue-600 hover:underline break-all"
+                                  >
+                                    {fv.value}
+                                  </a>
+                                ) : (
+                                  <span className="text-sm font-medium break-all">
+                                    {fv.value || '—'}
+                                  </span>
+                                )}
                               </div>
                             );
                           })}
