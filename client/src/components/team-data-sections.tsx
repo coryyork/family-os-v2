@@ -39,7 +39,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { CombineIssuesDialog } from "@/components/combine-issues-dialog";
-import { useLocation } from "wouter";
+import { useLocation, Link } from "wouter";
 import { cn } from "@/lib/utils";
 import { format, formatDistanceToNow, subDays, subWeeks, subMonths, startOfWeek, endOfWeek, startOfMonth, endOfMonth } from "date-fns";
 import { DollarSign, Hash, Percent } from "lucide-react";
@@ -2103,14 +2103,14 @@ function IssuesSection({ issues, stats, teamId }: { issues: Issue[]; stats: Team
                 {openIssues.map((issue) => (
                   <div key={issue.id} className="border rounded-lg p-4" data-testid={`issue-${issue.id}`}>
                     <div className="flex items-start justify-between mb-3">
-                      <div className="flex-1">
-                        <h4 className="font-medium text-foreground mb-1">{issue.title}</h4>
+                      <Link href={`/issues/${issue.id}`} className="flex-1 cursor-pointer hover:opacity-80 transition-opacity">
+                        <h4 className="font-medium text-foreground mb-1 hover:underline">{issue.title}</h4>
                         {issue.description && (
                           <p className="text-sm text-muted-foreground line-clamp-2">
                             {issue.description}
                           </p>
                         )}
-                      </div>
+                      </Link>
                       <div className="flex items-center gap-2">
                         <Select
                           value={issue.priority || '3'}
