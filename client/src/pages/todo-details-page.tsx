@@ -1549,41 +1549,13 @@ export default function TodoDetailsPage() {
                   </div>
 
                   {/* Related Items Section */}
-                  {(relatedGoal || relatedIssue) && (
+                  {relatedIssue && (
                     <div className="bg-muted/10 rounded-lg p-4 mt-6">
                       <h3 className="text-lg font-semibold mb-4 flex items-center gap-2">
                         <Target className="h-5 w-5" />
                         Related Items
                       </h3>
                       <div className="space-y-3">
-                        {relatedGoal && (
-                          <div className="flex items-center justify-between p-3 bg-background rounded-md border border-border/50 hover:border-border transition-colors">
-                            <div className="flex items-center gap-3">
-                              <div className="p-2 rounded-md bg-blue-100 dark:bg-blue-900/20">
-                                <Target className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-                              </div>
-                              <div>
-                                <div className="font-medium text-sm">Goal</div>
-                                <div className="text-foreground font-medium">{relatedGoal.title}</div>
-                                {relatedGoal.description && (
-                                  <div className="text-muted-foreground text-sm mt-1 line-clamp-2">
-                                    {relatedGoal.description}
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-                            <Button 
-                              variant="ghost" 
-                              size="sm" 
-                              onClick={() => setLocation(`/goals/${relatedGoal.id}`)}
-                              data-testid="button-goto-related-goal"
-                              className="hover:bg-muted"
-                            >
-                              View Goal →
-                            </Button>
-                          </div>
-                        )}
-                        
                         {relatedIssue && (
                           <div className="flex items-center justify-between p-3 bg-background rounded-md border border-border/50 hover:border-border transition-colors">
                             <div className="flex items-center gap-3">
