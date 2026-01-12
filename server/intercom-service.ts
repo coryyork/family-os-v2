@@ -27,6 +27,8 @@ export interface IntercomCompany {
   name: string;
   created_at: number;
   updated_at: number;
+  last_request_at?: number;
+  remote_created_at?: number;
   monthly_spend?: number;
   session_count?: number;
   user_count?: number;
@@ -152,6 +154,10 @@ export class IntercomService {
       { key: 'session_count', label: 'Session Count', type: 'number' },
       { key: 'user_count', label: 'User Count', type: 'number' },
       { key: 'plan.name', label: 'Plan Name', type: 'string' },
+      { key: 'last_request_at', label: 'Company Last Seen', type: 'date' },
+      { key: 'created_at', label: 'Created At (Intercom)', type: 'date' },
+      { key: 'updated_at', label: 'Updated At', type: 'date' },
+      { key: 'remote_created_at', label: 'Created At (Original)', type: 'date' },
     ];
   }
 
