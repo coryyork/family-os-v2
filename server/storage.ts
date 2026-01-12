@@ -6671,10 +6671,7 @@ export class DatabaseStorage implements IStorage {
       .from(headlines)
       .innerJoin(users, eq(headlines.createdBy, users.id))
       .where(and(
-        inArray(
-          sql`(SELECT unnest(${headlines.teamIds}))`,
-          teamIds
-        ),
+        sql`${headlines.teamIds} && ARRAY[${sql.join(teamIds.map(id => sql`${id}`), sql`, `)}]::text[]`,
         statusFilter
       ))
       .orderBy(desc(headlines.createdAt));
