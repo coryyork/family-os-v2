@@ -22532,6 +22532,14 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
       // Get field mappings for this connection
       const fieldMappings = await storage.getPipefyFieldMappings(connection.id);
       
+      // Get company users for Account Manager matching (only fetch if we have special mappings)
+      const hasAccountManagerMapping = fieldMappings.some(
+        m => m.targetType === 'special' && m.specialMappingType === 'accountManager'
+      );
+      const companyUsers = hasAccountManagerMapping 
+        ? await storage.getCompanyUsers(user.companyId)
+        : [];
+      
       // Standard CRM account fields that can be mapped
       const standardFields = ['name', 'description', 'revenue', 'annualValue', 'website', 'email', 'industry', 'healthScore'];
       
@@ -22550,6 +22558,9 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
         
         // Custom field values to save
         const customFieldValues: Array<{ definitionId: string; value: any }> = [];
+        
+        // Account Manager user ID (for creating owner assignment)
+        let accountManagerUserId: string | null = null;
         
         // Apply field mappings
         for (const mapping of fieldMappings) {
@@ -22579,6 +22590,30 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
                 definitionId: mapping.customFieldDefinitionId,
                 value: fieldValue,
               });
+            } else if (mapping.targetType === 'special' && mapping.specialMappingType === 'accountManager') {
+              // Match Pipefy value to a Day Zero user by email or name
+              const valueStr = String(fieldValue).trim().toLowerCase();
+              
+              // Try email match first (more unique)
+              let matchedUser = companyUsers.find(u => 
+                u.email && u.email.toLowerCase() === valueStr
+              );
+              
+              // If no email match, try name match
+              if (!matchedUser) {
+                const nameMatches = companyUsers.filter(u => 
+                  u.name && u.name.toLowerCase() === valueStr
+                );
+                // Only use name match if there's exactly one match (avoid ambiguity)
+                if (nameMatches.length === 1) {
+                  matchedUser = nameMatches[0];
+                }
+              }
+              
+              // Track matched user for owner assignment
+              if (matchedUser) {
+                accountManagerUserId = matchedUser.id;
+              }
             }
           }
         }
@@ -22609,6 +22644,32 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
         // Save custom field values
         for (const cfv of customFieldValues) {
           await storage.upsertAccountFieldValue(accountId, cfv.definitionId, cfv.value);
+        }
+        
+        // Create/update owner assignment if we matched an Account Manager
+        if (accountManagerUserId) {
+          // Check existing assignments for this account
+          const existingAssignments = await storage.getAccountAssignments(accountId);
+          const existingUserAssignment = existingAssignments.find(a => a.userId === accountManagerUserId);
+          
+          // Demote any existing owners who are not the matched user (ensure single owner)
+          for (const assignment of existingAssignments) {
+            if (assignment.role === 'owner' && assignment.userId !== accountManagerUserId) {
+              await storage.updateAccountAssignment(assignment.id, { role: 'collaborator' });
+            }
+          }
+          
+          if (!existingUserAssignment) {
+            // Create new owner assignment
+            await storage.createAccountAssignment({
+              accountId,
+              userId: accountManagerUserId,
+              role: 'owner',
+            });
+          } else if (existingUserAssignment.role !== 'owner') {
+            // Update existing assignment to owner role
+            await storage.updateAccountAssignment(existingUserAssignment.id, { role: 'owner' });
+          }
         }
       }
       
@@ -22683,9 +22744,10 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
           pipefyFieldId: string;
           pipefyFieldLabel: string;
           pipefyFieldType?: string;
-          targetType: 'standard' | 'custom';
+          targetType: 'standard' | 'custom' | 'special';
           standardFieldName?: string;
           customFieldDefinitionId?: string;
+          specialMappingType?: 'accountManager';
         }> 
       };
       
@@ -22712,6 +22774,7 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
           targetType: mapping.targetType,
           standardFieldName: mapping.standardFieldName,
           customFieldDefinitionId: mapping.customFieldDefinitionId,
+          specialMappingType: mapping.specialMappingType,
         });
         savedMappings.push(saved);
       }

@@ -78,9 +78,10 @@ type FieldMapping = {
   pipefyFieldId: string;
   pipefyFieldLabel: string;
   pipefyFieldType?: string;
-  targetType: 'standard' | 'custom' | 'none';
+  targetType: 'standard' | 'custom' | 'special' | 'none';
   standardFieldName?: string;
   customFieldDefinitionId?: string;
+  specialMappingType?: 'accountManager';
 };
 
 type AccountFieldDefinition = {
@@ -375,15 +376,18 @@ export default function AccountsSettingsPage() {
       if (m.pipefyFieldId !== pipefyFieldId) return m;
       
       if (value === 'none') {
-        return { ...m, targetType: 'none' as const, standardFieldName: undefined, customFieldDefinitionId: undefined };
+        return { ...m, targetType: 'none' as const, standardFieldName: undefined, customFieldDefinitionId: undefined, specialMappingType: undefined };
       } else if (value === 'new_custom') {
         setCreatingCustomFieldFor(pipefyFieldId);
         setNewCustomFieldLabel(m.pipefyFieldLabel);
         return m;
       } else if (value.startsWith('standard:')) {
-        return { ...m, targetType: 'standard' as const, standardFieldName: value.replace('standard:', ''), customFieldDefinitionId: undefined };
+        return { ...m, targetType: 'standard' as const, standardFieldName: value.replace('standard:', ''), customFieldDefinitionId: undefined, specialMappingType: undefined };
       } else if (value.startsWith('custom:')) {
-        return { ...m, targetType: 'custom' as const, customFieldDefinitionId: value.replace('custom:', ''), standardFieldName: undefined };
+        return { ...m, targetType: 'custom' as const, customFieldDefinitionId: value.replace('custom:', ''), standardFieldName: undefined, specialMappingType: undefined };
+      } else if (value.startsWith('special:')) {
+        const specialType = value.replace('special:', '') as 'accountManager';
+        return { ...m, targetType: 'special' as const, specialMappingType: specialType, standardFieldName: undefined, customFieldDefinitionId: undefined };
       }
       return m;
     }));
@@ -394,6 +398,8 @@ export default function AccountsSettingsPage() {
       return `standard:${mapping.standardFieldName}`;
     } else if (mapping.targetType === 'custom' && mapping.customFieldDefinitionId) {
       return `custom:${mapping.customFieldDefinitionId}`;
+    } else if (mapping.targetType === 'special' && mapping.specialMappingType) {
+      return `special:${mapping.specialMappingType}`;
     }
     return 'none';
   };
@@ -880,6 +886,12 @@ export default function AccountsSettingsPage() {
                                                 ))}
                                               </>
                                             )}
+                                            <div className="px-2 py-1.5 text-xs font-semibold text-muted-foreground border-t mt-1 pt-2">
+                                              Special Mappings
+                                            </div>
+                                            <SelectItem value="special:accountManager">
+                                              Account Manager (User Match)
+                                            </SelectItem>
                                             <div className="border-t mt-1 pt-1">
                                               <SelectItem value="new_custom">
                                                 <span className="text-primary flex items-center gap-1">

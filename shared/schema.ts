@@ -4195,7 +4195,8 @@ export type PipefyConnection = typeof pipefyConnections.$inferSelect;
 export type InsertPipefyConnection = z.infer<typeof insertPipefyConnectionSchema>;
 
 // Pipefy field mappings - maps Pipefy pipe fields to CRM account fields
-export const mappingTargetTypeEnum = pgEnum("mapping_target_type", ["standard", "custom"]);
+export const mappingTargetTypeEnum = pgEnum("mapping_target_type", ["standard", "custom", "special"]);
+export const specialMappingTypeEnum = pgEnum("special_mapping_type", ["accountManager"]);
 
 export const pipefyFieldMappings = pgTable("pipefy_field_mappings", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -4206,6 +4207,7 @@ export const pipefyFieldMappings = pgTable("pipefy_field_mappings", {
   targetType: mappingTargetTypeEnum("target_type").notNull(),
   standardFieldName: text("standard_field_name"),
   customFieldDefinitionId: varchar("custom_field_definition_id"),
+  specialMappingType: specialMappingTypeEnum("special_mapping_type"),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
