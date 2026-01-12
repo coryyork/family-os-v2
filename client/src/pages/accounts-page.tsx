@@ -928,13 +928,16 @@ export default function AccountsPage() {
                       </div>
                     )}
                     
-                    {accountFieldValues && accountFieldValues.length > 0 && (
+                    {Array.isArray(accountFieldValues) && accountFieldValues.length > 0 && (
                       <div>
                         <h4 className="text-sm font-medium mb-2">Custom Fields</h4>
                         <div className="grid gap-2">
                           {accountFieldValues.map((fv) => {
-                            const definition = fieldDefinitions.find(d => d.id === fv.definitionId);
-                            const value = fv.value || '';
+                            if (!fv || !fv.id) return null;
+                            const definition = Array.isArray(fieldDefinitions) 
+                              ? fieldDefinitions.find(d => d.id === fv.definitionId)
+                              : null;
+                            const value = String(fv.value || '');
                             const isUrl = value.startsWith('http://') || value.startsWith('https://');
                             return (
                               <div key={fv.id} className="py-2 px-3 bg-muted/50 rounded-md">
