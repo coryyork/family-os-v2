@@ -159,8 +159,10 @@ export class PipefyService {
 
   async getPipeCards(pipeId: string, options?: { 
     onProgress?: (fetched: number) => void;
+    limit?: number; // Max number of cards to fetch (for testing)
   }): Promise<PipefyCard[]> {
     const batchSize = 50; // Pipefy max per request
+    const maxCards = options?.limit || 100; // Default to 100 for faster testing
     const allCards: PipefyCard[] = [];
     let cursor: string | null = null;
     let hasNextPage = true;
@@ -224,6 +226,12 @@ export class PipefyService {
       // Add small delay between requests to avoid rate limiting (100ms)
       if (hasNextPage) {
         await new Promise(resolve => setTimeout(resolve, 100));
+      }
+      
+      // Stop if we've reached the requested limit
+      if (allCards.length >= maxCards) {
+        console.log(`Pipefy sync: Reached requested limit of ${maxCards} cards for pipe ${pipeId}`);
+        break;
       }
       
       // Safety limit to prevent infinite loops
