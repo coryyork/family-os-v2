@@ -87,6 +87,25 @@ type AccountCustomStatus = {
   createdAt: string;
 };
 
+type AccountFieldDefinition = {
+  id: string;
+  companyId: string;
+  fieldKey: string;
+  label: string;
+  dataType: string;
+  enumOptions: string[];
+  isRequired: boolean;
+};
+
+type AccountFieldValue = {
+  id: string;
+  accountId: string;
+  definitionId: string;
+  value: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
 const colorClasses: Record<string, string> = {
   green: "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300",
   gray: "bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-300",
@@ -179,6 +198,15 @@ export default function AccountsPage() {
   const { data: accountNotes = [], refetch: refetchNotes } = useQuery<AccountNote[]>({
     queryKey: ['/api/accounts', selectedAccount?.id, 'notes'],
     enabled: !!selectedAccount,
+  });
+  
+  const { data: accountFieldValues = [] } = useQuery<AccountFieldValue[]>({
+    queryKey: ['/api/accounts', selectedAccount?.id, 'field-values'],
+    enabled: !!selectedAccount,
+  });
+  
+  const { data: fieldDefinitions = [] } = useQuery<AccountFieldDefinition[]>({
+    queryKey: ['/api/account-field-definitions'],
   });
 
   // Get team members for owner assignment
@@ -891,6 +919,27 @@ export default function AccountsPage() {
                       <div>
                         <h4 className="text-sm font-medium mb-1">Description</h4>
                         <p className="text-sm text-muted-foreground">{selectedAccount.description}</p>
+                      </div>
+                    )}
+                    
+                    {accountFieldValues.length > 0 && (
+                      <div>
+                        <h4 className="text-sm font-medium mb-2">Custom Fields</h4>
+                        <div className="grid gap-2">
+                          {accountFieldValues.map((fv) => {
+                            const definition = fieldDefinitions.find(d => d.id === fv.definitionId);
+                            return (
+                              <div key={fv.id} className="flex items-center justify-between py-2 px-3 bg-muted/50 rounded-md">
+                                <span className="text-sm text-muted-foreground">
+                                  {definition?.label || 'Unknown Field'}
+                                </span>
+                                <span className="text-sm font-medium truncate max-w-[200px]">
+                                  {fv.value || '—'}
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
                       </div>
                     )}
 

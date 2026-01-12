@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient as qc } from "@/lib/queryClient";
-import { Plus, Trash2, GripVertical, Settings, ArrowLeft, Pencil, Check, X, Link2, RefreshCw, Loader2, Unlink } from "lucide-react";
+import { Plus, Trash2, GripVertical, Settings, ArrowLeft, Pencil, Check, X, Link2, RefreshCw, Loader2, Unlink, MapPin, Save, ChevronRight, ChevronDown } from "lucide-react";
 import { Link } from "wouter";
 import {
   Dialog,
@@ -66,6 +66,44 @@ type PipefyPipe = {
   cards_count?: number;
 };
 
+type PipefyField = {
+  id: string;
+  label: string;
+  type: string;
+  phase?: string;
+};
+
+type FieldMapping = {
+  id?: string;
+  pipefyFieldId: string;
+  pipefyFieldLabel: string;
+  pipefyFieldType?: string;
+  targetType: 'standard' | 'custom' | 'none';
+  standardFieldName?: string;
+  customFieldDefinitionId?: string;
+};
+
+type AccountFieldDefinition = {
+  id: string;
+  companyId: string;
+  fieldKey: string;
+  label: string;
+  dataType: string;
+  enumOptions: string[];
+  isRequired: boolean;
+};
+
+const STANDARD_CRM_FIELDS = [
+  { name: 'name', label: 'Account Name', type: 'text' },
+  { name: 'description', label: 'Description', type: 'text' },
+  { name: 'website', label: 'Website', type: 'text' },
+  { name: 'email', label: 'Email', type: 'text' },
+  { name: 'industry', label: 'Industry', type: 'text' },
+  { name: 'revenue', label: 'Revenue', type: 'number' },
+  { name: 'annualValue', label: 'Annual Value', type: 'number' },
+  { name: 'healthScore', label: 'Health Score', type: 'number' },
+];
+
 const colorOptions = [
   { value: "green", label: "Green", class: "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300" },
   { value: "blue", label: "Blue", class: "bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-300" },
@@ -99,6 +137,10 @@ export default function AccountsSettingsPage() {
   const [isConnectDialogOpen, setIsConnectDialogOpen] = useState(false);
   const [selectedPipeId, setSelectedPipeId] = useState<string>("");
   const [syncTeamId, setSyncTeamId] = useState<string>("");
+  const [showFieldMapper, setShowFieldMapper] = useState(false);
+  const [fieldMappings, setFieldMappings] = useState<FieldMapping[]>([]);
+  const [newCustomFieldLabel, setNewCustomFieldLabel] = useState("");
+  const [creatingCustomFieldFor, setCreatingCustomFieldFor] = useState<string | null>(null);
 
   const { data: statuses = [], isLoading } = useQuery<AccountCustomStatus[]>({
     queryKey: ['/api/account-statuses'],
@@ -112,6 +154,30 @@ export default function AccountsSettingsPage() {
   // Pipefy pipes list (only fetch when connected)
   const { data: pipefyPipes = [], isLoading: isPipesLoading } = useQuery<PipefyPipe[]>({
     queryKey: ['/api/pipefy/pipes'],
+    enabled: !!pipefyConnection?.connected,
+  });
+  
+  // Pipe fields for mapping (fetch when pipe is selected)
+  const currentPipeId = selectedPipeId || pipefyConnection?.selectedPipeId;
+  const { data: pipeFields = [], isLoading: isFieldsLoading } = useQuery<PipefyField[]>({
+    queryKey: ['/api/pipefy/pipe-fields', currentPipeId],
+    queryFn: async () => {
+      const res = await fetch(`/api/pipefy/pipe-fields?pipeId=${currentPipeId}`);
+      if (!res.ok) throw new Error('Failed to fetch pipe fields');
+      return res.json();
+    },
+    enabled: !!pipefyConnection?.connected && !!currentPipeId,
+  });
+  
+  // Existing field mappings
+  const { data: savedMappings = [] } = useQuery<FieldMapping[]>({
+    queryKey: ['/api/pipefy/field-mappings'],
+    enabled: !!pipefyConnection?.connected,
+  });
+  
+  // Custom field definitions
+  const { data: customFieldDefinitions = [] } = useQuery<AccountFieldDefinition[]>({
+    queryKey: ['/api/account-field-definitions'],
     enabled: !!pipefyConnection?.connected,
   });
 
@@ -224,6 +290,49 @@ export default function AccountsSettingsPage() {
       toast({ title: "Failed to sync", description: error.message, variant: "destructive" });
     },
   });
+  
+  const saveFieldMappingsMutation = useMutation({
+    mutationFn: async (mappings: FieldMapping[]) => {
+      const res = await apiRequest('POST', '/api/pipefy/field-mappings', { 
+        mappings: mappings.filter(m => m.targetType !== 'none') 
+      });
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/pipefy/field-mappings'] });
+      toast({ title: "Field mappings saved" });
+    },
+    onError: (error: any) => {
+      toast({ title: "Failed to save mappings", description: error.message, variant: "destructive" });
+    },
+  });
+  
+  const createCustomFieldMutation = useMutation({
+    mutationFn: async ({ fieldKey, label }: { fieldKey: string; label: string }) => {
+      const res = await apiRequest('POST', '/api/account-field-definitions', {
+        fieldKey,
+        label,
+        dataType: 'text',
+      });
+      return res.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/account-field-definitions'] });
+      if (creatingCustomFieldFor) {
+        setFieldMappings(prev => prev.map(m => 
+          m.pipefyFieldId === creatingCustomFieldFor 
+            ? { ...m, targetType: 'custom' as const, customFieldDefinitionId: data.id }
+            : m
+        ));
+      }
+      setCreatingCustomFieldFor(null);
+      setNewCustomFieldLabel("");
+      toast({ title: "Custom field created" });
+    },
+    onError: (error: any) => {
+      toast({ title: "Failed to create custom field", description: error.message, variant: "destructive" });
+    },
+  });
 
   const handleStartEdit = (status: AccountCustomStatus) => {
     setEditingId(status.id);
@@ -242,6 +351,51 @@ export default function AccountsSettingsPage() {
       id,
       updates: { label: editLabel, color: editColor },
     });
+  };
+  
+  const handleOpenFieldMapper = () => {
+    const initialMappings: FieldMapping[] = pipeFields.map(field => {
+      const existing = savedMappings.find(m => m.pipefyFieldId === field.id);
+      if (existing) {
+        return existing;
+      }
+      return {
+        pipefyFieldId: field.id,
+        pipefyFieldLabel: field.label,
+        pipefyFieldType: field.type,
+        targetType: 'none' as const,
+      };
+    });
+    setFieldMappings(initialMappings);
+    setShowFieldMapper(true);
+  };
+  
+  const handleMappingChange = (pipefyFieldId: string, value: string) => {
+    setFieldMappings(prev => prev.map(m => {
+      if (m.pipefyFieldId !== pipefyFieldId) return m;
+      
+      if (value === 'none') {
+        return { ...m, targetType: 'none' as const, standardFieldName: undefined, customFieldDefinitionId: undefined };
+      } else if (value === 'new_custom') {
+        setCreatingCustomFieldFor(pipefyFieldId);
+        setNewCustomFieldLabel(m.pipefyFieldLabel);
+        return m;
+      } else if (value.startsWith('standard:')) {
+        return { ...m, targetType: 'standard' as const, standardFieldName: value.replace('standard:', ''), customFieldDefinitionId: undefined };
+      } else if (value.startsWith('custom:')) {
+        return { ...m, targetType: 'custom' as const, customFieldDefinitionId: value.replace('custom:', ''), standardFieldName: undefined };
+      }
+      return m;
+    }));
+  };
+  
+  const getMappingValue = (mapping: FieldMapping): string => {
+    if (mapping.targetType === 'standard' && mapping.standardFieldName) {
+      return `standard:${mapping.standardFieldName}`;
+    } else if (mapping.targetType === 'custom' && mapping.customFieldDefinitionId) {
+      return `custom:${mapping.customFieldDefinitionId}`;
+    }
+    return 'none';
   };
 
   return (
@@ -653,10 +807,155 @@ export default function AccountsSettingsPage() {
                         Currently syncing from: <strong>{pipefyConnection.selectedPipeName}</strong>
                       </div>
                     )}
+                    
+                    {/* Field Mapper Section */}
+                    {currentPipeId && (
+                      <div className="border-t pt-4 mt-4">
+                        <button
+                          onClick={() => showFieldMapper ? setShowFieldMapper(false) : handleOpenFieldMapper()}
+                          className="flex items-center gap-2 text-sm font-medium hover:text-primary transition-colors"
+                        >
+                          {showFieldMapper ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                          <MapPin className="h-4 w-4" />
+                          Field Mapping
+                          <Badge variant="outline" className="ml-2 text-xs">
+                            {savedMappings.length} mapped
+                          </Badge>
+                        </button>
+                        
+                        {showFieldMapper && (
+                          <div className="mt-4 space-y-4">
+                            <p className="text-sm text-muted-foreground">
+                              Map Pipefy fields to CRM account fields. Unmapped fields will be ignored during sync.
+                            </p>
+                            
+                            {isFieldsLoading ? (
+                              <div className="text-center py-4">
+                                <Loader2 className="h-4 w-4 animate-spin mx-auto" />
+                                <p className="text-sm text-muted-foreground mt-2">Loading fields...</p>
+                              </div>
+                            ) : fieldMappings.length === 0 ? (
+                              <div className="text-center py-4 text-muted-foreground">
+                                No fields found in this pipe.
+                              </div>
+                            ) : (
+                              <>
+                                <div className="space-y-3 max-h-96 overflow-y-auto pr-2">
+                                  {fieldMappings.map((mapping) => (
+                                    <div key={mapping.pipefyFieldId} className="flex items-center gap-3 p-3 border rounded-lg bg-muted/30">
+                                      <div className="flex-1 min-w-0">
+                                        <div className="font-medium text-sm truncate">{mapping.pipefyFieldLabel}</div>
+                                        <div className="text-xs text-muted-foreground">{mapping.pipefyFieldType}</div>
+                                      </div>
+                                      <div className="text-muted-foreground">→</div>
+                                      <div className="flex-1">
+                                        <Select 
+                                          value={getMappingValue(mapping)}
+                                          onValueChange={(val) => handleMappingChange(mapping.pipefyFieldId, val)}
+                                        >
+                                          <SelectTrigger className="h-9">
+                                            <SelectValue placeholder="Select target field" />
+                                          </SelectTrigger>
+                                          <SelectContent>
+                                            <SelectItem value="none">
+                                              <span className="text-muted-foreground">— Don't map —</span>
+                                            </SelectItem>
+                                            <div className="px-2 py-1.5 text-xs font-semibold text-muted-foreground">
+                                              Standard Fields
+                                            </div>
+                                            {STANDARD_CRM_FIELDS.map((field) => (
+                                              <SelectItem key={field.name} value={`standard:${field.name}`}>
+                                                {field.label}
+                                              </SelectItem>
+                                            ))}
+                                            {customFieldDefinitions.length > 0 && (
+                                              <>
+                                                <div className="px-2 py-1.5 text-xs font-semibold text-muted-foreground border-t mt-1 pt-2">
+                                                  Custom Fields
+                                                </div>
+                                                {customFieldDefinitions.map((def) => (
+                                                  <SelectItem key={def.id} value={`custom:${def.id}`}>
+                                                    {def.label}
+                                                  </SelectItem>
+                                                ))}
+                                              </>
+                                            )}
+                                            <div className="border-t mt-1 pt-1">
+                                              <SelectItem value="new_custom">
+                                                <span className="text-primary flex items-center gap-1">
+                                                  <Plus className="h-3 w-3" /> Create custom field
+                                                </span>
+                                              </SelectItem>
+                                            </div>
+                                          </SelectContent>
+                                        </Select>
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                                
+                                <div className="flex gap-2 pt-2">
+                                  <Button
+                                    onClick={() => saveFieldMappingsMutation.mutate(fieldMappings)}
+                                    disabled={saveFieldMappingsMutation.isPending}
+                                  >
+                                    {saveFieldMappingsMutation.isPending ? (
+                                      <><Loader2 className="h-4 w-4 mr-2 animate-spin" /> Saving...</>
+                                    ) : (
+                                      <><Save className="h-4 w-4 mr-2" /> Save Mappings</>
+                                    )}
+                                  </Button>
+                                </div>
+                              </>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 )}
               </CardContent>
             </Card>
+            
+            {/* Custom Field Creation Dialog */}
+            <Dialog open={!!creatingCustomFieldFor} onOpenChange={(open) => { if (!open) setCreatingCustomFieldFor(null); }}>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>Create Custom Field</DialogTitle>
+                  <DialogDescription>
+                    Create a new custom field to store this Pipefy data.
+                  </DialogDescription>
+                </DialogHeader>
+                <div className="space-y-4 py-4">
+                  <div className="space-y-2">
+                    <Label>Field Label</Label>
+                    <Input
+                      placeholder="e.g., Contract Value"
+                      value={newCustomFieldLabel}
+                      onChange={(e) => setNewCustomFieldLabel(e.target.value)}
+                    />
+                  </div>
+                </div>
+                <DialogFooter>
+                  <Button variant="outline" onClick={() => setCreatingCustomFieldFor(null)}>
+                    Cancel
+                  </Button>
+                  <Button 
+                    onClick={() => {
+                      const fieldKey = newCustomFieldLabel.toLowerCase().replace(/\s+/g, '_').replace(/[^a-z0-9_]/g, '');
+                      createCustomFieldMutation.mutate({ fieldKey, label: newCustomFieldLabel });
+                    }}
+                    disabled={!newCustomFieldLabel.trim() || createCustomFieldMutation.isPending}
+                  >
+                    {createCustomFieldMutation.isPending ? (
+                      <><Loader2 className="h-4 w-4 mr-2 animate-spin" /> Creating...</>
+                    ) : (
+                      "Create"
+                    )}
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
           </div>
         </main>
       </div>

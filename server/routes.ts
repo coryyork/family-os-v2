@@ -22517,31 +22517,86 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
       // Get existing accounts once to avoid repeated database queries
       const existingAccounts = await storage.getAccounts(user.companyId, connection.selectedTeamId);
       
+      // Get field mappings for this connection
+      const fieldMappings = await storage.getPipefyFieldMappings(connection.id);
+      
+      // Standard CRM account fields that can be mapped
+      const standardFields = ['name', 'description', 'revenue', 'annualValue', 'website', 'email', 'industry', 'healthScore'];
+      
       let created = 0;
       let updated = 0;
       
       for (const card of cards) {
+        // Build account data from field mappings
+        const accountData: Record<string, any> = {
+          companyId: user.companyId,
+          teamId: connection.selectedTeamId,
+          name: card.title, // Default to card title
+          pipefyCardId: card.id,
+          pipefyPipeId: connection.selectedPipeId,
+        };
+        
+        // Custom field values to save
+        const customFieldValues: Array<{ definitionId: string; value: any }> = [];
+        
+        // Apply field mappings
+        for (const mapping of fieldMappings) {
+          // Find the matching field value from the card
+          const cardField = card.fields?.find(f => f.name === mapping.pipefyFieldLabel);
+          const fieldValue = cardField?.value;
+          
+          if (fieldValue !== undefined && fieldValue !== null) {
+            if (mapping.targetType === 'standard' && mapping.standardFieldName) {
+              // Map to standard CRM field
+              if (standardFields.includes(mapping.standardFieldName)) {
+                // Convert value to appropriate type
+                if (mapping.standardFieldName === 'revenue' || 
+                    mapping.standardFieldName === 'annualValue' || 
+                    mapping.standardFieldName === 'healthScore') {
+                  const numValue = parseFloat(String(fieldValue).replace(/[^0-9.-]/g, ''));
+                  if (!isNaN(numValue)) {
+                    accountData[mapping.standardFieldName] = numValue;
+                  }
+                } else {
+                  accountData[mapping.standardFieldName] = fieldValue;
+                }
+              }
+            } else if (mapping.targetType === 'custom' && mapping.customFieldDefinitionId) {
+              // Store for custom field value
+              customFieldValues.push({
+                definitionId: mapping.customFieldDefinitionId,
+                value: fieldValue,
+              });
+            }
+          }
+        }
+        
+        // If no mappings exist, fall back to legacy behavior
+        if (fieldMappings.length === 0) {
+          accountData.description = card.fields?.map(f => `${f.name}: ${f.value || 'N/A'}`).join('\n') || '';
+        }
+        
         // Check if account already exists for this card
         const existingAccount = existingAccounts.find(a => a.pipefyCardId === card.id);
         
+        let accountId: string;
+        
         if (existingAccount) {
-          // Update existing account
-          await storage.updateAccount(existingAccount.id, {
-            name: card.title,
-            description: card.fields?.map(f => `${f.name}: ${f.value || 'N/A'}`).join('\n') || '',
-          });
+          // Update existing account (don't overwrite pipefyCardId/pipefyPipeId)
+          const { companyId: _, teamId: __, pipefyCardId: ___, pipefyPipeId: ____, ...updateData } = accountData;
+          await storage.updateAccount(existingAccount.id, updateData);
+          accountId = existingAccount.id;
           updated++;
         } else {
           // Create new account
-          await storage.createAccount({
-            companyId: user.companyId,
-            teamId: connection.selectedTeamId,
-            name: card.title,
-            description: card.fields?.map(f => `${f.name}: ${f.value || 'N/A'}`).join('\n') || '',
-            pipefyCardId: card.id,
-            pipefyPipeId: connection.selectedPipeId,
-          });
+          const newAccount = await storage.createAccount(accountData);
+          accountId = newAccount.id;
           created++;
+        }
+        
+        // Save custom field values
+        for (const cfv of customFieldValues) {
+          await storage.upsertAccountFieldValue(accountId, cfv.definitionId, cfv.value);
         }
       }
       
@@ -22559,6 +22614,189 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
       });
     } catch (error) {
       console.error("Error syncing Pipefy cards:", error);
+      next(error);
+    }
+  });
+
+  // Get fields for a Pipefy pipe
+  app.get("/api/pipefy/pipe-fields", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const pipeId = req.query.pipeId as string;
+      
+      if (!pipeId) {
+        return res.status(400).json({ error: "pipeId is required" });
+      }
+      
+      const connection = await storage.getPipefyConnection(user.companyId);
+      if (!connection || !connection.isConnected) {
+        return res.status(400).json({ error: "Pipefy not connected" });
+      }
+      
+      const { PipefyService } = await import('./pipefy-service');
+      const pipefyService = PipefyService.fromEncryptedToken(connection.encryptedApiToken);
+      
+      const fields = await pipefyService.getPipeFields(pipeId);
+      res.json(fields);
+    } catch (error) {
+      console.error("Error fetching Pipefy pipe fields:", error);
+      next(error);
+    }
+  });
+
+  // Get field mappings for the current connection
+  app.get("/api/pipefy/field-mappings", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const connection = await storage.getPipefyConnection(user.companyId);
+      
+      if (!connection) {
+        return res.json([]);
+      }
+      
+      const mappings = await storage.getPipefyFieldMappings(connection.id);
+      res.json(mappings);
+    } catch (error) {
+      console.error("Error fetching Pipefy field mappings:", error);
+      next(error);
+    }
+  });
+
+  // Save field mappings (bulk upsert - replaces all mappings for the connection)
+  app.post("/api/pipefy/field-mappings", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const { mappings } = req.body as { 
+        mappings: Array<{
+          pipefyFieldId: string;
+          pipefyFieldLabel: string;
+          pipefyFieldType?: string;
+          targetType: 'standard' | 'custom';
+          standardFieldName?: string;
+          customFieldDefinitionId?: string;
+        }> 
+      };
+      
+      if (!Array.isArray(mappings)) {
+        return res.status(400).json({ error: "mappings must be an array" });
+      }
+      
+      const connection = await storage.getPipefyConnection(user.companyId);
+      if (!connection) {
+        return res.status(400).json({ error: "Pipefy not connected" });
+      }
+      
+      // Delete existing mappings for this connection
+      await storage.deletePipefyFieldMappingsByConnection(connection.id);
+      
+      // Create new mappings
+      const savedMappings = [];
+      for (const mapping of mappings) {
+        const saved = await storage.createPipefyFieldMapping({
+          connectionId: connection.id,
+          pipefyFieldId: mapping.pipefyFieldId,
+          pipefyFieldLabel: mapping.pipefyFieldLabel,
+          pipefyFieldType: mapping.pipefyFieldType,
+          targetType: mapping.targetType,
+          standardFieldName: mapping.standardFieldName,
+          customFieldDefinitionId: mapping.customFieldDefinitionId,
+        });
+        savedMappings.push(saved);
+      }
+      
+      res.json(savedMappings);
+    } catch (error) {
+      console.error("Error saving Pipefy field mappings:", error);
+      next(error);
+    }
+  });
+
+  // Delete a single field mapping
+  app.delete("/api/pipefy/field-mappings/:id", requireAuth, async (req, res, next) => {
+    try {
+      await storage.deletePipefyFieldMapping(req.params.id);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting Pipefy field mapping:", error);
+      next(error);
+    }
+  });
+
+  // Get custom account field definitions for the company
+  app.get("/api/account-field-definitions", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const definitions = await storage.getAccountFieldDefinitions(user.companyId);
+      res.json(definitions);
+    } catch (error) {
+      console.error("Error fetching account field definitions:", error);
+      next(error);
+    }
+  });
+
+  // Create a custom account field definition
+  app.post("/api/account-field-definitions", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const { fieldKey, label, dataType, enumOptions, isRequired } = req.body;
+      
+      if (!fieldKey || !label || !dataType) {
+        return res.status(400).json({ error: "fieldKey, label, and dataType are required" });
+      }
+      
+      const definition = await storage.createAccountFieldDefinition({
+        companyId: user.companyId,
+        fieldKey,
+        label,
+        dataType,
+        enumOptions: enumOptions || [],
+        isRequired: isRequired || false,
+        createdBy: user.id,
+      });
+      
+      res.json(definition);
+    } catch (error) {
+      console.error("Error creating account field definition:", error);
+      next(error);
+    }
+  });
+
+  // Update a custom account field definition
+  app.patch("/api/account-field-definitions/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { label, enumOptions, isRequired } = req.body;
+      
+      const updated = await storage.updateAccountFieldDefinition(req.params.id, {
+        label,
+        enumOptions,
+        isRequired,
+      });
+      
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating account field definition:", error);
+      next(error);
+    }
+  });
+
+  // Delete a custom account field definition
+  app.delete("/api/account-field-definitions/:id", requireAuth, async (req, res, next) => {
+    try {
+      await storage.deleteAccountFieldDefinition(req.params.id);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting account field definition:", error);
+      next(error);
+    }
+  });
+
+  // Get custom field values for an account
+  app.get("/api/accounts/:id/field-values", requireAuth, async (req, res, next) => {
+    try {
+      const values = await storage.getAccountFieldValues(req.params.id);
+      res.json(values);
+    } catch (error) {
+      console.error("Error fetching account field values:", error);
       next(error);
     }
   });

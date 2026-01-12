@@ -31,6 +31,15 @@ export interface PipefyUser {
   email: string;
 }
 
+export interface PipefyField {
+  id: string;
+  label: string;
+  type: string;
+  description?: string;
+  required?: boolean;
+  options?: string[];
+}
+
 export class PipefyService {
   private apiToken: string;
 
@@ -202,5 +211,64 @@ export class PipefyService {
     }>(query, { pipeId });
 
     return data.pipe.phases || [];
+  }
+
+  async getPipeFields(pipeId: string): Promise<PipefyField[]> {
+    const query = `
+      query GetPipeFields($pipeId: ID!) {
+        pipe(id: $pipeId) {
+          start_form_fields {
+            id
+            label
+            type
+            description
+            required
+            options
+          }
+          phases {
+            fields {
+              id
+              label
+              type
+              description
+              required
+              options
+            }
+          }
+        }
+      }
+    `;
+
+    const data = await this.graphqlRequest<{ 
+      pipe: { 
+        start_form_fields: PipefyField[];
+        phases: { fields: PipefyField[] }[];
+      } 
+    }>(query, { pipeId });
+
+    // Combine start form fields and all phase fields, deduplicating by ID
+    const fieldsMap = new Map<string, PipefyField>();
+    
+    // Add start form fields
+    if (data.pipe.start_form_fields) {
+      for (const field of data.pipe.start_form_fields) {
+        fieldsMap.set(field.id, field);
+      }
+    }
+    
+    // Add phase fields
+    if (data.pipe.phases) {
+      for (const phase of data.pipe.phases) {
+        if (phase.fields) {
+          for (const field of phase.fields) {
+            if (!fieldsMap.has(field.id)) {
+              fieldsMap.set(field.id, field);
+            }
+          }
+        }
+      }
+    }
+
+    return Array.from(fieldsMap.values());
   }
 }

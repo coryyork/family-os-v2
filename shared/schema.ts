@@ -4193,3 +4193,102 @@ export const insertPipefyConnectionSchema = createInsertSchema(pipefyConnections
 
 export type PipefyConnection = typeof pipefyConnections.$inferSelect;
 export type InsertPipefyConnection = z.infer<typeof insertPipefyConnectionSchema>;
+
+// Pipefy field mappings - maps Pipefy pipe fields to CRM account fields
+export const mappingTargetTypeEnum = pgEnum("mapping_target_type", ["standard", "custom"]);
+
+export const pipefyFieldMappings = pgTable("pipefy_field_mappings", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  connectionId: varchar("connection_id").references(() => pipefyConnections.id, { onDelete: "cascade" }).notNull(),
+  pipefyFieldId: text("pipefy_field_id").notNull(),
+  pipefyFieldLabel: text("pipefy_field_label").notNull(),
+  pipefyFieldType: text("pipefy_field_type"),
+  targetType: mappingTargetTypeEnum("target_type").notNull(),
+  standardFieldName: text("standard_field_name"),
+  customFieldDefinitionId: varchar("custom_field_definition_id"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const pipefyFieldMappingsRelations = relations(pipefyFieldMappings, ({ one }) => ({
+  connection: one(pipefyConnections, {
+    fields: [pipefyFieldMappings.connectionId],
+    references: [pipefyConnections.id],
+  }),
+}));
+
+export const insertPipefyFieldMappingSchema = createInsertSchema(pipefyFieldMappings).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type PipefyFieldMapping = typeof pipefyFieldMappings.$inferSelect;
+export type InsertPipefyFieldMapping = z.infer<typeof insertPipefyFieldMappingSchema>;
+
+// Account custom field definitions - schema for custom fields at company level
+export const customFieldDataTypeEnum = pgEnum("custom_field_data_type", ["text", "number", "currency", "date", "boolean", "enum"]);
+
+export const accountFieldDefinitions = pgTable("account_field_definitions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  companyId: varchar("company_id").references(() => companies.id, { onDelete: "cascade" }).notNull(),
+  fieldKey: text("field_key").notNull(),
+  label: text("label").notNull(),
+  dataType: customFieldDataTypeEnum("data_type").notNull(),
+  enumOptions: jsonb("enum_options").default([]),
+  isRequired: boolean("is_required").default(false),
+  createdBy: varchar("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const accountFieldDefinitionsRelations = relations(accountFieldDefinitions, ({ one, many }) => ({
+  company: one(companies, {
+    fields: [accountFieldDefinitions.companyId],
+    references: [companies.id],
+  }),
+  creator: one(users, {
+    fields: [accountFieldDefinitions.createdBy],
+    references: [users.id],
+  }),
+  values: many(accountFieldValues),
+}));
+
+export const insertAccountFieldDefinitionSchema = createInsertSchema(accountFieldDefinitions).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type AccountFieldDefinition = typeof accountFieldDefinitions.$inferSelect;
+export type InsertAccountFieldDefinition = z.infer<typeof insertAccountFieldDefinitionSchema>;
+
+// Account custom field values - actual values for custom fields per account
+export const accountFieldValues = pgTable("account_field_values", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  accountId: varchar("account_id").references(() => accounts.id, { onDelete: "cascade" }).notNull(),
+  definitionId: varchar("definition_id").references(() => accountFieldDefinitions.id, { onDelete: "cascade" }).notNull(),
+  value: jsonb("value"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const accountFieldValuesRelations = relations(accountFieldValues, ({ one }) => ({
+  account: one(accounts, {
+    fields: [accountFieldValues.accountId],
+    references: [accounts.id],
+  }),
+  definition: one(accountFieldDefinitions, {
+    fields: [accountFieldValues.definitionId],
+    references: [accountFieldDefinitions.id],
+  }),
+}));
+
+export const insertAccountFieldValueSchema = createInsertSchema(accountFieldValues).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type AccountFieldValue = typeof accountFieldValues.$inferSelect;
+export type InsertAccountFieldValue = z.infer<typeof insertAccountFieldValueSchema>;

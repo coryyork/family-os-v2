@@ -60,6 +60,9 @@ import {
   type AIConversation, type InsertAIConversation,
   type GoogleCalendarConnection, type InsertGoogleCalendarConnection,
   type PipefyConnection, type InsertPipefyConnection,
+  type PipefyFieldMapping, type InsertPipefyFieldMapping, pipefyFieldMappings,
+  type AccountFieldDefinition, type InsertAccountFieldDefinition, accountFieldDefinitions,
+  type AccountFieldValue, type InsertAccountFieldValue, accountFieldValues,
   type InboundEmailEvent, type InsertInboundEmailEvent,
   type MeetingType, type InsertMeetingType,
   type Meeting, type InsertMeeting,
@@ -585,6 +588,25 @@ export interface IStorage {
   getPipefyConnection(companyId: string): Promise<PipefyConnection | undefined>;
   updatePipefyConnection(companyId: string, updates: Partial<PipefyConnection>): Promise<PipefyConnection>;
   deletePipefyConnection(companyId: string): Promise<void>;
+
+  // Pipefy Field Mapping methods
+  getPipefyFieldMappings(connectionId: string): Promise<PipefyFieldMapping[]>;
+  createPipefyFieldMapping(mapping: InsertPipefyFieldMapping): Promise<PipefyFieldMapping>;
+  updatePipefyFieldMapping(id: string, updates: Partial<PipefyFieldMapping>): Promise<PipefyFieldMapping>;
+  deletePipefyFieldMapping(id: string): Promise<void>;
+  deletePipefyFieldMappingsByConnection(connectionId: string): Promise<void>;
+
+  // Account Field Definition methods
+  getAccountFieldDefinitions(companyId: string): Promise<AccountFieldDefinition[]>;
+  getAccountFieldDefinition(id: string): Promise<AccountFieldDefinition | undefined>;
+  createAccountFieldDefinition(definition: InsertAccountFieldDefinition): Promise<AccountFieldDefinition>;
+  updateAccountFieldDefinition(id: string, updates: Partial<AccountFieldDefinition>): Promise<AccountFieldDefinition>;
+  deleteAccountFieldDefinition(id: string): Promise<void>;
+
+  // Account Field Value methods
+  getAccountFieldValues(accountId: string): Promise<(AccountFieldValue & { definition: AccountFieldDefinition })[]>;
+  upsertAccountFieldValue(accountId: string, definitionId: string, value: any): Promise<AccountFieldValue>;
+  deleteAccountFieldValue(id: string): Promise<void>;
 
   // Inbound Email Token Management methods
   getUserByInboundToken(token: string): Promise<User | undefined>;
@@ -8089,6 +8111,130 @@ export class DatabaseStorage implements IStorage {
     await db
       .delete(pipefyConnections)
       .where(eq(pipefyConnections.companyId, companyId));
+  }
+
+  // Pipefy Field Mapping methods
+  async getPipefyFieldMappings(connectionId: string): Promise<PipefyFieldMapping[]> {
+    return await db
+      .select()
+      .from(pipefyFieldMappings)
+      .where(eq(pipefyFieldMappings.connectionId, connectionId));
+  }
+
+  async createPipefyFieldMapping(mapping: InsertPipefyFieldMapping): Promise<PipefyFieldMapping> {
+    const [result] = await db
+      .insert(pipefyFieldMappings)
+      .values(mapping)
+      .returning();
+    return result;
+  }
+
+  async updatePipefyFieldMapping(id: string, updates: Partial<PipefyFieldMapping>): Promise<PipefyFieldMapping> {
+    const [result] = await db
+      .update(pipefyFieldMappings)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(pipefyFieldMappings.id, id))
+      .returning();
+    return result;
+  }
+
+  async deletePipefyFieldMapping(id: string): Promise<void> {
+    await db
+      .delete(pipefyFieldMappings)
+      .where(eq(pipefyFieldMappings.id, id));
+  }
+
+  async deletePipefyFieldMappingsByConnection(connectionId: string): Promise<void> {
+    await db
+      .delete(pipefyFieldMappings)
+      .where(eq(pipefyFieldMappings.connectionId, connectionId));
+  }
+
+  // Account Field Definition methods
+  async getAccountFieldDefinitions(companyId: string): Promise<AccountFieldDefinition[]> {
+    return await db
+      .select()
+      .from(accountFieldDefinitions)
+      .where(eq(accountFieldDefinitions.companyId, companyId));
+  }
+
+  async getAccountFieldDefinition(id: string): Promise<AccountFieldDefinition | undefined> {
+    const [result] = await db
+      .select()
+      .from(accountFieldDefinitions)
+      .where(eq(accountFieldDefinitions.id, id));
+    return result;
+  }
+
+  async createAccountFieldDefinition(definition: InsertAccountFieldDefinition): Promise<AccountFieldDefinition> {
+    const [result] = await db
+      .insert(accountFieldDefinitions)
+      .values(definition)
+      .returning();
+    return result;
+  }
+
+  async updateAccountFieldDefinition(id: string, updates: Partial<AccountFieldDefinition>): Promise<AccountFieldDefinition> {
+    const [result] = await db
+      .update(accountFieldDefinitions)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(accountFieldDefinitions.id, id))
+      .returning();
+    return result;
+  }
+
+  async deleteAccountFieldDefinition(id: string): Promise<void> {
+    await db
+      .delete(accountFieldDefinitions)
+      .where(eq(accountFieldDefinitions.id, id));
+  }
+
+  // Account Field Value methods
+  async getAccountFieldValues(accountId: string): Promise<(AccountFieldValue & { definition: AccountFieldDefinition })[]> {
+    return await db
+      .select({
+        id: accountFieldValues.id,
+        accountId: accountFieldValues.accountId,
+        definitionId: accountFieldValues.definitionId,
+        value: accountFieldValues.value,
+        createdAt: accountFieldValues.createdAt,
+        updatedAt: accountFieldValues.updatedAt,
+        definition: accountFieldDefinitions,
+      })
+      .from(accountFieldValues)
+      .innerJoin(accountFieldDefinitions, eq(accountFieldValues.definitionId, accountFieldDefinitions.id))
+      .where(eq(accountFieldValues.accountId, accountId));
+  }
+
+  async upsertAccountFieldValue(accountId: string, definitionId: string, value: any): Promise<AccountFieldValue> {
+    const existing = await db
+      .select()
+      .from(accountFieldValues)
+      .where(and(
+        eq(accountFieldValues.accountId, accountId),
+        eq(accountFieldValues.definitionId, definitionId)
+      ));
+    
+    if (existing.length > 0) {
+      const [result] = await db
+        .update(accountFieldValues)
+        .set({ value, updatedAt: new Date() })
+        .where(eq(accountFieldValues.id, existing[0].id))
+        .returning();
+      return result;
+    } else {
+      const [result] = await db
+        .insert(accountFieldValues)
+        .values({ accountId, definitionId, value })
+        .returning();
+      return result;
+    }
+  }
+
+  async deleteAccountFieldValue(id: string): Promise<void> {
+    await db
+      .delete(accountFieldValues)
+      .where(eq(accountFieldValues.id, id));
   }
 
   // Inbound Email Token Management methods
