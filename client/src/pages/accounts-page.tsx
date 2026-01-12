@@ -120,7 +120,8 @@ function formatCurrency(value: number): string {
 
 export default function AccountsPage() {
   const { user } = useAuth();
-  const { selectedTeam } = useTeam();
+  const { teams, selectedTeamId, setSelectedTeamId } = useTeam();
+  const selectedTeam = teams?.find(t => t.id === selectedTeamId);
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [searchQuery, setSearchQuery] = useState("");
@@ -318,8 +319,6 @@ export default function AccountsPage() {
     : 0;
 
   const maxCapacity = 10;
-
-  const { teams, selectedTeamId, setSelectedTeamId } = useTeam();
 
   if (!selectedTeam) {
     return (
