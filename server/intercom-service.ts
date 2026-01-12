@@ -107,15 +107,16 @@ export class IntercomService {
     }
   }
 
-  async getCompanies(limit: number = 100): Promise<IntercomCompany[]> {
+  async getCompanies(limit?: number): Promise<IntercomCompany[]> {
     const companies: IntercomCompany[] = [];
     let hasMore = true;
     let startingAfter: string | undefined;
+    const safetyLimit = 50000; // Safety limit to prevent infinite loops
 
-    console.log(`Intercom sync: Starting to fetch companies (limit: ${limit})`);
+    console.log(`Intercom sync: Starting to fetch companies${limit ? ` (limit: ${limit})` : ' (no limit)'}`);
 
-    while (hasMore && companies.length < limit) {
-      const pageSize = Math.min(60, limit - companies.length); // Intercom max is 60 per page
+    while (hasMore && (!limit || companies.length < limit) && companies.length < safetyLimit) {
+      const pageSize = limit ? Math.min(60, limit - companies.length) : 60; // Intercom max is 60 per page
       let url = `/companies?per_page=${pageSize}`;
       
       if (startingAfter) {
@@ -130,7 +131,7 @@ export class IntercomService {
       companies.push(...response.data);
       console.log(`Intercom sync: Fetched ${companies.length} companies so far`);
 
-      if (response.pages?.next?.starting_after && companies.length < limit) {
+      if (response.pages?.next?.starting_after && (!limit || companies.length < limit)) {
         startingAfter = response.pages.next.starting_after;
         // Rate limit protection
         await new Promise(resolve => setTimeout(resolve, 100));
@@ -140,7 +141,7 @@ export class IntercomService {
     }
 
     console.log(`Intercom sync: Fetched ${companies.length} total companies`);
-    return companies.slice(0, limit);
+    return limit ? companies.slice(0, limit) : companies;
   }
 
   getStandardFields(): IntercomField[] {

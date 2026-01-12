@@ -159,10 +159,10 @@ export class PipefyService {
 
   async getPipeCards(pipeId: string, options?: { 
     onProgress?: (fetched: number) => void;
-    limit?: number; // Max number of cards to fetch (for testing)
+    limit?: number; // Max number of cards to fetch (optional, no limit if not specified)
   }): Promise<PipefyCard[]> {
     const batchSize = 50; // Pipefy max per request
-    const maxCards = options?.limit || 100; // Default to 100 for faster testing
+    const maxCards = options?.limit; // No default limit - fetch all cards
     const allCards: PipefyCard[] = [];
     let cursor: string | null = null;
     let hasNextPage = true;
