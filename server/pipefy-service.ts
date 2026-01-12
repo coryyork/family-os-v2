@@ -102,21 +102,19 @@ export class PipefyService {
   async listOrganizations(): Promise<{ id: string; name: string }[]> {
     const query = `
       query {
-        me {
-          organizations {
-            id
-            name
-          }
+        organizations {
+          id
+          name
         }
       }
     `;
 
-    const data = await this.graphqlRequest<{ me: { organizations: { id: string; name: string }[] } }>(query);
-    return data.me.organizations || [];
+    const data = await this.graphqlRequest<{ organizations: { id: string; name: string }[] }>(query);
+    return data.organizations || [];
   }
 
   async listPipes(): Promise<PipefyPipe[]> {
-    // First get the user's organizations
+    // First try using the root-level pipes query with IDs from organizations
     const orgs = await this.listOrganizations();
     
     if (orgs.length === 0) {
