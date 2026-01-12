@@ -23,6 +23,7 @@ export const recurrenceCreationEnum = pgEnum("recurrence_creation", ["all_at_onc
 export const scorecardPeriodEnum = pgEnum("scorecard_period", ["daily", "weekly", "monthly", "quarterly", "annual"]);
 export const unitTypeEnum = pgEnum("unit_type", ["number", "currency", "percentage", "yes_no", "time", "total"]);
 export const orientationRuleEnum = pgEnum("orientation_rule", ["greater_than_or_equal", "less_than_or_equal", "equal_to"]);
+export const metricVisibilityEnum = pgEnum("metric_visibility", ["company", "confidential"]);
 
 // Meeting system enums
 export const meetingStatusEnum = pgEnum("meeting_status", ["scheduled", "in_progress", "paused", "completed", "cancelled"]);
@@ -550,7 +551,8 @@ export const scorecardLineItems = pgTable("scorecard_line_items", {
   isPulse: boolean("is_pulse").default(false), // Identifies if this is part of a pulse metric group
   isEditable: boolean("is_editable").default(true), // Only daily pulse metrics are editable; others auto-calculate
   sortOrder: integer("sort_order").default(0), // User's personal sort order for My Day Zero dashboard
-  privateToTeam: boolean("private_to_team").default(false), // If true, metric can only be added to its team's scorecard
+  privateToTeam: boolean("private_to_team").default(false), // DEPRECATED: use visibility instead
+  visibility: metricVisibilityEnum("visibility").default("company"), // 'company' = visible to all, 'confidential' = team members only
   isFormula: boolean("is_formula").default(false), // If true, this metric is calculated from a formula
   formula: jsonb("formula"), // Formula definition: array of tokens like [{type: 'metric', id: 'xxx'}, {type: 'operator', value: '+'}, {type: 'number', value: 10}]
   allowManualOverride: boolean("allow_manual_override").default(false), // If true, manually entered scores can override calculated scores

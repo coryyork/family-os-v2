@@ -11,7 +11,6 @@ import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ArrowLeft, Plus, Trash2, Target, TrendingUp, Calendar, Hash, Percent, DollarSign, Clock, CheckCircle, ListPlus, Library, Lock, Users } from "lucide-react";
-import { Switch } from "@/components/ui/switch";
 import { Scorecard, ScorecardLineItem, ScorecardLineItemAssignment, ScorecardEntry } from "@shared/schema";
 import { apiRequest } from "@/lib/queryClient";
 import { useAuth } from "@/hooks/use-auth";
@@ -46,7 +45,7 @@ export default function ScorecardEditPage() {
     orientation: "above",
     showInReports: true,
     isActive: true,
-    privateToTeam: false,
+    visibility: "company" as "company" | "confidential",
   });
   
   // Helper to get UTC date key (yyyy-MM-dd) from a UTC Date
@@ -77,7 +76,7 @@ export default function ScorecardEditPage() {
     enabled: !!scorecardId,
   });
 
-  // Fetch all accessible line items from the company (respects privateToTeam flag)
+  // Fetch all accessible line items from the company (respects visibility setting)
   const { data: availableLineItems, isLoading: lineItemsLoading } = useQuery<(ScorecardLineItem & { teamName?: string })[]>({
     queryKey: ['/api/company/accessible-scorecard-line-items'],
     enabled: !!user?.id,
@@ -123,7 +122,7 @@ export default function ScorecardEditPage() {
         orientation: "above",
         showInReports: true,
         isActive: true,
-        privateToTeam: false,
+        visibility: "company",
       });
       setShowAddLineItems(false);
       toast({ title: "Measurable created and added successfully" });
@@ -253,7 +252,7 @@ export default function ScorecardEditPage() {
       orientationRule: newLineItem.orientation === "above" ? "greater_than_or_equal" : "less_than_or_equal",
       periodInterval: scorecard?.period, // Match the scorecard frequency
       teamId: scorecard?.teamId, // Associate with the scorecard's team
-      privateToTeam: newLineItem.privateToTeam,
+      visibility: newLineItem.visibility,
     };
     createAndAddLineItemMutation.mutate(lineItemData as any);
   };
@@ -544,8 +543,8 @@ export default function ScorecardEditPage() {
                                     <div className="flex items-center space-x-2">
                                       {getUnitIcon(item.unitType || 'number')}
                                       <span className="font-medium">{item.title}</span>
-                                      {item.privateToTeam && (
-                                        <Lock className="h-3 w-3 text-muted-foreground" title="Private to team" />
+                                      {item.visibility === 'confidential' && (
+                                        <Lock className="h-3 w-3 text-muted-foreground" title="Confidential - team members only" />
                                       )}
                                     </div>
                                     {item.description && (
@@ -676,21 +675,33 @@ export default function ScorecardEditPage() {
                           </Select>
                         </div>
                         
-                        <div className="flex items-center justify-between p-3 rounded-lg border bg-muted/30">
-                          <div className="space-y-0.5">
-                            <div className="flex items-center space-x-2">
-                              <Lock className="h-4 w-4 text-muted-foreground" />
-                              <Label htmlFor="privateToTeam" className="font-medium">Private to Team</Label>
-                            </div>
-                            <p className="text-xs text-muted-foreground">
-                              When enabled, this metric can only be added to the team's scorecard
-                            </p>
-                          </div>
-                          <Switch
-                            id="privateToTeam"
-                            checked={newLineItem.privateToTeam}
-                            onCheckedChange={(checked) => setNewLineItem({ ...newLineItem, privateToTeam: checked })}
-                          />
+                        <div>
+                          <Label htmlFor="visibility">Visibility</Label>
+                          <Select
+                            value={newLineItem.visibility}
+                            onValueChange={(value: "company" | "confidential") => setNewLineItem({ ...newLineItem, visibility: value })}
+                          >
+                            <SelectTrigger id="visibility">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="company">
+                                <div className="flex items-center space-x-2">
+                                  <Users className="h-4 w-4" />
+                                  <span>Company-wide</span>
+                                </div>
+                              </SelectItem>
+                              <SelectItem value="confidential">
+                                <div className="flex items-center space-x-2">
+                                  <Lock className="h-4 w-4" />
+                                  <span>Confidential (Team only)</span>
+                                </div>
+                              </SelectItem>
+                            </SelectContent>
+                          </Select>
+                          <p className="text-xs text-muted-foreground mt-1">
+                            Confidential metrics are only visible to team members
+                          </p>
                         </div>
                         
                         <div className="flex justify-end space-x-2 pt-4 border-t">
@@ -705,7 +716,7 @@ export default function ScorecardEditPage() {
                                 orientation: "above",
                                 showInReports: true,
                                 isActive: true,
-                                privateToTeam: false,
+                                visibility: "company",
                               });
                               setShowAddLineItems(false);
                             }}

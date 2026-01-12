@@ -10370,8 +10370,8 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
 
   // Get all accessible scorecard line items for adding to any scorecard
   // Returns: all company metrics that are either:
-  // 1. Not private to team (privateToTeam = false), OR
-  // 2. Private but user is a member of that team
+  // 1. visibility = 'company' (visible to everyone), OR
+  // 2. visibility = 'confidential' but user is a member of that team
   app.get("/api/company/accessible-scorecard-line-items", requireAuth, async (req, res, next) => {
     try {
       const companyId = req.user!.companyId;
@@ -10384,21 +10384,26 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
       const userTeamMemberships = await storage.getUserTeamMemberships(userId);
       const userTeamIds = new Set(userTeamMemberships.map(m => m.teamId));
       
-      // Filter line items based on privateToTeam flag
+      // Filter line items based on visibility setting
       const accessibleLineItems = allLineItems.filter(item => {
-        // If not private to team, anyone in the company can access
-        if (!item.privateToTeam) {
+        // Company-wide visibility: anyone in the company can access
+        if (item.visibility === 'company') {
           return true;
         }
-        // If private to team, user must be a member of that team
-        if (item.teamId && userTeamIds.has(item.teamId)) {
-          return true;
+        // Confidential visibility: only team members can see it
+        if (item.visibility === 'confidential') {
+          // User must be a member of that metric's team
+          if (item.teamId && userTeamIds.has(item.teamId)) {
+            return true;
+          }
+          // Also allow if user owns the item (even if confidential)
+          if (item.ownerId === userId) {
+            return true;
+          }
+          return false;
         }
-        // Also allow if user owns the item (even if private)
-        if (item.ownerId === userId) {
-          return true;
-        }
-        return false;
+        // Fallback for legacy data without visibility set - treat as company-wide
+        return true;
       });
       
       res.json(accessibleLineItems);
