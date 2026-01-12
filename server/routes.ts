@@ -22433,6 +22433,52 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
     }
   });
   
+  // Reset Pipefy integration - clears synced accounts and disconnects (for testing)
+  app.post("/api/pipefy/reset", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      
+      // Get connection info
+      const connection = await storage.getPipefyConnection(user.companyId);
+      
+      let deletedAccounts = 0;
+      
+      // Get ALL teams in the company to search for Pipefy-synced accounts across all teams
+      const companyTeams = await storage.getTeamsByCompany(user.companyId);
+      
+      // Delete all accounts that were synced from Pipefy (have both pipefyCardId AND pipefyPipeId set) across ALL teams
+      // This double-check ensures we only delete accounts definitively created by Pipefy sync
+      for (const team of companyTeams) {
+        const accounts = await storage.getAccounts(user.companyId, team.id);
+        for (const account of accounts) {
+          // Only delete accounts that have BOTH pipefyCardId AND pipefyPipeId (definitively from Pipefy sync)
+          if (account.pipefyCardId && account.pipefyPipeId) {
+            // deleteAccount cascades to related records (assignments, notes, activities via DB constraints)
+            await storage.deleteAccount(account.id);
+            deletedAccounts++;
+          }
+        }
+      }
+      
+      // Delete field mappings
+      if (connection) {
+        await storage.deletePipefyFieldMappingsByConnection(connection.id);
+      }
+      
+      // Delete connection
+      await storage.deletePipefyConnection(user.companyId);
+      
+      res.json({ 
+        success: true,
+        deletedAccounts,
+        message: `Reset complete: ${deletedAccounts} synced accounts deleted, connection disconnected`
+      });
+    } catch (error) {
+      console.error("Error resetting Pipefy integration:", error);
+      next(error);
+    }
+  });
+  
   // List available pipes
   app.get("/api/pipefy/pipes", requireAuth, async (req, res, next) => {
     try {

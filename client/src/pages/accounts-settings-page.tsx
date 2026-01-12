@@ -263,6 +263,23 @@ export default function AccountsSettingsPage() {
     },
   });
   
+  const resetPipefyMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest('POST', '/api/pipefy/reset');
+      return res.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/pipefy/connection'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/pipefy/field-mappings'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/accounts'] });
+      setShowFieldMapper(false);
+      toast({ title: "Integration reset", description: data.message });
+    },
+    onError: (error: any) => {
+      toast({ title: "Failed to reset", description: error.message, variant: "destructive" });
+    },
+  });
+  
   const selectPipeMutation = useMutation({
     mutationFn: async ({ pipeId, pipeName, teamId }: { pipeId: string; pipeName: string; teamId: string }) => {
       const res = await apiRequest('POST', '/api/pipefy/select-pipe', { pipeId, pipeName, teamId });
@@ -638,31 +655,59 @@ export default function AccountsSettingsPage() {
                     </CardDescription>
                   </div>
                   {pipefyConnection?.connected ? (
-                    <AlertDialog>
-                      <AlertDialogTrigger asChild>
-                        <Button variant="outline" size="sm">
-                          <Unlink className="h-4 w-4 mr-2" />
-                          Disconnect
-                        </Button>
-                      </AlertDialogTrigger>
-                      <AlertDialogContent>
-                        <AlertDialogHeader>
-                          <AlertDialogTitle>Disconnect Pipefy</AlertDialogTitle>
-                          <AlertDialogDescription>
-                            Are you sure you want to disconnect Pipefy? Synced accounts will remain but won't be updated.
-                          </AlertDialogDescription>
-                        </AlertDialogHeader>
-                        <AlertDialogFooter>
-                          <AlertDialogCancel>Cancel</AlertDialogCancel>
-                          <AlertDialogAction
-                            onClick={() => disconnectPipefyMutation.mutate()}
-                            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                          >
+                    <div className="flex gap-2">
+                      <AlertDialog>
+                        <AlertDialogTrigger asChild>
+                          <Button variant="outline" size="sm">
+                            <Unlink className="h-4 w-4 mr-2" />
                             Disconnect
-                          </AlertDialogAction>
-                        </AlertDialogFooter>
-                      </AlertDialogContent>
-                    </AlertDialog>
+                          </Button>
+                        </AlertDialogTrigger>
+                        <AlertDialogContent>
+                          <AlertDialogHeader>
+                            <AlertDialogTitle>Disconnect Pipefy</AlertDialogTitle>
+                            <AlertDialogDescription>
+                              Are you sure you want to disconnect Pipefy? Synced accounts will remain but won't be updated.
+                            </AlertDialogDescription>
+                          </AlertDialogHeader>
+                          <AlertDialogFooter>
+                            <AlertDialogCancel>Cancel</AlertDialogCancel>
+                            <AlertDialogAction
+                              onClick={() => disconnectPipefyMutation.mutate()}
+                              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                            >
+                              Disconnect
+                            </AlertDialogAction>
+                          </AlertDialogFooter>
+                        </AlertDialogContent>
+                      </AlertDialog>
+                      <AlertDialog>
+                        <AlertDialogTrigger asChild>
+                          <Button variant="destructive" size="sm">
+                            <Trash2 className="h-4 w-4 mr-2" />
+                            Reset All
+                          </Button>
+                        </AlertDialogTrigger>
+                        <AlertDialogContent>
+                          <AlertDialogHeader>
+                            <AlertDialogTitle>Reset Pipefy Integration</AlertDialogTitle>
+                            <AlertDialogDescription>
+                              This will delete all synced accounts from Pipefy, clear field mappings, and disconnect. This action cannot be undone.
+                            </AlertDialogDescription>
+                          </AlertDialogHeader>
+                          <AlertDialogFooter>
+                            <AlertDialogCancel>Cancel</AlertDialogCancel>
+                            <AlertDialogAction
+                              onClick={() => resetPipefyMutation.mutate()}
+                              disabled={resetPipefyMutation.isPending}
+                              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                            >
+                              {resetPipefyMutation.isPending ? "Resetting..." : "Reset All"}
+                            </AlertDialogAction>
+                          </AlertDialogFooter>
+                        </AlertDialogContent>
+                      </AlertDialog>
+                    </div>
                   ) : (
                     <Dialog open={isConnectDialogOpen} onOpenChange={setIsConnectDialogOpen}>
                       <DialogTrigger asChild>
