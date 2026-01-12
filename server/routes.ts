@@ -22651,8 +22651,24 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
               });
             } else if (mapping.targetType === 'special' && mapping.specialMappingType === 'accountManager') {
               // Match Pipefy value to a Day Zero user by email or name
-              const valueStr = String(fieldValue).trim().toLowerCase();
-              console.log(`[Pipefy Sync] Account Manager mapping - Pipefy value: "${fieldValue}" -> normalized: "${valueStr}"`);
+              // Pipefy returns assignee fields as JSON arrays like ["Name"], so we need to parse them
+              let rawValue = String(fieldValue).trim();
+              let parsedValue = rawValue;
+              
+              // Try to parse as JSON array and extract first element
+              if (rawValue.startsWith('[') && rawValue.endsWith(']')) {
+                try {
+                  const parsed = JSON.parse(rawValue);
+                  if (Array.isArray(parsed) && parsed.length > 0) {
+                    parsedValue = String(parsed[0]).trim();
+                  }
+                } catch (e) {
+                  // Not valid JSON, use as-is
+                }
+              }
+              
+              const valueStr = parsedValue.toLowerCase();
+              console.log(`[Pipefy Sync] Account Manager mapping - Pipefy value: "${fieldValue}" -> parsed: "${parsedValue}" -> normalized: "${valueStr}"`);
               
               // Try email match first (more unique)
               let matchedUser = companyUsers.find(u => 
