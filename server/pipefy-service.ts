@@ -157,10 +157,21 @@ export class PipefyService {
     return allPipes;
   }
 
-  async getPipeCards(pipeId: string, limit: number = 50): Promise<PipefyCard[]> {
+  async getPipeCards(pipeId: string, options?: { 
+    onProgress?: (fetched: number) => void;
+  }): Promise<PipefyCard[]> {
+    const batchSize = 50; // Pipefy max per request
+    const allCards: PipefyCard[] = [];
+    let cursor: string | null = null;
+    let hasNextPage = true;
+    
     const query = `
-      query GetPipeCards($pipeId: ID!, $first: Int) {
-        allCards(pipeId: $pipeId, first: $first) {
+      query GetPipeCards($pipeId: ID!, $first: Int!, $after: String) {
+        allCards(pipeId: $pipeId, first: $first, after: $after) {
+          pageInfo {
+            hasNextPage
+            endCursor
+          }
           edges {
             node {
               id
@@ -183,13 +194,47 @@ export class PipefyService {
       }
     `;
 
-    const data = await this.graphqlRequest<{ 
-      allCards: { 
-        edges: { node: PipefyCard }[] 
-      } 
-    }>(query, { pipeId, first: limit });
+    while (hasNextPage) {
+      const variables: { pipeId: string; first: number; after?: string } = { 
+        pipeId, 
+        first: batchSize 
+      };
+      if (cursor) {
+        variables.after = cursor;
+      }
 
-    return data.allCards.edges.map(edge => edge.node);
+      const data = await this.graphqlRequest<{ 
+        allCards: { 
+          pageInfo: { hasNextPage: boolean; endCursor: string | null };
+          edges: { node: PipefyCard }[] 
+        } 
+      }>(query, variables);
+
+      const cards = data.allCards.edges.map(edge => edge.node);
+      allCards.push(...cards);
+      
+      hasNextPage = data.allCards.pageInfo.hasNextPage;
+      cursor = data.allCards.pageInfo.endCursor;
+      
+      // Report progress
+      if (options?.onProgress) {
+        options.onProgress(allCards.length);
+      }
+      
+      // Add small delay between requests to avoid rate limiting (100ms)
+      if (hasNextPage) {
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
+      
+      // Safety limit to prevent infinite loops
+      if (allCards.length > 50000) {
+        console.warn(`Pipefy sync: Reached safety limit of 50,000 cards for pipe ${pipeId}`);
+        break;
+      }
+    }
+
+    console.log(`Pipefy sync: Fetched ${allCards.length} total cards from pipe ${pipeId}`);
+    return allCards;
   }
 
   async getPipePhases(pipeId: string): Promise<{ id: string; name: string }[]> {
