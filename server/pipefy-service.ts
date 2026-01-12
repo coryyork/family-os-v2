@@ -99,23 +99,59 @@ export class PipefyService {
     }
   }
 
-  async listPipes(): Promise<PipefyPipe[]> {
+  async listOrganizations(): Promise<{ id: string; name: string }[]> {
     const query = `
       query {
         me {
-          pipes {
+          organizations {
             id
             name
-            icon
-            members_count
-            cards_count
           }
         }
       }
     `;
 
-    const data = await this.graphqlRequest<{ me: { pipes: PipefyPipe[] } }>(query);
-    return data.me.pipes || [];
+    const data = await this.graphqlRequest<{ me: { organizations: { id: string; name: string }[] } }>(query);
+    return data.me.organizations || [];
+  }
+
+  async listPipes(): Promise<PipefyPipe[]> {
+    // First get the user's organizations
+    const orgs = await this.listOrganizations();
+    
+    if (orgs.length === 0) {
+      return [];
+    }
+
+    // Fetch pipes from all organizations
+    const allPipes: PipefyPipe[] = [];
+    
+    for (const org of orgs) {
+      const query = `
+        query GetOrgPipes($orgId: ID!) {
+          organization(id: $orgId) {
+            pipes {
+              id
+              name
+              icon
+              members_count
+              cards_count
+            }
+          }
+        }
+      `;
+
+      try {
+        const data = await this.graphqlRequest<{ organization: { pipes: PipefyPipe[] } }>(query, { orgId: org.id });
+        if (data.organization?.pipes) {
+          allPipes.push(...data.organization.pipes);
+        }
+      } catch (error) {
+        console.error(`Error fetching pipes for org ${org.id}:`, error);
+      }
+    }
+    
+    return allPipes;
   }
 
   async getPipeCards(pipeId: string, limit: number = 50): Promise<PipefyCard[]> {
