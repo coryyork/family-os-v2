@@ -202,6 +202,12 @@ export default function AccountsPage() {
   
   const { data: accountFieldValues = [] } = useQuery<AccountFieldValue[]>({
     queryKey: ['/api/accounts', selectedAccount?.id, 'field-values'],
+    queryFn: async () => {
+      if (!selectedAccount?.id) return [];
+      const res = await fetch(`/api/accounts/${selectedAccount.id}/field-values`, { credentials: 'include' });
+      if (!res.ok) return [];
+      return res.json();
+    },
     enabled: !!selectedAccount,
   });
   
@@ -922,13 +928,14 @@ export default function AccountsPage() {
                       </div>
                     )}
                     
-                    {accountFieldValues.length > 0 && (
+                    {accountFieldValues && accountFieldValues.length > 0 && (
                       <div>
                         <h4 className="text-sm font-medium mb-2">Custom Fields</h4>
                         <div className="grid gap-2">
                           {accountFieldValues.map((fv) => {
                             const definition = fieldDefinitions.find(d => d.id === fv.definitionId);
-                            const isUrl = fv.value?.startsWith('http://') || fv.value?.startsWith('https://');
+                            const value = fv.value || '';
+                            const isUrl = value.startsWith('http://') || value.startsWith('https://');
                             return (
                               <div key={fv.id} className="py-2 px-3 bg-muted/50 rounded-md">
                                 <span className="text-xs text-muted-foreground block mb-1">
@@ -936,16 +943,16 @@ export default function AccountsPage() {
                                 </span>
                                 {isUrl ? (
                                   <a 
-                                    href={fv.value} 
+                                    href={value} 
                                     target="_blank" 
                                     rel="noopener noreferrer" 
                                     className="text-sm text-blue-600 hover:underline break-all"
                                   >
-                                    {fv.value}
+                                    {value}
                                   </a>
                                 ) : (
                                   <span className="text-sm font-medium break-all">
-                                    {fv.value || '—'}
+                                    {value || '—'}
                                   </span>
                                 )}
                               </div>
