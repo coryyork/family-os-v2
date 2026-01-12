@@ -4040,6 +4040,7 @@ export const accounts = pgTable("accounts", {
   nextReviewDate: timestamp("next_review_date"),
   pipefyCardId: text("pipefy_card_id"),
   pipefyPipeId: text("pipefy_pipe_id"),
+  intercomCompanyId: text("intercom_company_id"),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
@@ -4296,3 +4297,72 @@ export const insertAccountFieldValueSchema = createInsertSchema(accountFieldValu
 
 export type AccountFieldValue = typeof accountFieldValues.$inferSelect;
 export type InsertAccountFieldValue = z.infer<typeof insertAccountFieldValueSchema>;
+
+// ==================== INTERCOM INTEGRATION ====================
+
+// Intercom connections - stores encrypted API tokens and match configuration
+export const intercomConnections = pgTable("intercom_connections", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  companyId: varchar("company_id").references(() => companies.id, { onDelete: "cascade" }).unique().notNull(),
+  encryptedAccessToken: text("encrypted_access_token").notNull(),
+  workspaceId: text("workspace_id"),
+  workspaceName: text("workspace_name"),
+  selectedTeamId: varchar("selected_team_id").references(() => teams.id, { onDelete: "set null" }),
+  matchFieldType: text("match_field_type").default("name"), // 'name', 'email', 'custom'
+  matchFieldKey: text("match_field_key"), // for custom field matching
+  isConnected: boolean("is_connected").default(true),
+  lastSyncAt: timestamp("last_sync_at"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const intercomConnectionsRelations = relations(intercomConnections, ({ one }) => ({
+  company: one(companies, {
+    fields: [intercomConnections.companyId],
+    references: [companies.id],
+  }),
+  team: one(teams, {
+    fields: [intercomConnections.selectedTeamId],
+    references: [teams.id],
+  }),
+}));
+
+export const insertIntercomConnectionSchema = createInsertSchema(intercomConnections).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type IntercomConnection = typeof intercomConnections.$inferSelect;
+export type InsertIntercomConnection = z.infer<typeof insertIntercomConnectionSchema>;
+
+// Intercom field mappings - maps Intercom company fields to CRM account fields
+export const intercomFieldMappings = pgTable("intercom_field_mappings", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  connectionId: varchar("connection_id").references(() => intercomConnections.id, { onDelete: "cascade" }).notNull(),
+  intercomFieldKey: text("intercom_field_key").notNull(),
+  intercomFieldLabel: text("intercom_field_label").notNull(),
+  intercomFieldType: text("intercom_field_type"),
+  targetType: mappingTargetTypeEnum("target_type").notNull(),
+  standardFieldName: text("standard_field_name"),
+  customFieldDefinitionId: varchar("custom_field_definition_id"),
+  specialMappingType: specialMappingTypeEnum("special_mapping_type"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const intercomFieldMappingsRelations = relations(intercomFieldMappings, ({ one }) => ({
+  connection: one(intercomConnections, {
+    fields: [intercomFieldMappings.connectionId],
+    references: [intercomConnections.id],
+  }),
+}));
+
+export const insertIntercomFieldMappingSchema = createInsertSchema(intercomFieldMappings).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type IntercomFieldMapping = typeof intercomFieldMappings.$inferSelect;
+export type InsertIntercomFieldMapping = z.infer<typeof insertIntercomFieldMappingSchema>;
