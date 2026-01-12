@@ -22371,7 +22371,12 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
       // Test the connection
       const testResult = await pipefyService.testConnection();
       if (!testResult.success) {
-        return res.status(400).json({ error: testResult.error || "Invalid API token" });
+        // Provide a friendlier error message for common issues
+        let errorMessage = testResult.error || "Invalid API token";
+        if (errorMessage.includes('401')) {
+          errorMessage = "Invalid API token. Please check that your Pipefy Personal Access Token is correct and has not expired.";
+        }
+        return res.status(400).json({ error: errorMessage });
       }
       
       // Encrypt and store the token
