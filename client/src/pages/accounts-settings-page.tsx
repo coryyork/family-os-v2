@@ -84,6 +84,33 @@ type FieldMapping = {
   specialMappingType?: 'accountManager';
 };
 
+type IntercomConnection = {
+  connected: boolean;
+  workspaceId?: string;
+  workspaceName?: string;
+  selectedTeamId?: string;
+  matchFieldType?: string;
+  matchFieldKey?: string;
+  lastSyncAt?: string;
+};
+
+type IntercomField = {
+  key: string;
+  label: string;
+  type: string;
+};
+
+type IntercomFieldMapping = {
+  id?: string;
+  intercomFieldKey: string;
+  intercomFieldLabel: string;
+  intercomFieldType?: string;
+  targetType: 'standard' | 'custom' | 'special' | 'none';
+  standardFieldName?: string;
+  customFieldDefinitionId?: string;
+  specialMappingType?: 'accountManager';
+};
+
 type AccountFieldDefinition = {
   id: string;
   companyId: string;
@@ -142,6 +169,14 @@ export default function AccountsSettingsPage() {
   const [fieldMappings, setFieldMappings] = useState<FieldMapping[]>([]);
   const [newCustomFieldLabel, setNewCustomFieldLabel] = useState("");
   const [creatingCustomFieldFor, setCreatingCustomFieldFor] = useState<string | null>(null);
+  
+  // Intercom state
+  const [intercomToken, setIntercomToken] = useState("");
+  const [isIntercomConnectDialogOpen, setIsIntercomConnectDialogOpen] = useState(false);
+  const [intercomTeamId, setIntercomTeamId] = useState<string>("");
+  const [intercomMatchFieldType, setIntercomMatchFieldType] = useState<string>("name");
+  const [showIntercomFieldMapper, setShowIntercomFieldMapper] = useState(false);
+  const [intercomFieldMappings, setIntercomFieldMappings] = useState<IntercomFieldMapping[]>([]);
 
   const { data: statuses = [], isLoading } = useQuery<AccountCustomStatus[]>({
     queryKey: ['/api/account-statuses'],
@@ -179,7 +214,23 @@ export default function AccountsSettingsPage() {
   // Custom field definitions
   const { data: customFieldDefinitions = [] } = useQuery<AccountFieldDefinition[]>({
     queryKey: ['/api/account-field-definitions'],
-    enabled: !!pipefyConnection?.connected,
+  });
+  
+  // Intercom connection status
+  const { data: intercomConnection, isLoading: isIntercomLoading } = useQuery<IntercomConnection>({
+    queryKey: ['/api/intercom/connection'],
+  });
+  
+  // Intercom fields for mapping
+  const { data: intercomFields = [], isLoading: isIntercomFieldsLoading } = useQuery<IntercomField[]>({
+    queryKey: ['/api/intercom/fields'],
+    enabled: !!intercomConnection?.connected,
+  });
+  
+  // Existing Intercom field mappings
+  const { data: savedIntercomMappings = [] } = useQuery<IntercomFieldMapping[]>({
+    queryKey: ['/api/intercom/field-mappings'],
+    enabled: !!intercomConnection?.connected,
   });
 
   const createStatusMutation = useMutation({
@@ -351,6 +402,82 @@ export default function AccountsSettingsPage() {
       toast({ title: "Failed to create custom field", description: error.message, variant: "destructive" });
     },
   });
+  
+  // Intercom mutations
+  const connectIntercomMutation = useMutation({
+    mutationFn: async ({ accessToken, teamId, matchFieldType }: { accessToken: string; teamId: string; matchFieldType: string }) => {
+      const res = await apiRequest('POST', '/api/intercom/connect', { accessToken, teamId, matchFieldType });
+      return res.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/intercom/connection'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/intercom/fields'] });
+      setIsIntercomConnectDialogOpen(false);
+      setIntercomToken("");
+      toast({ title: "Intercom connected", description: `Connected to workspace: ${data.workspace?.name || 'unknown'}` });
+    },
+    onError: (error: any) => {
+      toast({ title: "Failed to connect Intercom", description: error.message, variant: "destructive" });
+    },
+  });
+  
+  const disconnectIntercomMutation = useMutation({
+    mutationFn: async () => {
+      await apiRequest('DELETE', '/api/intercom/connection');
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/intercom/connection'] });
+      toast({ title: "Intercom disconnected" });
+    },
+    onError: (error: any) => {
+      toast({ title: "Failed to disconnect", description: error.message, variant: "destructive" });
+    },
+  });
+  
+  const updateIntercomSettingsMutation = useMutation({
+    mutationFn: async ({ teamId, matchFieldType }: { teamId: string; matchFieldType: string }) => {
+      const res = await apiRequest('PATCH', '/api/intercom/connection', { teamId, matchFieldType });
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/intercom/connection'] });
+      toast({ title: "Intercom settings saved" });
+    },
+    onError: (error: any) => {
+      toast({ title: "Failed to save settings", description: error.message, variant: "destructive" });
+    },
+  });
+  
+  const syncIntercomMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest('POST', '/api/intercom/sync', { limit: 100 });
+      return res.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/intercom/connection'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/accounts'] });
+      toast({ title: "Sync complete", description: data.message });
+    },
+    onError: (error: any) => {
+      toast({ title: "Failed to sync", description: error.message, variant: "destructive" });
+    },
+  });
+  
+  const saveIntercomFieldMappingsMutation = useMutation({
+    mutationFn: async (mappings: IntercomFieldMapping[]) => {
+      const res = await apiRequest('POST', '/api/intercom/field-mappings', { 
+        mappings: mappings.filter(m => m.targetType !== 'none') 
+      });
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/intercom/field-mappings'] });
+      toast({ title: "Field mappings saved" });
+    },
+    onError: (error: any) => {
+      toast({ title: "Failed to save mappings", description: error.message, variant: "destructive" });
+    },
+  });
 
   const handleStartEdit = (status: AccountCustomStatus) => {
     setEditingId(status.id);
@@ -411,6 +538,53 @@ export default function AccountsSettingsPage() {
   };
   
   const getMappingValue = (mapping: FieldMapping): string => {
+    if (mapping.targetType === 'standard' && mapping.standardFieldName) {
+      return `standard:${mapping.standardFieldName}`;
+    } else if (mapping.targetType === 'custom' && mapping.customFieldDefinitionId) {
+      return `custom:${mapping.customFieldDefinitionId}`;
+    } else if (mapping.targetType === 'special' && mapping.specialMappingType) {
+      return `special:${mapping.specialMappingType}`;
+    }
+    return 'none';
+  };
+  
+  // Intercom helper functions
+  const handleOpenIntercomFieldMapper = () => {
+    const initialMappings: IntercomFieldMapping[] = intercomFields.map(field => {
+      const existing = savedIntercomMappings.find(m => m.intercomFieldKey === field.key);
+      if (existing) {
+        return existing;
+      }
+      return {
+        intercomFieldKey: field.key,
+        intercomFieldLabel: field.label,
+        intercomFieldType: field.type,
+        targetType: 'none' as const,
+      };
+    });
+    setIntercomFieldMappings(initialMappings);
+    setShowIntercomFieldMapper(true);
+  };
+  
+  const handleIntercomMappingChange = (intercomFieldKey: string, value: string) => {
+    setIntercomFieldMappings(prev => prev.map(m => {
+      if (m.intercomFieldKey !== intercomFieldKey) return m;
+      
+      if (value === 'none') {
+        return { ...m, targetType: 'none' as const, standardFieldName: undefined, customFieldDefinitionId: undefined, specialMappingType: undefined };
+      } else if (value.startsWith('standard:')) {
+        return { ...m, targetType: 'standard' as const, standardFieldName: value.replace('standard:', ''), customFieldDefinitionId: undefined, specialMappingType: undefined };
+      } else if (value.startsWith('custom:')) {
+        return { ...m, targetType: 'custom' as const, customFieldDefinitionId: value.replace('custom:', ''), standardFieldName: undefined, specialMappingType: undefined };
+      } else if (value.startsWith('special:')) {
+        const specialType = value.replace('special:', '') as 'accountManager';
+        return { ...m, targetType: 'special' as const, specialMappingType: specialType, standardFieldName: undefined, customFieldDefinitionId: undefined };
+      }
+      return m;
+    }));
+  };
+  
+  const getIntercomMappingValue = (mapping: IntercomFieldMapping): string => {
     if (mapping.targetType === 'standard' && mapping.standardFieldName) {
       return `standard:${mapping.standardFieldName}`;
     } else if (mapping.targetType === 'custom' && mapping.customFieldDefinitionId) {
@@ -969,6 +1143,326 @@ export default function AccountsSettingsPage() {
                         )}
                       </div>
                     )}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+            
+            {/* Intercom Integration Section */}
+            <Card>
+              <CardHeader>
+                <div className="flex items-center justify-between">
+                  <div>
+                    <CardTitle className="flex items-center gap-2">
+                      <Link2 className="h-5 w-5" />
+                      Intercom Integration
+                    </CardTitle>
+                    <CardDescription>
+                      Sync Intercom companies as accounts. Matches by name to prevent duplicates.
+                    </CardDescription>
+                  </div>
+                  {intercomConnection?.connected ? (
+                    <div className="flex gap-2">
+                      <AlertDialog>
+                        <AlertDialogTrigger asChild>
+                          <Button variant="outline" size="sm">
+                            <Unlink className="h-4 w-4 mr-2" />
+                            Disconnect
+                          </Button>
+                        </AlertDialogTrigger>
+                        <AlertDialogContent>
+                          <AlertDialogHeader>
+                            <AlertDialogTitle>Disconnect Intercom</AlertDialogTitle>
+                            <AlertDialogDescription>
+                              Are you sure you want to disconnect Intercom? Synced accounts will remain but won't be updated.
+                            </AlertDialogDescription>
+                          </AlertDialogHeader>
+                          <AlertDialogFooter>
+                            <AlertDialogCancel>Cancel</AlertDialogCancel>
+                            <AlertDialogAction
+                              onClick={() => disconnectIntercomMutation.mutate()}
+                              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                            >
+                              Disconnect
+                            </AlertDialogAction>
+                          </AlertDialogFooter>
+                        </AlertDialogContent>
+                      </AlertDialog>
+                    </div>
+                  ) : (
+                    <Dialog open={isIntercomConnectDialogOpen} onOpenChange={setIsIntercomConnectDialogOpen}>
+                      <DialogTrigger asChild>
+                        <Button size="sm">
+                          <Link2 className="h-4 w-4 mr-2" />
+                          Connect Intercom
+                        </Button>
+                      </DialogTrigger>
+                      <DialogContent>
+                        <DialogHeader>
+                          <DialogTitle>Connect to Intercom</DialogTitle>
+                          <DialogDescription>
+                            Enter your Intercom Access Token and select which team to sync companies to.
+                          </DialogDescription>
+                        </DialogHeader>
+                        <div className="space-y-4 py-4">
+                          <div className="space-y-2">
+                            <Label>Access Token</Label>
+                            <Input
+                              type="password"
+                              placeholder="Enter your Intercom access token"
+                              value={intercomToken}
+                              onChange={(e) => setIntercomToken(e.target.value)}
+                            />
+                          </div>
+                          <div className="space-y-2">
+                            <Label>Sync to Team</Label>
+                            <Select value={intercomTeamId} onValueChange={setIntercomTeamId}>
+                              <SelectTrigger>
+                                <SelectValue placeholder="Select a team" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {(teams || []).filter(t => t.id !== 'ALL').map((team) => (
+                                  <SelectItem key={team.id} value={team.id}>
+                                    {team.name}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
+                          <div className="space-y-2">
+                            <Label>Match Companies By</Label>
+                            <Select value={intercomMatchFieldType} onValueChange={setIntercomMatchFieldType}>
+                              <SelectTrigger>
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="name">Company Name</SelectItem>
+                                <SelectItem value="email">Email</SelectItem>
+                              </SelectContent>
+                            </Select>
+                            <p className="text-xs text-muted-foreground">
+                              Existing accounts will be matched and updated instead of creating duplicates
+                            </p>
+                          </div>
+                        </div>
+                        <DialogFooter>
+                          <Button variant="outline" onClick={() => setIsIntercomConnectDialogOpen(false)}>
+                            Cancel
+                          </Button>
+                          <Button 
+                            onClick={() => connectIntercomMutation.mutate({ 
+                              accessToken: intercomToken, 
+                              teamId: intercomTeamId,
+                              matchFieldType: intercomMatchFieldType
+                            })}
+                            disabled={!intercomToken.trim() || !intercomTeamId || connectIntercomMutation.isPending}
+                          >
+                            {connectIntercomMutation.isPending ? (
+                              <><Loader2 className="h-4 w-4 mr-2 animate-spin" /> Connecting...</>
+                            ) : (
+                              "Connect"
+                            )}
+                          </Button>
+                        </DialogFooter>
+                      </DialogContent>
+                    </Dialog>
+                  )}
+                </div>
+              </CardHeader>
+              <CardContent>
+                {isIntercomLoading ? (
+                  <div className="text-center py-8 text-muted-foreground">Loading...</div>
+                ) : !intercomConnection?.connected ? (
+                  <div className="text-center py-8 text-muted-foreground">
+                    Connect your Intercom account to sync companies as accounts.
+                  </div>
+                ) : (
+                  <div className="space-y-6">
+                    <div className="flex items-center gap-2">
+                      <Badge variant="outline" className="bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300">
+                        Connected
+                      </Badge>
+                      {intercomConnection.workspaceName && (
+                        <span className="text-sm text-muted-foreground">
+                          Workspace: {intercomConnection.workspaceName}
+                        </span>
+                      )}
+                      {intercomConnection.lastSyncAt && (
+                        <span className="text-sm text-muted-foreground">
+                          • Last synced: {new Date(intercomConnection.lastSyncAt).toLocaleString()}
+                        </span>
+                      )}
+                    </div>
+                    
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div className="space-y-2">
+                        <Label>Sync to Team</Label>
+                        <Select 
+                          value={intercomTeamId || intercomConnection.selectedTeamId || ""} 
+                          onValueChange={setIntercomTeamId}
+                        >
+                          <SelectTrigger>
+                            <SelectValue placeholder="Select a team" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {(teams || []).filter(t => t.id !== 'ALL').map((team) => (
+                              <SelectItem key={team.id} value={team.id}>
+                                {team.name}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      
+                      <div className="space-y-2">
+                        <Label>Match Companies By</Label>
+                        <Select 
+                          value={intercomMatchFieldType || intercomConnection.matchFieldType || "name"} 
+                          onValueChange={setIntercomMatchFieldType}
+                        >
+                          <SelectTrigger>
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="name">Company Name</SelectItem>
+                            <SelectItem value="email">Email</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+                    
+                    <div className="flex gap-2">
+                      <Button
+                        variant="outline"
+                        onClick={() => {
+                          const teamId = intercomTeamId || intercomConnection.selectedTeamId;
+                          const matchType = intercomMatchFieldType || intercomConnection.matchFieldType || 'name';
+                          if (teamId) {
+                            updateIntercomSettingsMutation.mutate({ teamId, matchFieldType: matchType });
+                          }
+                        }}
+                        disabled={updateIntercomSettingsMutation.isPending || (!intercomTeamId && !intercomConnection.selectedTeamId)}
+                      >
+                        {updateIntercomSettingsMutation.isPending ? (
+                          <><Loader2 className="h-4 w-4 mr-2 animate-spin" /> Saving...</>
+                        ) : (
+                          "Save Settings"
+                        )}
+                      </Button>
+                      
+                      <Button
+                        onClick={() => syncIntercomMutation.mutate()}
+                        disabled={syncIntercomMutation.isPending || !intercomConnection.selectedTeamId}
+                      >
+                        {syncIntercomMutation.isPending ? (
+                          <><Loader2 className="h-4 w-4 mr-2 animate-spin" /> Syncing...</>
+                        ) : (
+                          <><RefreshCw className="h-4 w-4 mr-2" /> Sync Now</>
+                        )}
+                      </Button>
+                    </div>
+                    
+                    {/* Field Mapper Section */}
+                    <div className="border-t pt-4 mt-4">
+                      <div className="flex items-center justify-between mb-4">
+                        <div>
+                          <h4 className="font-medium">Field Mapping</h4>
+                          <p className="text-sm text-muted-foreground">
+                            Map Intercom company fields to your account fields
+                          </p>
+                        </div>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => showIntercomFieldMapper ? setShowIntercomFieldMapper(false) : handleOpenIntercomFieldMapper()}
+                        >
+                          {showIntercomFieldMapper ? (
+                            <>
+                              <ChevronDown className="h-4 w-4 mr-2" />
+                              Hide Mapper
+                            </>
+                          ) : (
+                            <>
+                              <ChevronRight className="h-4 w-4 mr-2" />
+                              Configure Mapping
+                            </>
+                          )}
+                        </Button>
+                      </div>
+                      
+                      {showIntercomFieldMapper && (
+                        <div className="space-y-4">
+                          {isIntercomFieldsLoading ? (
+                            <div className="text-center py-4 text-muted-foreground">
+                              <Loader2 className="h-4 w-4 mx-auto animate-spin mb-2" />
+                              Loading fields...
+                            </div>
+                          ) : (
+                            <>
+                              <div className="space-y-3 max-h-96 overflow-y-auto pr-2">
+                                {intercomFieldMappings.map((mapping) => (
+                                  <div key={mapping.intercomFieldKey} className="flex items-center gap-3 p-3 border rounded-lg bg-muted/30">
+                                    <div className="flex-1 min-w-0">
+                                      <div className="font-medium text-sm truncate">{mapping.intercomFieldLabel}</div>
+                                      <div className="text-xs text-muted-foreground">{mapping.intercomFieldType}</div>
+                                    </div>
+                                    <div className="text-muted-foreground">→</div>
+                                    <div className="flex-1">
+                                      <Select 
+                                        value={getIntercomMappingValue(mapping)}
+                                        onValueChange={(val) => handleIntercomMappingChange(mapping.intercomFieldKey, val)}
+                                      >
+                                        <SelectTrigger className="h-9">
+                                          <SelectValue placeholder="Select target field" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                          <SelectItem value="none">
+                                            <span className="text-muted-foreground">— Don't map —</span>
+                                          </SelectItem>
+                                          <div className="px-2 py-1.5 text-xs font-semibold text-muted-foreground">
+                                            Standard Fields
+                                          </div>
+                                          {STANDARD_CRM_FIELDS.map((field) => (
+                                            <SelectItem key={field.name} value={`standard:${field.name}`}>
+                                              {field.label}
+                                            </SelectItem>
+                                          ))}
+                                          {customFieldDefinitions.length > 0 && (
+                                            <>
+                                              <div className="px-2 py-1.5 text-xs font-semibold text-muted-foreground border-t mt-1 pt-2">
+                                                Custom Fields
+                                              </div>
+                                              {customFieldDefinitions.map((def) => (
+                                                <SelectItem key={def.id} value={`custom:${def.id}`}>
+                                                  {def.label}
+                                                </SelectItem>
+                                              ))}
+                                            </>
+                                          )}
+                                        </SelectContent>
+                                      </Select>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                              
+                              <div className="flex gap-2 pt-2">
+                                <Button
+                                  onClick={() => saveIntercomFieldMappingsMutation.mutate(intercomFieldMappings)}
+                                  disabled={saveIntercomFieldMappingsMutation.isPending}
+                                >
+                                  {saveIntercomFieldMappingsMutation.isPending ? (
+                                    <><Loader2 className="h-4 w-4 mr-2 animate-spin" /> Saving...</>
+                                  ) : (
+                                    <><Save className="h-4 w-4 mr-2" /> Save Mappings</>
+                                  )}
+                                </Button>
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      )}
+                    </div>
                   </div>
                 )}
               </CardContent>
