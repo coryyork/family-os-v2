@@ -155,7 +155,12 @@ export default function AccountsSettingsPage() {
 
   return (
     <div className="flex min-h-screen bg-background">
-      <Sidebar />
+      <Sidebar 
+        user={user} 
+        teams={teams} 
+        selectedTeamId={selectedTeamId} 
+        onTeamChange={setSelectedTeamId}
+      />
       <div className="flex-1 flex flex-col min-h-0">
         <Header
           user={user ?? undefined}

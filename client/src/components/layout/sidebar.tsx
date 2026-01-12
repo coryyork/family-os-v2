@@ -122,7 +122,7 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange, isC
   const [showCreateAccountDialog, setShowCreateAccountDialog] = useState(false);
   const [newAccountName, setNewAccountName] = useState("");
   const [newAccountDescription, setNewAccountDescription] = useState("");
-  const selectedTeam = teams.find(team => team.id === selectedTeamId);
+  const selectedTeam = teams?.find(team => team.id === selectedTeamId);
   const { logoutMutation } = useAuth();
   const queryClient = useQueryClient();
   const [expandedMenus, setExpandedMenus] = useState<Record<string, boolean>>({});
