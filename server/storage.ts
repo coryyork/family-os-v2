@@ -914,6 +914,7 @@ export interface IStorage {
   
   // CRM Account methods
   getAccounts(companyId: string, teamId?: string): Promise<(Account & { owners: Pick<User, 'id' | 'name' | 'profilePhotoPath'>[] })[]>;
+  getAccountsByPipefyCardIds(pipeId: string, cardIds: string[]): Promise<Account[]>;
   getAccountsByOwner(userId: string, companyId: string, teamIds?: string[]): Promise<(Account & { owners: Pick<User, 'id' | 'name' | 'profilePhotoPath'>[] })[]>;
   getAccount(id: string): Promise<(Account & { assignments: (AccountAssignment & { user: Pick<User, 'id' | 'name' | 'profilePhotoPath'> })[] }) | undefined>;
   createAccount(data: InsertAccount): Promise<Account>;
@@ -13072,6 +13073,19 @@ export class DatabaseStorage implements IStorage {
     }));
     
     return accountsWithOwners;
+  }
+
+  async getAccountsByPipefyCardIds(pipeId: string, cardIds: string[]): Promise<Account[]> {
+    if (cardIds.length === 0) return [];
+    
+    // Efficient lookup by Pipefy card ID and pipe ID
+    const results = await db.select().from(accounts)
+      .where(and(
+        eq(accounts.pipefyPipeId, pipeId),
+        inArray(accounts.pipefyCardId, cardIds)
+      ));
+    
+    return results;
   }
 
   async getAccountsByOwner(userId: string, companyId: string, teamIds?: string[]): Promise<(Account & { owners: Pick<User, 'id' | 'name' | 'profilePhotoPath'>[] })[]> {

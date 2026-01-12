@@ -22577,8 +22577,10 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
       
       const cards = await pipefyService.getPipeCards(connection.selectedPipeId);
       
-      // Get existing accounts once to avoid repeated database queries
-      const existingAccounts = await storage.getAccounts(user.companyId, connection.selectedTeamId);
+      // Efficiently look up existing accounts by their Pipefy card IDs only
+      const cardIds = cards.map(c => c.id);
+      const existingPipefyAccounts = await storage.getAccountsByPipefyCardIds(connection.selectedPipeId, cardIds);
+      const existingAccountsByCardId = new Map(existingPipefyAccounts.map(a => [a.pipefyCardId, a]));
       
       // Get field mappings for this connection
       const fieldMappings = await storage.getPipefyFieldMappings(connection.id);
@@ -22675,7 +22677,7 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
         }
         
         // Check if account already exists for this card
-        const existingAccount = existingAccounts.find(a => a.pipefyCardId === card.id);
+        const existingAccount = existingAccountsByCardId.get(card.id);
         
         let accountId: string;
         
