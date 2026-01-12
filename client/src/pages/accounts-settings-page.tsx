@@ -157,7 +157,7 @@ export default function AccountsSettingsPage() {
     <div className="flex min-h-screen bg-background">
       <Sidebar 
         user={user} 
-        teams={teams} 
+        teams={teams || []} 
         selectedTeamId={selectedTeamId} 
         onTeamChange={setSelectedTeamId}
       />
@@ -166,7 +166,7 @@ export default function AccountsSettingsPage() {
           user={user ?? undefined}
           title="Account Settings"
           subtitle="Configure account statuses and other settings"
-          teams={teams}
+          teams={teams || []}
           selectedTeamId={selectedTeamId}
           onTeamChange={setSelectedTeamId}
         />
