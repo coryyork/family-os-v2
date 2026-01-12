@@ -22584,11 +22584,17 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
       
       // Get field mappings for this connection
       const fieldMappings = await storage.getPipefyFieldMappings(connection.id);
+      console.log(`[Pipefy Sync] Field mappings:`, fieldMappings.map(m => ({
+        pipefyField: m.pipefyFieldLabel,
+        targetType: m.targetType,
+        specialType: m.specialMappingType
+      })));
       
       // Get company users for Account Manager matching (only fetch if we have special mappings)
       const hasAccountManagerMapping = fieldMappings.some(
         m => m.targetType === 'special' && m.specialMappingType === 'accountManager'
       );
+      console.log(`[Pipefy Sync] Has Account Manager mapping: ${hasAccountManagerMapping}`);
       const companyUsers = hasAccountManagerMapping 
         ? await storage.getCompanyUsers(user.companyId)
         : [];
@@ -22646,6 +22652,7 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
             } else if (mapping.targetType === 'special' && mapping.specialMappingType === 'accountManager') {
               // Match Pipefy value to a Day Zero user by email or name
               const valueStr = String(fieldValue).trim().toLowerCase();
+              console.log(`[Pipefy Sync] Account Manager mapping - Pipefy value: "${fieldValue}" -> normalized: "${valueStr}"`);
               
               // Try email match first (more unique)
               let matchedUser = companyUsers.find(u => 
@@ -22666,6 +22673,9 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
               // Track matched user for owner assignment
               if (matchedUser) {
                 accountManagerUserId = matchedUser.id;
+                console.log(`[Pipefy Sync] Matched user: ${matchedUser.name} (${matchedUser.id})`);
+              } else {
+                console.log(`[Pipefy Sync] No matching user found for: "${valueStr}". Available users: ${companyUsers.map(u => u.name).join(', ')}`);
               }
             }
           }
