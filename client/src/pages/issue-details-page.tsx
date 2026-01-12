@@ -1403,7 +1403,13 @@ export default function IssueDetailsPage() {
   const selectedSolutionIds = localSelectedSolutionIds; // Use local state for immediate feedback
   const recommendedSolutionId = localRecommendedSolutionId; // Use local state for immediate feedback
   const selectedSolutions = useMemo(() => proposedSolutions.filter(s => selectedSolutionIds.includes(s.id)), [proposedSolutions, selectedSolutionIds]);
-  const isOwner = useMemo(() => user?.id === issue?.assigneeId, [user?.id, issue?.assigneeId]);
+  const isOwner = useMemo(() => {
+    // Owner can be the assignee, or if no assignee, the reporter (issue creator)
+    if (!user?.id || !issue) return false;
+    if (issue.assigneeId) return user.id === issue.assigneeId;
+    if (issue.reporterId) return user.id === issue.reporterId;
+    return false;
+  }, [user?.id, issue?.assigneeId, issue?.reporterId, issue]);
   const coreIssueConfirmed = useMemo(() => issue?.coreIssueConfirmed, [issue?.coreIssueConfirmed]);
 
   if (issueLoading) {
@@ -2069,6 +2075,7 @@ export default function IssueDetailsPage() {
                                           handleSelectSolutions(newSelected);
                                         }}
                                         className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                                        title="Unselect this solution"
                                       >
                                         <X className="h-4 w-4" />
                                       </Button>
@@ -2082,6 +2089,7 @@ export default function IssueDetailsPage() {
                                           }
                                         }}
                                         disabled={selectedSolutionIds.length >= 3}
+                                        title={selectedSolutionIds.length >= 3 ? "Already selected 3 solutions" : "Select this solution"}
                                       >
                                         <ThumbsUp className="h-4 w-4" />
                                       </Button>
