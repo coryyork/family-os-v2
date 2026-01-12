@@ -13051,28 +13051,38 @@ export class DatabaseStorage implements IStorage {
       .where(and(...conditions))
       .orderBy(desc(accounts.createdAt));
     
-    const accountsWithOwners = await Promise.all(accountsData.map(async (account) => {
-      const assignments = await db.select({
-        user: {
-          id: users.id,
-          name: users.name,
-          profilePhotoPath: users.profilePhotoPath,
-        }
-      })
-      .from(accountAssignments)
-      .innerJoin(users, eq(accountAssignments.userId, users.id))
-      .where(and(
-        eq(accountAssignments.accountId, account.id),
-        eq(accountAssignments.role, 'owner')
-      ));
-      
-      return {
-        ...account,
-        owners: assignments.map(a => a.user)
-      };
-    }));
+    if (accountsData.length === 0) return [];
     
-    return accountsWithOwners;
+    // Fetch all owner assignments in a single query
+    const accountIds = accountsData.map(a => a.id);
+    const allOwnerAssignments = await db.select({
+      accountId: accountAssignments.accountId,
+      user: {
+        id: users.id,
+        name: users.name,
+        profilePhotoPath: users.profilePhotoPath,
+      }
+    })
+    .from(accountAssignments)
+    .innerJoin(users, eq(accountAssignments.userId, users.id))
+    .where(and(
+      inArray(accountAssignments.accountId, accountIds),
+      eq(accountAssignments.role, 'owner')
+    ));
+    
+    // Group owners by account ID
+    const ownersByAccountId = new Map<string, Pick<User, 'id' | 'name' | 'profilePhotoPath'>[]>();
+    for (const assignment of allOwnerAssignments) {
+      if (!ownersByAccountId.has(assignment.accountId)) {
+        ownersByAccountId.set(assignment.accountId, []);
+      }
+      ownersByAccountId.get(assignment.accountId)!.push(assignment.user);
+    }
+    
+    return accountsData.map(account => ({
+      ...account,
+      owners: ownersByAccountId.get(account.id) || []
+    }));
   }
 
   async getAccountsByPipefyCardIds(pipeId: string, cardIds: string[]): Promise<Account[]> {
@@ -13109,28 +13119,38 @@ export class DatabaseStorage implements IStorage {
       .where(and(...conditions))
       .orderBy(desc(accounts.createdAt));
     
-    const accountsWithOwners = await Promise.all(accountsData.map(async (account) => {
-      const assignments = await db.select({
-        user: {
-          id: users.id,
-          name: users.name,
-          profilePhotoPath: users.profilePhotoPath,
-        }
-      })
-      .from(accountAssignments)
-      .innerJoin(users, eq(accountAssignments.userId, users.id))
-      .where(and(
-        eq(accountAssignments.accountId, account.id),
-        eq(accountAssignments.role, 'owner')
-      ));
-      
-      return {
-        ...account,
-        owners: assignments.map(a => a.user)
-      };
-    }));
+    if (accountsData.length === 0) return [];
     
-    return accountsWithOwners;
+    // Fetch all owner assignments in a single query
+    const fetchedAccountIds = accountsData.map(a => a.id);
+    const allOwnerAssignments = await db.select({
+      accountId: accountAssignments.accountId,
+      user: {
+        id: users.id,
+        name: users.name,
+        profilePhotoPath: users.profilePhotoPath,
+      }
+    })
+    .from(accountAssignments)
+    .innerJoin(users, eq(accountAssignments.userId, users.id))
+    .where(and(
+      inArray(accountAssignments.accountId, fetchedAccountIds),
+      eq(accountAssignments.role, 'owner')
+    ));
+    
+    // Group owners by account ID
+    const ownersByAccountId = new Map<string, Pick<User, 'id' | 'name' | 'profilePhotoPath'>[]>();
+    for (const assignment of allOwnerAssignments) {
+      if (!ownersByAccountId.has(assignment.accountId)) {
+        ownersByAccountId.set(assignment.accountId, []);
+      }
+      ownersByAccountId.get(assignment.accountId)!.push(assignment.user);
+    }
+    
+    return accountsData.map(account => ({
+      ...account,
+      owners: ownersByAccountId.get(account.id) || []
+    }));
   }
 
   async getAccount(id: string): Promise<(Account & { assignments: (AccountAssignment & { user: Pick<User, 'id' | 'name' | 'profilePhotoPath'> })[] }) | undefined> {
