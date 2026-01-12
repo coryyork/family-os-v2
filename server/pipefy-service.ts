@@ -5,9 +5,7 @@ const PIPEFY_GRAPHQL_ENDPOINT = 'https://api.pipefy.com/graphql';
 export interface PipefyPipe {
   id: string;
   name: string;
-  icon: string;
-  members_count: number;
-  cards_count: number;
+  cards_count?: number;
 }
 
 export interface PipefyCard {
@@ -131,8 +129,6 @@ export class PipefyService {
             pipes {
               id
               name
-              icon
-              members_count
               cards_count
             }
           }

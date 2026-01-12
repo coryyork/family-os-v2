@@ -63,9 +63,7 @@ type PipefyConnection = {
 type PipefyPipe = {
   id: string;
   name: string;
-  icon: string;
-  members_count: number;
-  cards_count: number;
+  cards_count?: number;
 };
 
 const colorOptions = [
@@ -587,7 +585,7 @@ export default function AccountsSettingsPage() {
                           <SelectContent>
                             {pipefyPipes.map((pipe) => (
                               <SelectItem key={pipe.id} value={pipe.id}>
-                                {pipe.name} ({pipe.cards_count} cards)
+                                {pipe.name}{pipe.cards_count !== undefined ? ` (${pipe.cards_count} cards)` : ''}
                               </SelectItem>
                             ))}
                           </SelectContent>
