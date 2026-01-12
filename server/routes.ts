@@ -22514,19 +22514,21 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
       
       const cards = await pipefyService.getPipeCards(connection.selectedPipeId);
       
+      // Get existing accounts once to avoid repeated database queries
+      const existingAccounts = await storage.getAccounts(user.companyId, connection.selectedTeamId);
+      
       let created = 0;
       let updated = 0;
       
       for (const card of cards) {
         // Check if account already exists for this card
-        const existingAccounts = await storage.listAccounts(connection.selectedTeamId, user.companyId);
         const existingAccount = existingAccounts.find(a => a.pipefyCardId === card.id);
         
         if (existingAccount) {
           // Update existing account
           await storage.updateAccount(existingAccount.id, {
             name: card.title,
-            description: card.fields.map(f => `${f.name}: ${f.value || 'N/A'}`).join('\n'),
+            description: card.fields?.map(f => `${f.name}: ${f.value || 'N/A'}`).join('\n') || '',
           });
           updated++;
         } else {
@@ -22535,7 +22537,7 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
             companyId: user.companyId,
             teamId: connection.selectedTeamId,
             name: card.title,
-            description: card.fields.map(f => `${f.name}: ${f.value || 'N/A'}`).join('\n'),
+            description: card.fields?.map(f => `${f.name}: ${f.value || 'N/A'}`).join('\n') || '',
             pipefyCardId: card.id,
             pipefyPipeId: connection.selectedPipeId,
           });
