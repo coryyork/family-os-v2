@@ -1326,6 +1326,24 @@ function HeadlinesSection({ headlines, teamId }: { headlines: Headline[]; teamId
   const [newHeadlineDescription, setNewHeadlineDescription] = useState("");
   const [isAddingHeadline, setIsAddingHeadline] = useState(false);
 
+  const toggleHeadlineStatusMutation = useMutation({
+    mutationFn: async ({ id, currentStatus }: { id: string; currentStatus: string }) => {
+      const newStatus = currentStatus === 'done' ? 'active' : 'done';
+      const res = await apiRequest("PATCH", `/api/headlines/${id}/status`, { status: newStatus });
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/teams/${teamId}/meeting-data`] });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to update headline status",
+        variant: "destructive",
+      });
+    },
+  });
+
   const getPriorityColor = (priority: number) => {
     switch (priority) {
       case 1: return "text-red-600 dark:text-red-400";
@@ -1466,27 +1484,55 @@ function HeadlinesSection({ headlines, teamId }: { headlines: Headline[]; teamId
           ) : (
             <ScrollArea className="h-[400px]">
               <div className="space-y-4">
-                {headlines.map((headline) => (
-                  <div key={headline.id} className="border rounded-lg p-4" data-testid={`headline-${headline.id}`}>
-                    <div className="flex items-start justify-between mb-3">
-                      <div className="flex-1">
-                        <h4 className="font-medium text-foreground mb-1">{headline.title}</h4>
-                        {headline.description && (
-                          <p className="text-sm text-muted-foreground">
-                            {headline.description}
-                          </p>
-                        )}
+                {headlines.map((headline) => {
+                  const isDone = headline.status === 'done';
+                  return (
+                    <div 
+                      key={headline.id} 
+                      className={cn(
+                        "border rounded-lg p-4 transition-opacity",
+                        isDone && "opacity-60 bg-muted/30"
+                      )} 
+                      data-testid={`headline-${headline.id}`}
+                    >
+                      <div className="flex items-start gap-3">
+                        <Checkbox
+                          checked={isDone}
+                          onCheckedChange={() => toggleHeadlineStatusMutation.mutate({ 
+                            id: headline.id, 
+                            currentStatus: headline.status || 'active' 
+                          })}
+                          disabled={toggleHeadlineStatusMutation.isPending}
+                          className="mt-1"
+                        />
+                        <div className="flex-1">
+                          <div className="flex items-start justify-between mb-1">
+                            <h4 className={cn(
+                              "font-medium text-foreground",
+                              isDone && "line-through text-muted-foreground"
+                            )}>
+                              {headline.title}
+                            </h4>
+                            <Badge variant="outline" className="text-xs ml-2">
+                              {isDone ? 'Done' : 'News'}
+                            </Badge>
+                          </div>
+                          {headline.description && (
+                            <p className={cn(
+                              "text-sm text-muted-foreground mb-2",
+                              isDone && "line-through"
+                            )}>
+                              {headline.description}
+                            </p>
+                          )}
+                          <div className="text-xs text-muted-foreground">
+                            {headline.createdAt ? formatDistanceToNow(new Date(headline.createdAt)) : 'unknown'} ago
+                          </div>
+                        </div>
                       </div>
-                      <Badge variant="outline" className="text-xs">
-                        News
-                      </Badge>
                     </div>
-                    
-                    <div className="text-xs text-muted-foreground">
-                      {headline.createdAt ? formatDistanceToNow(new Date(headline.createdAt)) : 'unknown'} ago
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </ScrollArea>
           )}

@@ -499,6 +499,7 @@ export interface IStorage {
   createHeadline(headline: InsertHeadline): Promise<Headline>;
   updateHeadline(id: string, updates: Partial<Headline>): Promise<Headline>;
   updateHeadlineStatus(id: string, status: 'active' | 'done' | 'archived'): Promise<Headline>;
+  archiveDoneHeadlines(teamId: string): Promise<number>;
   deleteHeadline(id: string): Promise<void>;
 
   // Organizational Chart methods
@@ -6748,6 +6749,21 @@ export class DatabaseStorage implements IStorage {
       .where(eq(headlines.id, id))
       .returning();
     return updatedHeadline;
+  }
+
+  async archiveDoneHeadlines(teamId: string): Promise<number> {
+    const result = await db
+      .update(headlines)
+      .set({
+        status: 'archived',
+        updatedAt: new Date()
+      })
+      .where(and(
+        sql`${headlines.teamIds} && ARRAY[${teamId}]::text[]`,
+        eq(headlines.status, 'done')
+      ))
+      .returning({ id: headlines.id });
+    return result.length;
   }
 
   async deleteHeadline(id: string): Promise<void> {

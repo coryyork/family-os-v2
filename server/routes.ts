@@ -15704,6 +15704,18 @@ When users ask about their metrics, KPIs, measurables, or performance data:
       }
       
       const meeting = await storage.completeMeeting(id, notes);
+      
+      // Auto-archive done headlines for this team
+      if (meeting.teamId) {
+        try {
+          await storage.archiveDoneHeadlines(meeting.teamId);
+          console.log(`📰 Archived done headlines for team ${meeting.teamId} after meeting completed`);
+        } catch (archiveError) {
+          console.error('Failed to archive done headlines:', archiveError);
+          // Don't fail the meeting completion if headline archiving fails
+        }
+      }
+      
       res.json(meeting);
     } catch (error) {
       next(error);

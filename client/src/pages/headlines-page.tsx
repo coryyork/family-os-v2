@@ -13,8 +13,9 @@ import { queryClient, apiRequest } from "@/lib/queryClient";
 import { Headline, Team } from "../../../shared/schema";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
-import { Newspaper, Plus, Trash2, Edit2, Users, Check, Archive, RotateCcw, Filter } from "lucide-react";
+import { Newspaper, Plus, Trash2, Edit2, Users, Check, Archive, RotateCcw, Filter, ChevronDown, ChevronRight } from "lucide-react";
 import { format } from "date-fns";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 
 export default function HeadlinesPage() {
   const { user } = useAuth();
@@ -26,7 +27,7 @@ export default function HeadlinesPage() {
   const [newHeadlineDescription, setNewHeadlineDescription] = useState("");
   const [selectedTeams, setSelectedTeams] = useState<string[]>([]);
   const [isFormOpen, setIsFormOpen] = useState(false);
-  const [showArchived, setShowArchived] = useState(false);
+  const [isArchivedOpen, setIsArchivedOpen] = useState(false);
 
   // Get all visible teams (member teams + public company teams) for headline creation
   // This allows users to post headlines to any non-private team
@@ -35,27 +36,33 @@ export default function HeadlinesPage() {
     enabled: !!user,
   });
 
-  // Get headlines created by current user
+  // Get headlines created by current user (always include archived for separate section)
   const { data: userHeadlines, isLoading: userHeadlinesLoading } = useQuery<(Headline & { createdBy: { id: string; name: string } })[]>({
-    queryKey: ["/api/headlines", "user", showArchived],
+    queryKey: ["/api/headlines", "user"],
     queryFn: async () => {
-      const res = await fetch(`/api/headlines?includeArchived=${showArchived}`, { credentials: "include" });
+      const res = await fetch(`/api/headlines?includeArchived=true`, { credentials: "include" });
       if (!res.ok) throw new Error("Failed to fetch headlines");
       return res.json();
     },
     enabled: !!user,
   });
 
-  // Get headlines for selected teams
+  // Get headlines for selected teams (always include archived for separate section)
   const { data: teamHeadlines, isLoading: teamHeadlinesLoading } = useQuery<(Headline & { createdBy: { id: string; name: string } })[]>({
-    queryKey: ["/api/headlines", "team", selectedTeamId, showArchived],
+    queryKey: ["/api/headlines", "team", selectedTeamId],
     queryFn: async () => {
-      const res = await fetch(`/api/headlines?teams=${selectedTeamId}&includeArchived=${showArchived}`, { credentials: "include" });
+      const res = await fetch(`/api/headlines?teams=${selectedTeamId}&includeArchived=true`, { credentials: "include" });
       if (!res.ok) throw new Error("Failed to fetch team headlines");
       return res.json();
     },
     enabled: !!selectedTeamId && selectedTeamId !== "ALL",
   });
+
+  // Separate active/done and archived headlines
+  const activeUserHeadlines = userHeadlines?.filter(h => h.status !== 'archived') || [];
+  const archivedUserHeadlines = userHeadlines?.filter(h => h.status === 'archived') || [];
+  const activeTeamHeadlines = teamHeadlines?.filter(h => h.status !== 'archived') || [];
+  const archivedTeamHeadlines = teamHeadlines?.filter(h => h.status === 'archived') || [];
 
   // Create headline mutation
   const createHeadlineMutation = useMutation({
@@ -232,16 +239,6 @@ export default function HeadlinesPage() {
                 </div>
               </div>
               <div className="flex items-center gap-3 self-start md:self-auto">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setShowArchived(!showArchived)}
-                  data-testid="button-toggle-archived"
-                  className="flex items-center gap-2"
-                >
-                  <Filter className="w-4 h-4" />
-                  {showArchived ? 'Hide Archived' : 'Show Archived'}
-                </Button>
                 <Button 
                   onClick={() => setIsFormOpen(!isFormOpen)} 
                   data-testid="button-create-headline"
@@ -369,8 +366,8 @@ export default function HeadlinesPage() {
                   </div>
                 ) : (
                   <div className="grid gap-4">
-                    {teamHeadlines && teamHeadlines.length > 0 ? (
-                      teamHeadlines.map((headline) => (
+                    {activeTeamHeadlines.length > 0 ? (
+                      activeTeamHeadlines.map((headline) => (
                         <Card key={headline.id} data-testid={`card-headline-${headline.id}`}>
                           <CardContent className="p-4">
                             <div className="flex items-start justify-between">
@@ -455,6 +452,70 @@ export default function HeadlinesPage() {
                     )}
                   </div>
                 )}
+                
+                {/* Archived Team Headlines */}
+                {archivedTeamHeadlines.length > 0 && (
+                  <Collapsible open={isArchivedOpen} onOpenChange={setIsArchivedOpen} className="mt-4">
+                    <CollapsibleTrigger asChild>
+                      <Button variant="ghost" className="w-full justify-start gap-2 mb-4">
+                        {isArchivedOpen ? (
+                          <ChevronDown className="w-4 h-4" />
+                        ) : (
+                          <ChevronRight className="w-4 h-4" />
+                        )}
+                        <Archive className="w-4 h-4" />
+                        <span>Archived Team Headlines ({archivedTeamHeadlines.length})</span>
+                      </Button>
+                    </CollapsibleTrigger>
+                    <CollapsibleContent>
+                      <div className="grid gap-4">
+                        {archivedTeamHeadlines.map((headline) => (
+                          <Card key={headline.id} className="opacity-60" data-testid={`card-archived-team-headline-${headline.id}`}>
+                            <CardContent className="p-4">
+                              <div className="flex items-start justify-between">
+                                <div className="flex-1 min-w-0">
+                                  <h3 className="font-semibold text-muted-foreground mb-2 line-through">
+                                    {headline.title}
+                                  </h3>
+                                  {headline.description && (
+                                    <p className="text-muted-foreground mb-3 line-through">
+                                      {headline.description}
+                                    </p>
+                                  )}
+                                  <div className="flex items-center gap-4 text-sm text-muted-foreground">
+                                    <span>By {headline.createdBy.name}</span>
+                                    <span>
+                                      {headline.createdAt ? format(new Date(headline.createdAt), "MMM dd, yyyy") : "Unknown date"}
+                                    </span>
+                                    <Badge variant="secondary">
+                                      {getTeamNames(headline.teamIds)}
+                                    </Badge>
+                                    <Badge variant="secondary">
+                                      Archived
+                                    </Badge>
+                                  </div>
+                                </div>
+                                {user?.id === headline.createdBy.id && (
+                                  <div className="flex items-center gap-2 ml-4">
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      onClick={() => handleStatusUpdate(headline.id, 'active')}
+                                      disabled={updateStatusMutation.isPending}
+                                      title="Restore to active"
+                                    >
+                                      <RotateCcw className="w-4 h-4" />
+                                    </Button>
+                                  </div>
+                                )}
+                              </div>
+                            </CardContent>
+                          </Card>
+                        ))}
+                      </div>
+                    </CollapsibleContent>
+                  </Collapsible>
+                )}
               </div>
             )}
 
@@ -467,8 +528,8 @@ export default function HeadlinesPage() {
                 </div>
               ) : (
                 <div className="grid gap-4">
-                  {userHeadlines && userHeadlines.length > 0 ? (
-                    userHeadlines.map((headline) => (
+                  {activeUserHeadlines.length > 0 ? (
+                    activeUserHeadlines.map((headline) => (
                       <Card key={headline.id} data-testid={`card-my-headline-${headline.id}`}>
                         <CardContent className="p-4">
                           <div className="flex items-start justify-between">
@@ -566,6 +627,78 @@ export default function HeadlinesPage() {
                 </div>
               )}
             </div>
+
+            {/* Archived Headlines Section */}
+            {archivedUserHeadlines.length > 0 && (
+              <Collapsible open={isArchivedOpen} onOpenChange={setIsArchivedOpen}>
+                <CollapsibleTrigger asChild>
+                  <Button variant="ghost" className="w-full justify-start gap-2 mb-4">
+                    {isArchivedOpen ? (
+                      <ChevronDown className="w-4 h-4" />
+                    ) : (
+                      <ChevronRight className="w-4 h-4" />
+                    )}
+                    <Archive className="w-4 h-4" />
+                    <span>Archived Headlines ({archivedUserHeadlines.length})</span>
+                  </Button>
+                </CollapsibleTrigger>
+                <CollapsibleContent>
+                  <div className="grid gap-4">
+                    {archivedUserHeadlines.map((headline) => (
+                      <Card key={headline.id} className="opacity-60" data-testid={`card-archived-headline-${headline.id}`}>
+                        <CardContent className="p-4">
+                          <div className="flex items-start justify-between">
+                            <div className="flex-1 min-w-0">
+                              <h3 className="font-semibold text-muted-foreground mb-2 line-through" data-testid={`text-archived-headline-title-${headline.id}`}>
+                                {headline.title}
+                              </h3>
+                              {headline.description && (
+                                <p className="text-muted-foreground mb-3 line-through" data-testid={`text-archived-headline-description-${headline.id}`}>
+                                  {headline.description}
+                                </p>
+                              )}
+                              <div className="flex items-center gap-4 text-sm text-muted-foreground">
+                                <span data-testid={`text-archived-headline-date-${headline.id}`}>
+                                  {headline.createdAt ? format(new Date(headline.createdAt), "MMM dd, yyyy") : "Unknown date"}
+                                </span>
+                                <Badge variant="secondary" data-testid={`badge-archived-headline-teams-${headline.id}`}>
+                                  {getTeamNames(headline.teamIds)}
+                                </Badge>
+                                <Badge variant="secondary">
+                                  Archived
+                                </Badge>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-2 ml-4">
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => handleStatusUpdate(headline.id, 'active')}
+                                disabled={updateStatusMutation.isPending}
+                                data-testid={`button-restore-archived-${headline.id}`}
+                                title="Restore to active"
+                              >
+                                <RotateCcw className="w-4 h-4" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => deleteHeadlineMutation.mutate(headline.id)}
+                                disabled={deleteHeadlineMutation.isPending}
+                                data-testid={`button-delete-archived-${headline.id}`}
+                                title="Delete"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </Button>
+                            </div>
+                          </div>
+                        </CardContent>
+                      </Card>
+                    ))}
+                  </div>
+                </CollapsibleContent>
+              </Collapsible>
+            )}
           </div>
         </main>
       </div>
