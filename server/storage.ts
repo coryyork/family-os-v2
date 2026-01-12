@@ -103,7 +103,9 @@ import {
   type Account, type InsertAccount, accounts,
   type AccountAssignment, type InsertAccountAssignment, accountAssignments,
   type AccountNote, type InsertAccountNote, accountNotes,
-  type AccountCustomStatus, type InsertAccountCustomStatus, accountCustomStatuses
+  type AccountCustomStatus, type InsertAccountCustomStatus, accountCustomStatuses,
+  type IntercomConnection, type InsertIntercomConnection, intercomConnections,
+  type IntercomFieldMapping, type InsertIntercomFieldMapping, intercomFieldMappings
 } from "@shared/schema";
 import { db, pool } from "./db";
 import { eq, and, or, desc, count, isNull, isNotNull, inArray, ne, sql, lt, gt, asc, gte, lte, ilike } from "drizzle-orm";
@@ -596,6 +598,24 @@ export interface IStorage {
   updatePipefyFieldMapping(id: string, updates: Partial<PipefyFieldMapping>): Promise<PipefyFieldMapping>;
   deletePipefyFieldMapping(id: string): Promise<void>;
   deletePipefyFieldMappingsByConnection(connectionId: string): Promise<void>;
+
+  // Intercom Connection methods
+  createIntercomConnection(connection: InsertIntercomConnection): Promise<IntercomConnection>;
+  getIntercomConnection(companyId: string): Promise<IntercomConnection | undefined>;
+  updateIntercomConnection(companyId: string, updates: Partial<IntercomConnection>): Promise<IntercomConnection>;
+  deleteIntercomConnection(companyId: string): Promise<void>;
+
+  // Intercom Field Mapping methods
+  getIntercomFieldMappings(connectionId: string): Promise<IntercomFieldMapping[]>;
+  createIntercomFieldMapping(mapping: InsertIntercomFieldMapping): Promise<IntercomFieldMapping>;
+  updateIntercomFieldMapping(id: string, updates: Partial<IntercomFieldMapping>): Promise<IntercomFieldMapping>;
+  deleteIntercomFieldMapping(id: string): Promise<void>;
+  deleteIntercomFieldMappingsByConnection(connectionId: string): Promise<void>;
+
+  // Account methods for Intercom sync
+  getAccountByIntercomCompanyId(companyId: string, intercomCompanyId: string): Promise<Account | undefined>;
+  getAccountByNameAndTeam(teamId: string, name: string): Promise<Account | undefined>;
+  getAccountByEmailAndTeam(teamId: string, email: string): Promise<Account | undefined>;
 
   // Account Field Definition methods
   getAccountFieldDefinitions(companyId: string): Promise<AccountFieldDefinition[]>;
@@ -8162,6 +8182,109 @@ export class DatabaseStorage implements IStorage {
     await db
       .delete(pipefyFieldMappings)
       .where(eq(pipefyFieldMappings.connectionId, connectionId));
+  }
+
+  // Intercom Connection methods
+  async createIntercomConnection(connection: InsertIntercomConnection): Promise<IntercomConnection> {
+    const [result] = await db
+      .insert(intercomConnections)
+      .values(connection)
+      .returning();
+    return result;
+  }
+
+  async getIntercomConnection(companyId: string): Promise<IntercomConnection | undefined> {
+    const [result] = await db
+      .select()
+      .from(intercomConnections)
+      .where(eq(intercomConnections.companyId, companyId));
+    return result;
+  }
+
+  async updateIntercomConnection(companyId: string, updates: Partial<IntercomConnection>): Promise<IntercomConnection> {
+    const [result] = await db
+      .update(intercomConnections)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(intercomConnections.companyId, companyId))
+      .returning();
+    return result;
+  }
+
+  async deleteIntercomConnection(companyId: string): Promise<void> {
+    await db
+      .delete(intercomConnections)
+      .where(eq(intercomConnections.companyId, companyId));
+  }
+
+  // Intercom Field Mapping methods
+  async getIntercomFieldMappings(connectionId: string): Promise<IntercomFieldMapping[]> {
+    return await db
+      .select()
+      .from(intercomFieldMappings)
+      .where(eq(intercomFieldMappings.connectionId, connectionId));
+  }
+
+  async createIntercomFieldMapping(mapping: InsertIntercomFieldMapping): Promise<IntercomFieldMapping> {
+    const [result] = await db
+      .insert(intercomFieldMappings)
+      .values(mapping)
+      .returning();
+    return result;
+  }
+
+  async updateIntercomFieldMapping(id: string, updates: Partial<IntercomFieldMapping>): Promise<IntercomFieldMapping> {
+    const [result] = await db
+      .update(intercomFieldMappings)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(intercomFieldMappings.id, id))
+      .returning();
+    return result;
+  }
+
+  async deleteIntercomFieldMapping(id: string): Promise<void> {
+    await db
+      .delete(intercomFieldMappings)
+      .where(eq(intercomFieldMappings.id, id));
+  }
+
+  async deleteIntercomFieldMappingsByConnection(connectionId: string): Promise<void> {
+    await db
+      .delete(intercomFieldMappings)
+      .where(eq(intercomFieldMappings.connectionId, connectionId));
+  }
+
+  // Account methods for Intercom sync
+  async getAccountByIntercomCompanyId(companyId: string, intercomCompanyId: string): Promise<Account | undefined> {
+    const [result] = await db
+      .select()
+      .from(accounts)
+      .where(and(
+        eq(accounts.companyId, companyId),
+        eq(accounts.intercomCompanyId, intercomCompanyId)
+      ));
+    return result;
+  }
+
+  async getAccountByNameAndTeam(teamId: string, name: string): Promise<Account | undefined> {
+    const [result] = await db
+      .select()
+      .from(accounts)
+      .where(and(
+        eq(accounts.teamId, teamId),
+        eq(accounts.name, name)
+      ));
+    return result;
+  }
+
+  async getAccountByEmailAndTeam(teamId: string, email: string): Promise<Account | undefined> {
+    const [result] = await db
+      .select()
+      .from(accounts)
+      .where(and(
+        eq(accounts.teamId, teamId),
+        eq(accounts.email, email)
+      ));
+    return result;
   }
 
   // Account Field Definition methods
