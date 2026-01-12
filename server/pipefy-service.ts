@@ -151,25 +151,23 @@ export class PipefyService {
   async getPipeCards(pipeId: string, limit: number = 50): Promise<PipefyCard[]> {
     const query = `
       query GetPipeCards($pipeId: ID!, $first: Int) {
-        pipe(id: $pipeId) {
-          cards(first: $first) {
-            edges {
-              node {
+        allCards(pipeId: $pipeId, first: $first) {
+          edges {
+            node {
+              id
+              title
+              current_phase {
                 id
-                title
-                current_phase {
-                  id
-                  name
-                }
-                done
-                due_date
-                fields {
-                  name
-                  value
-                }
-                created_at
-                updated_at
+                name
               }
+              done
+              due_date
+              fields {
+                name
+                value
+              }
+              created_at
+              updated_at
             }
           }
         }
@@ -177,14 +175,12 @@ export class PipefyService {
     `;
 
     const data = await this.graphqlRequest<{ 
-      pipe: { 
-        cards: { 
-          edges: { node: PipefyCard }[] 
-        } 
+      allCards: { 
+        edges: { node: PipefyCard }[] 
       } 
     }>(query, { pipeId, first: limit });
 
-    return data.pipe.cards.edges.map(edge => edge.node);
+    return data.allCards.edges.map(edge => edge.node);
   }
 
   async getPipePhases(pipeId: string): Promise<{ id: string; name: string }[]> {
