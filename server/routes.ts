@@ -22329,5 +22329,232 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
     }
   });
   
+  // ==================== PIPEFY INTEGRATION ROUTES ====================
+  
+  // Get Pipefy connection status
+  app.get("/api/pipefy/connection", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const connection = await storage.getPipefyConnection(user.companyId);
+      
+      if (!connection) {
+        return res.json({ connected: false });
+      }
+      
+      res.json({
+        connected: connection.isConnected,
+        selectedPipeId: connection.selectedPipeId,
+        selectedPipeName: connection.selectedPipeName,
+        selectedTeamId: connection.selectedTeamId,
+        lastSyncAt: connection.lastSyncAt,
+      });
+    } catch (error) {
+      console.error("Error getting Pipefy connection:", error);
+      next(error);
+    }
+  });
+  
+  // Connect Pipefy (save API token)
+  app.post("/api/pipefy/connect", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const { apiToken } = req.body;
+      
+      if (!apiToken) {
+        return res.status(400).json({ error: "API token is required" });
+      }
+      
+      // Import the Pipefy service to test the connection
+      const { PipefyService } = await import('./pipefy-service');
+      const pipefyService = new PipefyService(apiToken);
+      
+      // Test the connection
+      const testResult = await pipefyService.testConnection();
+      if (!testResult.success) {
+        return res.status(400).json({ error: testResult.error || "Invalid API token" });
+      }
+      
+      // Encrypt and store the token
+      const encryptedToken = PipefyService.encryptApiToken(apiToken);
+      
+      // Check if connection already exists
+      const existingConnection = await storage.getPipefyConnection(user.companyId);
+      
+      if (existingConnection) {
+        await storage.updatePipefyConnection(user.companyId, {
+          encryptedApiToken: encryptedToken,
+          isConnected: true,
+        });
+      } else {
+        await storage.createPipefyConnection({
+          companyId: user.companyId,
+          encryptedApiToken: encryptedToken,
+          isConnected: true,
+        });
+      }
+      
+      res.json({ 
+        success: true, 
+        user: testResult.user,
+        message: "Pipefy connected successfully" 
+      });
+    } catch (error) {
+      console.error("Error connecting Pipefy:", error);
+      next(error);
+    }
+  });
+  
+  // Disconnect Pipefy
+  app.delete("/api/pipefy/connection", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      await storage.deletePipefyConnection(user.companyId);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error disconnecting Pipefy:", error);
+      next(error);
+    }
+  });
+  
+  // List available pipes
+  app.get("/api/pipefy/pipes", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const connection = await storage.getPipefyConnection(user.companyId);
+      
+      if (!connection || !connection.isConnected) {
+        return res.status(400).json({ error: "Pipefy not connected" });
+      }
+      
+      const { PipefyService } = await import('./pipefy-service');
+      const pipefyService = PipefyService.fromEncryptedToken(connection.encryptedApiToken);
+      
+      const pipes = await pipefyService.listPipes();
+      res.json(pipes);
+    } catch (error) {
+      console.error("Error listing Pipefy pipes:", error);
+      next(error);
+    }
+  });
+  
+  // Select a pipe and team for syncing
+  app.post("/api/pipefy/select-pipe", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const { pipeId, pipeName, teamId } = req.body;
+      
+      if (!pipeId || !teamId) {
+        return res.status(400).json({ error: "Pipe ID and Team ID are required" });
+      }
+      
+      const connection = await storage.getPipefyConnection(user.companyId);
+      if (!connection || !connection.isConnected) {
+        return res.status(400).json({ error: "Pipefy not connected" });
+      }
+      
+      await storage.updatePipefyConnection(user.companyId, {
+        selectedPipeId: pipeId,
+        selectedPipeName: pipeName || pipeId,
+        selectedTeamId: teamId,
+      });
+      
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error selecting Pipefy pipe:", error);
+      next(error);
+    }
+  });
+  
+  // Get cards from selected pipe
+  app.get("/api/pipefy/cards", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const connection = await storage.getPipefyConnection(user.companyId);
+      
+      if (!connection || !connection.isConnected) {
+        return res.status(400).json({ error: "Pipefy not connected" });
+      }
+      
+      if (!connection.selectedPipeId) {
+        return res.status(400).json({ error: "No pipe selected" });
+      }
+      
+      const { PipefyService } = await import('./pipefy-service');
+      const pipefyService = PipefyService.fromEncryptedToken(connection.encryptedApiToken);
+      
+      const cards = await pipefyService.getPipeCards(connection.selectedPipeId);
+      res.json(cards);
+    } catch (error) {
+      console.error("Error fetching Pipefy cards:", error);
+      next(error);
+    }
+  });
+  
+  // Sync cards from Pipefy to accounts
+  app.post("/api/pipefy/sync", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const connection = await storage.getPipefyConnection(user.companyId);
+      
+      if (!connection || !connection.isConnected) {
+        return res.status(400).json({ error: "Pipefy not connected" });
+      }
+      
+      if (!connection.selectedPipeId || !connection.selectedTeamId) {
+        return res.status(400).json({ error: "No pipe or team selected" });
+      }
+      
+      const { PipefyService } = await import('./pipefy-service');
+      const pipefyService = PipefyService.fromEncryptedToken(connection.encryptedApiToken);
+      
+      const cards = await pipefyService.getPipeCards(connection.selectedPipeId);
+      
+      let created = 0;
+      let updated = 0;
+      
+      for (const card of cards) {
+        // Check if account already exists for this card
+        const existingAccounts = await storage.listAccounts(connection.selectedTeamId, user.companyId);
+        const existingAccount = existingAccounts.find(a => a.pipefyCardId === card.id);
+        
+        if (existingAccount) {
+          // Update existing account
+          await storage.updateAccount(existingAccount.id, {
+            name: card.title,
+            description: card.fields.map(f => `${f.name}: ${f.value || 'N/A'}`).join('\n'),
+          });
+          updated++;
+        } else {
+          // Create new account
+          await storage.createAccount({
+            companyId: user.companyId,
+            teamId: connection.selectedTeamId,
+            name: card.title,
+            description: card.fields.map(f => `${f.name}: ${f.value || 'N/A'}`).join('\n'),
+            pipefyCardId: card.id,
+            pipefyPipeId: connection.selectedPipeId,
+          });
+          created++;
+        }
+      }
+      
+      // Update last sync time
+      await storage.updatePipefyConnection(user.companyId, {
+        lastSyncAt: new Date(),
+      });
+      
+      res.json({ 
+        success: true, 
+        created, 
+        updated, 
+        total: cards.length,
+        message: `Synced ${cards.length} cards (${created} created, ${updated} updated)` 
+      });
+    } catch (error) {
+      console.error("Error syncing Pipefy cards:", error);
+      next(error);
+    }
+  });
+  
   return httpServer;
 }

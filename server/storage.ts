@@ -2,7 +2,7 @@ import {
   companies, teams, teamMembers, userCompanies, goals, goalTeams, goalTemplates, goalPublicVisitors, goalPublicVisitorEvents, goalUpdates, todos, issues, users, dashboardPreferences, notifications, followers,
   goalComments, goalTodos, goalIssues, goalMilestones, goalFiles, issueFiles, issueRecordings, todoFiles, teamActivities, activityLikes, activityComments, userWorldClocks,
   todoActivities, todoComments, issueActivities, issueComments, timeEntries, scorecards, scorecardLineItems, scorecardLineItemAssignments, scorecardEntries, headlines,
-  orgChartSeats, orgChartRoles, orgChartSeatAssignments, aiKnowledgeItems, aiKnowledgeItemTeams, aiKnowledgeItemVersions, aiKnowledgeItemComments, aiKnowledgeFiles, aiKnowledgeItemViews, aiSettings, aiConversations, googleCalendarConnections,
+  orgChartSeats, orgChartRoles, orgChartSeatAssignments, aiKnowledgeItems, aiKnowledgeItemTeams, aiKnowledgeItemVersions, aiKnowledgeItemComments, aiKnowledgeFiles, aiKnowledgeItemViews, aiSettings, aiConversations, googleCalendarConnections, pipefyConnections,
   inboundEmailEvents, meetingTypes, meetings, meetingSessions, meetingAttendees, meetingAgendas, meetingAgendaSections, meetingAttendeeFeedback,
   visionMaps, visionAnnuals, visionAnnualGoalSlots, visionQuarterlies, visionQuarterlyGoalSlots, dailyPulseReports,
   processMaps, processStages, processMapTeams, walletPassRegistrations,
@@ -59,6 +59,7 @@ import {
   type AISettings, type InsertAISettings,
   type AIConversation, type InsertAIConversation,
   type GoogleCalendarConnection, type InsertGoogleCalendarConnection,
+  type PipefyConnection, type InsertPipefyConnection,
   type InboundEmailEvent, type InsertInboundEmailEvent,
   type MeetingType, type InsertMeetingType,
   type Meeting, type InsertMeeting,
@@ -578,6 +579,12 @@ export interface IStorage {
   getGoogleCalendarConnection(userId: string): Promise<GoogleCalendarConnection | undefined>;
   updateGoogleCalendarConnection(userId: string, updates: Partial<GoogleCalendarConnection>): Promise<GoogleCalendarConnection>;
   deleteGoogleCalendarConnection(userId: string): Promise<void>;
+
+  // Pipefy Connection methods
+  createPipefyConnection(connection: InsertPipefyConnection): Promise<PipefyConnection>;
+  getPipefyConnection(companyId: string): Promise<PipefyConnection | undefined>;
+  updatePipefyConnection(companyId: string, updates: Partial<PipefyConnection>): Promise<PipefyConnection>;
+  deletePipefyConnection(companyId: string): Promise<void>;
 
   // Inbound Email Token Management methods
   getUserByInboundToken(token: string): Promise<User | undefined>;
@@ -8050,6 +8057,38 @@ export class DatabaseStorage implements IStorage {
     await db
       .delete(googleCalendarConnections)
       .where(eq(googleCalendarConnections.userId, userId));
+  }
+
+  // Pipefy Connection methods
+  async createPipefyConnection(connection: InsertPipefyConnection): Promise<PipefyConnection> {
+    const [result] = await db
+      .insert(pipefyConnections)
+      .values(connection)
+      .returning();
+    return result;
+  }
+
+  async getPipefyConnection(companyId: string): Promise<PipefyConnection | undefined> {
+    const [result] = await db
+      .select()
+      .from(pipefyConnections)
+      .where(eq(pipefyConnections.companyId, companyId));
+    return result;
+  }
+
+  async updatePipefyConnection(companyId: string, updates: Partial<PipefyConnection>): Promise<PipefyConnection> {
+    const [result] = await db
+      .update(pipefyConnections)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(pipefyConnections.companyId, companyId))
+      .returning();
+    return result;
+  }
+
+  async deletePipefyConnection(companyId: string): Promise<void> {
+    await db
+      .delete(pipefyConnections)
+      .where(eq(pipefyConnections.companyId, companyId));
   }
 
   // Inbound Email Token Management methods

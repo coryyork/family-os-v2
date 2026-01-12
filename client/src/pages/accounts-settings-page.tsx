@@ -10,8 +10,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
-import { apiRequest } from "@/lib/queryClient";
-import { Plus, Trash2, GripVertical, Settings, ArrowLeft, Pencil, Check, X } from "lucide-react";
+import { apiRequest, queryClient as qc } from "@/lib/queryClient";
+import { Plus, Trash2, GripVertical, Settings, ArrowLeft, Pencil, Check, X, Link2, RefreshCw, Loader2, Unlink } from "lucide-react";
 import { Link } from "wouter";
 import {
   Dialog,
@@ -52,6 +52,22 @@ type AccountCustomStatus = {
   createdAt: string;
 };
 
+type PipefyConnection = {
+  connected: boolean;
+  selectedPipeId?: string;
+  selectedPipeName?: string;
+  selectedTeamId?: string;
+  lastSyncAt?: string;
+};
+
+type PipefyPipe = {
+  id: string;
+  name: string;
+  icon: string;
+  members_count: number;
+  cards_count: number;
+};
+
 const colorOptions = [
   { value: "green", label: "Green", class: "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300" },
   { value: "blue", label: "Blue", class: "bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-300" },
@@ -79,9 +95,26 @@ export default function AccountsSettingsPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editLabel, setEditLabel] = useState("");
   const [editColor, setEditColor] = useState("");
+  
+  // Pipefy state
+  const [pipefyToken, setPipefyToken] = useState("");
+  const [isConnectDialogOpen, setIsConnectDialogOpen] = useState(false);
+  const [selectedPipeId, setSelectedPipeId] = useState<string>("");
+  const [syncTeamId, setSyncTeamId] = useState<string>("");
 
   const { data: statuses = [], isLoading } = useQuery<AccountCustomStatus[]>({
     queryKey: ['/api/account-statuses'],
+  });
+  
+  // Pipefy connection status
+  const { data: pipefyConnection, isLoading: isPipefyLoading } = useQuery<PipefyConnection>({
+    queryKey: ['/api/pipefy/connection'],
+  });
+  
+  // Pipefy pipes list (only fetch when connected)
+  const { data: pipefyPipes = [], isLoading: isPipesLoading } = useQuery<PipefyPipe[]>({
+    queryKey: ['/api/pipefy/pipes'],
+    enabled: !!pipefyConnection?.connected,
   });
 
   const createStatusMutation = useMutation({
@@ -131,6 +164,66 @@ export default function AccountsSettingsPage() {
     },
     onError: (error: any) => {
       toast({ title: "Failed to delete status", description: error.message, variant: "destructive" });
+    },
+  });
+  
+  // Pipefy mutations
+  const connectPipefyMutation = useMutation({
+    mutationFn: async (apiToken: string) => {
+      const res = await apiRequest('POST', '/api/pipefy/connect', { apiToken });
+      return res.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/pipefy/connection'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/pipefy/pipes'] });
+      setIsConnectDialogOpen(false);
+      setPipefyToken("");
+      toast({ title: "Pipefy connected", description: `Connected as ${data.user?.email || 'unknown'}` });
+    },
+    onError: (error: any) => {
+      toast({ title: "Failed to connect Pipefy", description: error.message, variant: "destructive" });
+    },
+  });
+  
+  const disconnectPipefyMutation = useMutation({
+    mutationFn: async () => {
+      await apiRequest('DELETE', '/api/pipefy/connection');
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/pipefy/connection'] });
+      toast({ title: "Pipefy disconnected" });
+    },
+    onError: (error: any) => {
+      toast({ title: "Failed to disconnect", description: error.message, variant: "destructive" });
+    },
+  });
+  
+  const selectPipeMutation = useMutation({
+    mutationFn: async ({ pipeId, pipeName, teamId }: { pipeId: string; pipeName: string; teamId: string }) => {
+      const res = await apiRequest('POST', '/api/pipefy/select-pipe', { pipeId, pipeName, teamId });
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/pipefy/connection'] });
+      toast({ title: "Pipe selected" });
+    },
+    onError: (error: any) => {
+      toast({ title: "Failed to select pipe", description: error.message, variant: "destructive" });
+    },
+  });
+  
+  const syncPipefyMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest('POST', '/api/pipefy/sync');
+      return res.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/pipefy/connection'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/accounts'] });
+      toast({ title: "Sync complete", description: data.message });
+    },
+    onError: (error: any) => {
+      toast({ title: "Failed to sync", description: error.message, variant: "destructive" });
     },
   });
 
@@ -368,6 +461,200 @@ export default function AccountsSettingsPage() {
                         </div>
                       </div>
                     ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+            
+            {/* Pipefy Integration Section */}
+            <Card>
+              <CardHeader>
+                <div className="flex items-center justify-between">
+                  <div>
+                    <CardTitle className="flex items-center gap-2">
+                      <Link2 className="h-5 w-5" />
+                      Pipefy Integration
+                    </CardTitle>
+                    <CardDescription>
+                      Connect to Pipefy to sync pipe cards as accounts (read-only)
+                    </CardDescription>
+                  </div>
+                  {pipefyConnection?.connected ? (
+                    <AlertDialog>
+                      <AlertDialogTrigger asChild>
+                        <Button variant="outline" size="sm">
+                          <Unlink className="h-4 w-4 mr-2" />
+                          Disconnect
+                        </Button>
+                      </AlertDialogTrigger>
+                      <AlertDialogContent>
+                        <AlertDialogHeader>
+                          <AlertDialogTitle>Disconnect Pipefy</AlertDialogTitle>
+                          <AlertDialogDescription>
+                            Are you sure you want to disconnect Pipefy? Synced accounts will remain but won't be updated.
+                          </AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter>
+                          <AlertDialogCancel>Cancel</AlertDialogCancel>
+                          <AlertDialogAction
+                            onClick={() => disconnectPipefyMutation.mutate()}
+                            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                          >
+                            Disconnect
+                          </AlertDialogAction>
+                        </AlertDialogFooter>
+                      </AlertDialogContent>
+                    </AlertDialog>
+                  ) : (
+                    <Dialog open={isConnectDialogOpen} onOpenChange={setIsConnectDialogOpen}>
+                      <DialogTrigger asChild>
+                        <Button size="sm">
+                          <Link2 className="h-4 w-4 mr-2" />
+                          Connect Pipefy
+                        </Button>
+                      </DialogTrigger>
+                      <DialogContent>
+                        <DialogHeader>
+                          <DialogTitle>Connect to Pipefy</DialogTitle>
+                          <DialogDescription>
+                            Enter your Pipefy Personal Access Token to connect. You can find this at{" "}
+                            <a href="https://app.pipefy.com/tokens" target="_blank" rel="noopener noreferrer" className="text-primary underline">
+                              app.pipefy.com/tokens
+                            </a>
+                          </DialogDescription>
+                        </DialogHeader>
+                        <div className="space-y-4 py-4">
+                          <div className="space-y-2">
+                            <Label>API Token</Label>
+                            <Input
+                              type="password"
+                              placeholder="Enter your Pipefy API token"
+                              value={pipefyToken}
+                              onChange={(e) => setPipefyToken(e.target.value)}
+                            />
+                          </div>
+                        </div>
+                        <DialogFooter>
+                          <Button variant="outline" onClick={() => setIsConnectDialogOpen(false)}>
+                            Cancel
+                          </Button>
+                          <Button 
+                            onClick={() => connectPipefyMutation.mutate(pipefyToken)}
+                            disabled={!pipefyToken.trim() || connectPipefyMutation.isPending}
+                          >
+                            {connectPipefyMutation.isPending ? (
+                              <><Loader2 className="h-4 w-4 mr-2 animate-spin" /> Connecting...</>
+                            ) : (
+                              "Connect"
+                            )}
+                          </Button>
+                        </DialogFooter>
+                      </DialogContent>
+                    </Dialog>
+                  )}
+                </div>
+              </CardHeader>
+              <CardContent>
+                {isPipefyLoading ? (
+                  <div className="text-center py-8 text-muted-foreground">Loading...</div>
+                ) : !pipefyConnection?.connected ? (
+                  <div className="text-center py-8 text-muted-foreground">
+                    Connect your Pipefy account to sync pipe cards as accounts.
+                  </div>
+                ) : (
+                  <div className="space-y-6">
+                    <div className="flex items-center gap-2">
+                      <Badge variant="outline" className="bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300">
+                        Connected
+                      </Badge>
+                      {pipefyConnection.lastSyncAt && (
+                        <span className="text-sm text-muted-foreground">
+                          Last synced: {new Date(pipefyConnection.lastSyncAt).toLocaleString()}
+                        </span>
+                      )}
+                    </div>
+                    
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div className="space-y-2">
+                        <Label>Select Pipe</Label>
+                        <Select 
+                          value={selectedPipeId || pipefyConnection.selectedPipeId || ""} 
+                          onValueChange={setSelectedPipeId}
+                        >
+                          <SelectTrigger>
+                            <SelectValue placeholder={isPipesLoading ? "Loading pipes..." : "Select a pipe"} />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {pipefyPipes.map((pipe) => (
+                              <SelectItem key={pipe.id} value={pipe.id}>
+                                {pipe.name} ({pipe.cards_count} cards)
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      
+                      <div className="space-y-2">
+                        <Label>Sync to Team</Label>
+                        <Select 
+                          value={syncTeamId || pipefyConnection.selectedTeamId || ""} 
+                          onValueChange={setSyncTeamId}
+                        >
+                          <SelectTrigger>
+                            <SelectValue placeholder="Select a team" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {(teams || []).filter(t => t.id !== 'ALL').map((team) => (
+                              <SelectItem key={team.id} value={team.id}>
+                                {team.name}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+                    
+                    <div className="flex gap-2">
+                      <Button
+                        variant="outline"
+                        onClick={() => {
+                          const pipeId = selectedPipeId || pipefyConnection.selectedPipeId;
+                          const teamId = syncTeamId || pipefyConnection.selectedTeamId;
+                          const pipe = pipefyPipes.find(p => p.id === pipeId);
+                          if (pipeId && teamId) {
+                            selectPipeMutation.mutate({ 
+                              pipeId, 
+                              pipeName: pipe?.name || pipeId,
+                              teamId 
+                            });
+                          }
+                        }}
+                        disabled={selectPipeMutation.isPending || (!selectedPipeId && !pipefyConnection.selectedPipeId) || (!syncTeamId && !pipefyConnection.selectedTeamId)}
+                      >
+                        {selectPipeMutation.isPending ? (
+                          <><Loader2 className="h-4 w-4 mr-2 animate-spin" /> Saving...</>
+                        ) : (
+                          "Save Settings"
+                        )}
+                      </Button>
+                      
+                      <Button
+                        onClick={() => syncPipefyMutation.mutate()}
+                        disabled={syncPipefyMutation.isPending || !pipefyConnection.selectedPipeId || !pipefyConnection.selectedTeamId}
+                      >
+                        {syncPipefyMutation.isPending ? (
+                          <><Loader2 className="h-4 w-4 mr-2 animate-spin" /> Syncing...</>
+                        ) : (
+                          <><RefreshCw className="h-4 w-4 mr-2" /> Sync Now</>
+                        )}
+                      </Button>
+                    </div>
+                    
+                    {pipefyConnection.selectedPipeName && (
+                      <div className="text-sm text-muted-foreground">
+                        Currently syncing from: <strong>{pipefyConnection.selectedPipeName}</strong>
+                      </div>
+                    )}
                   </div>
                 )}
               </CardContent>
