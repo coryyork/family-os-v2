@@ -22954,6 +22954,404 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
       next(error);
     }
   });
+
+  // ==================== INTERCOM INTEGRATION ROUTES ====================
+
+  // Get Intercom connection status
+  app.get("/api/intercom/connection", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const connection = await storage.getIntercomConnection(user.companyId);
+      
+      if (!connection) {
+        return res.json({ connected: false });
+      }
+      
+      res.json({
+        connected: connection.isConnected,
+        workspaceId: connection.workspaceId,
+        workspaceName: connection.workspaceName,
+        selectedTeamId: connection.selectedTeamId,
+        matchFieldType: connection.matchFieldType,
+        matchFieldKey: connection.matchFieldKey,
+        lastSyncAt: connection.lastSyncAt,
+      });
+    } catch (error) {
+      console.error("Error getting Intercom connection:", error);
+      next(error);
+    }
+  });
+
+  // Connect Intercom (save access token)
+  app.post("/api/intercom/connect", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const { accessToken, teamId, matchFieldType, matchFieldKey } = req.body;
+      
+      if (!accessToken) {
+        return res.status(400).json({ error: "Access token is required" });
+      }
+      
+      if (!teamId) {
+        return res.status(400).json({ error: "Team ID is required" });
+      }
+      
+      const { IntercomService } = await import('./intercom-service');
+      const intercomService = new IntercomService(accessToken);
+      
+      // Test the connection
+      const testResult = await intercomService.testConnection();
+      if (!testResult.success) {
+        return res.status(400).json({ error: testResult.error || "Invalid access token" });
+      }
+      
+      // Encrypt and store the token
+      const encryptedToken = IntercomService.encryptToken(accessToken);
+      
+      // Check if connection already exists
+      const existingConnection = await storage.getIntercomConnection(user.companyId);
+      
+      if (existingConnection) {
+        await storage.updateIntercomConnection(user.companyId, {
+          encryptedAccessToken: encryptedToken,
+          workspaceId: testResult.workspace?.id,
+          workspaceName: testResult.workspace?.name,
+          selectedTeamId: teamId,
+          matchFieldType: matchFieldType || 'name',
+          matchFieldKey: matchFieldKey,
+          isConnected: true,
+        });
+      } else {
+        await storage.createIntercomConnection({
+          companyId: user.companyId,
+          encryptedAccessToken: encryptedToken,
+          workspaceId: testResult.workspace?.id,
+          workspaceName: testResult.workspace?.name,
+          selectedTeamId: teamId,
+          matchFieldType: matchFieldType || 'name',
+          matchFieldKey: matchFieldKey,
+          isConnected: true,
+        });
+      }
+      
+      res.json({ 
+        success: true, 
+        workspace: testResult.workspace,
+        message: "Intercom connected successfully" 
+      });
+    } catch (error) {
+      console.error("Error connecting Intercom:", error);
+      next(error);
+    }
+  });
+
+  // Update Intercom connection settings (team, match field)
+  app.patch("/api/intercom/connection", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const { teamId, matchFieldType, matchFieldKey } = req.body;
+      
+      const connection = await storage.getIntercomConnection(user.companyId);
+      if (!connection) {
+        return res.status(400).json({ error: "Intercom not connected" });
+      }
+      
+      const updates: any = {};
+      if (teamId !== undefined) updates.selectedTeamId = teamId;
+      if (matchFieldType !== undefined) updates.matchFieldType = matchFieldType;
+      if (matchFieldKey !== undefined) updates.matchFieldKey = matchFieldKey;
+      
+      await storage.updateIntercomConnection(user.companyId, updates);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error updating Intercom connection:", error);
+      next(error);
+    }
+  });
+
+  // Disconnect Intercom
+  app.delete("/api/intercom/connection", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      await storage.deleteIntercomConnection(user.companyId);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error disconnecting Intercom:", error);
+      next(error);
+    }
+  });
+
+  // Get Intercom companies preview (for testing/preview)
+  app.get("/api/intercom/companies", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const limit = parseInt(req.query.limit as string) || 10;
+      
+      const connection = await storage.getIntercomConnection(user.companyId);
+      if (!connection || !connection.isConnected) {
+        return res.status(400).json({ error: "Intercom not connected" });
+      }
+      
+      const { IntercomService } = await import('./intercom-service');
+      const intercomService = IntercomService.fromEncryptedToken(connection.encryptedAccessToken);
+      
+      const companies = await intercomService.getCompanies(limit);
+      res.json(companies);
+    } catch (error) {
+      console.error("Error fetching Intercom companies:", error);
+      next(error);
+    }
+  });
+
+  // Get available Intercom fields for mapping
+  app.get("/api/intercom/fields", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const connection = await storage.getIntercomConnection(user.companyId);
+      
+      if (!connection || !connection.isConnected) {
+        return res.status(400).json({ error: "Intercom not connected" });
+      }
+      
+      const { IntercomService } = await import('./intercom-service');
+      const intercomService = IntercomService.fromEncryptedToken(connection.encryptedAccessToken);
+      
+      const fields = await intercomService.getAllFields();
+      res.json(fields);
+    } catch (error) {
+      console.error("Error fetching Intercom fields:", error);
+      next(error);
+    }
+  });
+
+  // Get Intercom field mappings
+  app.get("/api/intercom/field-mappings", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const connection = await storage.getIntercomConnection(user.companyId);
+      
+      if (!connection) {
+        return res.json([]);
+      }
+      
+      const mappings = await storage.getIntercomFieldMappings(connection.id);
+      res.json(mappings);
+    } catch (error) {
+      console.error("Error fetching Intercom field mappings:", error);
+      next(error);
+    }
+  });
+
+  // Save Intercom field mappings (replaces all)
+  app.post("/api/intercom/field-mappings", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const { mappings } = req.body;
+      
+      if (!Array.isArray(mappings)) {
+        return res.status(400).json({ error: "mappings must be an array" });
+      }
+      
+      const connection = await storage.getIntercomConnection(user.companyId);
+      if (!connection) {
+        return res.status(400).json({ error: "Intercom not connected" });
+      }
+      
+      // Delete existing mappings for this connection
+      await storage.deleteIntercomFieldMappingsByConnection(connection.id);
+      
+      // Create new mappings
+      const savedMappings = [];
+      for (const mapping of mappings) {
+        const saved = await storage.createIntercomFieldMapping({
+          connectionId: connection.id,
+          intercomFieldKey: mapping.intercomFieldKey,
+          intercomFieldLabel: mapping.intercomFieldLabel,
+          intercomFieldType: mapping.intercomFieldType,
+          targetType: mapping.targetType,
+          standardFieldName: mapping.standardFieldName,
+          customFieldDefinitionId: mapping.customFieldDefinitionId,
+          specialMappingType: mapping.specialMappingType,
+        });
+        savedMappings.push(saved);
+      }
+      
+      res.json(savedMappings);
+    } catch (error) {
+      console.error("Error saving Intercom field mappings:", error);
+      next(error);
+    }
+  });
+
+  // Sync Intercom companies to accounts
+  app.post("/api/intercom/sync", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const limit = parseInt(req.body.limit) || 100;
+      
+      const connection = await storage.getIntercomConnection(user.companyId);
+      if (!connection || !connection.isConnected) {
+        return res.status(400).json({ error: "Intercom not connected" });
+      }
+      
+      if (!connection.selectedTeamId) {
+        return res.status(400).json({ error: "No team selected for syncing" });
+      }
+      
+      const { IntercomService } = await import('./intercom-service');
+      const intercomService = IntercomService.fromEncryptedToken(connection.encryptedAccessToken);
+      
+      // Get field mappings
+      const fieldMappings = await storage.getIntercomFieldMappings(connection.id);
+      
+      // Get all custom field definitions for the company
+      const fieldDefinitions = await storage.getAccountFieldDefinitions(user.companyId);
+      
+      // Fetch companies from Intercom
+      const companies = await intercomService.getCompanies(limit);
+      
+      let created = 0;
+      let updated = 0;
+      let skipped = 0;
+      
+      for (const company of companies) {
+        try {
+          // Find existing account based on match field configuration
+          let existingAccount = null;
+          
+          // First try to find by intercomCompanyId (always checked)
+          existingAccount = await storage.getAccountByIntercomCompanyId(
+            user.companyId, 
+            company.id
+          );
+          
+          // If not found by intercomCompanyId, try matching based on configured field
+          if (!existingAccount && connection.matchFieldType) {
+            if (connection.matchFieldType === 'name' && company.name) {
+              existingAccount = await storage.getAccountByNameAndTeam(
+                connection.selectedTeamId,
+                company.name
+              );
+            } else if (connection.matchFieldType === 'email') {
+              // For email matching, we'd need to get the primary contact email
+              // Intercom companies don't have a direct email field, so this would need custom attribute
+              const emailValue = connection.matchFieldKey 
+                ? intercomService.getFieldValue(company, connection.matchFieldKey)
+                : null;
+              if (emailValue) {
+                existingAccount = await storage.getAccountByEmailAndTeam(
+                  connection.selectedTeamId,
+                  emailValue
+                );
+              }
+            } else if (connection.matchFieldType === 'custom' && connection.matchFieldKey) {
+              // Custom field matching - would need more sophisticated lookup
+              // For now, fall back to name matching
+              if (company.name) {
+                existingAccount = await storage.getAccountByNameAndTeam(
+                  connection.selectedTeamId,
+                  company.name
+                );
+              }
+            }
+          }
+          
+          // Build account data from field mappings
+          const accountData: any = {
+            companyId: user.companyId,
+            teamId: connection.selectedTeamId,
+            name: company.name || `Intercom Company ${company.company_id}`,
+            intercomCompanyId: company.id,
+          };
+          
+          const customFieldValues: { definitionId: string; value: any }[] = [];
+          
+          for (const mapping of fieldMappings) {
+            const value = intercomService.getFieldValue(company, mapping.intercomFieldKey);
+            if (value === undefined || value === null) continue;
+            
+            if (mapping.targetType === 'standard' && mapping.standardFieldName) {
+              // Map to standard account field
+              switch (mapping.standardFieldName) {
+                case 'name':
+                  accountData.name = value;
+                  break;
+                case 'website':
+                  accountData.website = value;
+                  break;
+                case 'email':
+                  accountData.email = value;
+                  break;
+                case 'industry':
+                  accountData.industry = value;
+                  break;
+                case 'revenue':
+                  accountData.revenue = typeof value === 'number' ? value : parseFloat(value) || 0;
+                  break;
+                case 'annualValue':
+                  accountData.annualValue = typeof value === 'number' ? value : parseFloat(value) || 0;
+                  break;
+                case 'description':
+                  accountData.description = value;
+                  break;
+              }
+            } else if (mapping.targetType === 'custom' && mapping.customFieldDefinitionId) {
+              // Map to custom field
+              customFieldValues.push({
+                definitionId: mapping.customFieldDefinitionId,
+                value: value,
+              });
+            }
+          }
+          
+          if (existingAccount) {
+            // Update existing account
+            await storage.updateAccount(existingAccount.id, {
+              ...accountData,
+              id: existingAccount.id, // Keep the same ID
+            });
+            
+            // Update custom field values
+            for (const cfv of customFieldValues) {
+              await storage.upsertAccountFieldValue(existingAccount.id, cfv.definitionId, cfv.value);
+            }
+            
+            updated++;
+          } else {
+            // Create new account
+            const newAccount = await storage.createAccount(accountData, user.id);
+            
+            // Create custom field values
+            for (const cfv of customFieldValues) {
+              await storage.upsertAccountFieldValue(newAccount.id, cfv.definitionId, cfv.value);
+            }
+            
+            created++;
+          }
+        } catch (companyError) {
+          console.error(`Error syncing Intercom company ${company.id}:`, companyError);
+          skipped++;
+        }
+      }
+      
+      // Update last sync timestamp
+      await storage.updateIntercomConnection(user.companyId, {
+        lastSyncAt: new Date(),
+      });
+      
+      res.json({
+        success: true,
+        totalFetched: companies.length,
+        created,
+        updated,
+        skipped,
+        message: `Synced ${companies.length} companies: ${created} created, ${updated} updated, ${skipped} skipped`,
+      });
+    } catch (error) {
+      console.error("Error syncing Intercom companies:", error);
+      next(error);
+    }
+  });
   
   return httpServer;
 }
