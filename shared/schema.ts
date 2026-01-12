@@ -4036,6 +4036,8 @@ export const accounts = pgTable("accounts", {
   description: text("description"),
   tags: jsonb("tags").default([]),
   nextReviewDate: timestamp("next_review_date"),
+  pipefyCardId: text("pipefy_card_id"),
+  pipefyPipeId: text("pipefy_pipe_id"),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
@@ -4155,3 +4157,39 @@ export const insertAccountCustomStatusSchema = createInsertSchema(accountCustomS
 
 export type AccountCustomStatus = typeof accountCustomStatuses.$inferSelect;
 export type InsertAccountCustomStatus = z.infer<typeof insertAccountCustomStatusSchema>;
+
+// ==================== PIPEFY INTEGRATION ====================
+
+// Pipefy connections - stores encrypted API tokens and selected pipe
+export const pipefyConnections = pgTable("pipefy_connections", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  companyId: varchar("company_id").references(() => companies.id, { onDelete: "cascade" }).unique().notNull(),
+  encryptedApiToken: text("encrypted_api_token").notNull(),
+  selectedPipeId: text("selected_pipe_id"),
+  selectedPipeName: text("selected_pipe_name"),
+  selectedTeamId: varchar("selected_team_id").references(() => teams.id, { onDelete: "set null" }),
+  isConnected: boolean("is_connected").default(true),
+  lastSyncAt: timestamp("last_sync_at"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const pipefyConnectionsRelations = relations(pipefyConnections, ({ one }) => ({
+  company: one(companies, {
+    fields: [pipefyConnections.companyId],
+    references: [companies.id],
+  }),
+  team: one(teams, {
+    fields: [pipefyConnections.selectedTeamId],
+    references: [teams.id],
+  }),
+}));
+
+export const insertPipefyConnectionSchema = createInsertSchema(pipefyConnections).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type PipefyConnection = typeof pipefyConnections.$inferSelect;
+export type InsertPipefyConnection = z.infer<typeof insertPipefyConnectionSchema>;
