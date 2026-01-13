@@ -1170,7 +1170,7 @@ const UniversalNewItemDialog = memo(({
                                     "outline"
                                   }
                                 >
-                                  {getPriorityLabel(priority)}
+                                  {priority} - {getPriorityLabel(priority)}
                                 </Badge>
                               </div>
                             </SelectItem>
