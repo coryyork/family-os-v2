@@ -776,11 +776,11 @@ const UniversalNewItemDialog = memo(({
 
   const getPriorityLabel = (value: string) => {
     const priorities = {
-      "1": "Critical",
-      "2": "High", 
+      "5": "Critical",
+      "4": "High", 
       "3": "Medium",
-      "4": "Low",
-      "5": "Lowest",
+      "2": "Low",
+      "1": "Lowest",
     };
     return priorities[value as keyof typeof priorities] || "Medium";
   };
@@ -1155,7 +1155,7 @@ const UniversalNewItemDialog = memo(({
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
-                          {["1", "2", "3", "4", "5"].map((priority) => (
+                          {["5", "4", "3", "2", "1"].map((priority) => (
                             <SelectItem 
                               key={priority} 
                               value={priority}
@@ -1164,8 +1164,8 @@ const UniversalNewItemDialog = memo(({
                               <div className="flex items-center gap-2">
                                 <Badge
                                   variant={
-                                    priority === "1" ? "destructive" :
-                                    priority === "2" ? "default" :
+                                    priority === "5" ? "destructive" :
+                                    priority === "4" ? "default" :
                                     priority === "3" ? "secondary" :
                                     "outline"
                                   }
