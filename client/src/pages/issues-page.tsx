@@ -44,9 +44,9 @@ export default function IssuesPage() {
   const [quickIssuePriority, setQuickIssuePriority] = useState<string>("3");
   const [quickIssueType, setQuickIssueType] = useState<string>("short_term");
   const [searchQuery, setSearchQuery] = useState<string>("");
-  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [statusFilter, setStatusFilter] = useState<string>("active");
   const [priorityFilter, setPriorityFilter] = useState<string>("all");
-  const [issueTypeFilter, setIssueTypeFilter] = useState<string>("all");
+  const [issueTypeFilter, setIssueTypeFilter] = useState<string>("short_term");
   const [sortBy, setSortBy] = useState<string>("level-high-to-low");
   const [showArchived, setShowArchived] = useState<boolean>(false);
   const [showCreateDialog, setShowCreateDialog] = useState<boolean>(false);
@@ -362,7 +362,9 @@ export default function IssuesPage() {
   const filteredIssues = issues?.filter(issue => {
     const matchesSearch = issue.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
                          (issue.description || '').toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesStatus = statusFilter === "all" || issue.status === statusFilter;
+    const matchesStatus = statusFilter === "all" || 
+                         (statusFilter === "active" && (issue.status === "open" || issue.status === "in_progress")) ||
+                         issue.status === statusFilter;
     const matchesLevel = priorityFilter === "all" || issue.priority === priorityFilter;
     
     // Filter based on archive view mode
@@ -568,6 +570,7 @@ export default function IssuesPage() {
                     <SelectValue placeholder="Status" />
                   </SelectTrigger>
                   <SelectContent>
+                    <SelectItem value="active">Active</SelectItem>
                     <SelectItem value="all">All Status</SelectItem>
                     <SelectItem value="open">Open</SelectItem>
                     <SelectItem value="in_progress">In Progress</SelectItem>
