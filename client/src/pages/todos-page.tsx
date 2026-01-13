@@ -114,6 +114,13 @@ export default function TodosPage() {
   const [editingDueDateTodoId, setEditingDueDateTodoId] = useState<string | null>(null);
   const [selectedDueDate, setSelectedDueDate] = useState<Date | undefined>(undefined);
   const [selectedDueTime, setSelectedDueTime] = useState<string>("12:00");
+  
+  // Quick todo time picker state (matching universal-new-item-dialog)
+  const [quickTodoSelectedTime, setQuickTodoSelectedTime] = useState<{
+    hours: string;
+    minutes: string;
+    period: string;
+  }>({ hours: "9", minutes: "00", period: "AM" });
 
   // Fetch source issue if issueId is provided - moved up to avoid reference errors
   const { data: sourceIssue } = useQuery<any>({
@@ -765,24 +772,136 @@ export default function TodosPage() {
                                             >
                                               <Calendar className="mr-2 h-4 w-4" />
                                               {field.value 
-                                                ? format(new Date(field.value), "MMM d")
+                                                ? format(new Date(field.value), "MMM d h:mm a")
                                                 : "Due date"
                                               }
                                             </Button>
                                           </PopoverTrigger>
                                           <PopoverContent className="w-auto p-0" align="start">
-                                            <CalendarComponent
-                                              mode="single"
-                                              selected={field.value ? new Date(field.value) : undefined}
-                                              onSelect={(date) => {
-                                                if (date) {
-                                                  field.onChange(date.toISOString());
-                                                } else {
-                                                  field.onChange("");
+                                            <div className="space-y-3">
+                                              <CalendarComponent
+                                                mode="single"
+                                                selected={field.value ? new Date(field.value) : undefined}
+                                                onSelect={(date) => {
+                                                  if (date) {
+                                                    // Combine date with selected time
+                                                    const combinedDateTime = new Date(date);
+                                                    let hours = parseInt(quickTodoSelectedTime.hours);
+                                                    if (quickTodoSelectedTime.period === "PM" && hours !== 12) {
+                                                      hours += 12;
+                                                    } else if (quickTodoSelectedTime.period === "AM" && hours === 12) {
+                                                      hours = 0;
+                                                    }
+                                                    combinedDateTime.setHours(hours, parseInt(quickTodoSelectedTime.minutes), 0, 0);
+                                                    field.onChange(combinedDateTime.toISOString());
+                                                  } else {
+                                                    field.onChange("");
+                                                  }
+                                                }}
+                                                disabled={(date) =>
+                                                  date < new Date(new Date().setHours(0, 0, 0, 0))
                                                 }
-                                              }}
-                                              initialFocus
-                                            />
+                                                initialFocus
+                                              />
+                                              
+                                              {/* Remove due date button */}
+                                              {field.value && (
+                                                <div className="px-3 border-t pt-2">
+                                                  <Button
+                                                    type="button"
+                                                    variant="ghost"
+                                                    size="sm"
+                                                    className="w-full text-destructive hover:text-destructive hover:bg-destructive/10"
+                                                    onClick={() => field.onChange("")}
+                                                  >
+                                                    Remove due date
+                                                  </Button>
+                                                </div>
+                                              )}
+                                              
+                                              {/* Time Selection */}
+                                              <div className="px-3 pb-3 space-y-2 border-t">
+                                                <div className="text-sm font-medium pt-2">Time</div>
+                                                <div className="flex items-center space-x-2">
+                                                  <Select 
+                                                    value={quickTodoSelectedTime.hours} 
+                                                    onValueChange={(value) => {
+                                                      setQuickTodoSelectedTime({...quickTodoSelectedTime, hours: value});
+                                                      if (field.value) {
+                                                        const date = new Date(field.value);
+                                                        let hours = parseInt(value);
+                                                        if (quickTodoSelectedTime.period === "PM" && hours !== 12) {
+                                                          hours += 12;
+                                                        } else if (quickTodoSelectedTime.period === "AM" && hours === 12) {
+                                                          hours = 0;
+                                                        }
+                                                        date.setHours(hours, parseInt(quickTodoSelectedTime.minutes), 0, 0);
+                                                        field.onChange(date.toISOString());
+                                                      }
+                                                    }}
+                                                  >
+                                                    <SelectTrigger className="w-16">
+                                                      <SelectValue />
+                                                    </SelectTrigger>
+                                                    <SelectContent>
+                                                      {Array.from({ length: 12 }, (_, i) => (
+                                                        <SelectItem key={i + 1} value={(i + 1).toString()}>
+                                                          {(i + 1).toString()}
+                                                        </SelectItem>
+                                                      ))}
+                                                    </SelectContent>
+                                                  </Select>
+                                                  <span className="text-muted-foreground">:</span>
+                                                  <Select 
+                                                    value={quickTodoSelectedTime.minutes} 
+                                                    onValueChange={(value) => {
+                                                      setQuickTodoSelectedTime({...quickTodoSelectedTime, minutes: value});
+                                                      if (field.value) {
+                                                        const date = new Date(field.value);
+                                                        date.setMinutes(parseInt(value));
+                                                        field.onChange(date.toISOString());
+                                                      }
+                                                    }}
+                                                  >
+                                                    <SelectTrigger className="w-16">
+                                                      <SelectValue />
+                                                    </SelectTrigger>
+                                                    <SelectContent>
+                                                      {["00", "15", "30", "45"].map((minute) => (
+                                                        <SelectItem key={minute} value={minute}>
+                                                          {minute}
+                                                        </SelectItem>
+                                                      ))}
+                                                    </SelectContent>
+                                                  </Select>
+                                                  <Select 
+                                                    value={quickTodoSelectedTime.period} 
+                                                    onValueChange={(value) => {
+                                                      setQuickTodoSelectedTime({...quickTodoSelectedTime, period: value});
+                                                      if (field.value) {
+                                                        const date = new Date(field.value);
+                                                        let hours = parseInt(quickTodoSelectedTime.hours);
+                                                        if (value === "PM" && hours !== 12) {
+                                                          hours += 12;
+                                                        } else if (value === "AM" && hours === 12) {
+                                                          hours = 0;
+                                                        }
+                                                        date.setHours(hours);
+                                                        field.onChange(date.toISOString());
+                                                      }
+                                                    }}
+                                                  >
+                                                    <SelectTrigger className="w-16">
+                                                      <SelectValue />
+                                                    </SelectTrigger>
+                                                    <SelectContent>
+                                                      <SelectItem value="AM">AM</SelectItem>
+                                                      <SelectItem value="PM">PM</SelectItem>
+                                                    </SelectContent>
+                                                  </Select>
+                                                </div>
+                                              </div>
+                                            </div>
                                           </PopoverContent>
                                         </Popover>
                                       </FormControl>
