@@ -777,7 +777,7 @@ export default function TodosPage() {
                                               }
                                             </Button>
                                           </PopoverTrigger>
-                                          <PopoverContent className="w-auto p-0" align="start">
+                                          <PopoverContent className="w-auto p-0" align="start" side="bottom" sideOffset={4}>
                                             <div className="space-y-3">
                                               <CalendarComponent
                                                 mode="single"
