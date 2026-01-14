@@ -715,7 +715,7 @@ export default function IssuesPage() {
                     <CardContent className="p-4 sm:p-6">
                       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                         <div className="flex items-start space-x-3 flex-1">
-                          <div className="flex-shrink-0 mt-1">
+                          <div className={`flex-shrink-0 mt-1 p-1.5 rounded-md border ${getStatusBadgeStyles(issue.status || "open")}`}>
                             {getStatusIcon(issue.status || "open")}
                           </div>
                           
@@ -771,14 +771,15 @@ export default function IssuesPage() {
                             <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
                               {/* Status Inline Edit */}
                               <div className="flex items-center gap-1">
-                                <span className="font-medium">Status:</span>
                                 {!showArchived ? (
                                   <Select 
                                     value={issue.status || "open"}
                                     onValueChange={(value) => updateIssueStatusMutation.mutate({ issueId: issue.id, status: value })}
                                   >
-                                    <SelectTrigger className="h-5 text-xs border-none shadow-none p-0 text-muted-foreground hover:text-foreground" data-testid={`select-issue-status-${issue.id}`}>
-                                      <SelectValue />
+                                    <SelectTrigger className="h-auto border-none shadow-none p-0 hover:opacity-80" data-testid={`select-issue-status-${issue.id}`}>
+                                      <Badge className={`text-xs font-medium px-2 py-0.5 border cursor-pointer ${getStatusBadgeStyles(issue.status || "open")}`}>
+                                        {formatStatus(issue.status || "open")}
+                                      </Badge>
                                     </SelectTrigger>
                                     <SelectContent>
                                       <SelectItem value="open">Open</SelectItem>
@@ -793,7 +794,9 @@ export default function IssuesPage() {
                                     </SelectContent>
                                   </Select>
                                 ) : (
-                                  <span>{formatStatus(issue.status || "open")}</span>
+                                  <Badge className={`text-xs font-medium px-2 py-0.5 border ${getStatusBadgeStyles(issue.status || "open")}`}>
+                                    {formatStatus(issue.status || "open")}
+                                  </Badge>
                                 )}
                               </div>
                               
