@@ -4208,6 +4208,14 @@ export function registerRoutes(app: Express): Server {
       });
 
       if (result?.item) {
+        // Auto-follow: Creator automatically becomes a follower
+        try {
+          await storage.followEntity(userId, result.type, result.item.id);
+          console.log(`👁️ Auto-follow: Creator ${userId} now following ${result.type} ${result.item.id} (from AI suggestion)`);
+        } catch (followError) {
+          console.error('Failed to auto-follow AI-created item for creator:', followError);
+        }
+        
         try {
           if (result.type === 'todo') {
             await storage.createTodoActivity({
@@ -7523,6 +7531,27 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
       });
       const todo = await storage.createTodo(validatedData);
       
+      // Auto-follow: Creator automatically becomes a follower
+      try {
+        await storage.followEntity(req.user!.id, 'todo', todo.id);
+        console.log(`👁️ Auto-follow: Creator ${req.user!.id} now following todo ${todo.id}`);
+      } catch (followError) {
+        console.error('Failed to auto-follow todo for creator:', followError);
+      }
+      
+      // Auto-follow: If todo is linked to a goal, make the goal owner a follower
+      if (todo.goalId) {
+        try {
+          const goal = await storage.getGoal(todo.goalId);
+          if (goal?.assigneeId && goal.assigneeId !== req.user!.id) {
+            await storage.followEntity(goal.assigneeId, 'todo', todo.id);
+            console.log(`👁️ Auto-follow: Goal owner ${goal.assigneeId} now following todo ${todo.id} (linked to goal ${todo.goalId})`);
+          }
+        } catch (goalFollowError) {
+          console.error('Failed to auto-follow todo for goal owner:', goalFollowError);
+        }
+      }
+      
       // Create todo activity for creation
       try {
         await storage.createTodoActivity({
@@ -7642,6 +7671,25 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
         
         const todo = await storage.createTodo(validatedData);
         createdTodos.push(todo);
+        
+        // Auto-follow: Creator automatically becomes a follower
+        try {
+          await storage.followEntity(req.user!.id, 'todo', todo.id);
+        } catch (followError) {
+          console.error('Failed to auto-follow bulk todo for creator:', followError);
+        }
+        
+        // Auto-follow: If todo is linked to a goal, make the goal owner a follower
+        if (todo.goalId) {
+          try {
+            const goal = await storage.getGoal(todo.goalId);
+            if (goal?.assigneeId && goal.assigneeId !== req.user!.id) {
+              await storage.followEntity(goal.assigneeId, 'todo', todo.id);
+            }
+          } catch (goalFollowError) {
+            console.error('Failed to auto-follow bulk todo for goal owner:', goalFollowError);
+          }
+        }
         
         // Create todo activity for creation
         try {
@@ -9064,6 +9112,27 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
         reporterId: req.user!.id,
       });
       const issue = await storage.createIssue(validatedData);
+      
+      // Auto-follow: Creator automatically becomes a follower
+      try {
+        await storage.followEntity(req.user!.id, 'issue', issue.id);
+        console.log(`👁️ Auto-follow: Creator ${req.user!.id} now following issue ${issue.id}`);
+      } catch (followError) {
+        console.error('Failed to auto-follow issue for creator:', followError);
+      }
+      
+      // Auto-follow: If issue is linked to a goal, make the goal owner a follower
+      if (issue.goalId) {
+        try {
+          const goal = await storage.getGoal(issue.goalId);
+          if (goal?.assigneeId && goal.assigneeId !== req.user!.id) {
+            await storage.followEntity(goal.assigneeId, 'issue', issue.id);
+            console.log(`👁️ Auto-follow: Goal owner ${goal.assigneeId} now following issue ${issue.id} (linked to goal ${issue.goalId})`);
+          }
+        } catch (goalFollowError) {
+          console.error('Failed to auto-follow issue for goal owner:', goalFollowError);
+        }
+      }
       
       // Create team activity entry for issue creation
       try {
