@@ -560,32 +560,32 @@ export default function ScorecardLineItemsPage() {
               </div>
             </div>
 
-            <div className="flex items-center justify-between">
+            <div className="flex flex-col gap-4">
               <div className="flex items-center space-x-3">
-                <Settings className="h-8 w-8 text-primary" />
+                <Settings className="h-6 w-6 md:h-8 md:w-8 text-primary flex-shrink-0" />
                 <div>
-                  <h1 className="text-3xl font-bold tracking-tight">Scorecard Line Items</h1>
-                  <p className="text-muted-foreground">Manage reusable measurables for your scorecards</p>
+                  <h1 className="text-xl md:text-3xl font-bold tracking-tight">Scorecard Line Items</h1>
+                  <p className="text-sm md:text-base text-muted-foreground">Manage reusable measurables for your scorecards</p>
                 </div>
               </div>
-              <div className="flex gap-2 items-center">
+              <div className="flex flex-wrap gap-2 items-center">
                 {/* Search input */}
-                <div className="relative">
+                <div className="relative flex-1 min-w-[150px] max-w-[200px]">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                   <Input
-                    placeholder="Search metrics..."
+                    placeholder="Search..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-[200px] pl-9"
+                    className="w-full pl-9"
                     data-testid="input-search-metrics"
                   />
                 </div>
                 
                 {/* Period filter */}
                 <Select value={filterByPeriod} onValueChange={setFilterByPeriod}>
-                  <SelectTrigger className="w-[140px]" data-testid="select-filter-by-period">
-                    <Calendar className="h-4 w-4 mr-2" />
-                    <SelectValue placeholder="Filter by period..." />
+                  <SelectTrigger className="w-[120px] md:w-[140px]" data-testid="select-filter-by-period">
+                    <Calendar className="h-4 w-4 mr-1 md:mr-2 flex-shrink-0" />
+                    <SelectValue placeholder="Period" />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all">All Periods</SelectItem>
@@ -600,9 +600,9 @@ export default function ScorecardLineItemsPage() {
                 {/* User filter for admins */}
                 {isAdmin && (
                   <Select value={filterByUserId} onValueChange={setFilterByUserId}>
-                    <SelectTrigger className="w-[180px]" data-testid="select-filter-by-user">
-                      <User className="h-4 w-4 mr-2" />
-                      <SelectValue placeholder="Filter by user..." />
+                    <SelectTrigger className="w-[140px] md:w-[180px]" data-testid="select-filter-by-user">
+                      <User className="h-4 w-4 mr-1 md:mr-2 flex-shrink-0" />
+                      <SelectValue placeholder="User" />
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="all">All Users</SelectItem>
@@ -616,9 +616,9 @@ export default function ScorecardLineItemsPage() {
                 )}
                 <Dialog open={showPulseDialog} onOpenChange={setShowPulseDialog}>
                   <DialogTrigger asChild>
-                    <Button variant="outline" data-testid="button-create-pulse-metric">
-                      <Target className="h-4 w-4 mr-2" />
-                      Create Pulse Metric
+                    <Button variant="outline" size="sm" className="md:size-default" data-testid="button-create-pulse-metric">
+                      <Target className="h-4 w-4 md:mr-2" />
+                      <span className="hidden md:inline">Create Pulse Metric</span>
                     </Button>
                   </DialogTrigger>
                   {/* Pulse Metric Dialog Content */}
@@ -764,9 +764,9 @@ export default function ScorecardLineItemsPage() {
                 </Dialog>
                 <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
                   <DialogTrigger asChild>
-                    <Button data-testid="button-create-line-item">
-                      <Plus className="h-4 w-4 mr-2" />
-                      Create Measurable
+                    <Button size="sm" className="md:size-default" data-testid="button-create-line-item">
+                      <Plus className="h-4 w-4 md:mr-2" />
+                      <span className="hidden md:inline">Create Measurable</span>
                     </Button>
                   </DialogTrigger>
                 <DialogContent className="max-w-2xl max-h-[90vh] flex flex-col">
