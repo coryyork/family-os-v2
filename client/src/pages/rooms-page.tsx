@@ -43,6 +43,16 @@ type Team = {
   name: string;
 };
 
+type RoomPresence = {
+  roomId: string;
+  isActive: boolean;
+  participants: {
+    id: string;
+    userName: string | null;
+    userId: string | null;
+  }[];
+};
+
 const createRoomFormSchema = insertRoomSchema.extend({
   name: z.string().min(1, "Room name is required"),
 });
@@ -84,6 +94,18 @@ function RoomsPageContent() {
     queryKey: ["/api/rooms"],
     retry: false, // Don't retry on error
   });
+
+  // Fetch live room presence (poll every 10 seconds)
+  const { data: roomPresence = [] } = useQuery<RoomPresence[]>({
+    queryKey: ["/api/rooms/presence"],
+    refetchInterval: 10000, // Poll every 10 seconds
+    refetchIntervalInBackground: false, // Don't poll when tab is not visible
+  });
+
+  // Helper to get presence for a specific room
+  const getRoomPresenceData = (roomId: string) => {
+    return roomPresence.find(p => p.roomId === roomId);
+  };
 
   // Create room form
   const form = useForm({
@@ -377,24 +399,64 @@ function RoomsPageContent() {
               </CardContent>
             </Card>
           ) : personalRoom ? (
-            <Card className="bg-gradient-to-br from-primary/5 to-primary/10 border-primary/20" data-testid="card-personal-room">
-              <CardHeader>
-                <div className="flex items-start justify-between gap-4">
-                  <div className="flex-1">
-                    <CardTitle className="text-xl" data-testid="text-personal-room-name">
-                      {personalRoom.name}
-                    </CardTitle>
-                    <CardDescription className="mt-2">
-                      <Badge variant="default" className="text-xs">
-                        Personal • Publicly Accessible
-                      </Badge>
-                    </CardDescription>
-                    <p className="text-sm text-muted-foreground mt-2">
-                      Share this link with anyone - no login required
-                    </p>
-                  </div>
-                </div>
-              </CardHeader>
+            (() => {
+              const personalPresence = getRoomPresenceData(personalRoom.id);
+              const isActive = personalPresence?.isActive || false;
+              const participants = personalPresence?.participants || [];
+              return (
+                <Card 
+                  className={`bg-gradient-to-br from-primary/5 to-primary/10 border-primary/20 transition-all ${isActive ? 'ring-2 ring-green-500 ring-offset-2 ring-offset-background shadow-lg shadow-green-500/20' : ''}`} 
+                  data-testid="card-personal-room"
+                >
+                  <CardHeader>
+                    <div className="flex items-start justify-between gap-4">
+                      <div className="flex-1">
+                        <div className="flex items-center gap-2">
+                          <CardTitle className="text-xl" data-testid="text-personal-room-name">
+                            {personalRoom.name}
+                          </CardTitle>
+                          {isActive && (
+                            <Badge variant="default" className="bg-green-500 text-white animate-pulse">
+                              <span className="inline-block w-2 h-2 bg-white rounded-full mr-1.5" />
+                              LIVE
+                            </Badge>
+                          )}
+                        </div>
+                        <CardDescription className="mt-2">
+                          <Badge variant="default" className="text-xs">
+                            Personal • Publicly Accessible
+                          </Badge>
+                        </CardDescription>
+                        {participants.length > 0 && (
+                          <div className="flex items-center gap-2 mt-3">
+                            <Users className="h-4 w-4 text-green-500" />
+                            <div className="flex -space-x-2">
+                              {participants.slice(0, 5).map((p, idx) => (
+                                <div
+                                  key={p.id}
+                                  className="w-7 h-7 rounded-full bg-green-100 dark:bg-green-900 border-2 border-white dark:border-gray-800 flex items-center justify-center text-xs font-medium text-green-700 dark:text-green-300"
+                                  title={p.userName || 'Guest'}
+                                >
+                                  {(p.userName || 'G').charAt(0).toUpperCase()}
+                                </div>
+                              ))}
+                              {participants.length > 5 && (
+                                <div className="w-7 h-7 rounded-full bg-gray-200 dark:bg-gray-700 border-2 border-white dark:border-gray-800 flex items-center justify-center text-xs font-medium">
+                                  +{participants.length - 5}
+                                </div>
+                              )}
+                            </div>
+                            <span className="text-sm text-green-600 dark:text-green-400 font-medium">
+                              {participants.length} in room
+                            </span>
+                          </div>
+                        )}
+                        <p className="text-sm text-muted-foreground mt-2">
+                          Share this link with anyone - no login required
+                        </p>
+                      </div>
+                    </div>
+                  </CardHeader>
               <CardContent>
                 <div className="flex flex-col gap-4">
                   {/* Target Team Selector */}
@@ -471,6 +533,8 @@ function RoomsPageContent() {
                 </div>
               </CardContent>
             </Card>
+              );
+            })()
           ) : null}
         </div>
 
@@ -526,40 +590,80 @@ function RoomsPageContent() {
           </Card>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {rooms.map((room) => (
-              <Card key={room.id} data-testid={`card-room-${room.id}`}>
-                <CardHeader>
-                  <div className="flex items-start justify-between">
-                    <div className="flex-1">
-                      <CardTitle className="text-lg" data-testid={`text-room-name-${room.id}`}>
-                        {room.name}
-                      </CardTitle>
-                      <CardDescription className="mt-1">
-                        <Badge variant="secondary" className="text-xs">
-                          {getTeamName(room.teamId)}
-                        </Badge>
-                      </CardDescription>
+            {rooms.map((room) => {
+              const presence = getRoomPresenceData(room.id);
+              const isActive = presence?.isActive || false;
+              const participants = presence?.participants || [];
+              return (
+                <Card 
+                  key={room.id} 
+                  className={`transition-all ${isActive ? 'ring-2 ring-green-500 ring-offset-2 ring-offset-background shadow-lg shadow-green-500/20' : ''}`}
+                  data-testid={`card-room-${room.id}`}
+                >
+                  <CardHeader>
+                    <div className="flex items-start justify-between">
+                      <div className="flex-1">
+                        <div className="flex items-center gap-2">
+                          <CardTitle className="text-lg" data-testid={`text-room-name-${room.id}`}>
+                            {room.name}
+                          </CardTitle>
+                          {isActive && (
+                            <Badge variant="default" className="bg-green-500 text-white animate-pulse">
+                              <span className="inline-block w-2 h-2 bg-white rounded-full mr-1.5" />
+                              LIVE
+                            </Badge>
+                          )}
+                        </div>
+                        <CardDescription className="mt-1">
+                          <Badge variant="secondary" className="text-xs">
+                            {getTeamName(room.teamId)}
+                          </Badge>
+                        </CardDescription>
+                        {participants.length > 0 && (
+                          <div className="flex items-center gap-2 mt-3">
+                            <Users className="h-4 w-4 text-green-500" />
+                            <div className="flex -space-x-2">
+                              {participants.slice(0, 4).map((p) => (
+                                <div
+                                  key={p.id}
+                                  className="w-6 h-6 rounded-full bg-green-100 dark:bg-green-900 border-2 border-white dark:border-gray-800 flex items-center justify-center text-xs font-medium text-green-700 dark:text-green-300"
+                                  title={p.userName || 'Guest'}
+                                >
+                                  {(p.userName || 'G').charAt(0).toUpperCase()}
+                                </div>
+                              ))}
+                              {participants.length > 4 && (
+                                <div className="w-6 h-6 rounded-full bg-gray-200 dark:bg-gray-700 border-2 border-white dark:border-gray-800 flex items-center justify-center text-xs font-medium">
+                                  +{participants.length - 4}
+                                </div>
+                              )}
+                            </div>
+                            <span className="text-xs text-green-600 dark:text-green-400 font-medium">
+                              {participants.length} in room
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                      {canDeleteRoom(room) && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => handleDeleteRoom(room)}
+                          data-testid={`button-delete-room-${room.id}`}
+                          className="h-8 w-8"
+                        >
+                          <Trash2 className="h-4 w-4 text-destructive" />
+                        </Button>
+                      )}
                     </div>
-                    {canDeleteRoom(room) && (
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => handleDeleteRoom(room)}
-                        data-testid={`button-delete-room-${room.id}`}
-                        className="h-8 w-8"
-                      >
-                        <Trash2 className="h-4 w-4 text-destructive" />
-                      </Button>
-                    )}
-                  </div>
-                </CardHeader>
-                <CardContent>
-                  <div className="text-sm text-muted-foreground mb-4">
-                    Created {formatDistanceToNow(new Date(room.createdAt), { addSuffix: true })}
-                  </div>
-                  <Button
-                    onClick={() => handleJoinRoom(room)}
-                    className="w-full"
+                  </CardHeader>
+                  <CardContent>
+                    <div className="text-sm text-muted-foreground mb-4">
+                      Created {formatDistanceToNow(new Date(room.createdAt), { addSuffix: true })}
+                    </div>
+                    <Button
+                      onClick={() => handleJoinRoom(room)}
+                      className="w-full"
                     data-testid={`button-join-room-${room.id}`}
                   >
                     <Video className="h-4 w-4 mr-2" />
@@ -567,7 +671,8 @@ function RoomsPageContent() {
                   </Button>
                 </CardContent>
               </Card>
-            ))}
+              );
+            })}
           </div>
         )}
 
