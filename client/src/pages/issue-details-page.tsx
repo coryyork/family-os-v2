@@ -623,7 +623,7 @@ export default function IssueDetailsPage() {
   const [editedDescription, setEditedDescription] = useState("");
   
   // IDS workflow states
-  const [idsExpanded, setIdsExpanded] = useState(true);
+  const [idsExpanded, setIdsExpanded] = useState(false);
   const [whyAnswers, setWhyAnswers] = useState<WhyAnswer[]>([]);
   const [coreIssueStatement, setCoreIssueStatement] = useState("");
   const [proposedSolution, setProposedSolution] = useState("");
