@@ -763,46 +763,48 @@ export default function IssuesPage() {
                                 </span>
                               </div>
                             )}
-                            <div className="flex flex-wrap items-center gap-2 mb-2">
-                              <h3 className="font-medium text-card-foreground">
+                            <div className="mb-2">
+                              <h3 className="font-medium text-card-foreground mb-1">
                                 {issue.title}
                               </h3>
-                              <Select 
-                                value={issue.priority || "3"} 
-                                onValueChange={(priority) => 
-                                  updateIssuePriorityMutation.mutate({ issueId: issue.id, priority })
-                                }
-                              >
-                                <SelectTrigger className="w-auto h-auto p-0 border-0 bg-transparent hover:bg-muted/50 focus:ring-0">
-                                  <Badge 
-                                    variant={getLevelBadgeVariant(issue.priority || "3")}
-                                    className="cursor-pointer hover:bg-opacity-80 transition-colors"
-                                  >
-                                    {getLevelLabel(issue.priority || "3")}
-                                  </Badge>
-                                </SelectTrigger>
-                                <SelectContent>
-                                  <SelectItem value="1">Level 1 (Lowest)</SelectItem>
-                                  <SelectItem value="2">Level 2</SelectItem>
-                                  <SelectItem value="3">Level 3</SelectItem>
-                                  <SelectItem value="4">Level 4</SelectItem>
-                                  <SelectItem value="5">Level 5 (Highest)</SelectItem>
-                                </SelectContent>
-                              </Select>
-                              {issue.createdAt && (
-                                <Badge variant="outline" className="text-xs">
-                                  Day {Math.floor((new Date().getTime() - new Date(issue.createdAt).getTime()) / (1000 * 60 * 60 * 24))}
-                                </Badge>
-                              )}
-                              {/* Delegation Status Badge */}
-                              {(issue as any).isDelegated && (issue as any).delegatedToTeamId && (
-                                <Badge variant="secondary" className="text-xs">
-                                  {(issue as any).delegatedToTeamId === selectedTeamId 
-                                    ? `From: ${teams?.find(t => t.id === (issue as any).delegatedFromTeamId)?.name || "Unknown"}`
-                                    : `To: ${teams?.find(t => t.id === (issue as any).delegatedToTeamId)?.name || "Unknown"}`
+                              <div className="flex flex-wrap items-center gap-2">
+                                <Select 
+                                  value={issue.priority || "3"} 
+                                  onValueChange={(priority) => 
+                                    updateIssuePriorityMutation.mutate({ issueId: issue.id, priority })
                                   }
-                                </Badge>
-                              )}
+                                >
+                                  <SelectTrigger className="w-auto h-auto p-0 border-0 bg-transparent hover:bg-muted/50 focus:ring-0">
+                                    <Badge 
+                                      variant={getLevelBadgeVariant(issue.priority || "3")}
+                                      className="cursor-pointer hover:bg-opacity-80 transition-colors"
+                                    >
+                                      {getLevelLabel(issue.priority || "3")}
+                                    </Badge>
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    <SelectItem value="1">Level 1 (Lowest)</SelectItem>
+                                    <SelectItem value="2">Level 2</SelectItem>
+                                    <SelectItem value="3">Level 3</SelectItem>
+                                    <SelectItem value="4">Level 4</SelectItem>
+                                    <SelectItem value="5">Level 5 (Highest)</SelectItem>
+                                  </SelectContent>
+                                </Select>
+                                {issue.createdAt && (
+                                  <Badge variant="outline" className="text-xs">
+                                    Day {Math.floor((new Date().getTime() - new Date(issue.createdAt).getTime()) / (1000 * 60 * 60 * 24))}
+                                  </Badge>
+                                )}
+                                {/* Delegation Status Badge */}
+                                {(issue as any).isDelegated && (issue as any).delegatedToTeamId && (
+                                  <Badge variant="secondary" className="text-xs">
+                                    {(issue as any).delegatedToTeamId === selectedTeamId 
+                                      ? `From: ${teams?.find(t => t.id === (issue as any).delegatedFromTeamId)?.name || "Unknown"}`
+                                      : `To: ${teams?.find(t => t.id === (issue as any).delegatedToTeamId)?.name || "Unknown"}`
+                                    }
+                                  </Badge>
+                                )}
+                              </div>
                             </div>
                             
                             {issue.description && (
