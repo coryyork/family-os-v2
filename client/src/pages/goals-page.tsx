@@ -33,7 +33,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar as CalendarComponent } from "@/components/ui/calendar";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { format } from "date-fns";
+import { format, differenceInDays } from "date-fns";
 import UniversalNewItemDialog from "@/components/forms/universal-new-item-dialog";
 import GoalsCalendarView from "@/components/goals/goals-calendar-view";
 
@@ -1872,11 +1872,12 @@ export default function GoalsPage() {
                       {/* Table Header */}
                       <div className="grid grid-cols-12 gap-2 py-2 text-xs font-medium text-muted-foreground border-b mb-1">
                         <div className="col-span-1 text-center">#</div>
-                        <div className="col-span-3">Title</div>
-                        <div className="col-span-2">Status</div>
-                        <div className="col-span-2">Milestones</div>
-                        <div className="col-span-2">Owner</div>
-                        <div className="col-span-2 text-right">Due by</div>
+                        <div className="col-span-2">Title</div>
+                        <div className="col-span-1">Status</div>
+                        <div className="col-span-1">Progress</div>
+                        <div className="col-span-1">Owner</div>
+                        <div className="col-span-5">Latest Update</div>
+                        <div className="col-span-1 text-right">Due</div>
                       </div>
                       
                       {/* Company Goals rows */}
@@ -1935,10 +1936,10 @@ export default function GoalsPage() {
                                 
                                 {/* Title */}
                                 <div 
-                                  className="col-span-3"
+                                  className="col-span-2"
                                   onClick={() => setLocation(`/goals/${goal.id}`)}
                                 >
-                                  <span className={`text-sm group-hover:text-cyan-600 transition-colors
+                                  <span className={`text-sm group-hover:text-cyan-600 transition-colors line-clamp-2
                                     ${goal.status === 'completed' ? 'line-through text-muted-foreground' : ''}`}
                                   >
                                     {goal.title}
@@ -1946,7 +1947,7 @@ export default function GoalsPage() {
                                 </div>
                                 
                                 {/* Inline Status Selector */}
-                                <div className="col-span-2" onClick={(e) => e.stopPropagation()}>
+                                <div className="col-span-1" onClick={(e) => e.stopPropagation()}>
                                   {(() => {
                                     const currentStatus = statusOptions.find(s => s.value === (goal.status || 'on_track'));
                                     return (
@@ -1955,7 +1956,7 @@ export default function GoalsPage() {
                                         onValueChange={(value) => updateGoalStatusMutation.mutate({ goalId: goal.id, status: value })}
                                       >
                                         <SelectTrigger 
-                                          className={`h-7 w-full text-xs font-medium border-0 ${
+                                          className={`h-6 w-full text-xs font-medium border-0 px-1 ${
                                             goal.status === 'completed' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400' :
                                             goal.status === 'off_track' ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400' :
                                             goal.status === 'failed' ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400' :
@@ -1966,7 +1967,6 @@ export default function GoalsPage() {
                                         >
                                           <div className="flex items-center gap-1 truncate">
                                             <div className={`w-2 h-2 rounded-full flex-shrink-0 ${currentStatus?.color || 'bg-cyan-500'}`} />
-                                            <span className="truncate">{currentStatus?.label || 'On Track'}</span>
                                           </div>
                                         </SelectTrigger>
                                         <SelectContent>
@@ -1985,16 +1985,16 @@ export default function GoalsPage() {
                                 </div>
                                 
                                 {/* Milestone Progress */}
-                                <div className="col-span-2 flex items-center gap-2">
+                                <div className="col-span-1 flex items-center gap-1">
                                   {totalMilestones > 0 ? (
                                     <>
-                                      <div className="flex-1 h-2 bg-muted rounded-full overflow-hidden max-w-16">
+                                      <div className="flex-1 h-1.5 bg-muted rounded-full overflow-hidden max-w-8">
                                         <div 
                                           className="h-full bg-orange-500 transition-all duration-300"
                                           style={{ width: `${milestoneProgress}%` }}
                                         />
                                       </div>
-                                      <span className="text-xs text-muted-foreground whitespace-nowrap">
+                                      <span className="text-[10px] text-muted-foreground whitespace-nowrap">
                                         {completedMilestones}/{totalMilestones}
                                       </span>
                                     </>
@@ -2003,20 +2003,44 @@ export default function GoalsPage() {
                                   )}
                                 </div>
                                 
-                                {/* Owner */}
-                                <div className="col-span-2 flex items-center gap-2">
-                                  <Avatar className="h-6 w-6">
+                                {/* Owner - Larger Avatar with Photo */}
+                                <div className="col-span-1 flex items-center justify-center">
+                                  <Avatar className="h-8 w-8">
                                     {getAssigneePhotoUrl(goal.assigneeId || '') && (
                                       <AvatarImage src={getAssigneePhotoUrl(goal.assigneeId || '')} alt={getAssigneeName(goal.assigneeId || '')} />
                                     )}
-                                    <AvatarFallback className="text-xs">
-                                      {goal.assigneeId ? getAssigneeName(goal.assigneeId).substring(0, 2).toUpperCase() : <UserIcon className="h-3 w-3" />}
+                                    <AvatarFallback className="text-xs font-medium">
+                                      {goal.assigneeId ? getAssigneeName(goal.assigneeId).substring(0, 2).toUpperCase() : <UserIcon className="h-4 w-4" />}
                                     </AvatarFallback>
                                   </Avatar>
                                 </div>
                                 
+                                {/* Latest Update */}
+                                <div className="col-span-5" onClick={() => setLocation(`/goals/${goal.id}`)}>
+                                  {(() => {
+                                    const latestUpdate = (goal as any).latestUpdate;
+                                    if (!latestUpdate) {
+                                      return (
+                                        <span className="text-xs text-red-600 dark:text-red-400 italic">
+                                          No updates yet
+                                        </span>
+                                      );
+                                    }
+                                    const daysSinceUpdate = differenceInDays(new Date(), new Date(latestUpdate.createdAt));
+                                    const isOverdue = daysSinceUpdate >= 7;
+                                    return (
+                                      <div className={`text-xs ${isOverdue ? 'text-red-600 dark:text-red-400' : 'text-muted-foreground'}`}>
+                                        <p className="line-clamp-2">{latestUpdate.content}</p>
+                                        <span className={`text-[10px] ${isOverdue ? 'text-red-500 font-medium' : 'opacity-70'}`}>
+                                          {isOverdue ? `⚠ ${daysSinceUpdate} days ago` : `${daysSinceUpdate}d ago`}
+                                        </span>
+                                      </div>
+                                    );
+                                  })()}
+                                </div>
+                                
                                 {/* Due date with inline calendar picker */}
-                                <div className="col-span-2 text-right" onClick={(e) => e.stopPropagation()}>
+                                <div className="col-span-1 text-right" onClick={(e) => e.stopPropagation()}>
                                   <InlineDatePicker 
                                     goalId={goal.id}
                                     dueDate={goal.dueDate}

@@ -1868,10 +1868,26 @@ export class DatabaseStorage implements IStorage {
           .innerJoin(teams, eq(goalTeams.teamId, teams.id))
           .where(eq(goalTeams.goalId, goal.id));
 
+        // Fetch the latest update for the goal
+        const [latestUpdateResult] = await db
+          .select({
+            update: goalUpdates,
+            createdBy: users
+          })
+          .from(goalUpdates)
+          .leftJoin(users, eq(goalUpdates.createdById, users.id))
+          .where(eq(goalUpdates.goalId, goal.id))
+          .orderBy(desc(goalUpdates.createdAt))
+          .limit(1);
+
         return {
           ...goal,
           milestones,
-          teams: associatedTeams.map(at => at.team)
+          teams: associatedTeams.map(at => at.team),
+          latestUpdate: latestUpdateResult ? {
+            ...latestUpdateResult.update,
+            createdBy: latestUpdateResult.createdBy
+          } : null
         };
       })
     );
