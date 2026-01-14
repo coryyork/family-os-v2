@@ -3996,7 +3996,7 @@ export function registerRoutes(app: Express): Server {
   app.post("/api/meeting-suggestions/:suggestionId/accept", requireAuth, async (req, res, next) => {
     try {
       const { suggestionId } = req.params;
-      const { assigneeId, modifiedTitle, modifiedDescription } = req.body;
+      const { assigneeId, modifiedTitle, modifiedDescription, dueDate } = req.body;
       const userId = req.user!.id;
       const userCompanyId = req.user!.companyId;
 
@@ -4151,6 +4151,7 @@ export function registerRoutes(app: Express): Server {
               assigneeId: assigneeId || null,
               status: 'not_started',
               priority,
+              dueDate: dueDate ? new Date(dueDate) : null,
             })
             .returning();
 

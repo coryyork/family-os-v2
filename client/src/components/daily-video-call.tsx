@@ -5,13 +5,23 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { Circle, Square, Bot, Loader2, Sparkles, Check, X, ChevronRight, AlertTriangle, Lightbulb, ListTodo, MessageSquare, Mic, Brain, Zap, PhoneOff, Maximize, Minimize } from "lucide-react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Calendar } from "@/components/ui/calendar";
+import { Circle, Square, Bot, Loader2, Sparkles, Check, X, ChevronRight, AlertTriangle, Lightbulb, ListTodo, MessageSquare, Mic, Brain, Zap, PhoneOff, Maximize, Minimize, User, CalendarIcon } from "lucide-react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { motion, AnimatePresence } from "framer-motion";
 import { usePresence, ZeroPresenceState } from "@/hooks/use-presence";
+import { format } from "date-fns";
+
+interface TeamMember {
+  id: string;
+  name: string;
+  email?: string;
+}
 
 type ZeroState = 'idle' | 'listening' | 'thinking' | 'suggesting';
 
@@ -191,6 +201,8 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
   const [showAIPanel, setShowAIPanel] = useState(false);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [editedTitles, setEditedTitles] = useState<Record<string, string>>({});
+  const [selectedAssignees, setSelectedAssignees] = useState<Record<string, string>>({});
+  const [selectedDueDates, setSelectedDueDates] = useState<Record<string, Date | undefined>>({});
   const [showEndMeetingDialog, setShowEndMeetingDialog] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const mainContainerRef = useRef<HTMLDivElement>(null);
@@ -216,6 +228,11 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
     refetchInterval: 5000,
   });
 
+  const { data: companyUsers = [] } = useQuery<TeamMember[]>({
+    queryKey: ['/api/companies/users'],
+    enabled: showAIPanel,
+  });
+
   const toggleAIMutation = useMutation({
     mutationFn: async (enabled: boolean) => {
       if (!sessionId) return { aiAssistantEnabled: enabled };
@@ -234,15 +251,32 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
   });
 
   const acceptSuggestionMutation = useMutation({
-    mutationFn: async ({ suggestionId, modifiedTitle }: { suggestionId: string; modifiedTitle?: string }) => {
+    mutationFn: async ({ suggestionId, modifiedTitle, assigneeId, dueDate }: { 
+      suggestionId: string; 
+      modifiedTitle?: string;
+      assigneeId?: string;
+      dueDate?: string;
+    }) => {
       return apiRequest("POST", `/api/meeting-suggestions/${suggestionId}/accept`, { 
-        modifiedTitle: modifiedTitle || undefined 
+        modifiedTitle: modifiedTitle || undefined,
+        assigneeId: assigneeId || undefined,
+        dueDate: dueDate || undefined,
       });
     },
     onSuccess: (data: any, variables) => {
       queryClient.invalidateQueries({ queryKey: ['/api/meeting-sessions', sessionId, 'suggestions'] });
-      // Clear the edited title after success
+      // Clear the edited state after success
       setEditedTitles(prev => {
+        const updated = { ...prev };
+        delete updated[variables.suggestionId];
+        return updated;
+      });
+      setSelectedAssignees(prev => {
+        const updated = { ...prev };
+        delete updated[variables.suggestionId];
+        return updated;
+      });
+      setSelectedDueDates(prev => {
         const updated = { ...prev };
         delete updated[variables.suggestionId];
         return updated;
@@ -250,7 +284,7 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
       const itemType = data?.type === 'todo' ? 'to-do' : data?.type === 'issue' ? 'issue' : 'item';
       toast({
         title: `${itemType.charAt(0).toUpperCase() + itemType.slice(1)} created`,
-        description: "Added to your personal space",
+        description: "Added to DayZero",
       });
     },
     onError: (error: Error) => {
@@ -921,83 +955,186 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
                             initial={{ opacity: 0, y: 20 }}
                             animate={{ opacity: 1, y: 0 }}
                             exit={{ opacity: 0, x: -100 }}
-                            className={`p-3 rounded-lg border ${suggestion.status === 'pending' ? 'bg-muted/50' : 'bg-green-50 dark:bg-green-950/30 border-green-200 dark:border-green-800'}`}
+                            className={`rounded-xl border-2 shadow-sm overflow-hidden transition-all ${
+                              suggestion.status === 'pending' 
+                                ? 'bg-white dark:bg-zinc-900 border-gray-200 dark:border-zinc-700 hover:border-primary/50' 
+                                : 'bg-green-50 dark:bg-green-950/30 border-green-300 dark:border-green-700'
+                            }`}
                           >
-                            <div className="flex items-start gap-2">
-                              <div className={`p-1.5 rounded ${getSuggestionColor(suggestion.type)} text-white`}>
-                                {getSuggestionIcon(suggestion.type)}
-                              </div>
-                              <div className="flex-1 min-w-0">
-                                <div className="flex items-center gap-2">
-                                  <Badge variant="outline" className="text-xs capitalize">
-                                    {suggestion.type.replace('_', ' ')}
-                                  </Badge>
-                                  {suggestion.priority && (
-                                    <Badge variant="secondary" className="text-xs">
-                                      {suggestion.priority}
-                                    </Badge>
-                                  )}
+                            {/* Header with type icon and badges */}
+                            <div className={`px-4 py-2.5 flex items-center justify-between ${getSuggestionColor(suggestion.type)}`}>
+                              <div className="flex items-center gap-2">
+                                <div className="text-white">
+                                  {getSuggestionIcon(suggestion.type)}
                                 </div>
-                                {suggestion.status === 'pending' ? (
-                                  <input
-                                    type="text"
-                                    value={editedTitles[suggestion.id] ?? suggestion.title}
-                                    onChange={(e) => setEditedTitles(prev => ({ ...prev, [suggestion.id]: e.target.value }))}
-                                    className="font-medium text-sm mt-1 w-full bg-transparent border-b border-dashed border-muted-foreground/30 focus:border-primary focus:outline-none py-0.5"
-                                    data-testid={`input-suggestion-title-${suggestion.id}`}
-                                  />
-                                ) : (
-                                  <p className="font-medium text-sm mt-1">{suggestion.title}</p>
-                                )}
-                                {suggestion.description && (
-                                  <p className="text-xs text-foreground/80 mt-1 line-clamp-2">
-                                    {suggestion.description}
-                                  </p>
-                                )}
-                                {suggestion.suggestedAssigneeName && (
-                                  <p className="text-xs text-foreground/70 mt-1">
-                                    Suggested for: {suggestion.suggestedAssigneeName}
-                                  </p>
-                                )}
+                                <span className="text-white font-medium text-sm capitalize">
+                                  {suggestion.type.replace('_', ' ')}
+                                </span>
                               </div>
+                              {suggestion.priority && (
+                                <Badge variant="secondary" className="text-xs bg-white/20 text-white border-white/30">
+                                  {suggestion.priority}
+                                </Badge>
+                              )}
                             </div>
+                            
+                            {/* Content */}
+                            <div className="p-4">
+                              {suggestion.status === 'pending' ? (
+                                <input
+                                  type="text"
+                                  value={editedTitles[suggestion.id] ?? suggestion.title}
+                                  onChange={(e) => setEditedTitles(prev => ({ ...prev, [suggestion.id]: e.target.value }))}
+                                  className="font-semibold text-base w-full bg-transparent border-b-2 border-dashed border-gray-300 dark:border-zinc-600 focus:border-primary focus:outline-none py-1 text-foreground"
+                                  data-testid={`input-suggestion-title-${suggestion.id}`}
+                                />
+                              ) : (
+                                <p className="font-semibold text-base text-foreground">{suggestion.title}</p>
+                              )}
+                              
+                              {suggestion.description && (
+                                <p className="text-sm text-muted-foreground mt-2 leading-relaxed line-clamp-2">
+                                  {suggestion.description}
+                                </p>
+                              )}
+                              
+                              {suggestion.suggestedAssigneeName && !selectedAssignees[suggestion.id] && (
+                                <p className="text-xs text-muted-foreground mt-2 flex items-center gap-1">
+                                  <User className="h-3 w-3" />
+                                  Suggested for: <span className="font-medium">{suggestion.suggestedAssigneeName}</span>
+                                </p>
+                              )}
+                              
+                              {/* Assignment and Due Date Controls for Todos */}
+                              {suggestion.status === 'pending' && suggestion.type === 'todo' && (
+                                <div className="mt-4 pt-3 border-t border-gray-100 dark:border-zinc-800">
+                                  <div className="grid grid-cols-2 gap-2">
+                                    {/* Assignee Select */}
+                                    <div>
+                                      <label className="text-xs text-muted-foreground mb-1 block">Assign to</label>
+                                      <Select
+                                        value={selectedAssignees[suggestion.id] || ""}
+                                        onValueChange={(value) => setSelectedAssignees(prev => ({ 
+                                          ...prev, 
+                                          [suggestion.id]: value === "unassigned" ? "" : value 
+                                        }))}
+                                      >
+                                        <SelectTrigger className="h-8 text-xs">
+                                          <SelectValue placeholder="Select person" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                          <SelectItem value="unassigned">Unassigned</SelectItem>
+                                          {companyUsers.map((user) => (
+                                            <SelectItem key={user.id} value={user.id}>
+                                              {user.name}
+                                            </SelectItem>
+                                          ))}
+                                        </SelectContent>
+                                      </Select>
+                                    </div>
+                                    
+                                    {/* Due Date Picker */}
+                                    <div>
+                                      <label className="text-xs text-muted-foreground mb-1 block">Due date</label>
+                                      <Popover>
+                                        <PopoverTrigger asChild>
+                                          <Button
+                                            variant="outline"
+                                            className="h-8 w-full justify-start text-xs font-normal"
+                                          >
+                                            <CalendarIcon className="mr-1.5 h-3 w-3" />
+                                            {selectedDueDates[suggestion.id] 
+                                              ? format(selectedDueDates[suggestion.id]!, 'MMM d') 
+                                              : "Set date"}
+                                          </Button>
+                                        </PopoverTrigger>
+                                        <PopoverContent className="w-auto p-0" align="start">
+                                          <Calendar
+                                            mode="single"
+                                            selected={selectedDueDates[suggestion.id]}
+                                            onSelect={(date) => setSelectedDueDates(prev => ({ 
+                                              ...prev, 
+                                              [suggestion.id]: date 
+                                            }))}
+                                            initialFocus
+                                          />
+                                        </PopoverContent>
+                                      </Popover>
+                                    </div>
+                                  </div>
+                                </div>
+                              )}
+                              
+                              {/* Assignee Select for Issues (no due date) */}
+                              {suggestion.status === 'pending' && suggestion.type === 'issue' && (
+                                <div className="mt-4 pt-3 border-t border-gray-100 dark:border-zinc-800">
+                                  <div>
+                                    <label className="text-xs text-muted-foreground mb-1 block">Assign to</label>
+                                    <Select
+                                      value={selectedAssignees[suggestion.id] || ""}
+                                      onValueChange={(value) => setSelectedAssignees(prev => ({ 
+                                        ...prev, 
+                                        [suggestion.id]: value === "unassigned" ? "" : value 
+                                      }))}
+                                    >
+                                      <SelectTrigger className="h-8 text-xs">
+                                        <SelectValue placeholder="Select person" />
+                                      </SelectTrigger>
+                                      <SelectContent>
+                                        <SelectItem value="unassigned">Unassigned</SelectItem>
+                                        {companyUsers.map((user) => (
+                                          <SelectItem key={user.id} value={user.id}>
+                                            {user.name}
+                                          </SelectItem>
+                                        ))}
+                                      </SelectContent>
+                                    </Select>
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                            
+                            {/* Action Buttons */}
                             {suggestion.status === 'pending' && (
-                              <div className="flex justify-end gap-2 mt-2">
+                              <div className="px-4 py-3 bg-gray-50 dark:bg-zinc-800/50 flex justify-between items-center border-t border-gray-100 dark:border-zinc-800">
                                 <Button
                                   variant="ghost"
                                   size="sm"
-                                  className="h-7 text-xs"
+                                  className="h-8 text-xs text-muted-foreground hover:text-destructive"
                                   onClick={() => rejectSuggestionMutation.mutate({ suggestionId: suggestion.id })}
                                   disabled={rejectSuggestionMutation.isPending || acceptSuggestionMutation.isPending}
                                   data-testid={`button-reject-suggestion-${suggestion.id}`}
                                 >
-                                  <X className="h-3 w-3 mr-1" />
+                                  <X className="h-3.5 w-3.5 mr-1" />
                                   Dismiss
                                 </Button>
                                 <Button
-                                  variant="default"
                                   size="sm"
-                                  className="h-7 text-xs"
+                                  className="h-8 text-xs bg-primary hover:bg-primary/90"
                                   onClick={() => acceptSuggestionMutation.mutate({ 
                                     suggestionId: suggestion.id,
-                                    modifiedTitle: editedTitles[suggestion.id] || undefined
+                                    modifiedTitle: editedTitles[suggestion.id] || undefined,
+                                    assigneeId: selectedAssignees[suggestion.id] || undefined,
+                                    dueDate: selectedDueDates[suggestion.id]?.toISOString() || undefined,
                                   })}
                                   disabled={acceptSuggestionMutation.isPending || rejectSuggestionMutation.isPending}
                                   data-testid={`button-accept-suggestion-${suggestion.id}`}
                                 >
                                   {acceptSuggestionMutation.isPending ? (
-                                    <Loader2 className="h-3 w-3 mr-1 animate-spin" />
+                                    <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />
                                   ) : (
-                                    <Check className="h-3 w-3 mr-1" />
+                                    <Check className="h-3.5 w-3.5 mr-1" />
                                   )}
                                   Add to DayZero
                                 </Button>
                               </div>
                             )}
+                            
                             {suggestion.status === 'accepted' && (
-                              <div className="flex justify-end mt-2">
-                                <Badge variant="default" className="text-xs bg-green-600">
-                                  Added
+                              <div className="px-4 py-3 bg-green-100 dark:bg-green-900/30 flex justify-center">
+                                <Badge className="text-xs bg-green-600 text-white">
+                                  <Check className="h-3 w-3 mr-1" />
+                                  Added to DayZero
                                 </Badge>
                               </div>
                             )}
