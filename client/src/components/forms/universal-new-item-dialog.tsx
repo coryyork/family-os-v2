@@ -793,7 +793,7 @@ const UniversalNewItemDialog = memo(({
         data-testid="dialog-universal-new-item"
       >
         <DialogHeader>
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between pr-8">
             <DialogTitle className="flex items-center gap-2">
               {getTypeIcon(itemType)}
               <span className={getTypeColor(itemType)}>
