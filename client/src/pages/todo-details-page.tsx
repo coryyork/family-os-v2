@@ -5,7 +5,26 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { ChevronDown, ChevronUp, Pencil } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
@@ -455,6 +474,14 @@ export default function TodoDetailsPage() {
   
   // Time tracking section state
   const [isTimeTrackingExpanded, setIsTimeTrackingExpanded] = useState(false);
+  
+  // Time entry editing state
+  const [editingTimeEntry, setEditingTimeEntry] = useState<any | null>(null);
+  const [editTimeEntryDialogOpen, setEditTimeEntryDialogOpen] = useState(false);
+  const [deleteTimeEntryDialogOpen, setDeleteTimeEntryDialogOpen] = useState(false);
+  const [editedStartTime, setEditedStartTime] = useState("");
+  const [editedEndTime, setEditedEndTime] = useState("");
+  const [editedTimeEntryDesc, setEditedTimeEntryDesc] = useState("");
 
   // Combobox open states
   const [goalComboboxOpen, setGoalComboboxOpen] = useState(false);
@@ -653,6 +680,99 @@ export default function TodoDetailsPage() {
       setLocation("/todos");
     },
   });
+
+  // Update time entry mutation
+  const updateTimeEntryMutation = useMutation({
+    mutationFn: async ({ id, startTime, endTime, description }: { id: string; startTime: Date; endTime?: Date; description?: string }) => {
+      const duration = endTime ? Math.floor((endTime.getTime() - startTime.getTime()) / 1000) : undefined;
+      const res = await apiRequest("PATCH", `/api/time-entries/${id}`, { 
+        startTime: startTime.toISOString(), 
+        endTime: endTime?.toISOString(),
+        duration,
+        description 
+      });
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/todos/${todoId}/time-entries`] });
+      queryClient.invalidateQueries({ queryKey: [`/api/todos/${todoId}/total-time`] });
+      setEditTimeEntryDialogOpen(false);
+      setEditingTimeEntry(null);
+      toast({
+        title: "Success",
+        description: "Time entry updated successfully",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to update time entry",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Delete time entry mutation
+  const deleteTimeEntryMutation = useMutation({
+    mutationFn: async (id: string) => {
+      await apiRequest("DELETE", `/api/time-entries/${id}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/todos/${todoId}/time-entries`] });
+      queryClient.invalidateQueries({ queryKey: [`/api/todos/${todoId}/total-time`] });
+      setDeleteTimeEntryDialogOpen(false);
+      setEditTimeEntryDialogOpen(false);
+      setEditingTimeEntry(null);
+      toast({
+        title: "Success",
+        description: "Time entry deleted successfully",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to delete time entry",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Handle opening edit time entry dialog
+  const handleEditTimeEntry = (entry: any) => {
+    setEditingTimeEntry(entry);
+    // Format times for input fields (datetime-local format: YYYY-MM-DDTHH:mm)
+    const startDate = new Date(entry.startTime);
+    const endDate = entry.endTime ? new Date(entry.endTime) : null;
+    
+    setEditedStartTime(format(startDate, "yyyy-MM-dd'T'HH:mm"));
+    setEditedEndTime(endDate ? format(endDate, "yyyy-MM-dd'T'HH:mm") : "");
+    setEditedTimeEntryDesc(entry.description || "");
+    setEditTimeEntryDialogOpen(true);
+  };
+
+  // Handle saving time entry edits
+  const handleSaveTimeEntry = () => {
+    if (!editingTimeEntry) return;
+    
+    const startTime = new Date(editedStartTime);
+    const endTime = editedEndTime ? new Date(editedEndTime) : undefined;
+    
+    if (endTime && endTime <= startTime) {
+      toast({
+        title: "Invalid time range",
+        description: "End time must be after start time",
+        variant: "destructive",
+      });
+      return;
+    }
+    
+    updateTimeEntryMutation.mutate({
+      id: editingTimeEntry.id,
+      startTime,
+      endTime,
+      description: editedTimeEntryDesc || undefined,
+    });
+  };
 
   // Update assignee mutation
   const updateAssigneeMutation = useMutation({
@@ -1646,7 +1766,7 @@ export default function TodoDetailsPage() {
                       <div className="space-y-2">
                         {timeEntriesData && timeEntriesData.length > 0 ? (
                           (isTimeTrackingExpanded ? timeEntriesData : timeEntriesData.slice(0, 1)).map((entry: any) => (
-                            <div key={entry.id} className="flex items-center justify-between p-3 bg-muted/30 rounded-md">
+                            <div key={entry.id} className="flex items-center justify-between p-3 bg-muted/30 rounded-md group">
                               <div className="flex-1">
                                 <div className="flex items-center gap-2">
                                   <span className="font-medium">{allUsers.find(u => u.id === entry.userId)?.name || "Unknown"}</span>
@@ -1661,7 +1781,7 @@ export default function TodoDetailsPage() {
                                   )}
                                 </div>
                               </div>
-                              <div className="text-right">
+                              <div className="flex items-center gap-2">
                                 <div className="font-medium">
                                   {entry.isRunning ? (
                                     <Badge variant="secondary" className="animate-pulse">Running</Badge>
@@ -1669,6 +1789,18 @@ export default function TodoDetailsPage() {
                                     <span>{Math.floor((entry.duration || 0) / 3600)}h {Math.floor(((entry.duration || 0) % 3600) / 60)}m</span>
                                   )}
                                 </div>
+                                {/* Edit button - only show for user's own entries and non-running entries */}
+                                {entry.userId === user?.id && !entry.isRunning && (
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    className="h-8 w-8 opacity-0 group-hover:opacity-100 transition-opacity"
+                                    onClick={() => handleEditTimeEntry(entry)}
+                                    data-testid={`button-edit-time-entry-${entry.id}`}
+                                  >
+                                    <Pencil className="h-4 w-4" />
+                                  </Button>
+                                )}
                               </div>
                             </div>
                           ))
@@ -1802,6 +1934,99 @@ export default function TodoDetailsPage() {
         onClose={() => setShowTemplateLibrary(false)}
         appliedTemplates={appliedTemplates}
       />
+
+      {/* Edit Time Entry Dialog */}
+      <Dialog open={editTimeEntryDialogOpen} onOpenChange={setEditTimeEntryDialogOpen}>
+        <DialogContent className="sm:max-w-[425px]">
+          <DialogHeader>
+            <DialogTitle>Edit Time Entry</DialogTitle>
+            <DialogDescription>
+              Adjust the start and end times for this time entry.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4 py-4">
+            <div className="grid gap-2">
+              <Label htmlFor="start-time">Start Time</Label>
+              <Input
+                id="start-time"
+                type="datetime-local"
+                value={editedStartTime}
+                onChange={(e) => setEditedStartTime(e.target.value)}
+              />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="end-time">End Time</Label>
+              <Input
+                id="end-time"
+                type="datetime-local"
+                value={editedEndTime}
+                onChange={(e) => setEditedEndTime(e.target.value)}
+              />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="description">Description (optional)</Label>
+              <Input
+                id="description"
+                value={editedTimeEntryDesc}
+                onChange={(e) => setEditedTimeEntryDesc(e.target.value)}
+                placeholder="What were you working on?"
+              />
+            </div>
+          </div>
+          <DialogFooter className="flex justify-between sm:justify-between">
+            <Button
+              variant="destructive"
+              onClick={() => setDeleteTimeEntryDialogOpen(true)}
+              disabled={deleteTimeEntryMutation.isPending}
+            >
+              <Trash2 className="h-4 w-4 mr-2" />
+              Delete
+            </Button>
+            <div className="flex gap-2">
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setEditTimeEntryDialogOpen(false);
+                  setEditingTimeEntry(null);
+                }}
+              >
+                Cancel
+              </Button>
+              <Button
+                onClick={handleSaveTimeEntry}
+                disabled={updateTimeEntryMutation.isPending}
+              >
+                {updateTimeEntryMutation.isPending ? "Saving..." : "Save Changes"}
+              </Button>
+            </div>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Time Entry Confirmation Dialog */}
+      <AlertDialog open={deleteTimeEntryDialogOpen} onOpenChange={setDeleteTimeEntryDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete Time Entry?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will permanently delete this time entry. This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (editingTimeEntry) {
+                  deleteTimeEntryMutation.mutate(editingTimeEntry.id);
+                }
+              }}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {deleteTimeEntryMutation.isPending ? "Deleting..." : "Delete"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
