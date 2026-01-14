@@ -9,7 +9,7 @@ import { storage } from "./storage";
 import { db } from "./db";
 import { eq, and, inArray, ne, desc, sql, or, isNull } from "drizzle-orm";
 import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, delegateIssueSchema, sendBackIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema, updateOrgChartSeatSchema, updateOrgChartRoleSchema, insertAIKnowledgeItemSchema, insertAIKnowledgeFileSchema, insertAISettingsSchema, insertAIConversationSchema, insertMeetingTypeSchema, insertMeetingSchema, insertMeetingSessionSchema, insertMeetingAttendeeSchema, insertVisionMapSchema, visionMaps, visionAnnuals, visionQuarterlies, visionAnnualGoalSlots, visionQuarterlyGoalSlots, insertProcessMapSchema, insertProcessStageSchema, insertRoomSchema, insertRecordingSchema, User, issues, teams, meetings, meetingAttendees, meetingSessions, todos, todoComments, todoActivities, goals, goalTeams, goalMilestones, dailyPulseReports, scorecardEntries, scorecardLineItems, timeEntries, processMaps, processStages, teamMembers, aiKnowledgeItems, dashboardPreferences, aiSettings, users, companies, rooms, recordings, todoIceIdeas, peopleAnalyzerEntries, peopleAnalyzerRatings, userCompanies, quizQuestions, peopleAnalyzerReports, quarterlyDiscussions, quarterlyDiscussionFeedback, warGamePlayerCountries, warGameOrders, warGameResourceAwards, warGameTerritoryOwnership, insertTeamTalkCommentSchema, accounts, accountAssignments, accountNotes } from "@shared/schema";
-import { createDailyRoom, deleteDailyRoom, getDailyRoom, testDailyApiKey, DailyAPIError, startRecording, stopRecording, getRecording, getRecordingAccessLink, updateDailyRoom, getTranscriptsForRoom, getTranscriptAccessLink, getBatchProcessorAccessLink, listRecordingsForRoom, createMeetingToken } from "./daily";
+import { createDailyRoom, deleteDailyRoom, getDailyRoom, testDailyApiKey, DailyAPIError, startRecording, stopRecording, getRecording, getRecordingAccessLink, updateDailyRoom, getTranscriptsForRoom, getTranscriptAccessLink, getBatchProcessorAccessLink, listRecordingsForRoom, createMeetingToken, getRoomPresence } from "./daily";
 import { z } from "zod";
 import { scrypt, randomBytes, timingSafeEqual, createHmac } from "crypto";
 import { promisify } from "util";
@@ -3819,6 +3819,86 @@ export function registerRoutes(app: Express): Server {
       console.log(`🔚 Ended meeting session for room ${room.dailyRoomName} by user ${userId}`);
       
       res.json({ success: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Get live presence for all rooms the user has access to
+  app.get("/api/rooms/presence", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const companyId = req.user!.companyId;
+      
+      // Get all rooms user has access to (personal + team rooms)
+      const userTeams = await storage.getUserTeams(userId, companyId);
+      const teamIds = userTeams.map(team => team.id);
+      
+      // Get personal room
+      const [personalRoom] = await db
+        .select()
+        .from(rooms)
+        .where(
+          and(
+            eq(rooms.createdBy, userId),
+            eq(rooms.isPersonal, true),
+            eq(rooms.isActive, true)
+          )
+        )
+        .limit(1);
+      
+      // Get team rooms
+      let teamRooms: { id: string; dailyRoomName: string }[] = [];
+      if (teamIds.length > 0) {
+        teamRooms = await db
+          .select({ id: rooms.id, dailyRoomName: rooms.dailyRoomName })
+          .from(rooms)
+          .where(
+            and(
+              inArray(rooms.teamId, teamIds),
+              eq(rooms.isActive, true),
+              eq(rooms.isPersonal, false)
+            )
+          );
+      }
+      
+      // Combine all rooms
+      const allRooms = [
+        ...(personalRoom ? [{ id: personalRoom.id, dailyRoomName: personalRoom.dailyRoomName }] : []),
+        ...teamRooms
+      ];
+      
+      // Fetch presence for each room in parallel
+      const presenceResults: { 
+        roomId: string; 
+        isActive: boolean; 
+        participants: { id: string; userName: string | null; userId: string | null }[] 
+      }[] = [];
+      
+      await Promise.all(
+        allRooms.map(async (room) => {
+          const presence = await getRoomPresence(room.dailyRoomName);
+          if (presence) {
+            presenceResults.push({
+              roomId: room.id,
+              isActive: presence.isActive,
+              participants: presence.participants.map(p => ({
+                id: p.id,
+                userName: p.user_name || null,
+                userId: p.user_id || null
+              }))
+            });
+          } else {
+            presenceResults.push({
+              roomId: room.id,
+              isActive: false,
+              participants: []
+            });
+          }
+        })
+      );
+      
+      res.json(presenceResults);
     } catch (error) {
       next(error);
     }
