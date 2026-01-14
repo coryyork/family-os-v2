@@ -311,6 +311,9 @@ export default function ScorecardsPage() {
   const [aiSummary, setAiSummary] = useState<string>("");
   const [showAiSummary, setShowAiSummary] = useState(true);
   
+  // Metric definition view state
+  const [selectedMetricForDefinition, setSelectedMetricForDefinition] = useState<any>(null);
+  
   // Drag and drop sensors for line items
   const lineItemSensors = useSensors(
     useSensor(PointerSensor),
@@ -1824,9 +1827,14 @@ export default function ScorecardsPage() {
                                       <div className="flex items-center gap-2 flex-1 min-w-0">
                                         {getUnitIcon(assignment.lineItem.unitType || 'number')}
                                         <div className="flex-1 min-w-0">
-                                          <div className="font-medium text-sm truncate">
+                                          <button
+                                            onClick={() => setSelectedMetricForDefinition(assignment.lineItem)}
+                                            className="font-medium text-sm truncate text-left hover:text-primary hover:underline underline-offset-2 transition-colors cursor-pointer block w-full"
+                                            title="Click to view metric definition"
+                                            data-testid={`metric-title-mobile-${assignment.lineItem.id}`}
+                                          >
                                             {assignment.lineItem.title}
-                                          </div>
+                                          </button>
                                           {/* Owner Badge */}
                                           {(() => {
                                             const ownerInfo = getOwnerInfo(assignment.lineItem.ownerId);
@@ -2087,9 +2095,14 @@ export default function ScorecardsPage() {
                                           }
                                         })()}
                                         <div className="flex-1 min-w-0">
-                                          <div className="font-medium text-sm leading-snug">
+                                          <button
+                                            onClick={() => setSelectedMetricForDefinition(assignment.lineItem)}
+                                            className="font-medium text-sm leading-snug text-left hover:text-primary hover:underline underline-offset-2 transition-colors cursor-pointer"
+                                            title="Click to view metric definition"
+                                            data-testid={`metric-title-${assignment.lineItem.id}`}
+                                          >
                                             {assignment.lineItem.title}
-                                          </div>
+                                          </button>
                                           <div className="flex items-center gap-2 mt-0.5 flex-wrap">
                                             {/* Owner name badge */}
                                             {(() => {
@@ -2959,6 +2972,109 @@ export default function ScorecardsPage() {
                   {copyMetricMutation.isPending ? "Copying..." : `Copy to ${copyTargetScorecards.length} Scorecard${copyTargetScorecards.length !== 1 ? 's' : ''}`}
                 </Button>
               </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Metric Definition Dialog */}
+      <Dialog open={!!selectedMetricForDefinition} onOpenChange={(open) => !open && setSelectedMetricForDefinition(null)}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              {selectedMetricForDefinition && getUnitIcon(selectedMetricForDefinition.unitType || 'number')}
+              {selectedMetricForDefinition?.title}
+            </DialogTitle>
+            <DialogDescription>
+              Metric definition and details
+            </DialogDescription>
+          </DialogHeader>
+          {selectedMetricForDefinition && (
+            <div className="space-y-4 pt-2">
+              {/* Description */}
+              <div>
+                <Label className="text-xs text-muted-foreground uppercase tracking-wide">Description</Label>
+                <p className="mt-1 text-sm">
+                  {selectedMetricForDefinition.description || <span className="text-muted-foreground italic">No description provided</span>}
+                </p>
+              </div>
+
+              {/* Goal Value */}
+              {selectedMetricForDefinition.goalValue && (
+                <div>
+                  <Label className="text-xs text-muted-foreground uppercase tracking-wide">Goal / Target</Label>
+                  <p className="mt-1 text-sm font-medium">
+                    {selectedMetricForDefinition.goalValue}
+                  </p>
+                </div>
+              )}
+
+              {/* Source */}
+              <div>
+                <Label className="text-xs text-muted-foreground uppercase tracking-wide">Data Source</Label>
+                <p className="mt-1 text-sm">
+                  {selectedMetricForDefinition.source || <span className="text-muted-foreground italic">No source specified</span>}
+                </p>
+              </div>
+
+              {/* Calculation Methodology */}
+              <div>
+                <Label className="text-xs text-muted-foreground uppercase tracking-wide">Calculation Methodology</Label>
+                <p className="mt-1 text-sm whitespace-pre-wrap">
+                  {selectedMetricForDefinition.calculationMethodology || <span className="text-muted-foreground italic">No methodology specified</span>}
+                </p>
+              </div>
+
+              {/* Period & Unit Type */}
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label className="text-xs text-muted-foreground uppercase tracking-wide">Period</Label>
+                  <Badge variant="secondary" className="mt-1 capitalize">
+                    {selectedMetricForDefinition.periodInterval}
+                  </Badge>
+                </div>
+                <div>
+                  <Label className="text-xs text-muted-foreground uppercase tracking-wide">Unit Type</Label>
+                  <Badge variant="outline" className="mt-1 capitalize">
+                    {selectedMetricForDefinition.unitType || 'number'}
+                  </Badge>
+                </div>
+              </div>
+
+              {/* Orientation Rule */}
+              <div>
+                <Label className="text-xs text-muted-foreground uppercase tracking-wide">Success Criteria</Label>
+                <p className="mt-1 text-sm">
+                  {selectedMetricForDefinition.orientationRule === 'greater_than_or_equal' && 'Higher values are better (≥ goal)'}
+                  {selectedMetricForDefinition.orientationRule === 'less_than_or_equal' && 'Lower values are better (≤ goal)'}
+                  {selectedMetricForDefinition.orientationRule === 'equal_to' && 'Value should equal the goal (= goal)'}
+                  {!selectedMetricForDefinition.orientationRule && 'Higher values are better (≥ goal)'}
+                </p>
+              </div>
+
+              {/* Owner */}
+              {selectedMetricForDefinition.ownerId && (
+                <div>
+                  <Label className="text-xs text-muted-foreground uppercase tracking-wide">Owner</Label>
+                  <div className="mt-1 flex items-center gap-2">
+                    <Avatar className="h-6 w-6">
+                      <AvatarImage src={`/api/avatar/${selectedMetricForDefinition.ownerId}`} />
+                      <AvatarFallback className="text-xs">
+                        {(() => {
+                          const owner = getOwnerInfo(selectedMetricForDefinition.ownerId);
+                          return getUserInitials(owner?.name || 'Unknown');
+                        })()}
+                      </AvatarFallback>
+                    </Avatar>
+                    <span className="text-sm">
+                      {(() => {
+                        const owner = getOwnerInfo(selectedMetricForDefinition.ownerId);
+                        return owner?.name || 'Unknown';
+                      })()}
+                    </span>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </DialogContent>
