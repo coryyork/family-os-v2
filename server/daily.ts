@@ -818,6 +818,55 @@ export async function createMeetingToken(params: MeetingTokenParams): Promise<st
 }
 
 /**
+ * Participant presence information from Daily.co
+ */
+export interface RoomParticipant {
+  id: string;
+  user_id?: string;
+  user_name?: string;
+  join_time: number;
+}
+
+/**
+ * Get live presence for a Daily.co room (who is currently in the room)
+ */
+export async function getRoomPresence(roomName: string): Promise<{ participants: RoomParticipant[]; isActive: boolean } | null> {
+  const apiKey = getDailyApiKey();
+  if (!apiKey) {
+    return null;
+  }
+
+  try {
+    const response = await fetch(`${DAILY_API_BASE_URL}/rooms/${roomName}/presence`, {
+      method: 'GET',
+      headers: {
+        'Authorization': `Bearer ${apiKey}`,
+      },
+    });
+
+    if (!response.ok) {
+      if (response.status === 404) {
+        return { participants: [], isActive: false };
+      }
+      const errorData = await response.json().catch(() => ({}));
+      console.error(`❌ Failed to get presence for room ${roomName}:`, errorData);
+      return null;
+    }
+
+    const data = await response.json();
+    const participants: RoomParticipant[] = data.data || [];
+    
+    return {
+      participants,
+      isActive: participants.length > 0
+    };
+  } catch (error) {
+    console.error(`❌ Error getting presence for room ${roomName}:`, error);
+    return null;
+  }
+}
+
+/**
  * Get access link for a transcript
  */
 export async function getTranscriptAccessLink(transcriptId: string): Promise<string | null> {
