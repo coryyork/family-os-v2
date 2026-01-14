@@ -1226,6 +1226,7 @@ export default function ScorecardsPage() {
     }
     
     const allMetrics: any[] = [];
+    let metricsWithValues = 0;
     
     sortedScorecard.forEach((scorecard) => {
       const scorecardAssignments = assignments[scorecard.id] || [];
@@ -1240,18 +1241,29 @@ export default function ScorecardsPage() {
         let currentValue: number | null = null;
         let previousValue: number | null = null;
         
-        for (let i = 0; i < Math.min(2, periods.length); i++) {
+        // Look through more periods to find actual data (not just the first 2)
+        for (let i = 0; i < Math.min(periodCount, periods.length); i++) {
           const period = periods[i];
           const existingEntry = entries.find((e: any) => 
             e.lineItemId === lineItem.id && 
             e.periodStart.slice(0, 10) === period.dateKey
           );
-          const value = parseFloat(existingEntry?.value || dailyData[`${lineItem.id}-${period.dateKey}`] || '');
+          const rawValue = existingEntry?.value || dailyData[`${lineItem.id}-${period.dateKey}`];
+          const value = parseFloat(rawValue || '');
           
           if (!isNaN(value)) {
-            if (i === 0) currentValue = value;
-            else previousValue = value;
+            if (currentValue === null) {
+              currentValue = value;
+            } else if (previousValue === null) {
+              previousValue = value;
+              break; // We have both values, stop looking
+            }
           }
+        }
+        
+        // Track if this metric has actual data
+        if (currentValue !== null) {
+          metricsWithValues++;
         }
         
         // Calculate trend
@@ -1271,6 +1283,15 @@ export default function ScorecardsPage() {
     });
     
     if (allMetrics.length > 0) {
+      // If no metrics have actual values, show a more helpful message
+      if (metricsWithValues === 0) {
+        toast({
+          title: "No values entered",
+          description: `Found ${allMetrics.length} metric(s), but none have values entered yet. Add some data to your metrics first.`,
+          variant: "destructive",
+        });
+        return;
+      }
       aiSummaryMutation.mutate(allMetrics);
     } else {
       toast({
