@@ -5607,10 +5607,11 @@ export function registerRoutes(app: Express): Server {
     try {
       const { userId } = req.params;
       const currentUserId = req.user!.id;
+      const companyId = req.user!.activeCompanyId || undefined;
       
       // Allow users to see their own todos
       if (userId === currentUserId) {
-        const todos = await storage.getUserTodos(userId);
+        const todos = await storage.getUserTodos(userId, companyId);
         return res.json(todos);
       }
       
@@ -5631,7 +5632,7 @@ export function registerRoutes(app: Express): Server {
         return res.status(403).json({ error: "Access denied - users must share at least one team" });
       }
       
-      const todos = await storage.getUserTodos(userId);
+      const todos = await storage.getUserTodos(userId, companyId);
       res.json(todos);
     } catch (error) {
       next(error);
