@@ -129,40 +129,42 @@ export function CombineIssuesDialog({
         </DialogHeader>
 
         {step === "select" ? (
-          <ScrollArea className="flex-1 max-h-[400px] pr-4">
-            <div className="space-y-2">
-              {availableIssues.length === 0 ? (
-                <div className="text-center py-8 text-muted-foreground">
-                  No other issues available to merge with.
-                </div>
-              ) : (
-                availableIssues.map((issue) => (
-                  <Card 
-                    key={issue.id} 
-                    className="cursor-pointer hover:bg-accent transition-colors"
-                    onClick={() => handleSelectTarget(issue.id)}
-                    data-testid={`combine-target-issue-${issue.id}`}
-                  >
-                    <CardContent className="p-4">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex-1 min-w-0">
-                          <h4 className="font-medium text-sm truncate">{issue.title}</h4>
-                          {issue.description && (
-                            <p className="text-xs text-muted-foreground line-clamp-2 mt-1">
-                              {issue.description}
-                            </p>
-                          )}
+          <div className="flex-1 min-h-0 overflow-hidden">
+            <ScrollArea className="h-[50vh] max-h-[400px]">
+              <div className="space-y-2 pr-4">
+                {availableIssues.length === 0 ? (
+                  <div className="text-center py-8 text-muted-foreground">
+                    No other issues available to merge with.
+                  </div>
+                ) : (
+                  availableIssues.map((issue) => (
+                    <Card 
+                      key={issue.id} 
+                      className="cursor-pointer hover:bg-accent transition-colors"
+                      onClick={() => handleSelectTarget(issue.id)}
+                      data-testid={`combine-target-issue-${issue.id}`}
+                    >
+                      <CardContent className="p-4">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex-1 min-w-0">
+                            <h4 className="font-medium text-sm truncate">{issue.title}</h4>
+                            {issue.description && (
+                              <p className="text-xs text-muted-foreground line-clamp-2 mt-1">
+                                {issue.description}
+                              </p>
+                            )}
+                          </div>
+                          <Badge className={`text-xs shrink-0 ${getPriorityColor(issue.priority || "3")}`}>
+                            {getPriorityLabel(issue.priority || "3")}
+                          </Badge>
                         </div>
-                        <Badge className={`text-xs shrink-0 ${getPriorityColor(issue.priority || "3")}`}>
-                          {getPriorityLabel(issue.priority || "3")}
-                        </Badge>
-                      </div>
-                    </CardContent>
-                  </Card>
-                ))
-              )}
-            </div>
-          </ScrollArea>
+                      </CardContent>
+                    </Card>
+                  ))
+                )}
+              </div>
+            </ScrollArea>
+          </div>
         ) : (
           <div className="space-y-4">
             <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg p-4">
