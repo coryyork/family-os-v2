@@ -58,6 +58,10 @@ function getActivityIcon(action: string) {
       return Clock;
     case 'created_headline':
       return Calendar;
+    case 'commented_goal':
+    case 'commented_todo':
+    case 'commented_issue':
+      return MessageCircle;
     default:
       return Activity;
   }
@@ -107,6 +111,12 @@ function getActivityMessage(activity: ActivityWithUser): string {
       return `logged in`;
     case 'created_headline':
       return `shared headline "${entityTitle}"`;
+    case 'commented_goal':
+      return `commented on goal "${entityTitle}"${details ? `: "${details}"` : ''}`;
+    case 'commented_todo':
+      return `commented on todo "${entityTitle}"${details ? `: "${details}"` : ''}`;
+    case 'commented_issue':
+      return `commented on issue "${entityTitle}"${details ? `: "${details}"` : ''}`;
     default:
       return `performed ${action.replace('_', ' ')}`;
   }
@@ -140,6 +150,10 @@ function getActivityColor(action: string): string {
       return 'text-purple-600';
     case 'created_headline':
       return 'text-indigo-600';
+    case 'commented_goal':
+    case 'commented_todo':
+    case 'commented_issue':
+      return 'text-cyan-600';
     default:
       return 'text-gray-600';
   }

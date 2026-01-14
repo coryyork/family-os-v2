@@ -7041,6 +7041,23 @@ export function registerRoutes(app: Express): Server {
         console.error('Failed to notify goal followers about comment:', notifyError);
       }
       
+      // Create team activity for the My Day Zero feed
+      try {
+        for (const team of goalTeams) {
+          await storage.createTeamActivity({
+            teamId: team.id,
+            userId: req.user!.id,
+            action: 'commented_goal',
+            entityType: 'goal',
+            entityId: goalId,
+            entityTitle: goalWithDetails.title,
+            details: content.substring(0, 150) + (content.length > 150 ? '...' : ''),
+          });
+        }
+      } catch (activityError) {
+        console.error('Failed to create goal comment activity:', activityError);
+      }
+      
       res.status(201).json(comment);
     } catch (error) {
       next(error);
@@ -8255,6 +8272,19 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
             details: content.substring(0, 100) + (content.length > 100 ? '...' : ''),
             excludeUserIds: [...allMentionedUserIds, todo.assigneeId].filter(Boolean) as string[],
           });
+          
+          // Create team activity for the My Day Zero feed
+          if (todo.teamId) {
+            await storage.createTeamActivity({
+              teamId: todo.teamId,
+              userId: req.user!.id,
+              action: 'commented_todo',
+              entityType: 'todo',
+              entityId: todoId,
+              entityTitle: todo.title,
+              details: content.substring(0, 150) + (content.length > 150 ? '...' : ''),
+            });
+          }
         }
       } catch (notifyError) {
         console.error('Failed to notify followers about comment:', notifyError);
@@ -9726,6 +9756,19 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
             details: content.substring(0, 100) + (content.length > 100 ? '...' : ''),
             excludeUserIds: [...allMentionedUserIds, issue.assigneeId, issue.reporterId].filter(Boolean) as string[],
           });
+          
+          // Create team activity for the My Day Zero feed
+          if (issue.teamId) {
+            await storage.createTeamActivity({
+              teamId: issue.teamId,
+              userId: req.user!.id,
+              action: 'commented_issue',
+              entityType: 'issue',
+              entityId: issueId,
+              entityTitle: issue.title,
+              details: content.substring(0, 150) + (content.length > 150 ? '...' : ''),
+            });
+          }
         }
       } catch (notifyError) {
         console.error('Failed to notify issue followers about comment:', notifyError);
