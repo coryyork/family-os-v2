@@ -15,7 +15,7 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { motion, AnimatePresence } from "framer-motion";
 import { usePresence, ZeroPresenceState } from "@/hooks/use-presence";
-import { format } from "date-fns";
+import { format, addDays, addWeeks } from "date-fns";
 
 interface TeamMember {
   id: string;
@@ -171,6 +171,7 @@ interface MeetingSession {
   dailyRoomName: string;
   isActive: boolean;
   aiAssistantEnabled: boolean;
+  roomTeamId?: string | null;
 }
 
 interface AISuggestion {
@@ -228,10 +229,27 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
     refetchInterval: 5000,
   });
 
-  const { data: companyUsers = [] } = useQuery<TeamMember[]>({
-    queryKey: ['/api/companies/users'],
-    enabled: showAIPanel,
+  // Fetch team members for the room's team (when available)
+  // roomTeamId === null means personal room, roomTeamId === undefined means still loading
+  const hasRoomTeamId = session?.roomTeamId !== undefined && session?.roomTeamId !== null;
+  const isPersonalRoom = session?.roomTeamId === null;
+  
+  const { data: teamMembers = [], isLoading: teamMembersLoading } = useQuery<TeamMember[]>({
+    queryKey: ['/api/teams', session?.roomTeamId, 'members'],
+    enabled: showAIPanel && hasRoomTeamId,
   });
+
+  // Fetch company users only for personal rooms (roomTeamId explicitly null)
+  const { data: companyUsers = [], isLoading: companyUsersLoading } = useQuery<TeamMember[]>({
+    queryKey: ['/api/companies/users'],
+    enabled: showAIPanel && isPersonalRoom,
+  });
+
+  // Determine available assignees based on room type
+  // If roomTeamId is undefined (not yet loaded), treat as loading
+  const availableAssignees = hasRoomTeamId ? teamMembers : (isPersonalRoom ? companyUsers : []);
+  const isAssigneesLoading = !session || session.roomTeamId === undefined || 
+    (hasRoomTeamId ? teamMembersLoading : companyUsersLoading);
 
   const toggleAIMutation = useMutation({
     mutationFn: async (enabled: boolean) => {
@@ -1018,22 +1036,27 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
                                           ...prev, 
                                           [suggestion.id]: value === "unassigned" ? "" : value 
                                         }))}
+                                        disabled={isAssigneesLoading}
                                       >
                                         <SelectTrigger className="h-8 text-xs">
-                                          <SelectValue placeholder="Select person" />
+                                          {isAssigneesLoading ? (
+                                            <span className="text-muted-foreground">Loading...</span>
+                                          ) : (
+                                            <SelectValue placeholder="Select person" />
+                                          )}
                                         </SelectTrigger>
                                         <SelectContent>
                                           <SelectItem value="unassigned">Unassigned</SelectItem>
-                                          {companyUsers.map((user) => (
-                                            <SelectItem key={user.id} value={user.id}>
-                                              {user.name}
+                                          {availableAssignees.map((member) => (
+                                            <SelectItem key={member.id} value={member.id}>
+                                              {member.name}
                                             </SelectItem>
                                           ))}
                                         </SelectContent>
                                       </Select>
                                     </div>
                                     
-                                    {/* Due Date Picker */}
+                                    {/* Due Date Picker with Quick Options */}
                                     <div>
                                       <label className="text-xs text-muted-foreground mb-1 block">Due date</label>
                                       <Popover>
@@ -1049,6 +1072,41 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
                                           </Button>
                                         </PopoverTrigger>
                                         <PopoverContent className="w-auto p-0" align="start">
+                                          <div className="p-2 border-b space-y-1">
+                                            <Button
+                                              variant="ghost"
+                                              size="sm"
+                                              className="w-full justify-start text-xs h-7"
+                                              onClick={() => setSelectedDueDates(prev => ({ 
+                                                ...prev, 
+                                                [suggestion.id]: new Date() 
+                                              }))}
+                                            >
+                                              Today
+                                            </Button>
+                                            <Button
+                                              variant="ghost"
+                                              size="sm"
+                                              className="w-full justify-start text-xs h-7"
+                                              onClick={() => setSelectedDueDates(prev => ({ 
+                                                ...prev, 
+                                                [suggestion.id]: addDays(new Date(), 1) 
+                                              }))}
+                                            >
+                                              Tomorrow
+                                            </Button>
+                                            <Button
+                                              variant="ghost"
+                                              size="sm"
+                                              className="w-full justify-start text-xs h-7"
+                                              onClick={() => setSelectedDueDates(prev => ({ 
+                                                ...prev, 
+                                                [suggestion.id]: addWeeks(new Date(), 1) 
+                                              }))}
+                                            >
+                                              Next week
+                                            </Button>
+                                          </div>
                                           <Calendar
                                             mode="single"
                                             selected={selectedDueDates[suggestion.id]}
@@ -1076,15 +1134,20 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
                                         ...prev, 
                                         [suggestion.id]: value === "unassigned" ? "" : value 
                                       }))}
+                                      disabled={isAssigneesLoading}
                                     >
                                       <SelectTrigger className="h-8 text-xs">
-                                        <SelectValue placeholder="Select person" />
+                                        {isAssigneesLoading ? (
+                                          <span className="text-muted-foreground">Loading...</span>
+                                        ) : (
+                                          <SelectValue placeholder="Select person" />
+                                        )}
                                       </SelectTrigger>
                                       <SelectContent>
                                         <SelectItem value="unassigned">Unassigned</SelectItem>
-                                        {companyUsers.map((user) => (
-                                          <SelectItem key={user.id} value={user.id}>
-                                            {user.name}
+                                        {availableAssignees.map((member) => (
+                                          <SelectItem key={member.id} value={member.id}>
+                                            {member.name}
                                           </SelectItem>
                                         ))}
                                       </SelectContent>

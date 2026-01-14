@@ -3720,7 +3720,11 @@ export function registerRoutes(app: Express): Server {
         return res.status(404).json({ message: "No active meeting session" });
       }
       
-      res.json(session);
+      // Include room's teamId in the response for team member filtering
+      res.json({
+        ...session,
+        roomTeamId: room.teamId,
+      });
     } catch (error) {
       next(error);
     }
