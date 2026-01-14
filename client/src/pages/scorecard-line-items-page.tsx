@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
-import { Settings, Plus, Edit, Trash2, ArrowLeft, Target, AlertTriangle, User, Calendar, X, Delete } from "lucide-react";
+import { Settings, Plus, Edit, Trash2, ArrowLeft, Target, AlertTriangle, User, Calendar, X, Delete, Search } from "lucide-react";
 import { FollowButton } from "@/components/follow-button";
 import { useAuth } from "@/hooks/use-auth";
 import { useTeam } from "@/contexts/team-context";
@@ -103,13 +103,16 @@ export default function ScorecardLineItemsPage() {
   // Filter by period interval
   const [filterByPeriod, setFilterByPeriod] = useState<string>("all");
   
+  // Search filter
+  const [searchQuery, setSearchQuery] = useState<string>("");
+  
   // Fetch line items - admins see ALL company line items (no filtering), regular users see only their own
   const { data: lineItems = [], isLoading } = useQuery<Array<ScorecardLineItem & { owner?: { id: string; name: string; email: string } }>>({
     queryKey: isAdmin ? ['/api/company/all-scorecard-line-items'] : [`/api/users/${user?.id}/scorecard-line-items`],
     enabled: !!user?.id,
   });
   
-  // Filter line items by selected user and period
+  // Filter line items by selected user, period, and search query
   const filteredLineItems = lineItems.filter(item => {
     // Filter by user (admins only)
     if (isAdmin && filterByUserId !== "all" && item.ownerId !== filterByUserId) {
@@ -118,6 +121,15 @@ export default function ScorecardLineItemsPage() {
     // Filter by period interval
     if (filterByPeriod !== "all" && item.periodInterval !== filterByPeriod) {
       return false;
+    }
+    // Filter by search query (title or description)
+    if (searchQuery.trim()) {
+      const query = searchQuery.toLowerCase();
+      const matchesTitle = item.title?.toLowerCase().includes(query);
+      const matchesDescription = item.description?.toLowerCase().includes(query);
+      if (!matchesTitle && !matchesDescription) {
+        return false;
+      }
     }
     return true;
   });
@@ -557,6 +569,18 @@ export default function ScorecardLineItemsPage() {
                 </div>
               </div>
               <div className="flex gap-2 items-center">
+                {/* Search input */}
+                <div className="relative">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                  <Input
+                    placeholder="Search metrics..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="w-[200px] pl-9"
+                    data-testid="input-search-metrics"
+                  />
+                </div>
+                
                 {/* Period filter */}
                 <Select value={filterByPeriod} onValueChange={setFilterByPeriod}>
                   <SelectTrigger className="w-[140px]" data-testid="select-filter-by-period">
