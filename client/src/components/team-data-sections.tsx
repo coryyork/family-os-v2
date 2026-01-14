@@ -33,7 +33,9 @@ import {
   MoreHorizontal,
   Eye,
   Trash2,
-  Archive
+  Archive,
+  Building2,
+  Filter
 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -119,7 +121,7 @@ export function TeamDataSections({ meeting, section }: TeamDataSectionsProps) {
     case "todos":
       return <TodosSection todos={teamData.todos} stats={teamData.stats} teamId={meeting.teamId} />;
     case "issues":
-      return <IssuesSection issues={teamData.issues} stats={teamData.stats} teamId={meeting.teamId} />;
+      return <IssuesSection issues={teamData.issues} goals={teamData.goals} stats={teamData.stats} teamId={meeting.teamId} />;
     default:
       return <div>Section not found</div>;
   }
@@ -1942,11 +1944,16 @@ const ISSUE_PRIORITY_OPTIONS = [
 ];
 
 // Issues Section
-function IssuesSection({ issues, stats, teamId }: { issues: Issue[]; stats: TeamMeetingData["stats"]; teamId: string }) {
+function IssuesSection({ issues, goals, stats, teamId }: { issues: Issue[]; goals: GoalWithMilestones[]; stats: TeamMeetingData["stats"]; teamId: string }) {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [combineDialogOpen, setCombineDialogOpen] = useState(false);
   const [selectedIssueForCombine, setSelectedIssueForCombine] = useState<Issue | null>(null);
+  
+  // Filter state - similar to issues listing page
+  const [statusFilter, setStatusFilter] = useState<string>("active");
+  const [priorityFilter, setPriorityFilter] = useState<string>("all");
+  const [issueTypeFilter, setIssueTypeFilter] = useState<string>("all");
   
   // Mutation for updating issue priority
   const updateIssuePriorityMutation = useMutation({
@@ -2007,18 +2014,48 @@ function IssuesSection({ issues, stats, teamId }: { issues: Issue[]; stats: Team
     );
   }
 
+  // Helper to check if an issue is linked to a company-level goal
+  const isCompanyGoalIssue = (issue: Issue): boolean => {
+    if (!issue.goalId || !goals) return false;
+    const goal = goals.find(g => g.id === issue.goalId);
+    return goal?.priority === "company";
+  };
+
+  // Get goal title for display
+  const getGoalTitle = (goalId: string | null): string => {
+    if (!goalId || !goals) return "";
+    const goal = goals.find(g => g.id === goalId);
+    return goal?.title || "";
+  };
+
   const openIssues = issues.filter(issue => issue.status === "open" || issue.status === "in_progress");
   const criticalIssues = issues.filter(issue => 
-    (issue.status === "open" || issue.status === "in_progress") && issue.priority === "1"
+    (issue.status === "open" || issue.status === "in_progress") && issue.priority === "5"
   );
+  const companyGoalIssues = openIssues.filter(issue => isCompanyGoalIssue(issue));
+
+  // Filter issues based on selected filters
+  const filteredIssues = issues.filter(issue => {
+    // Status filter
+    const matchesStatus = statusFilter === "all" || 
+                         (statusFilter === "active" && (issue.status === "open" || issue.status === "in_progress")) ||
+                         issue.status === statusFilter;
+    // Priority filter
+    const matchesPriority = priorityFilter === "all" || issue.priority === priorityFilter;
+    // Issue type filter - normalize missing/undefined to "short_term" (matching issues listing page)
+    const normalizedIssueType = issue.issueType || "short_term";
+    const matchesType = issueTypeFilter === "all" || normalizedIssueType === issueTypeFilter;
+    
+    return matchesStatus && matchesPriority && matchesType;
+  });
 
   const getPriorityColor = (priority: string) => {
     switch (priority) {
-      case "1": return "text-red-600 dark:text-red-400";
-      case "2": return "text-orange-600 dark:text-orange-400";
+      case "5": return "text-red-600 dark:text-red-400";
+      case "4": return "text-orange-600 dark:text-orange-400";
       case "3": return "text-yellow-600 dark:text-yellow-400";
-      case "4": return "text-blue-600 dark:text-blue-400";
-      case "5": return "text-green-600 dark:text-green-400";
+      case "2": return "text-blue-600 dark:text-blue-400";
+      case "1": return "text-green-600 dark:text-green-400";
       default: return "text-muted-foreground";
     }
   };
@@ -2040,7 +2077,7 @@ function IssuesSection({ issues, stats, teamId }: { issues: Issue[]; stats: Team
   return (
     <div className="space-y-6">
       {/* Issues Overview */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <Card>
           <CardContent className="p-4">
             <div className="flex items-center gap-3">
@@ -2063,7 +2100,21 @@ function IssuesSection({ issues, stats, teamId }: { issues: Issue[]; stats: Team
               </div>
               <div>
                 <div className="text-2xl font-bold">{criticalIssues.length}</div>
-                <div className="text-sm text-muted-foreground">Critical</div>
+                <div className="text-sm text-muted-foreground">Critical (Lvl 5)</div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className={companyGoalIssues.length > 0 ? "border-purple-300 dark:border-purple-600" : ""}>
+          <CardContent className="p-4">
+            <div className="flex items-center gap-3">
+              <div className="p-2 bg-purple-100 dark:bg-purple-900 rounded-lg">
+                <Building2 className="h-5 w-5 text-purple-600 dark:text-purple-400" />
+              </div>
+              <div>
+                <div className="text-2xl font-bold">{companyGoalIssues.length}</div>
+                <div className="text-sm text-muted-foreground">Company Goal</div>
               </div>
             </div>
           </CardContent>
@@ -2087,26 +2138,92 @@ function IssuesSection({ issues, stats, teamId }: { issues: Issue[]; stats: Team
       {/* Issues List */}
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <AlertCircle className="h-5 w-5" />
-            Team Issues
-          </CardTitle>
+          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+            <CardTitle className="flex items-center gap-2">
+              <AlertCircle className="h-5 w-5" />
+              Team Issues
+              <Badge variant="secondary" className="ml-2">{filteredIssues.length}</Badge>
+            </CardTitle>
+            
+            {/* Filter Controls */}
+            <div className="flex flex-wrap items-center gap-2">
+              <Filter className="h-4 w-4 text-muted-foreground" />
+              
+              {/* Status Filter */}
+              <Select value={statusFilter} onValueChange={setStatusFilter}>
+                <SelectTrigger className="w-[110px] h-8 text-xs">
+                  <SelectValue placeholder="Status" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Status</SelectItem>
+                  <SelectItem value="active">Active</SelectItem>
+                  <SelectItem value="open">Open</SelectItem>
+                  <SelectItem value="in_progress">In Progress</SelectItem>
+                  <SelectItem value="resolved">Resolved</SelectItem>
+                </SelectContent>
+              </Select>
+              
+              {/* Priority Filter */}
+              <Select value={priorityFilter} onValueChange={setPriorityFilter}>
+                <SelectTrigger className="w-[100px] h-8 text-xs">
+                  <SelectValue placeholder="Priority" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Levels</SelectItem>
+                  <SelectItem value="5">Level 5</SelectItem>
+                  <SelectItem value="4">Level 4</SelectItem>
+                  <SelectItem value="3">Level 3</SelectItem>
+                  <SelectItem value="2">Level 2</SelectItem>
+                  <SelectItem value="1">Level 1</SelectItem>
+                </SelectContent>
+              </Select>
+              
+              {/* Type Filter */}
+              <Select value={issueTypeFilter} onValueChange={setIssueTypeFilter}>
+                <SelectTrigger className="w-[110px] h-8 text-xs">
+                  <SelectValue placeholder="Type" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Types</SelectItem>
+                  <SelectItem value="short_term">Short Term</SelectItem>
+                  <SelectItem value="long_term">Long Term</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
         </CardHeader>
         <CardContent>
-          {openIssues.length === 0 ? (
+          {filteredIssues.length === 0 ? (
             <div className="text-center py-8 text-muted-foreground">
-              No open issues for this team
+              {statusFilter !== "all" || priorityFilter !== "all" || issueTypeFilter !== "all"
+                ? "No issues match your current filters"
+                : "No open issues for this team"}
             </div>
           ) : (
             <ScrollArea className="h-[400px]">
               <div className="space-y-4">
-                {openIssues.map((issue) => (
-                  <div key={issue.id} className="border rounded-lg p-4" data-testid={`issue-${issue.id}`}>
+                {filteredIssues.map((issue) => (
+                  <div 
+                    key={issue.id} 
+                    className={cn(
+                      "border rounded-lg p-4",
+                      isCompanyGoalIssue(issue) && "border-l-4 border-l-purple-500 bg-purple-50/30 dark:bg-purple-900/10"
+                    )} 
+                    data-testid={`issue-${issue.id}`}
+                  >
                     <div className="flex items-start justify-between mb-3">
                       <Link href={`/issues/${issue.id}`} className="flex-1 cursor-pointer hover:opacity-80 transition-opacity">
-                        <h4 className="font-medium text-foreground mb-1 hover:underline">{issue.title}</h4>
+                        {isCompanyGoalIssue(issue) && (
+                          <div className="mb-2">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-purple-100 text-purple-700 dark:bg-purple-900/50 dark:text-purple-300" title={`Linked to company goal: ${getGoalTitle(issue.goalId || null)}`}>
+                              <Building2 className="h-3 w-3" />
+                              Company Goal Issue
+                            </span>
+                          </div>
+                        )}
+                        <h4 className="font-medium text-foreground hover:underline">{issue.title}</h4>
                         {issue.description && (
-                          <p className="text-sm text-muted-foreground line-clamp-2">
+                          <p className="text-sm text-muted-foreground line-clamp-2 mt-1">
                             {issue.description}
                           </p>
                         )}

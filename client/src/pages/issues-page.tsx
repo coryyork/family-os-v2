@@ -19,7 +19,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Bug, Plus, AlertCircle, CheckCircle, Clock, Search, Filter, User as UserIcon, CheckCheck, Eye, ArrowRight, Undo2, Users, Merge } from "lucide-react";
+import { Bug, Plus, AlertCircle, CheckCircle, Clock, Search, Filter, User as UserIcon, CheckCheck, Eye, ArrowRight, Undo2, Users, Merge, Building2 } from "lucide-react";
 import { useLocation } from "wouter";
 import { CombineIssuesDialog } from "@/components/combine-issues-dialog";
 
@@ -483,6 +483,13 @@ export default function IssuesPage() {
     return goal?.title || "Unknown Goal";
   };
 
+  // Check if an issue is linked to a company-level goal
+  const isCompanyGoalIssue = (issue: Issue): boolean => {
+    if (!issue.goalId || !teamGoals) return false;
+    const goal = teamGoals.find(g => g.id === issue.goalId);
+    return goal?.priority === "company";
+  };
+
   const getUserInitials = (name: string) => {
     return name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
   };
@@ -711,7 +718,11 @@ export default function IssuesPage() {
             ) : filteredIssues.length > 0 ? (
               <div className="space-y-4">
                 {filteredIssues.map((issue) => (
-                  <Card key={issue.id} className="hover:shadow-md transition-shadow" data-testid={`card-issue-${issue.id}`}>
+                  <Card 
+                    key={issue.id} 
+                    className={`hover:shadow-md transition-shadow ${isCompanyGoalIssue(issue) ? "border-l-4 border-l-purple-500 bg-purple-50/30 dark:bg-purple-900/10" : ""}`}
+                    data-testid={`card-issue-${issue.id}`}
+                  >
                     <CardContent className="p-4 sm:p-6">
                       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                         <div className="flex items-start space-x-3 flex-1">
@@ -720,6 +731,14 @@ export default function IssuesPage() {
                           </div>
                           
                           <div className="flex-1 min-w-0">
+                            {isCompanyGoalIssue(issue) && (
+                              <div className="mb-2">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-purple-100 text-purple-700 dark:bg-purple-900/50 dark:text-purple-300" title={`Linked to company goal: ${getGoalTitle(issue.goalId || null)}`}>
+                                  <Building2 className="h-3 w-3" />
+                                  Company Goal Issue
+                                </span>
+                              </div>
+                            )}
                             <div className="flex flex-wrap items-center gap-2 mb-2">
                               <h3 className="font-medium text-card-foreground">
                                 {issue.title}
