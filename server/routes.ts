@@ -9895,7 +9895,11 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
       const { ObjectStorageService, ObjectNotFoundError } = await import('./objectStorage');
       const objectStorageService = new ObjectStorageService();
       
-      const objectFile = await objectStorageService.getObjectEntityFile(`/objects/${user.profilePhotoPath}`);
+      // profilePhotoPath may or may not include /objects/ prefix depending on when it was saved
+      const objectPath = user.profilePhotoPath.startsWith('/objects/') 
+        ? user.profilePhotoPath 
+        : `/objects/${user.profilePhotoPath}`;
+      const objectFile = await objectStorageService.getObjectEntityFile(objectPath);
       objectStorageService.downloadObject(objectFile, res);
     } catch (error) {
       console.error("Error serving avatar:", error);

@@ -454,14 +454,20 @@ export default function GoalActivityFeed({ goalId }: GoalActivityFeedProps) {
           )}
 
           {timeline.map((item, index) => {
-            // For comments, use authorInfo; for activities, use user directly
+            // For comments, access user/visitor directly; for activities, use user
             const isComment = item.type === 'comment';
-            const authorInfo = isComment ? (item as any).authorInfo : null;
+            const commentUser = isComment ? (item as any).user : null;
+            const commentVisitor = isComment ? (item as any).visitor : null;
             const activityUser = !isComment ? (item as GoalActivity).user : null;
             
-            const displayName = isComment ? authorInfo?.name : activityUser?.name;
-            const avatarId = isComment ? (authorInfo?.isVisitor ? null : authorInfo?.id) : activityUser?.id;
-            const isVisitor = isComment && authorInfo?.isVisitor;
+            // Determine display name and avatar ID
+            const isVisitor = isComment && !commentUser && !!commentVisitor;
+            const displayName = isComment 
+              ? (commentUser?.name || commentVisitor?.name || 'Unknown')
+              : activityUser?.name;
+            const avatarId = isComment 
+              ? (commentUser?.id || null)  // Only authenticated users have avatars
+              : activityUser?.id;
             
             return (
               <div key={`${item.type}-${item.id}`} className="flex gap-3">
