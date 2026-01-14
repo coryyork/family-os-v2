@@ -309,6 +309,30 @@ export default function IssuesPage() {
     },
   });
 
+  // Update issue team mutation
+  const updateIssueTeamMutation = useMutation({
+    mutationFn: async ({ issueId, teamId }: { issueId: string; teamId: string }) => {
+      const res = await apiRequest("PATCH", `/api/issues/${issueId}`, { teamId });
+      return await res.json();
+    },
+    onSuccess: (_, { teamId: newTeamId }) => {
+      // Invalidate both old and new team queries
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "issues"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", newTeamId, "issues"] });
+      toast({
+        title: "Success",
+        description: "Issue moved to new team",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: "Failed to change issue team",
+        variant: "destructive",
+      });
+    },
+  });
+
   // Delegate issue to another team
   const delegateIssueMutation = useMutation({
     mutationFn: async ({ issueId, toTeamId }: { issueId: string; toTeamId: string }) => {
@@ -870,6 +894,33 @@ export default function IssuesPage() {
                                   </Select>
                                 ) : (
                                   <span>{(issue as any).issueType === "long_term" ? "Long Term" : "Short Term"}</span>
+                                )}
+                              </div>
+
+                              {/* Team Inline Edit */}
+                              <div className="flex items-center gap-1">
+                                <Users className="h-3 w-3" />
+                                {!showArchived ? (
+                                  <Select 
+                                    value={issue.teamId || selectedTeamId}
+                                    onValueChange={(value) => updateIssueTeamMutation.mutate({ issueId: issue.id, teamId: value })}
+                                    disabled={updateIssueTeamMutation.isPending}
+                                  >
+                                    <SelectTrigger className="h-5 text-xs border-none shadow-none p-0 text-muted-foreground hover:text-foreground" data-testid={`select-issue-team-${issue.id}`}>
+                                      <SelectValue>
+                                        {teams?.find(t => t.id === issue.teamId)?.name || "Unknown Team"}
+                                      </SelectValue>
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      {teams?.map(team => (
+                                        <SelectItem key={team.id} value={team.id}>
+                                          {team.name}
+                                        </SelectItem>
+                                      ))}
+                                    </SelectContent>
+                                  </Select>
+                                ) : (
+                                  <span>{teams?.find(t => t.id === issue.teamId)?.name || "Unknown Team"}</span>
                                 )}
                               </div>
                               
