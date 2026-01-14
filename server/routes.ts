@@ -6872,7 +6872,7 @@ export function registerRoutes(app: Express): Server {
   app.post("/api/goals/:goalId/comments", requireAuth, async (req, res, next) => {
     try {
       const { goalId } = req.params;
-      const { content } = req.body;
+      const { content, mentionedUserIds: clientMentionedUserIds } = req.body;
       const userId = req.user?.id;
       const userCompanyId = req.user!.companyId;
       
@@ -6899,15 +6899,31 @@ export function registerRoutes(app: Express): Server {
         });
       }
 
-      // Parse @mentions from content (supports both user and team mentions)
+      // Get allowed users (goal team members) for validation
       const allowedUsers = await storage.getGoalTeamMembers(goalId);
       const allowedUserIds = new Set(allowedUsers.map(u => u.id));
       
-      const { mentionedUserIds, mentionedTeamNames } = await parseMentionsToUserIds(
-        content,
-        userCompanyId,
-        allowedUserIds
-      );
+      // Use client-provided mentionedUserIds if available, otherwise parse from content
+      let mentionedUserIds: string[] = [];
+      let mentionedTeamNames: string[] = [];
+      
+      if (Array.isArray(clientMentionedUserIds) && clientMentionedUserIds.length > 0) {
+        // Validate that all mentioned user IDs are allowed (members of goal teams)
+        mentionedUserIds = clientMentionedUserIds.filter((id: string) => 
+          typeof id === 'string' && allowedUserIds.has(id)
+        );
+        console.log(`📝 Goal comment: Using ${mentionedUserIds.length} validated mentions from client (${clientMentionedUserIds.length} provided)`);
+      } else {
+        // Fallback: parse @mentions from content (supports both user and team mentions)
+        const parsed = await parseMentionsToUserIds(
+          content,
+          userCompanyId,
+          allowedUserIds
+        );
+        mentionedUserIds = parsed.mentionedUserIds;
+        mentionedTeamNames = parsed.mentionedTeamNames;
+        console.log(`📝 Goal comment: Parsed ${mentionedUserIds.length} mentions from content`);
+      }
       
       if (mentionedTeamNames.length > 0) {
         console.log(`📢 Team mentions resolved in goal comment: ${mentionedTeamNames.join(', ')}`);
