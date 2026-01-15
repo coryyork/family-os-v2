@@ -288,6 +288,7 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange, isC
             setExpandedMenus={setExpandedMenus}
             isCollapsed={isCollapsed}
             toggleCollapsed={toggleCollapsed}
+            isLimitlessConnected={isLimitlessConnected}
           />
         </div>
       </div>
@@ -342,6 +343,7 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange, isC
                 closeMobileMenu={closeMobileMenu}
                 expandedMenus={expandedMenus}
                 setExpandedMenus={setExpandedMenus}
+                isLimitlessConnected={isLimitlessConnected}
               />
             </div>
           </div>
@@ -425,7 +427,8 @@ function SidebarContent({
   expandedMenus,
   setExpandedMenus,
   isCollapsed,
-  toggleCollapsed
+  toggleCollapsed,
+  isLimitlessConnected
 }: {
   user: any;
   teams: any[];
@@ -442,6 +445,7 @@ function SidebarContent({
   setExpandedMenus: React.Dispatch<React.SetStateAction<Record<string, boolean>>>;
   isCollapsed?: boolean;
   toggleCollapsed?: () => void;
+  isLimitlessConnected: boolean;
 }) {
   const [location] = useLocation();
 
