@@ -61,7 +61,7 @@ interface SidebarProps {
   onCollapsedChange?: (collapsed: boolean) => void;
 }
 
-const getNavigation = (overdueTodosCount: number = 0, openIssuesCount: number = 0) => [
+const getNavigation = (overdueTodosCount: number = 0, openIssuesCount: number = 0, roomPresenceCount: number = 0) => [
   { name: "My Day Zero", icon: Gauge, href: "/dashboard", count: null },
   { name: "Insights", icon: LineChartIcon, href: "/insights", count: null },
   { 
@@ -93,7 +93,7 @@ const getNavigation = (overdueTodosCount: number = 0, openIssuesCount: number = 
   { name: "Game Plan", icon: Calendar, href: "/weekly-planning", count: null },
   { name: "Preloaded Year", icon: Calendar, href: "/preloaded-year", count: null },
   { name: "Meetings", icon: Video, href: "/meetings", count: null },
-  { name: "Rooms", icon: Video, href: "/rooms", count: null },
+  { name: "Rooms", icon: Video, href: "/rooms", count: roomPresenceCount > 0 ? roomPresenceCount : null, variant: roomPresenceCount > 0 ? "success" as const : "secondary" as const },
   { name: "Recordings", icon: Film, href: "/recordings", count: null },
   { name: "Team Talk", icon: Radio, href: "/team-talk", count: null },
   { name: "Process Mapper", icon: GitBranch, href: "/process-maps", count: null },
@@ -168,6 +168,17 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange, isC
     enabled: !!selectedTeamId,
   });
 
+  // Fetch room presence data to show who's in rooms
+  const { data: roomPresenceData } = useQuery({
+    queryKey: ["/api/rooms/presence"],
+    refetchInterval: 10000,
+  });
+
+  // Calculate total people currently in rooms
+  const roomPresenceCount = (roomPresenceData as any[])?.reduce((total: number, room: any) => {
+    return total + (room.participants?.length || 0);
+  }, 0) || 0;
+
   // Fetch all companies that the user has access to
   const { data: companies = [] } = useQuery({
     queryKey: ["/api/companies"],
@@ -175,7 +186,8 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange, isC
 
   const navigation = getNavigation(
     (dashboardStats as any)?.overdueTodos || 0,
-    (dashboardStats as any)?.openIssues || 0
+    (dashboardStats as any)?.openIssues || 0,
+    roomPresenceCount
   );
 
   const getUserInitials = (name: string) => {
