@@ -301,6 +301,7 @@ export const dashboardPreferences = pgTable("dashboard_preferences", {
   userId: varchar("user_id").references(() => users.id).notNull(),
   selectedTeamMemberIds: text("selected_team_member_ids").array().default([]),
   scorecardOrder: text("scorecard_order").array().default(sql`ARRAY['daily', 'weekly', 'monthly', 'quarterly', 'annual']::text[]`),
+  widgetLayout: text("widget_layout"), // JSON string storing widget positions, visibility, and sizes
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
