@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo } from "react";
+import { useState, useCallback, useMemo, useEffect } from "react";
 import {
   DndContext,
   closestCenter,
@@ -25,11 +25,10 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
-import { GripVertical, Settings, X, Plus, RotateCcw } from "lucide-react";
+import { GripVertical, Settings, X, Plus, RotateCcw, ChevronUp, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
-
 import WorldClocks from "./world-clocks";
 import TrophyShelf from "./trophy-shelf";
 import ActiveTimers from "./active-timers";
@@ -43,6 +42,19 @@ import ScorecardMetricsDashboard from "@/components/scorecard-metrics-dashboard"
 import RecentGoals from "./recent-goals";
 import MyAssignedIssues from "./critical-issues";
 
+function useIsMobile() {
+  const [isMobile, setIsMobile] = useState(false);
+  
+  useEffect(() => {
+    const checkMobile = () => setIsMobile(window.innerWidth < 768);
+    checkMobile();
+    window.addEventListener("resize", checkMobile);
+    return () => window.removeEventListener("resize", checkMobile);
+  }, []);
+  
+  return isMobile;
+}
+
 export interface WidgetConfig {
   id: string;
   name: string;
@@ -51,8 +63,19 @@ export interface WidgetConfig {
   order: number;
 }
 
+export interface MobileWidgetConfig {
+  id: string;
+  name: string;
+  visible: boolean;
+  order: number;
+}
+
 export interface DashboardLayout {
   widgets: WidgetConfig[];
+}
+
+export interface MobileDashboardLayout {
+  widgets: MobileWidgetConfig[];
 }
 
 const DEFAULT_WIDGETS: WidgetConfig[] = [
@@ -68,6 +91,21 @@ const DEFAULT_WIDGETS: WidgetConfig[] = [
   { id: "scorecard", name: "Scorecard Metrics", visible: true, colSpan: 4, order: 9 },
   { id: "recent-goals", name: "Recent Goals", visible: true, colSpan: 2, order: 10 },
   { id: "my-issues", name: "My Assigned Issues", visible: true, colSpan: 2, order: 11 },
+];
+
+const DEFAULT_MOBILE_WIDGETS: MobileWidgetConfig[] = [
+  { id: "world-clocks", name: "World Clocks", visible: true, order: 0 },
+  { id: "trophy-shelf", name: "Trophy Shelf", visible: true, order: 1 },
+  { id: "active-timers", name: "Active Timers", visible: true, order: 2 },
+  { id: "my-todos", name: "My Todos", visible: true, order: 3 },
+  { id: "team-activity", name: "Team Activity", visible: true, order: 4 },
+  { id: "team-member-todos", name: "Team Member Todos", visible: true, order: 5 },
+  { id: "activity-ring", name: "Activity Ring Challenge", visible: true, order: 6 },
+  { id: "time-boxing", name: "TimeBoxing", visible: true, order: 7 },
+  { id: "calendar", name: "Calendar", visible: true, order: 8 },
+  { id: "scorecard", name: "Scorecard Metrics", visible: true, order: 9 },
+  { id: "recent-goals", name: "Recent Goals", visible: true, order: 10 },
+  { id: "my-issues", name: "My Assigned Issues", visible: true, order: 11 },
 ];
 
 interface LegacyWidgetConfig {
@@ -206,6 +244,67 @@ function SortableWidget({ widget, isEditMode, onRemove, onChangeColSpan, teamId 
   );
 }
 
+interface MobileWidgetProps {
+  widget: MobileWidgetConfig;
+  isEditMode: boolean;
+  isFirst: boolean;
+  isLast: boolean;
+  onRemove: (id: string) => void;
+  onMoveUp: (id: string) => void;
+  onMoveDown: (id: string) => void;
+  teamId: string;
+}
+
+function MobileWidget({ widget, isEditMode, isFirst, isLast, onRemove, onMoveUp, onMoveDown, teamId }: MobileWidgetProps) {
+  return (
+    <div
+      className={cn(
+        "relative",
+        isEditMode && "ring-2 ring-dashed ring-primary/30 rounded-lg p-2"
+      )}
+    >
+      {isEditMode && (
+        <div className="absolute -top-2 -right-2 z-10 flex gap-1">
+          <Button
+            variant="destructive"
+            size="icon"
+            className="h-6 w-6 rounded-full shadow-md"
+            onClick={() => onRemove(widget.id)}
+          >
+            <X className="h-3 w-3" />
+          </Button>
+        </div>
+      )}
+      {isEditMode && (
+        <div className="flex items-center gap-2 mb-2">
+          <div className="flex flex-col gap-0.5">
+            <Button
+              variant="outline"
+              size="icon"
+              className="h-7 w-7"
+              onClick={() => onMoveUp(widget.id)}
+              disabled={isFirst}
+            >
+              <ChevronUp className="h-4 w-4" />
+            </Button>
+            <Button
+              variant="outline"
+              size="icon"
+              className="h-7 w-7"
+              onClick={() => onMoveDown(widget.id)}
+              disabled={isLast}
+            >
+              <ChevronDown className="h-4 w-4" />
+            </Button>
+          </div>
+          <span className="font-medium text-sm flex-1">{widget.name}</span>
+        </div>
+      )}
+      <WidgetComponent widgetId={widget.id} teamId={teamId} />
+    </div>
+  );
+}
+
 interface DraggableDashboardProps {
   teamId?: string;
 }
@@ -213,6 +312,7 @@ interface DraggableDashboardProps {
 export function DraggableDashboard({ teamId = "ALL" }: DraggableDashboardProps) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const isMobile = useIsMobile();
   const [isEditMode, setIsEditMode] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [showAddWidget, setShowAddWidget] = useState(false);
@@ -234,11 +334,12 @@ export function DraggableDashboard({ teamId = "ALL" }: DraggableDashboardProps) 
     })
   );
 
-  const { data: preferences } = useQuery<{ widgetLayout?: string }>({
+  const { data: preferences } = useQuery<{ widgetLayout?: string; mobileWidgetLayout?: string }>({
     queryKey: ["/api/dashboard/preferences"],
   });
 
   const [localLayout, setLocalLayout] = useState<WidgetConfig[] | null>(null);
+  const [localMobileLayout, setLocalMobileLayout] = useState<MobileWidgetConfig[] | null>(null);
 
   const widgets = useMemo(() => {
     if (localLayout) return localLayout;
@@ -255,6 +356,21 @@ export function DraggableDashboard({ teamId = "ALL" }: DraggableDashboardProps) 
     return DEFAULT_WIDGETS;
   }, [preferences?.widgetLayout, localLayout]);
 
+  const mobileWidgets = useMemo(() => {
+    if (localMobileLayout) return localMobileLayout;
+    if (preferences?.mobileWidgetLayout) {
+      try {
+        const parsed = JSON.parse(preferences.mobileWidgetLayout);
+        if (parsed?.widgets && Array.isArray(parsed.widgets)) {
+          return parsed.widgets as MobileWidgetConfig[];
+        }
+      } catch (e) {
+        console.error("Failed to parse mobile widget layout:", e);
+      }
+    }
+    return DEFAULT_MOBILE_WIDGETS;
+  }, [preferences?.mobileWidgetLayout, localMobileLayout]);
+
   const saveLayoutMutation = useMutation({
     mutationFn: async (layout: WidgetConfig[]) => {
       return apiRequest("PUT", "/api/dashboard/preferences/widget-layout", {
@@ -269,6 +385,23 @@ export function DraggableDashboard({ teamId = "ALL" }: DraggableDashboardProps) 
     },
     onError: () => {
       toast({ title: "Failed to save layout", variant: "destructive" });
+    },
+  });
+
+  const saveMobileLayoutMutation = useMutation({
+    mutationFn: async (layout: MobileWidgetConfig[]) => {
+      return apiRequest("PUT", "/api/dashboard/preferences/mobile-widget-layout", {
+        mobileWidgetLayout: JSON.stringify({ widgets: layout }),
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/dashboard/preferences"] });
+      setLocalMobileLayout(null);
+      setIsEditMode(false);
+      toast({ title: "Mobile layout saved" });
+    },
+    onError: () => {
+      toast({ title: "Failed to save mobile layout", variant: "destructive" });
     },
   });
 
@@ -323,12 +456,65 @@ export function DraggableDashboard({ teamId = "ALL" }: DraggableDashboardProps) 
 
   const handleCancelEdit = useCallback(() => {
     setLocalLayout(null);
+    setLocalMobileLayout(null);
     setIsEditMode(false);
   }, []);
+
+  const handleMobileRemoveWidget = useCallback((widgetId: string) => {
+    const newWidgets = mobileWidgets.map((w) =>
+      w.id === widgetId ? { ...w, visible: false } : w
+    );
+    setLocalMobileLayout(newWidgets);
+  }, [mobileWidgets]);
+
+  const handleMobileAddWidget = useCallback((widgetId: string) => {
+    const newWidgets = mobileWidgets.map((w) =>
+      w.id === widgetId ? { ...w, visible: true } : w
+    );
+    setLocalMobileLayout(newWidgets);
+  }, [mobileWidgets]);
+
+  const handleMobileMoveUp = useCallback((widgetId: string) => {
+    const visibleMobile = mobileWidgets.filter((w) => w.visible).sort((a, b) => a.order - b.order);
+    const currentIndex = visibleMobile.findIndex((w) => w.id === widgetId);
+    if (currentIndex <= 0) return;
+    
+    const newVisible = [...visibleMobile];
+    [newVisible[currentIndex - 1], newVisible[currentIndex]] = [newVisible[currentIndex], newVisible[currentIndex - 1]];
+    
+    const reordered = newVisible.map((w, i) => ({ ...w, order: i }));
+    const hiddenMobile = mobileWidgets.filter((w) => !w.visible);
+    setLocalMobileLayout([...reordered, ...hiddenMobile]);
+  }, [mobileWidgets]);
+
+  const handleMobileMoveDown = useCallback((widgetId: string) => {
+    const visibleMobile = mobileWidgets.filter((w) => w.visible).sort((a, b) => a.order - b.order);
+    const currentIndex = visibleMobile.findIndex((w) => w.id === widgetId);
+    if (currentIndex >= visibleMobile.length - 1) return;
+    
+    const newVisible = [...visibleMobile];
+    [newVisible[currentIndex], newVisible[currentIndex + 1]] = [newVisible[currentIndex + 1], newVisible[currentIndex]];
+    
+    const reordered = newVisible.map((w, i) => ({ ...w, order: i }));
+    const hiddenMobile = mobileWidgets.filter((w) => !w.visible);
+    setLocalMobileLayout([...reordered, ...hiddenMobile]);
+  }, [mobileWidgets]);
+
+  const handleMobileResetLayout = useCallback(() => {
+    setLocalMobileLayout([...DEFAULT_MOBILE_WIDGETS]);
+  }, []);
+
+  const handleMobileSaveLayout = useCallback(() => {
+    const layoutToSave = localMobileLayout || mobileWidgets;
+    saveMobileLayoutMutation.mutate(layoutToSave);
+  }, [localMobileLayout, mobileWidgets, saveMobileLayoutMutation]);
 
   const visibleWidgets = widgets.filter((w) => w.visible).sort((a, b) => a.order - b.order);
   const hiddenWidgets = widgets.filter((w) => !w.visible);
   const activeWidget = activeId ? widgets.find((w) => w.id === activeId) : null;
+  
+  const visibleMobileWidgets = mobileWidgets.filter((w) => w.visible).sort((a, b) => a.order - b.order);
+  const hiddenMobileWidgets = mobileWidgets.filter((w) => !w.visible);
   
   const getColSpanClass = (colSpan: number) => {
     switch (colSpan) {
@@ -339,6 +525,93 @@ export function DraggableDashboard({ teamId = "ALL" }: DraggableDashboardProps) 
       default: return "col-span-1";
     }
   };
+
+  if (isMobile) {
+    return (
+      <div className="space-y-4">
+        <div className="flex items-center justify-end gap-2">
+          {isEditMode ? (
+            <>
+              <Button variant="outline" size="sm" onClick={handleCancelEdit}>
+                Cancel
+              </Button>
+              <Button variant="outline" size="sm" onClick={handleMobileResetLayout}>
+                <RotateCcw className="h-4 w-4 mr-1" />
+                Reset
+              </Button>
+              <Sheet open={showAddWidget} onOpenChange={setShowAddWidget}>
+                <SheetTrigger asChild>
+                  <Button variant="outline" size="sm">
+                    <Plus className="h-4 w-4 mr-1" />
+                    Add
+                  </Button>
+                </SheetTrigger>
+                <SheetContent>
+                  <SheetHeader>
+                    <SheetTitle>Add Widgets</SheetTitle>
+                  </SheetHeader>
+                  <div className="mt-4 space-y-4">
+                    {hiddenMobileWidgets.length === 0 ? (
+                      <p className="text-muted-foreground text-sm">All widgets are visible</p>
+                    ) : (
+                      hiddenMobileWidgets.map((widget) => (
+                        <div key={widget.id} className="flex items-center justify-between p-3 border rounded-lg">
+                          <span className="font-medium">{widget.name}</span>
+                          <Button
+                            size="sm"
+                            onClick={() => {
+                              handleMobileAddWidget(widget.id);
+                              setShowAddWidget(false);
+                            }}
+                          >
+                            <Plus className="h-4 w-4 mr-1" />
+                            Add
+                          </Button>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </SheetContent>
+              </Sheet>
+              <Button size="sm" onClick={handleMobileSaveLayout} disabled={saveMobileLayoutMutation.isPending}>
+                {saveMobileLayoutMutation.isPending ? "Saving..." : "Save"}
+              </Button>
+            </>
+          ) : (
+            <Button variant="outline" size="sm" onClick={() => setIsEditMode(true)}>
+              <Settings className="h-4 w-4 mr-1" />
+              Edit Layout
+            </Button>
+          )}
+        </div>
+
+        {isEditMode ? (
+          <div className="space-y-4 p-3 border-2 border-dashed border-primary/30 rounded-lg bg-muted/20">
+            <p className="text-sm text-muted-foreground text-center">Use arrows to reorder widgets</p>
+            {visibleMobileWidgets.map((widget, index) => (
+              <MobileWidget
+                key={widget.id}
+                widget={widget}
+                isEditMode={isEditMode}
+                isFirst={index === 0}
+                isLast={index === visibleMobileWidgets.length - 1}
+                onRemove={handleMobileRemoveWidget}
+                onMoveUp={handleMobileMoveUp}
+                onMoveDown={handleMobileMoveDown}
+                teamId={teamId}
+              />
+            ))}
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {visibleMobileWidgets.map((widget) => (
+              <WidgetComponent key={widget.id} widgetId={widget.id} teamId={teamId} />
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4 sm:space-y-6">
