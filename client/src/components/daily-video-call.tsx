@@ -110,11 +110,11 @@ function ZeroParticipantTile({
             initial={{ opacity: 0, scale: 0.8 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.8 }}
-            className="absolute top-20 right-4 z-10 cursor-pointer"
+            className="absolute top-16 sm:top-20 right-2 sm:right-4 z-10 cursor-pointer"
             onClick={onTogglePanel}
             data-testid="zero-participant-tile"
           >
-            <div className={`relative w-16 h-16 rounded-xl bg-gradient-to-br ${config.color} shadow-lg flex items-center justify-center`}>
+            <div className={`relative w-12 h-12 sm:w-16 sm:h-16 rounded-xl bg-gradient-to-br ${config.color} shadow-lg flex items-center justify-center`}>
               {config.pulse && (
                 <motion.div
                   className="absolute inset-0 rounded-xl bg-white"
@@ -130,15 +130,15 @@ function ZeroParticipantTile({
                 <motion.div
                   initial={{ scale: 0 }}
                   animate={{ scale: 1 }}
-                  className="absolute -top-1 -right-1 w-5 h-5 bg-red-500 rounded-full flex items-center justify-center text-white text-xs font-bold shadow-lg"
+                  className="absolute -top-1 -right-1 w-4 h-4 sm:w-5 sm:h-5 bg-red-500 rounded-full flex items-center justify-center text-white text-[10px] sm:text-xs font-bold shadow-lg"
                 >
                   !
                 </motion.div>
               )}
             </div>
             <div className="mt-1 text-center">
-              <p className="text-xs font-medium text-white drop-shadow-lg">Zero</p>
-              <p className="text-[10px] text-white/80 drop-shadow-md">{config.label}</p>
+              <p className="text-[10px] sm:text-xs font-medium text-white drop-shadow-lg">Zero</p>
+              <p className="text-[8px] sm:text-[10px] text-white/80 drop-shadow-md hidden sm:block">{config.label}</p>
             </div>
           </motion.div>
         </TooltipTrigger>
@@ -831,10 +831,10 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
       
       {/* User Identity Badge - Shows who you're joining as */}
       {userIdentity && !isJoining && (
-        <div className="absolute top-4 left-4 z-10">
-          <div className="flex items-center gap-2 bg-black/50 px-3 py-1.5 rounded-full text-white text-xs">
-            <span>Joined as:</span>
-            <span className="font-medium">{userIdentity.userName}</span>
+        <div className="absolute top-2 sm:top-4 left-2 sm:left-4 z-10">
+          <div className="flex items-center gap-1 sm:gap-2 bg-black/50 px-2 sm:px-3 py-1 sm:py-1.5 rounded-full text-white text-[10px] sm:text-xs">
+            <span className="hidden sm:inline">Joined as:</span>
+            <span className="font-medium truncate max-w-[100px] sm:max-w-none">{userIdentity.userName}</span>
           </div>
         </div>
       )}
@@ -848,13 +848,13 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
                 variant="ghost"
                 size="icon"
                 onClick={toggleFullscreen}
-                className="absolute top-4 right-4 z-10 bg-black/50 hover:bg-black/70 text-white h-9 w-9"
+                className="absolute top-2 sm:top-4 right-2 sm:right-4 z-10 bg-black/50 hover:bg-black/70 text-white h-8 w-8 sm:h-9 sm:w-9"
                 data-testid="button-toggle-fullscreen"
               >
                 {isFullscreen ? (
-                  <Minimize className="h-5 w-5" />
+                  <Minimize className="h-4 w-4 sm:h-5 sm:w-5" />
                 ) : (
-                  <Maximize className="h-5 w-5" />
+                  <Maximize className="h-4 w-4 sm:h-5 sm:w-5" />
                 )}
               </Button>
             </TooltipTrigger>
@@ -879,18 +879,19 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
 
       {/* Zero AI Button - Summon the AI assistant */}
       {!isJoining && sessionId && !session?.aiAssistantEnabled && (
-        <div className="absolute bottom-20 right-4 z-10">
+        <div className="absolute bottom-16 sm:bottom-20 right-2 sm:right-4 z-10">
           <Button
             onClick={() => setShowAIPanel(!showAIPanel)}
             variant={showAIPanel ? "default" : "outline"}
             size="sm"
-            className={`shadow-lg ${showAIPanel ? 'bg-primary' : 'bg-white hover:bg-gray-100 text-gray-900'}`}
+            className={`shadow-lg text-xs sm:text-sm ${showAIPanel ? 'bg-primary' : 'bg-white hover:bg-gray-100 text-gray-900'}`}
             data-testid="button-toggle-ai"
           >
-            <Bot className="h-4 w-4 mr-2" />
-            Zero AI
+            <Bot className="h-3 w-3 sm:h-4 sm:w-4 mr-1 sm:mr-2" />
+            <span className="hidden sm:inline">Zero AI</span>
+            <span className="sm:hidden">AI</span>
             {pendingSuggestions.length > 0 && (
-              <Badge variant="destructive" className="ml-2 h-5 w-5 p-0 flex items-center justify-center text-xs">
+              <Badge variant="destructive" className="ml-1 sm:ml-2 h-4 w-4 sm:h-5 sm:w-5 p-0 flex items-center justify-center text-[10px] sm:text-xs">
                 {pendingSuggestions.length}
               </Badge>
             )}
@@ -902,21 +903,21 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
       <AnimatePresence>
         {showAIPanel && sessionId && (
           <motion.div
-            initial={{ opacity: 0, x: 300 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: 300 }}
-            className="absolute top-20 right-4 bottom-28 w-80 z-10"
+            initial={{ opacity: 0, y: '100%' }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: '100%' }}
+            className="fixed sm:absolute inset-x-0 bottom-0 sm:inset-auto sm:top-16 sm:right-2 md:right-4 sm:bottom-24 w-full sm:w-72 md:w-80 max-h-[70vh] sm:max-h-none z-20 sm:z-10"
           >
-            <Card className="h-full flex flex-col bg-background/95 backdrop-blur shadow-xl border-2">
-              <CardHeader className="pb-2">
+            <Card className="h-full flex flex-col bg-background/95 backdrop-blur shadow-xl border-2 rounded-b-none sm:rounded-b-lg rounded-t-2xl sm:rounded-t-lg">
+              <CardHeader className="pb-2 px-3 sm:px-6 pt-3 sm:pt-6">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <div className={`w-8 h-8 rounded-lg bg-gradient-to-br ${session?.aiAssistantEnabled ? 'from-blue-500 to-cyan-500' : 'from-gray-400 to-gray-500'} flex items-center justify-center`}>
-                      <Bot className="h-4 w-4 text-white" />
+                    <div className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-gradient-to-br ${session?.aiAssistantEnabled ? 'from-blue-500 to-cyan-500' : 'from-gray-400 to-gray-500'} flex items-center justify-center`}>
+                      <Bot className="h-3 w-3 sm:h-4 sm:w-4 text-white" />
                     </div>
                     <div>
-                      <CardTitle className="text-sm">Zero</CardTitle>
-                      <p className="text-[10px] text-foreground/60">AI Assistant</p>
+                      <CardTitle className="text-xs sm:text-sm">Zero</CardTitle>
+                      <p className="text-[9px] sm:text-[10px] text-foreground/60">AI Assistant</p>
                     </div>
                   </div>
                   <div className="flex items-center gap-1">
@@ -925,7 +926,7 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
                       size="sm"
                       onClick={() => toggleAIMutation.mutate(!session?.aiAssistantEnabled)}
                       disabled={toggleAIMutation.isPending}
-                      className="h-7 text-xs"
+                      className="h-6 sm:h-7 text-[10px] sm:text-xs px-2 sm:px-3"
                       data-testid="button-toggle-ai-listening"
                     >
                       {toggleAIMutation.isPending ? (
@@ -933,7 +934,8 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
                       ) : session?.aiAssistantEnabled ? (
                         <>
                           <Sparkles className="h-3 w-3 mr-1" />
-                          Active
+                          <span className="hidden sm:inline">Active</span>
+                          <span className="sm:hidden">On</span>
                         </>
                       ) : (
                         "Enable"
@@ -943,7 +945,7 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
                       variant="ghost"
                       size="sm"
                       onClick={() => setShowAIPanel(false)}
-                      className="h-7 w-7 p-0"
+                      className="h-6 w-6 sm:h-7 sm:w-7 p-0"
                       data-testid="button-close-ai-panel"
                     >
                       <X className="h-4 w-4" />
@@ -951,20 +953,20 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
                   </div>
                 </div>
                 {!session?.aiAssistantEnabled && (
-                  <p className="text-xs text-foreground/70 mt-1">
+                  <p className="text-[10px] sm:text-xs text-foreground/70 mt-1">
                     Enable Zero to listen and suggest action items during your meeting.
                   </p>
                 )}
               </CardHeader>
-              <CardContent className="flex-1 overflow-hidden pt-0">
+              <CardContent className="flex-1 overflow-hidden pt-0 px-3 sm:px-6">
                 {session?.aiAssistantEnabled ? (
                   <ScrollArea className="h-full">
                     <div className="space-y-2">
                       {suggestions.filter(s => s.status !== 'rejected').length === 0 ? (
-                        <div className="text-center py-8 text-foreground/70 text-sm">
-                          <Sparkles className="h-8 w-8 mx-auto mb-2 opacity-50" />
+                        <div className="text-center py-6 sm:py-8 text-foreground/70 text-xs sm:text-sm">
+                          <Sparkles className="h-6 w-6 sm:h-8 sm:w-8 mx-auto mb-2 opacity-50" />
                           <p>Zero is listening...</p>
-                          <p className="text-xs mt-1">Suggestions will appear here</p>
+                          <p className="text-[10px] sm:text-xs mt-1">Suggestions will appear here</p>
                         </div>
                       ) : (
                         suggestions.filter(s => s.status !== 'rejected').map((suggestion) => (
@@ -1225,29 +1227,29 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
             initial={{ opacity: 0, y: 50, scale: 0.9 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 50, scale: 0.9 }}
-            className="absolute bottom-20 left-4 right-20 md:left-auto md:right-24 md:w-80 z-10"
+            className="absolute bottom-16 sm:bottom-20 left-2 right-16 sm:left-4 sm:right-20 md:left-auto md:right-24 md:w-80 z-10"
           >
             <Card className="bg-white dark:bg-zinc-900 shadow-2xl border-2 border-orange-500 ring-2 ring-orange-500/30">
-              <CardContent className="p-4">
-                <div className="flex items-start gap-3">
-                  <div className={`p-2 rounded-lg ${getSuggestionColor(recentSuggestion.type)} text-white flex-shrink-0 shadow-md`}>
+              <CardContent className="p-2 sm:p-4">
+                <div className="flex items-start gap-2 sm:gap-3">
+                  <div className={`p-1.5 sm:p-2 rounded-lg ${getSuggestionColor(recentSuggestion.type)} text-white flex-shrink-0 shadow-md`}>
                     {getSuggestionIcon(recentSuggestion.type)}
                   </div>
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <Sparkles className="h-4 w-4 text-orange-500" />
-                      <span className="text-sm text-orange-600 dark:text-orange-400 font-semibold">Zero suggests</span>
+                    <div className="flex items-center gap-1 sm:gap-1.5">
+                      <Sparkles className="h-3 w-3 sm:h-4 sm:w-4 text-orange-500" />
+                      <span className="text-xs sm:text-sm text-orange-600 dark:text-orange-400 font-semibold">Zero suggests</span>
                     </div>
-                    <p className="font-medium text-base mt-1 line-clamp-2 text-gray-900 dark:text-gray-100">{recentSuggestion.title}</p>
+                    <p className="font-medium text-sm sm:text-base mt-1 line-clamp-2 text-gray-900 dark:text-gray-100">{recentSuggestion.title}</p>
                   </div>
                   <Button
                     variant="outline"
                     size="sm"
-                    className="h-8 w-8 p-0 flex-shrink-0 border-orange-500 text-orange-500 hover:bg-orange-50 dark:hover:bg-orange-950"
+                    className="h-7 w-7 sm:h-8 sm:w-8 p-0 flex-shrink-0 border-orange-500 text-orange-500 hover:bg-orange-50 dark:hover:bg-orange-950"
                     onClick={() => setShowAIPanel(true)}
                     data-testid="button-view-suggestion"
                   >
-                    <ChevronRight className="h-5 w-5" />
+                    <ChevronRight className="h-4 w-4 sm:h-5 sm:w-5" />
                   </Button>
                 </div>
               </CardContent>

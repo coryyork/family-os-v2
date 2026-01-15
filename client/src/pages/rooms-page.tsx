@@ -545,7 +545,7 @@ function RoomsPageContent() {
 
         {/* Rooms Grid */}
         {isLoading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
             {[1, 2, 3].map((i) => (
               <Card key={i}>
                 <CardHeader>
@@ -589,7 +589,7 @@ function RoomsPageContent() {
             </CardContent>
           </Card>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
             {rooms.map((room) => {
               const presence = getRoomPresenceData(room.id);
               const isActive = presence?.isActive || false;
@@ -753,15 +753,15 @@ function RoomsPageContent() {
         {/* Join Room Dialog (Full Screen) */}
         <Dialog open={showJoinDialog} onOpenChange={setShowJoinDialog}>
           <DialogContent 
-            className="max-w-screen-xl h-[90vh] p-0 md:p-6" 
+            className="w-full max-w-full sm:max-w-screen-xl h-[100dvh] sm:h-[90vh] p-0 sm:p-6 rounded-none sm:rounded-lg" 
             data-testid="dialog-join-room"
           >
-            <DialogHeader className="px-6 pt-6 md:p-0">
-              <DialogTitle>{selectedRoom?.name}</DialogTitle>
+            <DialogHeader className="px-4 pt-4 sm:px-6 sm:pt-6 md:p-0 flex-shrink-0">
+              <DialogTitle className="text-base sm:text-lg">{selectedRoom?.name}</DialogTitle>
             </DialogHeader>
             
             {/* Video Container */}
-            <div className="h-[calc(90vh-4rem)] md:h-[calc(90vh-8rem)]">
+            <div className="h-[calc(100dvh-3rem)] sm:h-[calc(90vh-8rem)]">
               {selectedRoom && (
                 <DailyVideoCall
                   roomUrl={selectedRoom.dailyRoomUrl}
