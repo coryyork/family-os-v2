@@ -37,6 +37,9 @@ function ZeroParticipantTile({
   wsState?: ZeroPresenceState;
 }) {
   const [localState, setLocalState] = useState<ZeroState>('idle');
+  const [position, setPosition] = useState({ x: 0, y: 0 });
+  const [isDragging, setIsDragging] = useState(false);
+  const dragRef = useRef<{ startX: number; startY: number; initialX: number; initialY: number } | null>(null);
   
   // Use WebSocket state if available, otherwise fall back to local state
   const zeroState: ZeroState = wsState?.state || localState;
@@ -102,6 +105,88 @@ function ZeroParticipantTile({
 
   const config = getStateConfig();
 
+  const handleDragStart = (clientX: number, clientY: number) => {
+    dragRef.current = {
+      startX: clientX,
+      startY: clientY,
+      initialX: position.x,
+      initialY: position.y,
+    };
+    setIsDragging(true);
+  };
+
+  const handleDragMove = (clientX: number, clientY: number) => {
+    if (!dragRef.current) return;
+    const deltaX = clientX - dragRef.current.startX;
+    const deltaY = clientY - dragRef.current.startY;
+    setPosition({
+      x: dragRef.current.initialX + deltaX,
+      y: dragRef.current.initialY + deltaY,
+    });
+  };
+
+  const handleDragEnd = () => {
+    if (dragRef.current) {
+      const deltaX = Math.abs(position.x - dragRef.current.initialX);
+      const deltaY = Math.abs(position.y - dragRef.current.initialY);
+      if (deltaX < 5 && deltaY < 5) {
+        onTogglePanel();
+      }
+    }
+    dragRef.current = null;
+    setIsDragging(false);
+  };
+
+  const handleMouseDown = (e: React.MouseEvent) => {
+    e.preventDefault();
+    handleDragStart(e.clientX, e.clientY);
+  };
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    const touch = e.touches[0];
+    handleDragStart(touch.clientX, touch.clientY);
+  };
+
+  useEffect(() => {
+    const handleMouseMove = (e: MouseEvent) => {
+      if (isDragging) {
+        handleDragMove(e.clientX, e.clientY);
+      }
+    };
+
+    const handleMouseUp = () => {
+      if (isDragging) {
+        handleDragEnd();
+      }
+    };
+
+    const handleTouchMove = (e: TouchEvent) => {
+      if (isDragging && e.touches[0]) {
+        handleDragMove(e.touches[0].clientX, e.touches[0].clientY);
+      }
+    };
+
+    const handleTouchEnd = () => {
+      if (isDragging) {
+        handleDragEnd();
+      }
+    };
+
+    if (isDragging) {
+      window.addEventListener('mousemove', handleMouseMove);
+      window.addEventListener('mouseup', handleMouseUp);
+      window.addEventListener('touchmove', handleTouchMove);
+      window.addEventListener('touchend', handleTouchEnd);
+    }
+
+    return () => {
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', handleMouseUp);
+      window.removeEventListener('touchmove', handleTouchMove);
+      window.removeEventListener('touchend', handleTouchEnd);
+    };
+  }, [isDragging, position]);
+
   return (
     <TooltipProvider>
       <Tooltip>
@@ -110,8 +195,10 @@ function ZeroParticipantTile({
             initial={{ opacity: 0, scale: 0.8 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.8 }}
-            className="absolute top-16 sm:top-20 right-2 sm:right-4 z-10 cursor-pointer"
-            onClick={onTogglePanel}
+            style={{ transform: `translate(${position.x}px, ${position.y}px)` }}
+            className={`absolute top-16 sm:top-20 right-2 sm:right-4 z-10 ${isDragging ? 'cursor-grabbing' : 'cursor-grab'} select-none touch-none`}
+            onMouseDown={handleMouseDown}
+            onTouchStart={handleTouchStart}
             data-testid="zero-participant-tile"
           >
             <div className={`relative w-12 h-12 sm:w-16 sm:h-16 rounded-xl bg-gradient-to-br ${config.color} shadow-lg flex items-center justify-center`}>
@@ -206,6 +293,9 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
   const [selectedDueDates, setSelectedDueDates] = useState<Record<string, Date | undefined>>({});
   const [showEndMeetingDialog, setShowEndMeetingDialog] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [suggestionPanelPosition, setSuggestionPanelPosition] = useState({ x: 0, y: 0 });
+  const [isSuggestionDragging, setIsSuggestionDragging] = useState(false);
+  const suggestionDragRef = useRef<{ startX: number; startY: number; initialX: number; initialY: number } | null>(null);
   const mainContainerRef = useRef<HTMLDivElement>(null);
   const { toast } = useToast();
   const { zeroPresence } = usePresence();
@@ -830,6 +920,82 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
     };
   }, []);
 
+  // Suggestion panel drag handlers
+  const handleSuggestionDragStart = (clientX: number, clientY: number) => {
+    suggestionDragRef.current = {
+      startX: clientX,
+      startY: clientY,
+      initialX: suggestionPanelPosition.x,
+      initialY: suggestionPanelPosition.y,
+    };
+    setIsSuggestionDragging(true);
+  };
+
+  const handleSuggestionDragMove = (clientX: number, clientY: number) => {
+    if (!suggestionDragRef.current) return;
+    const deltaX = clientX - suggestionDragRef.current.startX;
+    const deltaY = clientY - suggestionDragRef.current.startY;
+    setSuggestionPanelPosition({
+      x: suggestionDragRef.current.initialX + deltaX,
+      y: suggestionDragRef.current.initialY + deltaY,
+    });
+  };
+
+  const handleSuggestionDragEnd = () => {
+    suggestionDragRef.current = null;
+    setIsSuggestionDragging(false);
+  };
+
+  const handleSuggestionMouseDown = (e: React.MouseEvent) => {
+    e.preventDefault();
+    handleSuggestionDragStart(e.clientX, e.clientY);
+  };
+
+  const handleSuggestionTouchStart = (e: React.TouchEvent) => {
+    const touch = e.touches[0];
+    handleSuggestionDragStart(touch.clientX, touch.clientY);
+  };
+
+  useEffect(() => {
+    const handleMouseMove = (e: MouseEvent) => {
+      if (isSuggestionDragging) {
+        handleSuggestionDragMove(e.clientX, e.clientY);
+      }
+    };
+
+    const handleMouseUp = () => {
+      if (isSuggestionDragging) {
+        handleSuggestionDragEnd();
+      }
+    };
+
+    const handleTouchMove = (e: TouchEvent) => {
+      if (isSuggestionDragging && e.touches[0]) {
+        handleSuggestionDragMove(e.touches[0].clientX, e.touches[0].clientY);
+      }
+    };
+
+    const handleTouchEnd = () => {
+      if (isSuggestionDragging) {
+        handleSuggestionDragEnd();
+      }
+    };
+
+    if (isSuggestionDragging) {
+      window.addEventListener('mousemove', handleMouseMove);
+      window.addEventListener('mouseup', handleMouseUp);
+      window.addEventListener('touchmove', handleTouchMove);
+      window.addEventListener('touchend', handleTouchEnd);
+    }
+
+    return () => {
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', handleMouseUp);
+      window.removeEventListener('touchmove', handleTouchMove);
+      window.removeEventListener('touchend', handleTouchEnd);
+    };
+  }, [isSuggestionDragging, suggestionPanelPosition]);
+
   return (
     <div ref={mainContainerRef} className="relative w-full h-full bg-gray-900">
       <div ref={containerRef} className="absolute inset-0" data-testid="daily-video-container" />
@@ -1235,14 +1401,17 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
         )}
       </AnimatePresence>
 
-      {/* Pop-up notification for new suggestions */}
+      {/* Pop-up notification for new suggestions - Draggable */}
       <AnimatePresence>
         {recentSuggestion && !showAIPanel && session?.aiAssistantEnabled && (
           <motion.div
             initial={{ opacity: 0, y: 50, scale: 0.9 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 50, scale: 0.9 }}
-            className="absolute bottom-36 sm:bottom-32 left-2 right-16 sm:left-4 sm:right-20 md:left-auto md:right-24 md:w-80 z-10"
+            style={{ transform: `translate(${suggestionPanelPosition.x}px, ${suggestionPanelPosition.y}px)` }}
+            className={`absolute bottom-36 sm:bottom-32 left-2 right-16 sm:left-4 sm:right-20 md:left-auto md:right-24 md:w-80 z-10 ${isSuggestionDragging ? 'cursor-grabbing' : 'cursor-grab'} select-none touch-none`}
+            onMouseDown={handleSuggestionMouseDown}
+            onTouchStart={handleSuggestionTouchStart}
           >
             <Card className="bg-white dark:bg-zinc-900 shadow-2xl border-2 border-orange-500 ring-2 ring-orange-500/30">
               <CardContent className="p-2 sm:p-4">
@@ -1261,7 +1430,9 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
                     variant="outline"
                     size="sm"
                     className="h-7 w-7 sm:h-8 sm:w-8 p-0 flex-shrink-0 border-orange-500 text-orange-500 hover:bg-orange-50 dark:hover:bg-orange-950"
-                    onClick={() => setShowAIPanel(true)}
+                    onClick={(e) => { e.stopPropagation(); setShowAIPanel(true); }}
+                    onMouseDown={(e) => e.stopPropagation()}
+                    onTouchStart={(e) => e.stopPropagation()}
                     data-testid="button-view-suggestion"
                   >
                     <ChevronRight className="h-4 w-4 sm:h-5 sm:w-5" />
