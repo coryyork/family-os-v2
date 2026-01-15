@@ -118,6 +118,13 @@ export function IssueRecorder({ issueId, issueTitle }: IssueRecorderProps) {
         setShowTitleDialog(true);
       };
       video.src = URL.createObjectURL(file);
+    } else if (type === 'image') {
+      setPendingDuration(0);
+      setPendingFile(file);
+      setPendingRecordingType("screen");
+      setRecordingTitle(`Screenshot for ${issueTitle}`);
+      setShowRecorder(false);
+      setShowTitleDialog(true);
     }
   };
 
