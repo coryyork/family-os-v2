@@ -745,9 +745,14 @@ export function DraggableDashboard({ teamId = "ALL" }: DraggableDashboardProps) 
               </Button>
             </>
           ) : (
-            <Button variant="outline" size="sm" onClick={() => setIsEditMode(true)}>
-              <Settings className="h-4 w-4 mr-1" />
-              Edit Layout
+            <Button 
+              variant="default" 
+              size="sm" 
+              onClick={() => setIsEditMode(true)}
+              className="bg-primary/90 hover:bg-primary shadow-md hover:shadow-lg transition-all duration-200 gap-2"
+            >
+              <GripVertical className="h-4 w-4" />
+              Customize
             </Button>
           )}
         </div>
@@ -831,9 +836,14 @@ export function DraggableDashboard({ teamId = "ALL" }: DraggableDashboardProps) 
             </Button>
           </>
         ) : (
-          <Button variant="outline" size="sm" onClick={() => setIsEditMode(true)}>
-            <Settings className="h-4 w-4 mr-1" />
-            Edit Layout
+          <Button 
+            variant="default" 
+            size="sm" 
+            onClick={() => setIsEditMode(true)}
+            className="bg-primary/90 hover:bg-primary shadow-md hover:shadow-lg transition-all duration-200 gap-2"
+          >
+            <GripVertical className="h-4 w-4" />
+            Customize Dashboard
           </Button>
         )}
       </div>
