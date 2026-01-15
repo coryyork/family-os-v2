@@ -21,8 +21,9 @@ import {
   Lightbulb, ArrowUpDown, Target, Zap, Shield, Globe, Send, ExternalLink, 
   Paperclip, RefreshCw, AlertCircle, ListChecks, ImagePlus, Presentation,
   MoreVertical, Check, Merge, Skull, Undo2, Vote, Copy, Link, ClipboardList,
-  CircleDot, ToggleLeft, FileText, Eye, EyeOff
+  CircleDot, ToggleLeft, FileText, Eye, EyeOff, AlertTriangle, ListTodo, Goal
 } from "lucide-react";
+import { useLocation } from "wouter";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
@@ -192,10 +193,11 @@ export function TemplateLibraryDialog({ todoId, isOpen, onClose, appliedTemplate
 interface IceFrameworkTemplateProps {
   assignment: TodoTemplateAssignmentWithTemplate;
   todoId: string;
+  teamId?: string;
   onRemove: () => void;
 }
 
-export function IceFrameworkTemplate({ assignment, todoId, onRemove }: IceFrameworkTemplateProps) {
+export function IceFrameworkTemplate({ assignment, todoId, teamId, onRemove }: IceFrameworkTemplateProps) {
   const { toast } = useToast();
   const [isExpanded, setIsExpanded] = useState(true);
   const [newIdeaText, setNewIdeaText] = useState("");
@@ -458,6 +460,9 @@ export function IceFrameworkTemplate({ assignment, todoId, onRemove }: IceFramew
                   onCombineCancel={() => setCombiningIdea(null)}
                   getInitials={getInitials}
                   isUpdating={updateIdeaMutation.isPending}
+                  teamId={teamId}
+                  todoId={todoId}
+                  assignmentId={assignment.id}
                 />
               ))}
             </div>
@@ -499,13 +504,16 @@ interface IceIdeaCardProps {
   idea: TodoIceIdeaWithAuthor;
   allIdeas: TodoIceIdeaWithAuthor[];
   combiningIdea: TodoIceIdeaWithAuthor | null;
-  onUpdate: (updates: { impact?: number; confidence?: number; ease?: number; killed?: boolean; content?: string }) => void;
+  onUpdate: (updates: { impact?: number; confidence?: number; ease?: number; killed?: boolean; content?: string; linkedItemType?: string; linkedItemId?: string }) => void;
   onKeep: () => void;
   onCombineStart: () => void;
   onCombineWith: (targetId: string) => void;
   onCombineCancel: () => void;
   getInitials: (name: string) => string;
   isUpdating?: boolean;
+  teamId?: string;
+  todoId: string;
+  assignmentId: string;
 }
 
 function IceIdeaCard({ 
@@ -518,7 +526,10 @@ function IceIdeaCard({
   onCombineWith,
   onCombineCancel,
   getInitials,
-  isUpdating
+  isUpdating,
+  teamId,
+  todoId,
+  assignmentId
 }: IceIdeaCardProps) {
   const [localImpact, setLocalImpact] = useState(idea.impact);
   const [localConfidence, setLocalConfidence] = useState(idea.confidence);
@@ -526,6 +537,101 @@ function IceIdeaCard({
   const [showSliders, setShowSliders] = useState(true);
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [editedTitle, setEditedTitle] = useState(idea.content);
+  const [convertDialogType, setConvertDialogType] = useState<'issue' | 'todo' | 'goal' | null>(null);
+  const [, setLocation] = useLocation();
+  const { toast } = useToast();
+
+  // Mutations for converting ideas
+  const convertToIssueMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest("POST", `/api/ice-ideas/${idea.id}/convert-to-issue`, { 
+        title: idea.content,
+        teamId 
+      });
+      return await res.json();
+    },
+    onSuccess: (newIssue) => {
+      onUpdate({ linkedItemType: 'issue', linkedItemId: newIssue.id });
+      queryClient.invalidateQueries({ queryKey: ["/api/todo-template-assignments", assignmentId, "ice-ideas"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/issues"] });
+      toast({
+        title: "Issue Created",
+        description: `Created issue "${newIssue.title}" from idea`,
+      });
+      setConvertDialogType(null);
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error?.message || "Failed to create issue",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const convertToTodoMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest("POST", `/api/ice-ideas/${idea.id}/convert-to-todo`, { 
+        title: idea.content,
+        teamId 
+      });
+      return await res.json();
+    },
+    onSuccess: (newTodo) => {
+      onUpdate({ linkedItemType: 'todo', linkedItemId: newTodo.id });
+      queryClient.invalidateQueries({ queryKey: ["/api/todo-template-assignments", assignmentId, "ice-ideas"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/todos"] });
+      toast({
+        title: "Todo Created",
+        description: `Created todo "${newTodo.title}" from idea`,
+      });
+      setConvertDialogType(null);
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error?.message || "Failed to create todo",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const convertToGoalMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest("POST", `/api/ice-ideas/${idea.id}/convert-to-goal`, { 
+        title: idea.content,
+        teamId 
+      });
+      return await res.json();
+    },
+    onSuccess: (newGoal) => {
+      onUpdate({ linkedItemType: 'goal', linkedItemId: newGoal.id });
+      queryClient.invalidateQueries({ queryKey: ["/api/todo-template-assignments", assignmentId, "ice-ideas"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/goals"] });
+      toast({
+        title: "Goal Created",
+        description: `Created goal "${newGoal.title}" from idea`,
+      });
+      setConvertDialogType(null);
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error?.message || "Failed to create goal",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleNavigateToLinkedItem = () => {
+    const linkedType = (idea as any).linkedItemType;
+    const linkedId = (idea as any).linkedItemId;
+    if (linkedType && linkedId) {
+      if (linkedType === 'issue') setLocation(`/issues/${linkedId}`);
+      else if (linkedType === 'todo') setLocation(`/todos/${linkedId}`);
+      else if (linkedType === 'goal') setLocation(`/goals/${linkedId}`);
+    }
+  };
 
   useEffect(() => {
     setLocalImpact(idea.impact);
@@ -609,6 +715,25 @@ function IceIdeaCard({
               </p>
             )}
             <p className="text-xs text-muted-foreground mt-1">{idea.author?.name}</p>
+            {/* Linked item badge */}
+            {(idea as any).linkedItemType && (idea as any).linkedItemId && (
+              <button
+                onClick={(e) => { e.stopPropagation(); handleNavigateToLinkedItem(); }}
+                className="inline-flex items-center gap-1 mt-1.5 px-2 py-0.5 rounded-full text-xs font-medium cursor-pointer hover:opacity-80 transition-opacity"
+                style={{
+                  backgroundColor: (idea as any).linkedItemType === 'issue' ? 'rgb(254 215 170)' : 
+                    (idea as any).linkedItemType === 'todo' ? 'rgb(191 219 254)' : 'rgb(233 213 255)',
+                  color: (idea as any).linkedItemType === 'issue' ? 'rgb(194 65 12)' : 
+                    (idea as any).linkedItemType === 'todo' ? 'rgb(29 78 216)' : 'rgb(126 34 206)'
+                }}
+              >
+                {(idea as any).linkedItemType === 'issue' && <AlertTriangle className="h-3 w-3" />}
+                {(idea as any).linkedItemType === 'todo' && <ListTodo className="h-3 w-3" />}
+                {(idea as any).linkedItemType === 'goal' && <Target className="h-3 w-3" />}
+                <span>View {(idea as any).linkedItemType}</span>
+                <ExternalLink className="h-3 w-3" />
+              </button>
+            )}
           </div>
         </div>
         <div className="flex items-center gap-2 flex-shrink-0">
@@ -669,6 +794,31 @@ function IceIdeaCard({
                     Combine with another
                   </DropdownMenuItem>
                 )}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem 
+                  onClick={() => setConvertDialogType('issue')}
+                  className="text-orange-600"
+                  data-testid={`button-convert-issue-${idea.id}`}
+                >
+                  <AlertTriangle className="h-4 w-4 mr-2" />
+                  Convert to Issue
+                </DropdownMenuItem>
+                <DropdownMenuItem 
+                  onClick={() => setConvertDialogType('todo')}
+                  className="text-blue-600"
+                  data-testid={`button-convert-todo-${idea.id}`}
+                >
+                  <ListTodo className="h-4 w-4 mr-2" />
+                  Convert to Todo
+                </DropdownMenuItem>
+                <DropdownMenuItem 
+                  onClick={() => setConvertDialogType('goal')}
+                  className="text-purple-600"
+                  data-testid={`button-convert-goal-${idea.id}`}
+                >
+                  <Target className="h-4 w-4 mr-2" />
+                  Convert to Goal
+                </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 {idea.killed ? (
                   <DropdownMenuItem 
@@ -771,6 +921,50 @@ function IceIdeaCard({
           </div>
         </div>
       )}
+
+      {/* Conversion Dialogs */}
+      <AlertDialog open={convertDialogType !== null} onOpenChange={(open) => !open && setConvertDialogType(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {convertDialogType === 'issue' && 'Create Issue from Idea'}
+              {convertDialogType === 'todo' && 'Create Todo from Idea'}
+              {convertDialogType === 'goal' && 'Create Goal from Idea'}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              This will create a new {convertDialogType} with the title "{idea.content}". The idea will remain on the list with a link to the created item.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel data-testid={`button-cancel-convert-${idea.id}`}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (convertDialogType === 'issue') convertToIssueMutation.mutate();
+                else if (convertDialogType === 'todo') convertToTodoMutation.mutate();
+                else if (convertDialogType === 'goal') convertToGoalMutation.mutate();
+              }}
+              disabled={convertToIssueMutation.isPending || convertToTodoMutation.isPending || convertToGoalMutation.isPending}
+              data-testid={`button-confirm-convert-${idea.id}`}
+              className={
+                convertDialogType === 'issue' ? 'bg-orange-600 hover:bg-orange-700' :
+                convertDialogType === 'todo' ? 'bg-blue-600 hover:bg-blue-700' :
+                'bg-purple-600 hover:bg-purple-700'
+              }
+            >
+              {(convertToIssueMutation.isPending || convertToTodoMutation.isPending || convertToGoalMutation.isPending) ? (
+                <Loader2 className="h-4 w-4 animate-spin mr-2" />
+              ) : (
+                <>
+                  {convertDialogType === 'issue' && <AlertTriangle className="h-4 w-4 mr-2" />}
+                  {convertDialogType === 'todo' && <ListTodo className="h-4 w-4 mr-2" />}
+                  {convertDialogType === 'goal' && <Target className="h-4 w-4 mr-2" />}
+                </>
+              )}
+              Create {convertDialogType?.charAt(0).toUpperCase()}{convertDialogType?.slice(1)}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
@@ -3142,10 +3336,11 @@ export function VotingTemplate({ assignment, todoId, onUpdate, onRemove }: Votin
 
 interface AppliedTemplatesPanelProps {
   todoId: string;
+  teamId?: string;
   assignments: TodoTemplateAssignmentWithTemplate[];
 }
 
-export function AppliedTemplatesPanel({ todoId, assignments }: AppliedTemplatesPanelProps) {
+export function AppliedTemplatesPanel({ todoId, teamId, assignments }: AppliedTemplatesPanelProps) {
   const { toast } = useToast();
 
   const updateConfigMutation = useMutation({
@@ -3206,6 +3401,7 @@ export function AppliedTemplatesPanel({ todoId, assignments }: AppliedTemplatesP
                 key={assignment.id}
                 assignment={assignment}
                 todoId={todoId}
+                teamId={teamId}
                 onRemove={handleRemove}
               />
             );

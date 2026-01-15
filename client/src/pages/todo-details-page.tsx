@@ -1872,7 +1872,7 @@ export default function TodoDetailsPage() {
                   {/* Applied Templates */}
                   {appliedTemplates.length > 0 && (
                     <div className="mt-6">
-                      <AppliedTemplatesPanel todoId={todoId} assignments={appliedTemplates} />
+                      <AppliedTemplatesPanel todoId={todoId} teamId={todo.teamId} assignments={appliedTemplates} />
                     </div>
                   )}
 

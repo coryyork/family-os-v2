@@ -18720,14 +18720,16 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
   app.patch("/api/ice-ideas/:ideaId", requireAuth, async (req, res, next) => {
     try {
       const { ideaId } = req.params;
-      const { content, impact, confidence, ease, killed } = req.body;
+      const { content, impact, confidence, ease, killed, linkedItemType, linkedItemId } = req.body;
       
-      const updates: { content?: string; impact?: number; confidence?: number; ease?: number; killed?: boolean } = {};
+      const updates: { content?: string; impact?: number; confidence?: number; ease?: number; killed?: boolean; linkedItemType?: string; linkedItemId?: string } = {};
       if (content !== undefined) updates.content = content;
       if (impact !== undefined) updates.impact = Math.min(10, Math.max(1, impact));
       if (confidence !== undefined) updates.confidence = Math.min(10, Math.max(1, confidence));
       if (ease !== undefined) updates.ease = Math.min(10, Math.max(1, ease));
       if (killed !== undefined) updates.killed = killed;
+      if (linkedItemType !== undefined) updates.linkedItemType = linkedItemType;
+      if (linkedItemId !== undefined) updates.linkedItemId = linkedItemId;
       
       const idea = await storage.updateIceIdea(ideaId, updates);
       
@@ -18863,6 +18865,181 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
       res.json(updatedIdea);
     } catch (error) {
       console.error("Error combining ICE ideas:", error);
+      next(error);
+    }
+  });
+
+  // Convert ICE idea to Issue
+  app.post("/api/ice-ideas/:ideaId/convert-to-issue", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const { ideaId } = req.params;
+      const { teamId } = req.body;
+      
+      // Get the ICE idea
+      const idea = await storage.getIceIdea(ideaId);
+      if (!idea) {
+        return res.status(404).json({ error: "ICE idea not found" });
+      }
+      
+      // Get the template assignment
+      const assignment = await storage.getTemplateAssignment(idea.assignmentId);
+      if (!assignment) {
+        return res.status(404).json({ error: "Template assignment not found" });
+      }
+      
+      // Get the parent todo to determine teamId if not provided
+      const parentTodo = await storage.getTodo(assignment.todoId);
+      if (!parentTodo) {
+        return res.status(404).json({ error: "Parent todo not found" });
+      }
+      
+      const targetTeamId = teamId || parentTodo.teamId;
+      if (!targetTeamId) {
+        return res.status(400).json({ error: "Team ID is required" });
+      }
+      
+      // Verify user has access to the team
+      const userTeams = await storage.getUserTeams(user.id);
+      const hasAccess = userTeams.some(t => t.id === targetTeamId);
+      if (!hasAccess) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      // Create the issue
+      const newIssue = await storage.createIssue({
+        title: idea.content,
+        teamId: targetTeamId,
+        createdById: user.id,
+        priority: 3, // Default to medium priority
+      });
+      
+      // Update the idea with the linked item reference
+      await storage.updateIceIdea(ideaId, {
+        linkedItemType: 'issue',
+        linkedItemId: newIssue.id,
+      });
+      
+      res.json(newIssue);
+    } catch (error) {
+      console.error("Error converting ICE idea to issue:", error);
+      next(error);
+    }
+  });
+
+  // Convert ICE idea to Todo
+  app.post("/api/ice-ideas/:ideaId/convert-to-todo", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const { ideaId } = req.params;
+      const { teamId } = req.body;
+      
+      // Get the ICE idea
+      const idea = await storage.getIceIdea(ideaId);
+      if (!idea) {
+        return res.status(404).json({ error: "ICE idea not found" });
+      }
+      
+      // Get the template assignment
+      const assignment = await storage.getTemplateAssignment(idea.assignmentId);
+      if (!assignment) {
+        return res.status(404).json({ error: "Template assignment not found" });
+      }
+      
+      // Get the parent todo to determine teamId if not provided
+      const parentTodo = await storage.getTodo(assignment.todoId);
+      if (!parentTodo) {
+        return res.status(404).json({ error: "Parent todo not found" });
+      }
+      
+      const targetTeamId = teamId || parentTodo.teamId;
+      if (!targetTeamId) {
+        return res.status(400).json({ error: "Team ID is required" });
+      }
+      
+      // Verify user has access to the team
+      const userTeams = await storage.getUserTeams(user.id);
+      const hasAccess = userTeams.some(t => t.id === targetTeamId);
+      if (!hasAccess) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      // Create the todo
+      const newTodo = await storage.createTodo({
+        title: idea.content,
+        teamId: targetTeamId,
+        assigneeId: user.id,
+        createdById: user.id,
+      });
+      
+      // Update the idea with the linked item reference
+      await storage.updateIceIdea(ideaId, {
+        linkedItemType: 'todo',
+        linkedItemId: newTodo.id,
+      });
+      
+      res.json(newTodo);
+    } catch (error) {
+      console.error("Error converting ICE idea to todo:", error);
+      next(error);
+    }
+  });
+
+  // Convert ICE idea to Goal
+  app.post("/api/ice-ideas/:ideaId/convert-to-goal", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const { ideaId } = req.params;
+      const { teamId } = req.body;
+      
+      // Get the ICE idea
+      const idea = await storage.getIceIdea(ideaId);
+      if (!idea) {
+        return res.status(404).json({ error: "ICE idea not found" });
+      }
+      
+      // Get the template assignment
+      const assignment = await storage.getTemplateAssignment(idea.assignmentId);
+      if (!assignment) {
+        return res.status(404).json({ error: "Template assignment not found" });
+      }
+      
+      // Get the parent todo to determine teamId if not provided
+      const parentTodo = await storage.getTodo(assignment.todoId);
+      if (!parentTodo) {
+        return res.status(404).json({ error: "Parent todo not found" });
+      }
+      
+      const targetTeamId = teamId || parentTodo.teamId;
+      if (!targetTeamId) {
+        return res.status(400).json({ error: "Team ID is required" });
+      }
+      
+      // Verify user has access to the team
+      const userTeams = await storage.getUserTeams(user.id);
+      const hasAccess = userTeams.some(t => t.id === targetTeamId);
+      if (!hasAccess) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      // Create the goal
+      const newGoal = await storage.createGoal({
+        title: idea.content,
+        teamId: targetTeamId,
+        assigneeId: user.id,
+        createdById: user.id,
+        status: 'on_track',
+      });
+      
+      // Update the idea with the linked item reference
+      await storage.updateIceIdea(ideaId, {
+        linkedItemType: 'goal',
+        linkedItemId: newGoal.id,
+      });
+      
+      res.json(newGoal);
+    } catch (error) {
+      console.error("Error converting ICE idea to goal:", error);
       next(error);
     }
   });

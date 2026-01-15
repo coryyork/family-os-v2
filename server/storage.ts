@@ -816,7 +816,7 @@ export interface IStorage {
   getIceIdeas(assignmentId: string): Promise<TodoIceIdeaWithAuthor[]>;
   getIceIdea(ideaId: string): Promise<TodoIceIdeaWithAuthor | null>;
   createIceIdea(data: InsertTodoIceIdea): Promise<TodoIceIdeaWithAuthor>;
-  updateIceIdea(ideaId: string, updates: { content?: string; impact?: number; confidence?: number; ease?: number; killed?: boolean }): Promise<TodoIceIdeaWithAuthor>;
+  updateIceIdea(ideaId: string, updates: { content?: string; impact?: number; confidence?: number; ease?: number; killed?: boolean; linkedItemType?: string; linkedItemId?: string }): Promise<TodoIceIdeaWithAuthor>;
   deleteIceIdea(ideaId: string): Promise<void>;
   
   // AI Research Agent methods
@@ -11492,6 +11492,8 @@ export class DatabaseStorage implements IStorage {
         confidence: todoIceIdeas.confidence,
         ease: todoIceIdeas.ease,
         killed: todoIceIdeas.killed,
+        linkedItemType: todoIceIdeas.linkedItemType,
+        linkedItemId: todoIceIdeas.linkedItemId,
         createdAt: todoIceIdeas.createdAt,
         authorName: users.name,
         authorProfilePhoto: users.profilePhotoPath,
@@ -11510,6 +11512,8 @@ export class DatabaseStorage implements IStorage {
       confidence: idea.confidence,
       ease: idea.ease,
       killed: idea.killed,
+      linkedItemType: idea.linkedItemType,
+      linkedItemId: idea.linkedItemId,
       createdAt: idea.createdAt,
       author: {
         id: idea.authorId,
@@ -11531,6 +11535,8 @@ export class DatabaseStorage implements IStorage {
         confidence: todoIceIdeas.confidence,
         ease: todoIceIdeas.ease,
         killed: todoIceIdeas.killed,
+        linkedItemType: todoIceIdeas.linkedItemType,
+        linkedItemId: todoIceIdeas.linkedItemId,
         createdAt: todoIceIdeas.createdAt,
         authorName: users.name,
         authorProfilePhoto: users.profilePhotoPath,
@@ -11550,6 +11556,8 @@ export class DatabaseStorage implements IStorage {
       confidence: idea.confidence,
       ease: idea.ease,
       killed: idea.killed,
+      linkedItemType: idea.linkedItemType,
+      linkedItemId: idea.linkedItemId,
       createdAt: idea.createdAt,
       author: {
         id: idea.authorId,
@@ -11582,7 +11590,7 @@ export class DatabaseStorage implements IStorage {
     };
   }
 
-  async updateIceIdea(ideaId: string, updates: { content?: string; impact?: number; confidence?: number; ease?: number; killed?: boolean }): Promise<TodoIceIdeaWithAuthor> {
+  async updateIceIdea(ideaId: string, updates: { content?: string; impact?: number; confidence?: number; ease?: number; killed?: boolean; linkedItemType?: string; linkedItemId?: string }): Promise<TodoIceIdeaWithAuthor> {
     const [idea] = await db
       .update(todoIceIdeas)
       .set(updates)

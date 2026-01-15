@@ -2612,6 +2612,8 @@ export const todoIceIdeas = pgTable("todo_ice_ideas", {
   confidence: integer("confidence").default(5).notNull(), // 1-10 scale
   ease: integer("ease").default(5).notNull(), // 1-10 scale
   killed: boolean("killed").default(false).notNull(), // Struck-through items
+  linkedItemType: varchar("linked_item_type"), // 'issue', 'todo', or 'goal'
+  linkedItemId: varchar("linked_item_id"), // ID of the linked issue, todo, or goal
   createdAt: timestamp("created_at").defaultNow(),
 });
 
