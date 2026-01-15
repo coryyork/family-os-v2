@@ -56,12 +56,12 @@ export default function Header({ teams = [], selectedTeamId, onTeamChange, user,
         {/* Left section - Title and description */}
         {!hideTitle && (
           <>
-            <div className="hidden sm:flex flex-shrink-0 pl-12 md:pl-0">
+            <div className="hidden lg:flex flex-shrink-0">
               <div>
                 <h1 className="text-lg sm:text-2xl font-bold text-card-foreground whitespace-nowrap">
                   {title || "Team Dashboard"}
                 </h1>
-                <p className="text-sm text-muted-foreground hidden lg:block mt-0.5 whitespace-nowrap">
+                <p className="text-sm text-muted-foreground mt-0.5 whitespace-nowrap">
                   {subtitle || `Welcome back${user?.name ? `, ${user.name}` : ''}! Here's what's happening with your team.`}
                 </p>
               </div>
@@ -70,8 +70,8 @@ export default function Header({ teams = [], selectedTeamId, onTeamChange, user,
           </>
         )}
 
-        {/* Spacer to push right section */}
-        <div className={`flex-1 ${hideTitle ? 'pl-12 md:pl-0' : ''}`}></div>
+        {/* Spacer to push right section - adds padding for mobile menu button */}
+        <div className={`flex-1 pl-10 lg:pl-0`}></div>
         
         {/* Right section - Actions */}
         <div className="flex items-center space-x-1 sm:space-x-3 flex-shrink-0">
