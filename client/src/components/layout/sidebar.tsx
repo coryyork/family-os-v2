@@ -61,7 +61,7 @@ interface SidebarProps {
   onCollapsedChange?: (collapsed: boolean) => void;
 }
 
-const getNavigation = (overdueTodosCount: number = 0, openIssuesCount: number = 0, roomPresenceCount: number = 0) => [
+const getNavigation = (overdueTodosCount: number = 0, openIssuesCount: number = 0, activeRoomsCount: number = 0, totalPeopleInRooms: number = 0) => [
   { name: "My Day Zero", icon: Gauge, href: "/dashboard", count: null },
   { name: "Insights", icon: LineChartIcon, href: "/insights", count: null },
   { 
@@ -93,7 +93,7 @@ const getNavigation = (overdueTodosCount: number = 0, openIssuesCount: number = 
   { name: "Game Plan", icon: Calendar, href: "/weekly-planning", count: null },
   { name: "Preloaded Year", icon: Calendar, href: "/preloaded-year", count: null },
   { name: "Meetings", icon: Video, href: "/meetings", count: null },
-  { name: "Rooms", icon: Video, href: "/rooms", count: roomPresenceCount > 0 ? roomPresenceCount : null, variant: roomPresenceCount > 0 ? "success" as const : "secondary" as const },
+  { name: "Rooms", icon: Video, href: "/rooms", count: activeRoomsCount > 0 ? `${activeRoomsCount}/${totalPeopleInRooms}` : null, variant: activeRoomsCount > 0 ? "success" as const : "secondary" as const },
   { name: "Recordings", icon: Film, href: "/recordings", count: null },
   { name: "Team Talk", icon: Radio, href: "/team-talk", count: null },
   { name: "Process Mapper", icon: GitBranch, href: "/process-maps", count: null },
@@ -174,8 +174,12 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange, isC
     refetchInterval: 10000,
   });
 
-  // Calculate total people currently in rooms
-  const roomPresenceCount = (roomPresenceData as any[])?.reduce((total: number, room: any) => {
+  // Calculate active rooms count and total people in rooms
+  const activeRoomsCount = (roomPresenceData as any[])?.filter((room: any) => 
+    room.isActive && (room.participants?.length || 0) > 0
+  ).length || 0;
+  
+  const totalPeopleInRooms = (roomPresenceData as any[])?.reduce((total: number, room: any) => {
     return total + (room.participants?.length || 0);
   }, 0) || 0;
 
@@ -187,7 +191,8 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange, isC
   const navigation = getNavigation(
     (dashboardStats as any)?.overdueTodos || 0,
     (dashboardStats as any)?.openIssues || 0,
-    roomPresenceCount
+    activeRoomsCount,
+    totalPeopleInRooms
   );
 
   const getUserInitials = (name: string) => {
