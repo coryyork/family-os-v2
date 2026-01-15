@@ -10,6 +10,8 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { AspectRatio } from "@/components/ui/aspect-ratio";
 import { Video, Plus, Trash2, X, Copy, ExternalLink, Circle, Square, Users } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
@@ -50,6 +52,7 @@ type RoomPresence = {
     id: string;
     userName: string | null;
     userId: string | null;
+    profilePhotoPath: string | null;
   }[];
 };
 
@@ -430,22 +433,32 @@ function RoomsPageContent() {
                         {participants.length > 0 && (
                           <div className="flex items-center gap-2 mt-3">
                             <Users className="h-4 w-4 text-green-500" />
-                            <div className="flex -space-x-2">
-                              {participants.slice(0, 5).map((p, idx) => (
-                                <div
-                                  key={p.id}
-                                  className="w-7 h-7 rounded-full bg-green-100 dark:bg-green-900 border-2 border-white dark:border-gray-800 flex items-center justify-center text-xs font-medium text-green-700 dark:text-green-300"
-                                  title={p.userName || 'Guest'}
-                                >
-                                  {(p.userName || 'G').charAt(0).toUpperCase()}
-                                </div>
-                              ))}
-                              {participants.length > 5 && (
-                                <div className="w-7 h-7 rounded-full bg-gray-200 dark:bg-gray-700 border-2 border-white dark:border-gray-800 flex items-center justify-center text-xs font-medium">
-                                  +{participants.length - 5}
-                                </div>
-                              )}
-                            </div>
+                            <TooltipProvider>
+                              <div className="flex -space-x-2">
+                                {participants.slice(0, 5).map((p) => (
+                                  <Tooltip key={p.id}>
+                                    <TooltipTrigger asChild>
+                                      <Avatar className="w-7 h-7 border-2 border-white dark:border-gray-800 ring-2 ring-green-400">
+                                        {p.profilePhotoPath ? (
+                                          <AvatarImage src={p.profilePhotoPath} alt={p.userName || 'Guest'} />
+                                        ) : null}
+                                        <AvatarFallback className="text-xs bg-green-100 dark:bg-green-900 text-green-700 dark:text-green-300">
+                                          {(p.userName || 'G').charAt(0).toUpperCase()}
+                                        </AvatarFallback>
+                                      </Avatar>
+                                    </TooltipTrigger>
+                                    <TooltipContent>
+                                      <p>{p.userName || 'Guest'}</p>
+                                    </TooltipContent>
+                                  </Tooltip>
+                                ))}
+                                {participants.length > 5 && (
+                                  <div className="w-7 h-7 rounded-full bg-gray-200 dark:bg-gray-700 border-2 border-white dark:border-gray-800 flex items-center justify-center text-xs font-medium">
+                                    +{participants.length - 5}
+                                  </div>
+                                )}
+                              </div>
+                            </TooltipProvider>
                             <span className="text-sm text-green-600 dark:text-green-400 font-medium">
                               {participants.length} in room
                             </span>
@@ -622,22 +635,32 @@ function RoomsPageContent() {
                         {participants.length > 0 && (
                           <div className="flex items-center gap-2 mt-3">
                             <Users className="h-4 w-4 text-green-500" />
-                            <div className="flex -space-x-2">
-                              {participants.slice(0, 4).map((p) => (
-                                <div
-                                  key={p.id}
-                                  className="w-6 h-6 rounded-full bg-green-100 dark:bg-green-900 border-2 border-white dark:border-gray-800 flex items-center justify-center text-xs font-medium text-green-700 dark:text-green-300"
-                                  title={p.userName || 'Guest'}
-                                >
-                                  {(p.userName || 'G').charAt(0).toUpperCase()}
-                                </div>
-                              ))}
-                              {participants.length > 4 && (
-                                <div className="w-6 h-6 rounded-full bg-gray-200 dark:bg-gray-700 border-2 border-white dark:border-gray-800 flex items-center justify-center text-xs font-medium">
-                                  +{participants.length - 4}
-                                </div>
-                              )}
-                            </div>
+                            <TooltipProvider>
+                              <div className="flex -space-x-2">
+                                {participants.slice(0, 4).map((p) => (
+                                  <Tooltip key={p.id}>
+                                    <TooltipTrigger asChild>
+                                      <Avatar className="w-6 h-6 border-2 border-white dark:border-gray-800 ring-2 ring-green-400">
+                                        {p.profilePhotoPath ? (
+                                          <AvatarImage src={p.profilePhotoPath} alt={p.userName || 'Guest'} />
+                                        ) : null}
+                                        <AvatarFallback className="text-xs bg-green-100 dark:bg-green-900 text-green-700 dark:text-green-300">
+                                          {(p.userName || 'G').charAt(0).toUpperCase()}
+                                        </AvatarFallback>
+                                      </Avatar>
+                                    </TooltipTrigger>
+                                    <TooltipContent>
+                                      <p>{p.userName || 'Guest'}</p>
+                                    </TooltipContent>
+                                  </Tooltip>
+                                ))}
+                                {participants.length > 4 && (
+                                  <div className="w-6 h-6 rounded-full bg-gray-200 dark:bg-gray-700 border-2 border-white dark:border-gray-800 flex items-center justify-center text-xs font-medium">
+                                    +{participants.length - 4}
+                                  </div>
+                                )}
+                              </div>
+                            </TooltipProvider>
                             <span className="text-xs text-green-600 dark:text-green-400 font-medium">
                               {participants.length} in room
                             </span>

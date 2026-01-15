@@ -3872,21 +3872,43 @@ export function registerRoutes(app: Express): Server {
       const presenceResults: { 
         roomId: string; 
         isActive: boolean; 
-        participants: { id: string; userName: string | null; userId: string | null }[] 
+        participants: { id: string; userName: string | null; userId: string | null; profilePhotoPath: string | null }[] 
       }[] = [];
       
       await Promise.all(
         allRooms.map(async (room) => {
           const presence = await getRoomPresence(room.dailyRoomName);
           if (presence) {
+            // Get user IDs from participants to look up their profile info
+            const participantUserIds = presence.participants
+              .map(p => p.user_id)
+              .filter((id): id is string => !!id);
+            
+            // Look up user profile info from database (scoped to user's company for tenant isolation)
+            let userProfiles: Map<string, { name: string; profilePhotoPath: string | null }> = new Map();
+            if (participantUserIds.length > 0) {
+              const usersData = await db
+                .select({ id: users.id, name: users.name, profilePhotoPath: users.profilePhotoPath })
+                .from(users)
+                .where(and(
+                  inArray(users.id, participantUserIds),
+                  eq(users.companyId, companyId)
+                ));
+              usersData.forEach(u => userProfiles.set(u.id, { name: u.name, profilePhotoPath: u.profilePhotoPath }));
+            }
+            
             presenceResults.push({
               roomId: room.id,
               isActive: presence.isActive,
-              participants: presence.participants.map(p => ({
-                id: p.id,
-                userName: p.user_name || null,
-                userId: p.user_id || null
-              }))
+              participants: presence.participants.map(p => {
+                const userProfile = p.user_id ? userProfiles.get(p.user_id) : null;
+                return {
+                  id: p.id,
+                  userName: userProfile?.name || p.user_name || null,
+                  userId: p.user_id || null,
+                  profilePhotoPath: userProfile?.profilePhotoPath || null
+                };
+              })
             });
           } else {
             presenceResults.push({
