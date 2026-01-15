@@ -18843,13 +18843,17 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
         return res.status(403).json({ error: "Access denied" });
       }
       
-      // Combine titles and descriptions - target gets merged content
-      const combinedContent = `${sourceIdea.content} + ${targetIdea.content}`;
+      // Combine titles and descriptions - merge content with bullet points for clarity
+      const combinedContent = `• ${sourceIdea.content}\n• ${targetIdea.content}`;
       
       // Average the scores, rounding up
       const avgImpact = Math.ceil((sourceIdea.impact + targetIdea.impact) / 2);
       const avgConfidence = Math.ceil((sourceIdea.confidence + targetIdea.confidence) / 2);
       const avgEase = Math.ceil((sourceIdea.ease + targetIdea.ease) / 2);
+      
+      // Preserve linked item from source if target doesn't have one
+      const linkedItemType = targetIdea.linkedItemType || sourceIdea.linkedItemType;
+      const linkedItemId = targetIdea.linkedItemId || sourceIdea.linkedItemId;
       
       // Update target idea with combined content and averaged scores
       const updatedIdea = await storage.updateIceIdea(targetId, {
@@ -18857,6 +18861,7 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
         impact: avgImpact,
         confidence: avgConfidence,
         ease: avgEase,
+        ...(linkedItemType && linkedItemId ? { linkedItemType, linkedItemId } : {}),
       });
       
       // Delete the source idea (eliminate duplicate)
