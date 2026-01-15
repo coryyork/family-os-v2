@@ -10156,6 +10156,45 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
     }
   });
 
+  app.put("/api/dashboard/preferences/widget-layout", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const { widgetLayout } = req.body;
+      if (typeof widgetLayout !== 'string') {
+        return res.status(400).json({ message: "widgetLayout must be a JSON string" });
+      }
+      
+      // Validate the widget layout structure
+      try {
+        const parsed = JSON.parse(widgetLayout);
+        if (!parsed.widgets || !Array.isArray(parsed.widgets)) {
+          return res.status(400).json({ message: "widgetLayout must contain a widgets array" });
+        }
+        
+        const widgetSchema = z.object({
+          id: z.string(),
+          name: z.string(),
+          visible: z.boolean(),
+          column: z.enum(["left", "right", "full"]),
+          order: z.number(),
+        });
+        
+        const layoutSchema = z.object({
+          widgets: z.array(widgetSchema),
+        });
+        
+        layoutSchema.parse(parsed);
+      } catch (parseError) {
+        return res.status(400).json({ message: "Invalid widget layout format" });
+      }
+      
+      const preferences = await storage.updateDashboardPreferences(userId, { widgetLayout });
+      res.json(preferences);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // World Clocks routes
   app.get("/api/world-clocks", requireAuth, async (req, res, next) => {
     try {

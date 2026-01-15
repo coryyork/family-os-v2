@@ -5,22 +5,11 @@ import { useTeam } from "@/contexts/team-context";
 import { useLocation } from "wouter";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
-import WorldClocks from "@/components/dashboard/world-clocks";
-import ActiveTimers from "@/components/dashboard/active-timers";
-import RecentGoals from "@/components/dashboard/recent-goals";
-import TeamActivity from "@/components/dashboard/team-activity";
-import MyTodos from "@/components/dashboard/my-todos";
-import MyAssignedIssues from "@/components/dashboard/critical-issues";
-import TeamMemberTodos from "@/components/dashboard/team-member-todos";
-import UserCalendarWidget from "@/components/dashboard/user-calendar-widget";
-import { TimeBoxing } from "@/components/dashboard/time-boxing";
-import { ActivityRingChallenge } from "@/components/dashboard/activity-ring-challenge";
+import { DraggableDashboard } from "@/components/dashboard/draggable-dashboard";
 import { PhoneNumberPrompt } from "@/components/phone-number-prompt";
 import { PWAInstallPrompt } from "@/components/pwa-install-prompt";
 import { GameLaunchAnnouncement } from "@/components/game-launch-announcement";
 import { WarGameAnnouncement } from "@/components/war-game-announcement";
-import ScorecardMetricsDashboard from "@/components/scorecard-metrics-dashboard";
-import TrophyShelf from "@/components/dashboard/trophy-shelf";
 import { OnboardingCard, OnboardingWizard } from "@/components/onboarding";
 import { Loader2 } from "lucide-react";
 import { Team, User } from "@shared/schema";
@@ -187,56 +176,17 @@ export default function HomePage() {
         />
         
         <main className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 sm:space-y-6">
-          <WorldClocks />
+          {onboardingStatus && 
+           onboardingStatus.isCompanyAdmin && 
+           !onboardingStatus.isFullyCompleted && 
+           !onboardingStatus.isDismissed && (
+            <OnboardingCard 
+              onOpenWizard={() => setShowOnboardingWizard(true)}
+              onDismiss={handleDismissOnboarding}
+            />
+          )}
           
-          <TrophyShelf />
-          
-          <ActiveTimers />
-          
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
-            {/* Left column - wider */}
-            <div className="md:col-span-1 xl:col-span-2 space-y-6">
-              <TeamActivity teamId="ALL" />
-              <TeamMemberTodos teamId="ALL" />
-            </div>
-            
-            {/* Right column - narrower */}
-            <div className="md:col-span-1 xl:col-span-1 flex flex-col gap-6">
-              {onboardingStatus && 
-               onboardingStatus.isCompanyAdmin && 
-               !onboardingStatus.isFullyCompleted && 
-               !onboardingStatus.isDismissed && (
-                <div className="order-0">
-                  <OnboardingCard 
-                    onOpenWizard={() => setShowOnboardingWizard(true)}
-                    onDismiss={handleDismissOnboarding}
-                  />
-                </div>
-              )}
-              <div className="order-1">
-                <MyTodos teamId="ALL" />
-              </div>
-              <div className="order-2">
-                <ActivityRingChallenge />
-              </div>
-              <div className="order-3">
-                <TimeBoxing />
-              </div>
-              <div className="order-4">
-                <UserCalendarWidget />
-              </div>
-            </div>
-          </div>
-
-          {/* Full-width 4-column scorecard */}
-          <div id="scorecard" className="scroll-mt-4">
-            <ScorecardMetricsDashboard />
-          </div>
-          
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <RecentGoals teamId="ALL" />
-            <MyAssignedIssues teamId="ALL" />
-          </div>
+          <DraggableDashboard teamId="ALL" />
         </main>
       </div>
 

@@ -1,0 +1,409 @@
+import { useState, useCallback, useMemo } from "react";
+import {
+  DndContext,
+  closestCenter,
+  KeyboardSensor,
+  PointerSensor,
+  TouchSensor,
+  useSensor,
+  useSensors,
+  DragEndEvent,
+  DragStartEvent,
+  DragOverlay,
+} from "@dnd-kit/core";
+import {
+  arrayMove,
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
+import { GripVertical, Settings, X, Plus, RotateCcw } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { apiRequest } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
+
+import WorldClocks from "./world-clocks";
+import TrophyShelf from "./trophy-shelf";
+import ActiveTimers from "./active-timers";
+import TeamActivity from "./team-activity";
+import TeamMemberTodos from "./team-member-todos";
+import MyTodos from "./my-todos";
+import { ActivityRingChallenge } from "./activity-ring-challenge";
+import { TimeBoxing } from "./time-boxing";
+import UserCalendarWidget from "./user-calendar-widget";
+import ScorecardMetricsDashboard from "@/components/scorecard-metrics-dashboard";
+import RecentGoals from "./recent-goals";
+import MyAssignedIssues from "./critical-issues";
+
+export interface WidgetConfig {
+  id: string;
+  name: string;
+  visible: boolean;
+  column: "left" | "right" | "full";
+  order: number;
+}
+
+export interface DashboardLayout {
+  widgets: WidgetConfig[];
+}
+
+const DEFAULT_WIDGETS: WidgetConfig[] = [
+  { id: "world-clocks", name: "World Clocks", visible: true, column: "full", order: 0 },
+  { id: "trophy-shelf", name: "Trophy Shelf", visible: true, column: "full", order: 1 },
+  { id: "active-timers", name: "Active Timers", visible: true, column: "full", order: 2 },
+  { id: "team-activity", name: "Team Activity", visible: true, column: "left", order: 3 },
+  { id: "team-member-todos", name: "Team Member Todos", visible: true, column: "left", order: 4 },
+  { id: "my-todos", name: "My Todos", visible: true, column: "right", order: 5 },
+  { id: "activity-ring", name: "Activity Ring Challenge", visible: true, column: "right", order: 6 },
+  { id: "time-boxing", name: "TimeBoxing", visible: true, column: "right", order: 7 },
+  { id: "calendar", name: "Calendar", visible: true, column: "right", order: 8 },
+  { id: "scorecard", name: "Scorecard Metrics", visible: true, column: "full", order: 9 },
+  { id: "recent-goals", name: "Recent Goals", visible: true, column: "left", order: 10 },
+  { id: "my-issues", name: "My Assigned Issues", visible: true, column: "right", order: 11 },
+];
+
+const WidgetComponent = ({ widgetId, teamId = "ALL" }: { widgetId: string; teamId?: string }) => {
+  switch (widgetId) {
+    case "world-clocks":
+      return <WorldClocks />;
+    case "trophy-shelf":
+      return <TrophyShelf />;
+    case "active-timers":
+      return <ActiveTimers />;
+    case "team-activity":
+      return <TeamActivity teamId={teamId} />;
+    case "team-member-todos":
+      return <TeamMemberTodos teamId={teamId} />;
+    case "my-todos":
+      return <MyTodos teamId={teamId} />;
+    case "activity-ring":
+      return <ActivityRingChallenge />;
+    case "time-boxing":
+      return <TimeBoxing />;
+    case "calendar":
+      return <UserCalendarWidget />;
+    case "scorecard":
+      return <ScorecardMetricsDashboard />;
+    case "recent-goals":
+      return <RecentGoals teamId={teamId} />;
+    case "my-issues":
+      return <MyAssignedIssues teamId={teamId} />;
+    default:
+      return null;
+  }
+};
+
+interface SortableWidgetProps {
+  widget: WidgetConfig;
+  isEditMode: boolean;
+  onRemove: (id: string) => void;
+  teamId: string;
+}
+
+function SortableWidget({ widget, isEditMode, onRemove, teamId }: SortableWidgetProps) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: widget.id, disabled: !isEditMode });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+  };
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      className={cn(
+        "relative group",
+        isDragging && "opacity-50 z-50",
+        isEditMode && "ring-2 ring-dashed ring-primary/30 rounded-lg"
+      )}
+    >
+      {isEditMode && (
+        <div className="absolute -top-2 -right-2 z-10 flex gap-1">
+          <Button
+            variant="destructive"
+            size="icon"
+            className="h-6 w-6 rounded-full shadow-md"
+            onClick={() => onRemove(widget.id)}
+          >
+            <X className="h-3 w-3" />
+          </Button>
+        </div>
+      )}
+      {isEditMode && (
+        <div
+          {...attributes}
+          {...listeners}
+          className="absolute top-2 left-2 z-10 cursor-grab active:cursor-grabbing bg-background/90 backdrop-blur-sm rounded-lg p-2 shadow-md opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity touch-manipulation"
+        >
+          <GripVertical className="h-5 w-5 text-muted-foreground" />
+        </div>
+      )}
+      <WidgetComponent widgetId={widget.id} teamId={teamId} />
+    </div>
+  );
+}
+
+interface DraggableDashboardProps {
+  teamId?: string;
+}
+
+export function DraggableDashboard({ teamId = "ALL" }: DraggableDashboardProps) {
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const [isEditMode, setIsEditMode] = useState(false);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [showAddWidget, setShowAddWidget] = useState(false);
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, {
+      activationConstraint: {
+        distance: 10,
+      },
+    }),
+    useSensor(TouchSensor, {
+      activationConstraint: {
+        delay: 200,
+        tolerance: 8,
+      },
+    }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    })
+  );
+
+  const { data: preferences } = useQuery<{ widgetLayout?: string }>({
+    queryKey: ["/api/dashboard/preferences"],
+  });
+
+  const [localLayout, setLocalLayout] = useState<WidgetConfig[] | null>(null);
+
+  const widgets = useMemo(() => {
+    if (localLayout) return localLayout;
+    if (preferences?.widgetLayout) {
+      try {
+        const parsed = JSON.parse(preferences.widgetLayout);
+        if (parsed?.widgets && Array.isArray(parsed.widgets)) {
+          return parsed.widgets as WidgetConfig[];
+        }
+      } catch (e) {
+        console.error("Failed to parse widget layout:", e);
+      }
+    }
+    return DEFAULT_WIDGETS;
+  }, [preferences?.widgetLayout, localLayout]);
+
+  const saveLayoutMutation = useMutation({
+    mutationFn: async (layout: WidgetConfig[]) => {
+      return apiRequest("PUT", "/api/dashboard/preferences/widget-layout", {
+        widgetLayout: JSON.stringify({ widgets: layout }),
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/dashboard/preferences"] });
+      setLocalLayout(null);
+      setIsEditMode(false);
+      toast({ title: "Layout saved" });
+    },
+    onError: () => {
+      toast({ title: "Failed to save layout", variant: "destructive" });
+    },
+  });
+
+  const handleDragStart = (event: DragStartEvent) => {
+    setActiveId(event.active.id as string);
+  };
+
+  const handleDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event;
+    setActiveId(null);
+
+    if (over && active.id !== over.id) {
+      const oldIndex = widgets.findIndex((w) => w.id === active.id);
+      const newIndex = widgets.findIndex((w) => w.id === over.id);
+      const newWidgets = arrayMove(widgets, oldIndex, newIndex).map((w, i) => ({
+        ...w,
+        order: i,
+      }));
+      setLocalLayout(newWidgets);
+    }
+  };
+
+  const handleRemoveWidget = useCallback((widgetId: string) => {
+    const newWidgets = widgets.map((w) =>
+      w.id === widgetId ? { ...w, visible: false } : w
+    );
+    setLocalLayout(newWidgets);
+  }, [widgets]);
+
+  const handleAddWidget = useCallback((widgetId: string) => {
+    const newWidgets = widgets.map((w) =>
+      w.id === widgetId ? { ...w, visible: true } : w
+    );
+    setLocalLayout(newWidgets);
+  }, [widgets]);
+
+  const handleResetLayout = useCallback(() => {
+    setLocalLayout([...DEFAULT_WIDGETS]);
+  }, []);
+
+  const handleSaveLayout = useCallback(() => {
+    const layoutToSave = localLayout || widgets;
+    saveLayoutMutation.mutate(layoutToSave);
+  }, [localLayout, widgets, saveLayoutMutation]);
+
+  const handleCancelEdit = useCallback(() => {
+    setLocalLayout(null);
+    setIsEditMode(false);
+  }, []);
+
+  const visibleWidgets = widgets.filter((w) => w.visible).sort((a, b) => a.order - b.order);
+  const hiddenWidgets = widgets.filter((w) => !w.visible);
+  const activeWidget = activeId ? widgets.find((w) => w.id === activeId) : null;
+  
+  const fullWidthWidgets = visibleWidgets.filter((w) => w.column === "full");
+  const leftColumnWidgets = visibleWidgets.filter((w) => w.column === "left");
+  const rightColumnWidgets = visibleWidgets.filter((w) => w.column === "right");
+
+  return (
+    <div className="space-y-4 sm:space-y-6">
+      <div className="flex items-center justify-end gap-2">
+        {isEditMode ? (
+          <>
+            <Button variant="outline" size="sm" onClick={handleCancelEdit}>
+              Cancel
+            </Button>
+            <Button variant="outline" size="sm" onClick={handleResetLayout}>
+              <RotateCcw className="h-4 w-4 mr-1" />
+              Reset
+            </Button>
+            <Sheet open={showAddWidget} onOpenChange={setShowAddWidget}>
+              <SheetTrigger asChild>
+                <Button variant="outline" size="sm">
+                  <Plus className="h-4 w-4 mr-1" />
+                  Add Widget
+                </Button>
+              </SheetTrigger>
+              <SheetContent>
+                <SheetHeader>
+                  <SheetTitle>Add Widgets</SheetTitle>
+                </SheetHeader>
+                <div className="mt-4 space-y-4">
+                  {hiddenWidgets.length === 0 ? (
+                    <p className="text-muted-foreground text-sm">All widgets are visible</p>
+                  ) : (
+                    hiddenWidgets.map((widget) => (
+                      <div key={widget.id} className="flex items-center justify-between p-3 border rounded-lg">
+                        <span className="font-medium">{widget.name}</span>
+                        <Button
+                          size="sm"
+                          onClick={() => {
+                            handleAddWidget(widget.id);
+                            setShowAddWidget(false);
+                          }}
+                        >
+                          <Plus className="h-4 w-4 mr-1" />
+                          Add
+                        </Button>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </SheetContent>
+            </Sheet>
+            <Button size="sm" onClick={handleSaveLayout} disabled={saveLayoutMutation.isPending}>
+              {saveLayoutMutation.isPending ? "Saving..." : "Save Layout"}
+            </Button>
+          </>
+        ) : (
+          <Button variant="outline" size="sm" onClick={() => setIsEditMode(true)}>
+            <Settings className="h-4 w-4 mr-1" />
+            Edit Layout
+          </Button>
+        )}
+      </div>
+
+      {isEditMode ? (
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          onDragStart={handleDragStart}
+          onDragEnd={handleDragEnd}
+        >
+          <SortableContext
+            items={visibleWidgets.map((w) => w.id)}
+            strategy={verticalListSortingStrategy}
+          >
+            <div className="space-y-6 p-4 border-2 border-dashed border-primary/30 rounded-lg bg-muted/20">
+              <p className="text-sm text-muted-foreground text-center">Drag widgets to reorder. Changes apply to all views.</p>
+              {visibleWidgets.map((widget) => (
+                <SortableWidget
+                  key={widget.id}
+                  widget={widget}
+                  isEditMode={isEditMode}
+                  onRemove={handleRemoveWidget}
+                  teamId={teamId}
+                />
+              ))}
+            </div>
+          </SortableContext>
+
+          <DragOverlay>
+            {activeWidget ? (
+              <div className="opacity-80 shadow-2xl">
+                <Card>
+                  <CardHeader className="pb-2">
+                    <CardTitle className="text-sm">{activeWidget.name}</CardTitle>
+                  </CardHeader>
+                  <CardContent className="h-20 flex items-center justify-center text-muted-foreground">
+                    Dragging...
+                  </CardContent>
+                </Card>
+              </div>
+            ) : null}
+          </DragOverlay>
+        </DndContext>
+      ) : (
+        <div className="space-y-6">
+          {fullWidthWidgets.slice(0, 3).map((widget) => (
+            <WidgetComponent key={widget.id} widgetId={widget.id} teamId={teamId} />
+          ))}
+
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+            <div className="md:col-span-1 xl:col-span-2 space-y-6">
+              {leftColumnWidgets.map((widget) => (
+                <WidgetComponent key={widget.id} widgetId={widget.id} teamId={teamId} />
+              ))}
+            </div>
+            <div className="md:col-span-1 xl:col-span-1 flex flex-col gap-6">
+              {rightColumnWidgets.map((widget) => (
+                <WidgetComponent key={widget.id} widgetId={widget.id} teamId={teamId} />
+              ))}
+            </div>
+          </div>
+
+          {fullWidthWidgets.slice(3).map((widget) => (
+            <WidgetComponent key={widget.id} widgetId={widget.id} teamId={teamId} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default DraggableDashboard;
