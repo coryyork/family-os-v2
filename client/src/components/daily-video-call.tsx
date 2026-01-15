@@ -443,6 +443,9 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
           console.log("✅ User joined the meeting");
           setIsJoining(false);
           
+          // Force immediate refresh of room presence data so the rooms page updates
+          queryClient.invalidateQueries({ queryKey: ['/api/rooms/presence'] });
+          
           // Start/join a live meeting session for Zero AI
           try {
             console.log("🎬 Starting live meeting session for room:", roomId);
@@ -470,6 +473,15 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
           
           // Invalidate meeting session query for this client
           queryClient.invalidateQueries({ queryKey: ['/api/rooms', roomId, 'meeting-session'] });
+          
+          // Force immediate refresh of room presence data so the rooms page updates
+          // This helps ensure the "LIVE" indicator disappears quickly when users leave
+          queryClient.invalidateQueries({ queryKey: ['/api/rooms/presence'] });
+          
+          // Also refetch after a short delay to catch any Daily.co API lag
+          setTimeout(() => {
+            queryClient.invalidateQueries({ queryKey: ['/api/rooms/presence'] });
+          }, 2000);
         });
         
         callObject.on('error', (event) => {
@@ -704,6 +716,9 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
             console.error("Failed to stop recording on leave:", error);
           }
         }
+        
+        // Force refresh room presence when leaving (in case the first listener didn't fire)
+        queryClient.invalidateQueries({ queryKey: ['/api/rooms/presence'] });
       });
     };
 

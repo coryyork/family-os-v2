@@ -856,6 +856,12 @@ export async function getRoomPresence(roomName: string): Promise<{ participants:
     const data = await response.json();
     const participants: RoomParticipant[] = data.data || [];
     
+    // Log presence data for debugging stale presence issues
+    if (participants.length > 0) {
+      console.log(`📍 Room ${roomName} presence: ${participants.length} participant(s) -`, 
+        participants.map(p => p.user_name || p.user_id || 'anonymous').join(', '));
+    }
+    
     return {
       participants,
       isActive: participants.length > 0
