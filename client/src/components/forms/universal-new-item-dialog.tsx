@@ -279,18 +279,23 @@ const UniversalNewItemDialog = memo(({
           issueType: "short_term",
         } as IssueFormData;
       case "headline":
+        // Handle "ALL" team selection - use first team as default instead
+        const headlineTeamId = selectedTeamId && selectedTeamId !== "ALL" ? selectedTeamId : null;
         return {
           title: "",
           description: "",
-          teamIds: selectedTeamId ? [selectedTeamId] : (teams.length > 0 ? [teams[0].id] : []),
+          teamIds: headlineTeamId ? [headlineTeamId] : (teams.length > 0 ? [teams[0].id] : []),
           createdBy: user?.id || "",
           status: "active",
         } as HeadlineFormData;
       case "goal":
+        // Handle "ALL" team selection - use first team as default instead
+        const validTeamId = selectedTeamId && selectedTeamId !== "ALL" ? selectedTeamId : null;
+        const goalTeamIds = validTeamId ? [validTeamId] : (teams.length > 0 ? [teams[0].id] : []);
         return {
           title: "",
           description: "",
-          teamIds: selectedTeamId ? [selectedTeamId] : (teams.length > 0 ? [teams[0].id] : []),
+          teamIds: goalTeamIds,
           assigneeId: defaultAssigneeId || user?.id || "",
           status: "on_track",
           priority: "personal",
@@ -329,9 +334,14 @@ const UniversalNewItemDialog = memo(({
       const openTime = new Date();
       setDialogOpenedAt(openTime);
       setItemType(defaultType);
-      // Only pre-select team if it's not the "ALL" option
-      if ((itemType === "headline" || itemType === "goal") && selectedTeamId && selectedTeamId !== "ALL") {
-        setSelectedTeams([selectedTeamId]);
+      // Pre-select team - use selected team if valid, otherwise use first available team
+      if (itemType === "headline" || itemType === "goal") {
+        if (selectedTeamId && selectedTeamId !== "ALL") {
+          setSelectedTeams([selectedTeamId]);
+        } else if (teams.length > 0) {
+          // Auto-select first team when "ALL" is selected or no team specified
+          setSelectedTeams([teams[0].id]);
+        }
       }
       // Focus the title input after a short delay to ensure the dialog is rendered
       setTimeout(() => {
@@ -344,7 +354,7 @@ const UniversalNewItemDialog = memo(({
       setSelectedTemplateId("");
       setDialogOpenedAt(null);
     }
-  }, [isOpen, defaultType, selectedTeamId]);
+  }, [isOpen, defaultType, selectedTeamId, teams]);
 
   // Update form defaults when teams are loaded, but only if form hasn't been touched
   useEffect(() => {
@@ -371,10 +381,16 @@ const UniversalNewItemDialog = memo(({
     });
     
     if (itemType === "headline" || itemType === "goal") {
-      // Only pre-select team if it's not the "ALL" option
-      setSelectedTeams(selectedTeamId && selectedTeamId !== "ALL" ? [selectedTeamId] : []);
+      // Pre-select team - use selected team if valid, otherwise use first available team
+      if (selectedTeamId && selectedTeamId !== "ALL") {
+        setSelectedTeams([selectedTeamId]);
+      } else if (teams.length > 0) {
+        setSelectedTeams([teams[0].id]);
+      } else {
+        setSelectedTeams([]);
+      }
     }
-  }, [itemType]);
+  }, [itemType, teams]);
 
   // Update assignee when team changes and ensure current user is selected if they're a team member
   useEffect(() => {
@@ -1604,7 +1620,7 @@ const UniversalNewItemDialog = memo(({
                     disabled={
                       isLoading || 
                       (itemType === "todo" && makeRecurring && creationStrategy === "all_at_once" && !recurringEndDate) ||
-                      (itemType === "goal" && selectedTeams.length === 0 && !selectedTeamId)
+                      (itemType === "goal" && selectedTeams.length === 0)
                     }
                     data-testid="button-create-and-open"
                   >
@@ -1625,7 +1641,7 @@ const UniversalNewItemDialog = memo(({
                   type="submit"
                   disabled={
                     isLoading || 
-                    (itemType === "headline" && selectedTeams.length === 0) ||
+                    ((itemType === "headline" || itemType === "goal") && selectedTeams.length === 0) ||
                     (makeRecurring && creationStrategy === "all_at_once" && !recurringEndDate)
                   }
                   data-testid="button-create"
