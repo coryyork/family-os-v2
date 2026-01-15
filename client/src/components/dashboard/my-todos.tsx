@@ -90,8 +90,6 @@ export default function MyTodos({ teamId }: MyTodosProps) {
   const [tempSelectedDate, setTempSelectedDate] = useState<Date | undefined>(undefined);
   const [searchQuery, setSearchQuery] = useState("");
   const [activeFilter, setActiveFilter] = useState<'all' | 'dueToday' | 'overdue' | 'noDueDate'>('all');
-  const [showAllTodos, setShowAllTodos] = useState(false);
-  const INITIAL_DISPLAY_COUNT = 5;
   
   // Collapsible state with localStorage persistence
   const [isExpanded, setIsExpanded] = useState(() => {
@@ -470,13 +468,9 @@ export default function MyTodos({ teamId }: MyTodosProps) {
     }
   });
 
-  // Todos to display (limited or all)
-  const displayedTodos = showAllTodos ? sortedTodos : sortedTodos.slice(0, INITIAL_DISPLAY_COUNT);
-  const hasMoreTodos = sortedTodos.length > INITIAL_DISPLAY_COUNT;
-
   return (
     <Collapsible open={isExpanded} onOpenChange={setIsExpanded}>
-      <Card className="relative flex flex-col overflow-hidden">
+      <Card className={isExpanded ? "relative h-[600px] max-h-[70vh] md:h-auto md:min-h-[400px] md:max-h-[600px] flex flex-col overflow-hidden" : "relative h-fit flex flex-col overflow-hidden"}>
         <CardHeader className="border-b border-border pb-3 sm:pb-4">
           <div className="flex flex-col gap-3">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
@@ -732,8 +726,8 @@ export default function MyTodos({ teamId }: MyTodosProps) {
             <p className="text-sm text-muted-foreground mt-1">Create your first todo to get started!</p>
           </div>
         ) : (
-          <div className="space-y-2 sm:space-y-3">
-            {displayedTodos.map((todo, index) => {
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y space-y-2 sm:space-y-3" style={{ WebkitOverflowScrolling: 'touch' }}>
+            {sortedTodos.map((todo, index) => {
               const isOverdue = todo.dueDate && new Date(todo.dueDate) < new Date() && todo.status !== "completed";
               const isDueToday = todo.dueDate && 
                 new Date(todo.dueDate).toDateString() === new Date().toDateString();
@@ -1522,31 +1516,6 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                 </div>
               );
             })}
-            
-            {/* Show More / Show Less Button */}
-            {hasMoreTodos && (
-              <div className="pt-2 border-t border-border/50">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setShowAllTodos(!showAllTodos)}
-                  className="w-full text-muted-foreground hover:text-foreground"
-                  data-testid="button-show-more-todos"
-                >
-                  {showAllTodos ? (
-                    <>
-                      <ChevronUp className="h-4 w-4 mr-2" />
-                      Show Less
-                    </>
-                  ) : (
-                    <>
-                      <ChevronDown className="h-4 w-4 mr-2" />
-                      Show {sortedTodos.length - INITIAL_DISPLAY_COUNT} More
-                    </>
-                  )}
-                </Button>
-              </div>
-            )}
           </div>
         )}
         
