@@ -307,6 +307,15 @@ export const dashboardPreferences = pgTable("dashboard_preferences", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
+// Scratch pad for quick notes
+export const scratchPad = pgTable("scratch_pad", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id).notNull().unique(),
+  content: text("content").default(""),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
 // Todo Activities table for tracking changes
 export const todoActivities = pgTable("todo_activities", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
