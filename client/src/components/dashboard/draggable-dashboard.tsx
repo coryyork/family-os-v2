@@ -161,14 +161,20 @@ function mergeWithDefaultWidgets(savedWidgets: WidgetConfig[]): WidgetConfig[] {
     return orderA - orderB;
   });
   
-  const normalized = merged.map((w, i) => ({ ...w, order: i }));
+  const normalized = merged.map((w, i) => ({
+    ...w,
+    order: i,
+    colSpan: w.colSpan && [1, 2, 3, 4].includes(w.colSpan) ? w.colSpan : 2,
+    visible: w.visible !== undefined ? w.visible : true,
+    name: w.name || DEFAULT_WIDGETS.find(d => d.id === w.id)?.name || w.id,
+  }));
   
   const hasVisibleWidgets = normalized.some(w => w.visible);
   if (normalized.length === 0 || !hasVisibleWidgets) {
     return DEFAULT_WIDGETS;
   }
   
-  return normalized;
+  return normalized as WidgetConfig[];
 }
 
 function mergeWithDefaultMobileWidgets(savedWidgets: MobileWidgetConfig[]): MobileWidgetConfig[] {
@@ -192,14 +198,19 @@ function mergeWithDefaultMobileWidgets(savedWidgets: MobileWidgetConfig[]): Mobi
     return orderA - orderB;
   });
   
-  const normalized = merged.map((w, i) => ({ ...w, order: i }));
+  const normalized = merged.map((w, i) => ({
+    ...w,
+    order: i,
+    visible: w.visible !== undefined ? w.visible : true,
+    name: w.name || DEFAULT_MOBILE_WIDGETS.find(d => d.id === w.id)?.name || w.id,
+  }));
   
   const hasVisibleWidgets = normalized.some(w => w.visible);
   if (normalized.length === 0 || !hasVisibleWidgets) {
     return DEFAULT_MOBILE_WIDGETS;
   }
   
-  return normalized;
+  return normalized as MobileWidgetConfig[];
 }
 
 const WidgetComponent = ({ widgetId, teamId = "ALL" }: { widgetId: string; teamId?: string }) => {
@@ -471,9 +482,13 @@ export function DraggableDashboard({ teamId = "ALL" }: DraggableDashboardProps) 
   const [localMobileLayout, setLocalMobileLayout] = useState<MobileWidgetConfig[] | null>(null);
 
   const widgets = useMemo(() => {
-    if (localLayout) return localLayout;
-    if (preferences?.widgetLayout) {
-      try {
+    try {
+      if (localLayout) {
+        console.log("[Dashboard] Using localLayout:", localLayout?.length);
+        return localLayout;
+      }
+      if (preferences?.widgetLayout) {
+        console.log("[Dashboard] Parsing saved widgetLayout");
         const parsed = JSON.parse(preferences.widgetLayout);
         if (parsed?.widgets && Array.isArray(parsed.widgets)) {
           const migratedWidgets = parsed.widgets
@@ -481,18 +496,23 @@ export function DraggableDashboard({ teamId = "ALL" }: DraggableDashboardProps) 
             .map((w: LegacyWidgetConfig) => {
               try {
                 return migrateWidgetConfig(w);
-              } catch {
+              } catch (err) {
+                console.error("[Dashboard] Failed to migrate widget:", w, err);
                 return null;
               }
             })
             .filter((w: WidgetConfig | null): w is WidgetConfig => w !== null);
-          return mergeWithDefaultWidgets(migratedWidgets);
+          const merged = mergeWithDefaultWidgets(migratedWidgets);
+          console.log("[Dashboard] Merged widgets:", merged?.length, merged?.map(w => ({ id: w.id, visible: w.visible, order: w.order, colSpan: w.colSpan })));
+          return merged;
         }
-      } catch (e) {
-        console.error("Failed to parse widget layout:", e);
       }
+      console.log("[Dashboard] Using DEFAULT_WIDGETS");
+      return DEFAULT_WIDGETS;
+    } catch (e) {
+      console.error("[Dashboard] Critical error in widgets useMemo:", e);
+      return DEFAULT_WIDGETS;
     }
-    return DEFAULT_WIDGETS;
   }, [preferences?.widgetLayout, localLayout]);
 
   const mobileWidgets = useMemo(() => {
