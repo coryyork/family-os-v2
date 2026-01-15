@@ -14427,6 +14427,32 @@ Keep the tone professional but conversational. Be specific about which metrics y
         })
         .join('\n');
       
+      // Fetch accountability chart (org chart seats) for context
+      const orgChartSeats = await storage.getOrgChartSeatsByCompany(user.companyId);
+      
+      // Find which seats the current user is assigned to
+      const userSeats = orgChartSeats.filter(seat => 
+        seat.assignedUsers?.some(u => u.id === userId) || seat.assignedUserId === userId
+      );
+      const userSeatInfo = userSeats.length > 0 
+        ? userSeats.map(seat => {
+            const roles = seat.roles?.map(r => r.title).join(', ') || 'No specific roles defined';
+            return `- ${seat.title}: ${roles}`;
+          }).join('\n')
+        : 'No seats assigned';
+      
+      // Build full org chart context
+      const orgChartContext = orgChartSeats.length > 0
+        ? orgChartSeats.map(seat => {
+            const assignedNames = seat.assignedUsers?.map(u => u.name).join(', ') || 
+                                  (seat.assignedUser?.name) || 'Unassigned';
+            const roles = seat.roles?.map(r => r.title).join(', ') || 'No roles';
+            const parentSeat = seat.parentSeatId ? orgChartSeats.find(s => s.id === seat.parentSeatId)?.title : null;
+            const reportsTo = parentSeat ? ` (reports to: ${parentSeat})` : '';
+            return `- ${seat.title}: ${assignedNames}${reportsTo}\n  Responsibilities: ${roles}`;
+          }).join('\n')
+        : 'No accountability chart configured';
+      
       // Create personalized system prompt
       const userName = fullUser?.name || user.name || "there";
       const aiName = settings?.customName || "Zero";
@@ -14525,7 +14551,20 @@ When users ask about their metrics, KPIs, measurables, or performance data:
 - First check if the answer is in the metrics listed above
 - Use list_scorecard_metrics tool to get the full list with detailed information
 - Use get_scorecard_metric tool to get details about a specific metric by name
-- You can answer questions like "What is my [metric name]?", "How am I doing on [metric]?", "Am I meeting my goals?"` : 'No scorecard metrics configured for this user.'}`;
+- You can answer questions like "What is my [metric name]?", "How am I doing on [metric]?", "Am I meeting my goals?"` : 'No scorecard metrics configured for this user.'}
+
+ACCOUNTABILITY CHART / ORGANIZATIONAL STRUCTURE:
+The user (${userName}) holds the following seats and responsibilities:
+${userSeatInfo}
+
+Full company organizational chart (who is responsible for what):
+${orgChartContext}
+
+When users ask about roles, responsibilities, who is in charge of something, or organizational structure:
+- Reference the accountability chart information above
+- You can answer questions like "Who is the Visionary?", "What are my responsibilities?", "Who handles [area]?", "Who reports to [person/role]?"
+- Help users understand the chain of command and who owns different areas of the business
+- If asked about the user's own role, reference their specific seats and responsibilities`;
       
       // Get conversation
       let conversation = conversationId ? await storage.getConversation(conversationId) : null;
