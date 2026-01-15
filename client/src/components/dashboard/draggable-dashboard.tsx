@@ -42,6 +42,7 @@ import UserCalendarWidget from "./user-calendar-widget";
 import ScorecardMetricsDashboard from "@/components/scorecard-metrics-dashboard";
 import RecentGoals from "./recent-goals";
 import MyAssignedIssues from "./critical-issues";
+import WorldAtWork from "./world-at-work";
 
 function useIsMobile() {
   const [isMobile, setIsMobile] = useState(false);
@@ -92,6 +93,7 @@ const DEFAULT_WIDGETS: WidgetConfig[] = [
   { id: "scorecard", name: "Scorecard Metrics", visible: true, colSpan: 4, order: 9 },
   { id: "recent-goals", name: "Recent Goals", visible: true, colSpan: 2, order: 10 },
   { id: "my-issues", name: "My Assigned Issues", visible: true, colSpan: 2, order: 11 },
+  { id: "world-at-work", name: "World at Work", visible: false, colSpan: 2, order: 12 },
 ];
 
 const DEFAULT_MOBILE_WIDGETS: MobileWidgetConfig[] = [
@@ -107,6 +109,7 @@ const DEFAULT_MOBILE_WIDGETS: MobileWidgetConfig[] = [
   { id: "scorecard", name: "Scorecard Metrics", visible: true, order: 9 },
   { id: "recent-goals", name: "Recent Goals", visible: true, order: 10 },
   { id: "my-issues", name: "My Assigned Issues", visible: true, order: 11 },
+  { id: "world-at-work", name: "World at Work", visible: false, order: 12 },
 ];
 
 interface LegacyWidgetConfig {
@@ -239,6 +242,8 @@ const WidgetComponent = ({ widgetId, teamId = "ALL" }: { widgetId: string; teamI
       return <RecentGoals teamId={teamId} />;
     case "my-issues":
       return <MyAssignedIssues teamId={teamId} />;
+    case "world-at-work":
+      return <WorldAtWork />;
     default:
       return null;
   }
