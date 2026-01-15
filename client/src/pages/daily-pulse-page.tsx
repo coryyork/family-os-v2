@@ -359,8 +359,17 @@ type DailyPulseForm = z.infer<typeof dailyPulseSchema>;
 export default function DailyPulsePage() {
   const { toast } = useToast();
   const [activeTab, setActiveTab] = useState("submit");
-  const { user } = useAuth();
-  const { selectedTeamId, teams, handleTeamChange } = useTeam();
+  const { user, isLoading: authLoading } = useAuth();
+  const { selectedTeamId, teams, handleTeamChange, teamsLoading } = useTeam();
+
+  // Show loading state while auth is loading
+  if (authLoading || !user) {
+    return (
+      <div className="flex items-center justify-center min-h-screen">
+        <Loader2 className="h-8 w-8 animate-spin text-border" />
+      </div>
+    );
+  }
 
   // Fetch user's goals
   const { data: goals = [] } = useQuery({
