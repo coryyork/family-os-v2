@@ -763,59 +763,61 @@ export default function KnowledgeBasePage() {
         {filteredItems.map((item: AIKnowledgeItemWithTeams) => (
           <Card 
             key={item.id} 
-            className="p-4 cursor-pointer hover:bg-muted/50 transition-colors" 
+            className="p-3 sm:p-4 cursor-pointer hover:bg-muted/50 transition-colors" 
             data-testid={`card-knowledge-${item.id}`}
             onClick={() => handleViewItem(item)}
           >
-            <div className="flex items-start gap-4">
+            <div className="flex items-start gap-3 sm:gap-4">
               {/* Cover Image */}
               {item.coverImagePath && (
                 <div className="flex-shrink-0">
                   <img
                     src={resolveObjectPath(item.coverImagePath)}
                     alt={item.title}
-                    className="w-24 h-24 object-cover rounded-lg border"
+                    className="w-16 h-16 sm:w-24 sm:h-24 object-cover rounded-lg border"
                     data-testid={`img-cover-${item.id}`}
                   />
                 </div>
               )}
               {!item.coverImagePath && (
-                <div className="flex-shrink-0 w-24 h-24 bg-muted rounded-lg border flex items-center justify-center">
-                  <Image className="h-8 w-8 text-muted-foreground opacity-50" />
+                <div className="flex-shrink-0 w-16 h-16 sm:w-24 sm:h-24 bg-muted rounded-lg border flex items-center justify-center">
+                  <Image className="h-6 w-6 sm:h-8 sm:w-8 text-muted-foreground opacity-50" />
                 </div>
               )}
               
               <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2 mb-1 flex-wrap">
+                <div className="flex items-center gap-1 sm:gap-2 mb-1 flex-wrap">
                   {item.type === "faq" ? (
-                    <HelpCircle className="h-4 w-4 text-muted-foreground" />
+                    <HelpCircle className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-muted-foreground" />
                   ) : item.type === "training" ? (
-                    <GraduationCap className="h-4 w-4 text-muted-foreground" />
+                    <GraduationCap className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-muted-foreground" />
                   ) : (
-                    <FileText className="h-4 w-4 text-muted-foreground" />
+                    <FileText className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-muted-foreground" />
                   )}
-                  <h3 className="font-medium">{item.title}</h3>
-                  <Badge variant="secondary" className="text-xs">
+                  <h3 className="font-medium text-sm sm:text-base line-clamp-1">{item.title}</h3>
+                  <Badge variant="secondary" className="text-[10px] sm:text-xs">
                     {item.type.toUpperCase()}
                   </Badge>
                 </div>
                 <div 
-                  className="text-sm text-muted-foreground line-clamp-3 prose prose-sm prose-invert max-w-none"
+                  className="text-xs sm:text-sm text-muted-foreground line-clamp-2 sm:line-clamp-3 prose prose-sm prose-invert max-w-none"
                   dangerouslySetInnerHTML={{ __html: sanitizeHTML(item.content) }}
                   onClick={handleMentionClick}
                 />
-                <div className="flex items-center gap-3 mt-2 flex-wrap">
-                  <p className="text-xs text-muted-foreground">
+                <div className="flex items-center gap-2 sm:gap-3 mt-2 flex-wrap">
+                  <p className="text-[10px] sm:text-xs text-muted-foreground">
                     Added {item.createdAt ? new Date(item.createdAt).toLocaleDateString() : 'Unknown'}
-                    {item.updatedAt && item.updatedAt !== item.createdAt && (
-                      <span className="ml-2">
-                        · Updated {new Date(item.updatedAt).toLocaleDateString()}
-                      </span>
-                    )}
+                    <span className="hidden sm:inline">
+                      {item.updatedAt && item.updatedAt !== item.createdAt && (
+                        <span className="ml-2">
+                          · Updated {new Date(item.updatedAt).toLocaleDateString()}
+                        </span>
+                      )}
+                    </span>
                   </p>
                   
-                  {/* Analytics badges */}
-                  <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                  {/* Analytics badges - hidden on mobile */}
+                  <div className="hidden sm:flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
                     <ViewsBadge itemId={item.id} viewCount={item.viewCount || 0} />
                     <Badge 
                       variant="outline" 
@@ -827,8 +829,9 @@ export default function KnowledgeBasePage() {
                     </Badge>
                   </div>
                   
+                  {/* Team badges - show first only on mobile */}
                   {item.teamIds && item.teamIds.length > 0 && (
-                    <div className="flex items-center gap-1 flex-wrap">
+                    <div className="hidden sm:flex items-center gap-1 flex-wrap">
                       {item.teamIds.map((teamId: string) => (
                         <Badge 
                           key={teamId} 
@@ -843,10 +846,10 @@ export default function KnowledgeBasePage() {
                     </div>
                   )}
                   
-                  {/* Owner badge */}
+                  {/* Owner badge - hidden on mobile */}
                   <Badge 
                     variant="outline" 
-                    className="text-xs bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-700 text-amber-700 dark:text-amber-300"
+                    className="hidden sm:flex text-xs bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-700 text-amber-700 dark:text-amber-300"
                     data-testid={`badge-owner-${item.id}`}
                   >
                     <UserIcon className="h-3 w-3 mr-1" />
@@ -854,10 +857,12 @@ export default function KnowledgeBasePage() {
                   </Badge>
                 </div>
               </div>
-              <div className="flex items-center gap-1 flex-shrink-0" onClick={(e) => e.stopPropagation()}>
+              {/* Action buttons - show fewer on mobile */}
+              <div className="flex items-center gap-0.5 sm:gap-1 flex-shrink-0" onClick={(e) => e.stopPropagation()}>
                 <Button
                   variant="ghost"
                   size="icon"
+                  className="hidden sm:flex h-8 w-8"
                   onClick={() => handleOpenCreateTodo(item)}
                   title="Create todo from this item"
                   data-testid={`button-create-todo-${item.id}`}
@@ -867,6 +872,7 @@ export default function KnowledgeBasePage() {
                 <Button
                   variant="ghost"
                   size="icon"
+                  className="hidden sm:flex h-8 w-8"
                   onClick={() => handleOpenCreateIssue(item)}
                   title="Create issue from this item"
                   data-testid={`button-create-issue-${item.id}`}
@@ -876,6 +882,7 @@ export default function KnowledgeBasePage() {
                 <Button
                   variant="ghost"
                   size="icon"
+                  className="hidden sm:flex h-8 w-8"
                   onClick={() => {
                     setExpandedCommentsId(expandedCommentsId === item.id ? null : item.id);
                   }}
@@ -887,6 +894,7 @@ export default function KnowledgeBasePage() {
                 <Button
                   variant="ghost"
                   size="icon"
+                  className="hidden sm:flex h-8 w-8"
                   onClick={() => handleViewHistory(item)}
                   title="View version history"
                   data-testid={`button-history-${item.id}`}
@@ -896,24 +904,27 @@ export default function KnowledgeBasePage() {
                 <Button
                   variant="ghost"
                   size="icon"
+                  className="h-7 w-7 sm:h-8 sm:w-8"
                   onClick={() => handleViewItem(item)}
                   title="View this item"
                   data-testid={`button-view-${item.id}`}
                 >
-                  <Eye className="h-4 w-4" />
+                  <Eye className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                 </Button>
                 <Button
                   variant="ghost"
                   size="icon"
+                  className="h-7 w-7 sm:h-8 sm:w-8"
                   onClick={() => handleEditItem(item)}
                   title="Edit this item"
                   data-testid={`button-edit-${item.id}`}
                 >
-                  <Edit className="h-4 w-4" />
+                  <Edit className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                 </Button>
                 <Button
                   variant="ghost"
                   size="icon"
+                  className="hidden sm:flex h-8 w-8"
                   onClick={() => handleDeleteItem(item.id)}
                   title="Delete this item"
                   data-testid={`button-delete-${item.id}`}
@@ -953,14 +964,14 @@ export default function KnowledgeBasePage() {
           user={user || undefined}
         />
         
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6">
+        <main className="flex-1 overflow-y-auto p-3 sm:p-6">
           <div className="container max-w-6xl mx-auto">
-            <div className="mb-8">
-              <h1 className="text-3xl font-bold flex items-center gap-2">
-                <Brain className="h-8 w-8" />
+            <div className="mb-4 sm:mb-8">
+              <h1 className="text-2xl sm:text-3xl font-bold flex items-center gap-2">
+                <Brain className="h-6 w-6 sm:h-8 sm:w-8" />
                 Knowledge Base
               </h1>
-              <p className="text-muted-foreground mt-2">
+              <p className="text-sm sm:text-base text-muted-foreground mt-1 sm:mt-2">
                 Teach your AI assistant about your company, teams, and personal preferences.
               </p>
             </div>
@@ -1005,8 +1016,8 @@ export default function KnowledgeBasePage() {
       
       {/* Knowledge Base Card */}
       <Card>
-        <CardHeader>
-          <div className="flex items-center justify-between">
+        <CardHeader className="space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div>
               <CardTitle className="flex items-center gap-2">
                 <FileText className="h-5 w-5" />
@@ -1016,14 +1027,14 @@ export default function KnowledgeBasePage() {
                 Add information that your AI assistant can reference when helping you
               </CardDescription>
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-3">
               <div className="relative">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
                   placeholder="Search knowledge..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="pl-9 w-64"
+                  className="pl-9 w-full sm:w-64"
                   data-testid="input-search-knowledge"
                 />
               </div>
@@ -1040,17 +1051,17 @@ export default function KnowledgeBasePage() {
                   Add Knowledge
                 </Button>
               </DialogTrigger>
-              <DialogContent className="max-w-5xl max-h-[90vh] overflow-y-auto">
+              <DialogContent className="w-[95vw] max-w-5xl max-h-[90vh] overflow-y-auto">
                 <DialogHeader>
                   <DialogTitle>
                     {editingItem ? "Edit" : "Add"} Knowledge Item
                   </DialogTitle>
-                  <DialogDescription>
+                  <DialogDescription className="hidden sm:block">
                     Add information that your AI assistant can reference when helping you. Use @ to mention other knowledge items.
                   </DialogDescription>
                 </DialogHeader>
                 <div className="grid gap-4 py-4">
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="grid gap-2">
                       <Label htmlFor="type">Type</Label>
                       <Select
@@ -1316,19 +1327,19 @@ export default function KnowledgeBasePage() {
               setIsViewDialogOpen(open);
               if (!open) setViewingItem(null);
             }}>
-              <DialogContent className="max-w-4xl max-h-[90vh] overflow-hidden flex flex-col">
+              <DialogContent className="w-[95vw] max-w-4xl max-h-[90vh] overflow-hidden flex flex-col">
                 <DialogHeader>
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <DialogTitle className="flex items-center gap-2">
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                    <div className="min-w-0">
+                      <DialogTitle className="flex items-center gap-2 text-base sm:text-lg">
                         {viewingItem?.type === "faq" ? (
-                          <HelpCircle className="h-5 w-5" />
+                          <HelpCircle className="h-4 w-4 sm:h-5 sm:w-5 flex-shrink-0" />
                         ) : viewingItem?.type === "training" ? (
-                          <GraduationCap className="h-5 w-5" />
+                          <GraduationCap className="h-4 w-4 sm:h-5 sm:w-5 flex-shrink-0" />
                         ) : (
-                          <FileText className="h-5 w-5" />
+                          <FileText className="h-4 w-4 sm:h-5 sm:w-5 flex-shrink-0" />
                         )}
-                        {viewingItem?.title}
+                        <span className="truncate">{viewingItem?.title}</span>
                       </DialogTitle>
                       <DialogDescription className="flex items-center gap-2 mt-1">
                         <Badge variant="secondary" className="text-xs">
@@ -1345,10 +1356,11 @@ export default function KnowledgeBasePage() {
                         </Badge>
                       </DialogDescription>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1 sm:gap-2 flex-shrink-0">
                       <Button
                         variant="outline"
                         size="sm"
+                        className="h-8 px-2 sm:px-3"
                         onClick={async () => {
                           const url = `${window.location.origin}/knowledge-base/${viewingItem?.id}`;
                           try {
@@ -1369,12 +1381,13 @@ export default function KnowledgeBasePage() {
                         }}
                         data-testid="button-share-view"
                       >
-                        {linkCopied ? <Check className="h-4 w-4 mr-2" /> : <Share2 className="h-4 w-4 mr-2" />}
-                        {linkCopied ? "Copied!" : "Share"}
+                        {linkCopied ? <Check className="h-4 w-4 sm:mr-2" /> : <Share2 className="h-4 w-4 sm:mr-2" />}
+                        <span className="hidden sm:inline">{linkCopied ? "Copied!" : "Share"}</span>
                       </Button>
                       <Button
                         variant="outline"
                         size="sm"
+                        className="hidden sm:flex h-8"
                         onClick={() => {
                           setIsViewDialogOpen(false);
                           setLocation(`/knowledge-base/${viewingItem?.id}`);
@@ -1387,11 +1400,12 @@ export default function KnowledgeBasePage() {
                       <Button
                         variant="outline"
                         size="sm"
+                        className="h-8 px-2 sm:px-3"
                         onClick={handleSwitchToEdit}
                         data-testid="button-switch-to-edit"
                       >
-                        <Edit className="h-4 w-4 mr-2" />
-                        Edit
+                        <Edit className="h-4 w-4 sm:mr-2" />
+                        <span className="hidden sm:inline">Edit</span>
                       </Button>
                     </div>
                   </div>
@@ -1686,16 +1700,16 @@ export default function KnowledgeBasePage() {
         <CardContent>
           <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as any)}>
             <TabsList className="grid w-full grid-cols-3">
-              <TabsTrigger value="company" className="flex items-center gap-2">
-                <Building2 className="h-4 w-4" />
+              <TabsTrigger value="company" className="flex items-center gap-1 sm:gap-2 text-xs sm:text-sm px-1.5 sm:px-3">
+                <Building2 className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                 Company
               </TabsTrigger>
-              <TabsTrigger value="team" className="flex items-center gap-2">
-                <Users className="h-4 w-4" />
+              <TabsTrigger value="team" className="flex items-center gap-1 sm:gap-2 text-xs sm:text-sm px-1.5 sm:px-3">
+                <Users className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                 Team
               </TabsTrigger>
-              <TabsTrigger value="private" className="flex items-center gap-2">
-                <Lock className="h-4 w-4" />
+              <TabsTrigger value="private" className="flex items-center gap-1 sm:gap-2 text-xs sm:text-sm px-1.5 sm:px-3">
+                <Lock className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                 Private
               </TabsTrigger>
             </TabsList>
