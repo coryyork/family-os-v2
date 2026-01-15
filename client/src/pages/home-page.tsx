@@ -214,13 +214,13 @@ export default function HomePage() {
                 </div>
               )}
               <div className="order-1">
-                <TimeBoxing />
+                <MyTodos teamId="ALL" />
               </div>
               <div className="order-2">
                 <ActivityRingChallenge />
               </div>
               <div className="order-3">
-                <MyTodos teamId="ALL" />
+                <TimeBoxing />
               </div>
               <div className="order-4">
                 <UserCalendarWidget />
