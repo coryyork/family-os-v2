@@ -119,8 +119,11 @@ interface LegacyWidgetConfig {
 }
 
 function migrateWidgetConfig(widget: LegacyWidgetConfig): WidgetConfig {
+  const visible = widget.visible !== undefined ? widget.visible : true;
+  const order = typeof widget.order === 'number' && !isNaN(widget.order) ? widget.order : 0;
+  
   if (widget.colSpan !== undefined && [1, 2, 3, 4].includes(widget.colSpan)) {
-    return widget as WidgetConfig;
+    return { ...widget, visible, order } as WidgetConfig;
   }
   let colSpan: 1 | 2 | 3 | 4 = 2;
   if (widget.column === "full") {
@@ -131,10 +134,72 @@ function migrateWidgetConfig(widget: LegacyWidgetConfig): WidgetConfig {
   return {
     id: widget.id,
     name: widget.name,
-    visible: widget.visible,
+    visible,
     colSpan,
-    order: widget.order,
+    order,
   };
+}
+
+function mergeWithDefaultWidgets(savedWidgets: WidgetConfig[]): WidgetConfig[] {
+  const savedIds = new Set(savedWidgets.map(w => w.id));
+  const validDefaultIds = new Set(DEFAULT_WIDGETS.map(w => w.id));
+  
+  const validSavedWidgets = savedWidgets.filter(w => validDefaultIds.has(w.id));
+  
+  const missingWidgets = DEFAULT_WIDGETS
+    .filter(w => !savedIds.has(w.id))
+    .map(w => ({
+      ...w,
+      visible: true,
+    }));
+  
+  const merged = [...validSavedWidgets, ...missingWidgets];
+  
+  merged.sort((a, b) => {
+    const orderA = typeof a.order === 'number' && !isNaN(a.order) ? a.order : Infinity;
+    const orderB = typeof b.order === 'number' && !isNaN(b.order) ? b.order : Infinity;
+    return orderA - orderB;
+  });
+  
+  const normalized = merged.map((w, i) => ({ ...w, order: i }));
+  
+  const hasVisibleWidgets = normalized.some(w => w.visible);
+  if (normalized.length === 0 || !hasVisibleWidgets) {
+    return DEFAULT_WIDGETS;
+  }
+  
+  return normalized;
+}
+
+function mergeWithDefaultMobileWidgets(savedWidgets: MobileWidgetConfig[]): MobileWidgetConfig[] {
+  const savedIds = new Set(savedWidgets.map(w => w.id));
+  const validDefaultIds = new Set(DEFAULT_MOBILE_WIDGETS.map(w => w.id));
+  
+  const validSavedWidgets = savedWidgets.filter(w => validDefaultIds.has(w.id));
+  
+  const missingWidgets = DEFAULT_MOBILE_WIDGETS
+    .filter(w => !savedIds.has(w.id))
+    .map(w => ({
+      ...w,
+      visible: true,
+    }));
+  
+  const merged = [...validSavedWidgets, ...missingWidgets];
+  
+  merged.sort((a, b) => {
+    const orderA = typeof a.order === 'number' && !isNaN(a.order) ? a.order : Infinity;
+    const orderB = typeof b.order === 'number' && !isNaN(b.order) ? b.order : Infinity;
+    return orderA - orderB;
+  });
+  
+  const normalized = merged.map((w, i) => ({ ...w, order: i }));
+  
+  const hasVisibleWidgets = normalized.some(w => w.visible);
+  if (normalized.length === 0 || !hasVisibleWidgets) {
+    return DEFAULT_MOBILE_WIDGETS;
+  }
+  
+  return normalized;
 }
 
 const WidgetComponent = ({ widgetId, teamId = "ALL" }: { widgetId: string; teamId?: string }) => {
@@ -411,7 +476,17 @@ export function DraggableDashboard({ teamId = "ALL" }: DraggableDashboardProps) 
       try {
         const parsed = JSON.parse(preferences.widgetLayout);
         if (parsed?.widgets && Array.isArray(parsed.widgets)) {
-          return parsed.widgets.map(migrateWidgetConfig);
+          const migratedWidgets = parsed.widgets
+            .filter((w: any) => w && typeof w === 'object' && w.id)
+            .map((w: LegacyWidgetConfig) => {
+              try {
+                return migrateWidgetConfig(w);
+              } catch {
+                return null;
+              }
+            })
+            .filter((w: WidgetConfig | null): w is WidgetConfig => w !== null);
+          return mergeWithDefaultWidgets(migratedWidgets);
         }
       } catch (e) {
         console.error("Failed to parse widget layout:", e);
@@ -426,7 +501,15 @@ export function DraggableDashboard({ teamId = "ALL" }: DraggableDashboardProps) 
       try {
         const parsed = JSON.parse(preferences.mobileWidgetLayout);
         if (parsed?.widgets && Array.isArray(parsed.widgets)) {
-          return parsed.widgets as MobileWidgetConfig[];
+          const validWidgets = parsed.widgets
+            .filter((w: any) => w && typeof w === 'object' && w.id)
+            .map((w: any) => ({
+              id: String(w.id),
+              name: String(w.name || ''),
+              visible: w.visible !== undefined ? Boolean(w.visible) : true,
+              order: Number(w.order) || 0,
+            }));
+          return mergeWithDefaultMobileWidgets(validWidgets);
         }
       } catch (e) {
         console.error("Failed to parse mobile widget layout:", e);
