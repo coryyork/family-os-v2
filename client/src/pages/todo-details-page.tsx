@@ -235,7 +235,8 @@ const TodoFileAttachments = memo(({ todoId, userId }: { todoId: string; userId: 
     try {
       // Step 1: Get upload URL
       const uploadUrlResponse = await apiRequest('POST', `/api/todos/${todoId}/files/upload-url`, {});
-      const { uploadURL } = uploadUrlResponse;
+      const uploadData = await uploadUrlResponse.json();
+      const { uploadURL } = uploadData;
 
       // Step 2: Upload file to object storage
       const uploadResponse = await fetch(uploadURL, {
