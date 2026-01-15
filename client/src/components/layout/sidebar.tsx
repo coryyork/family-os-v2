@@ -108,7 +108,7 @@ const management = [
   { name: "People Analyzer", icon: Users, href: "/people-analyzer" },
   { name: "Badges", icon: Award, href: "/badges", adminOnly: true },
   { name: "Knowledge Base", icon: Brain, href: "/knowledge-base" },
-  { name: "Limitless", icon: Headphones, href: "/limitless" },
+  { name: "Limitless", icon: Headphones, href: "/limitless", requiresLimitless: true },
   { name: "Timesheets", icon: Clock, href: "/timesheets" },
   { name: "Reports", icon: BarChart3, href: "#" },
   { name: "Settings", icon: Settings, href: "/settings" },
@@ -187,6 +187,12 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange, isC
   const { data: companies = [] } = useQuery({
     queryKey: ["/api/companies"],
   }) as { data: any[] };
+
+  // Fetch Limitless settings to check if integration is connected
+  const { data: limitlessSettings } = useQuery({
+    queryKey: ["/api/limitless/settings"],
+  });
+  const isLimitlessConnected = (limitlessSettings as any)?.connected || false;
 
   const navigation = getNavigation(
     (dashboardStats as any)?.overdueTodos || 0,
@@ -612,6 +618,7 @@ function SidebarContent({
           <div className="space-y-2">
             {management
               .filter((item) => !('adminOnly' in item && item.adminOnly) || user?.role === 'company_admin')
+              .filter((item) => !('requiresLimitless' in item && item.requiresLimitless) || isLimitlessConnected)
               .map((item) => {
                 const Icon = item.icon;
                 const isActive = location === item.href;

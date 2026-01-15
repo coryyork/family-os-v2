@@ -415,6 +415,19 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
 
   const endMeetingMutation = useMutation({
     mutationFn: async () => {
+      // Stop recording first if one is in progress
+      if (isRecording && callObjectRef.current && currentRecordingIdRef.current) {
+        try {
+          await callObjectRef.current.stopRecording();
+          await apiRequest("POST", `/api/recordings/${currentRecordingIdRef.current}/stop`);
+          setIsRecording(false);
+          setCurrentRecordingId(null);
+          currentRecordingIdRef.current = null;
+          onRecordingStateChange?.(false);
+        } catch (err) {
+          console.error("Error stopping recording before ending meeting:", err);
+        }
+      }
       return apiRequest("POST", `/api/rooms/${roomId}/end-session`);
     },
     onSuccess: () => {
@@ -430,7 +443,7 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
       
       toast({
         title: "Meeting ended",
-        description: "The meeting has been ended and suggestions have been cleared.",
+        description: "The meeting has been ended and any active recording has been stopped.",
       });
     },
     onError: (error: any) => {
