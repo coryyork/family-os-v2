@@ -362,33 +362,28 @@ export default function DailyPulsePage() {
   const { user, isLoading: authLoading } = useAuth();
   const { selectedTeamId, teams, handleTeamChange, teamsLoading } = useTeam();
 
-  // Show loading state while auth is loading
-  if (authLoading || !user) {
-    return (
-      <div className="flex items-center justify-center min-h-screen">
-        <Loader2 className="h-8 w-8 animate-spin text-border" />
-      </div>
-    );
-  }
-
   // Fetch user's goals
   const { data: goals = [] } = useQuery({
     queryKey: ["/api/goals"],
+    enabled: !!user,
   });
 
   // Fetch user's issues
   const { data: issues = [] } = useQuery({
     queryKey: ["/api/issues"],
+    enabled: !!user,
   });
 
   // Fetch yesterday's logged hours
   const { data: yesterdayData } = useQuery({
     queryKey: ["/api/daily-pulse/yesterday-hours"],
+    enabled: !!user,
   });
 
   // Fetch Daily Pulse context (yesterday's work breakdown + pending metrics)
   const { data: pulseContext, isLoading: contextLoading } = useQuery<DailyPulseContext>({
     queryKey: ["/api/daily-pulse/context"],
+    enabled: !!user,
   });
 
   // State for metric input values
@@ -463,11 +458,13 @@ export default function DailyPulsePage() {
   // Fetch user's reports
   const { data: userReports = [] } = useQuery({
     queryKey: ["/api/daily-pulse"],
+    enabled: !!user,
   });
 
   // Fetch team reports
   const { data: teamReports = [] } = useQuery({
     queryKey: ["/api/daily-pulse/team"],
+    enabled: !!user,
   });
 
   const form = useForm<DailyPulseForm>({
@@ -660,6 +657,15 @@ export default function DailyPulsePage() {
   };
 
   const isBlocked = form.watch("isBlocked");
+
+  // Show loading state while auth is loading or user not available
+  if (authLoading || !user) {
+    return (
+      <div className="flex items-center justify-center min-h-screen">
+        <Loader2 className="h-8 w-8 animate-spin text-border" />
+      </div>
+    );
+  }
 
   return (
     <div className="flex h-screen overflow-hidden bg-background">
