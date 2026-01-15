@@ -47,7 +47,7 @@ export interface WidgetConfig {
   id: string;
   name: string;
   visible: boolean;
-  column: "left" | "right" | "full";
+  colSpan: 1 | 2 | 3 | 4;
   order: number;
 }
 
@@ -56,19 +56,47 @@ export interface DashboardLayout {
 }
 
 const DEFAULT_WIDGETS: WidgetConfig[] = [
-  { id: "world-clocks", name: "World Clocks", visible: true, column: "full", order: 0 },
-  { id: "trophy-shelf", name: "Trophy Shelf", visible: true, column: "full", order: 1 },
-  { id: "active-timers", name: "Active Timers", visible: true, column: "full", order: 2 },
-  { id: "team-activity", name: "Team Activity", visible: true, column: "left", order: 3 },
-  { id: "team-member-todos", name: "Team Member Todos", visible: true, column: "left", order: 4 },
-  { id: "my-todos", name: "My Todos", visible: true, column: "right", order: 5 },
-  { id: "activity-ring", name: "Activity Ring Challenge", visible: true, column: "right", order: 6 },
-  { id: "time-boxing", name: "TimeBoxing", visible: true, column: "right", order: 7 },
-  { id: "calendar", name: "Calendar", visible: true, column: "right", order: 8 },
-  { id: "scorecard", name: "Scorecard Metrics", visible: true, column: "full", order: 9 },
-  { id: "recent-goals", name: "Recent Goals", visible: true, column: "left", order: 10 },
-  { id: "my-issues", name: "My Assigned Issues", visible: true, column: "right", order: 11 },
+  { id: "world-clocks", name: "World Clocks", visible: true, colSpan: 4, order: 0 },
+  { id: "trophy-shelf", name: "Trophy Shelf", visible: true, colSpan: 4, order: 1 },
+  { id: "active-timers", name: "Active Timers", visible: true, colSpan: 4, order: 2 },
+  { id: "team-activity", name: "Team Activity", visible: true, colSpan: 2, order: 3 },
+  { id: "team-member-todos", name: "Team Member Todos", visible: true, colSpan: 2, order: 4 },
+  { id: "my-todos", name: "My Todos", visible: true, colSpan: 2, order: 5 },
+  { id: "activity-ring", name: "Activity Ring Challenge", visible: true, colSpan: 2, order: 6 },
+  { id: "time-boxing", name: "TimeBoxing", visible: true, colSpan: 2, order: 7 },
+  { id: "calendar", name: "Calendar", visible: true, colSpan: 2, order: 8 },
+  { id: "scorecard", name: "Scorecard Metrics", visible: true, colSpan: 4, order: 9 },
+  { id: "recent-goals", name: "Recent Goals", visible: true, colSpan: 2, order: 10 },
+  { id: "my-issues", name: "My Assigned Issues", visible: true, colSpan: 2, order: 11 },
 ];
+
+interface LegacyWidgetConfig {
+  id: string;
+  name: string;
+  visible: boolean;
+  column?: "left" | "right" | "full";
+  colSpan?: 1 | 2 | 3 | 4;
+  order: number;
+}
+
+function migrateWidgetConfig(widget: LegacyWidgetConfig): WidgetConfig {
+  if (widget.colSpan !== undefined && [1, 2, 3, 4].includes(widget.colSpan)) {
+    return widget as WidgetConfig;
+  }
+  let colSpan: 1 | 2 | 3 | 4 = 2;
+  if (widget.column === "full") {
+    colSpan = 4;
+  } else if (widget.column === "left" || widget.column === "right") {
+    colSpan = 2;
+  }
+  return {
+    id: widget.id,
+    name: widget.name,
+    visible: widget.visible,
+    colSpan,
+    order: widget.order,
+  };
+}
 
 const WidgetComponent = ({ widgetId, teamId = "ALL" }: { widgetId: string; teamId?: string }) => {
   switch (widgetId) {
@@ -105,10 +133,11 @@ interface SortableWidgetProps {
   widget: WidgetConfig;
   isEditMode: boolean;
   onRemove: (id: string) => void;
+  onChangeColSpan: (id: string, colSpan: 1 | 2 | 3 | 4) => void;
   teamId: string;
 }
 
-function SortableWidget({ widget, isEditMode, onRemove, teamId }: SortableWidgetProps) {
+function SortableWidget({ widget, isEditMode, onRemove, onChangeColSpan, teamId }: SortableWidgetProps) {
   const {
     attributes,
     listeners,
@@ -130,7 +159,7 @@ function SortableWidget({ widget, isEditMode, onRemove, teamId }: SortableWidget
       className={cn(
         "relative group",
         isDragging && "opacity-50 z-50",
-        isEditMode && "ring-2 ring-dashed ring-primary/30 rounded-lg"
+        isEditMode && "ring-2 ring-dashed ring-primary/30 rounded-lg p-2"
       )}
     >
       {isEditMode && (
@@ -146,12 +175,30 @@ function SortableWidget({ widget, isEditMode, onRemove, teamId }: SortableWidget
         </div>
       )}
       {isEditMode && (
-        <div
-          {...attributes}
-          {...listeners}
-          className="absolute top-2 left-2 z-10 cursor-grab active:cursor-grabbing bg-background/90 backdrop-blur-sm rounded-lg p-2 shadow-md opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity touch-manipulation"
-        >
-          <GripVertical className="h-5 w-5 text-muted-foreground" />
+        <div className="flex items-center gap-2 mb-2 flex-wrap">
+          <div
+            {...attributes}
+            {...listeners}
+            className="cursor-grab active:cursor-grabbing bg-background/90 backdrop-blur-sm rounded-lg p-2 shadow-md touch-manipulation"
+          >
+            <GripVertical className="h-5 w-5 text-muted-foreground" />
+          </div>
+          <span className="font-medium text-sm">{widget.name}</span>
+          <div className="flex-1" />
+          <div className="flex items-center gap-1 bg-muted rounded-lg p-1">
+            <span className="text-xs text-muted-foreground px-1">Width:</span>
+            {([1, 2, 3, 4] as const).map((span) => (
+              <Button
+                key={span}
+                variant={widget.colSpan === span ? "default" : "ghost"}
+                size="sm"
+                className="h-7 w-7 p-0 text-xs"
+                onClick={() => onChangeColSpan(widget.id, span)}
+              >
+                {span === 4 ? "Full" : span}
+              </Button>
+            ))}
+          </div>
         </div>
       )}
       <WidgetComponent widgetId={widget.id} teamId={teamId} />
@@ -199,7 +246,7 @@ export function DraggableDashboard({ teamId = "ALL" }: DraggableDashboardProps) 
       try {
         const parsed = JSON.parse(preferences.widgetLayout);
         if (parsed?.widgets && Array.isArray(parsed.widgets)) {
-          return parsed.widgets as WidgetConfig[];
+          return parsed.widgets.map(migrateWidgetConfig);
         }
       } catch (e) {
         console.error("Failed to parse widget layout:", e);
@@ -258,6 +305,13 @@ export function DraggableDashboard({ teamId = "ALL" }: DraggableDashboardProps) 
     setLocalLayout(newWidgets);
   }, [widgets]);
 
+  const handleChangeColSpan = useCallback((widgetId: string, colSpan: 1 | 2 | 3 | 4) => {
+    const newWidgets = widgets.map((w) =>
+      w.id === widgetId ? { ...w, colSpan } : w
+    );
+    setLocalLayout(newWidgets);
+  }, [widgets]);
+
   const handleResetLayout = useCallback(() => {
     setLocalLayout([...DEFAULT_WIDGETS]);
   }, []);
@@ -276,9 +330,15 @@ export function DraggableDashboard({ teamId = "ALL" }: DraggableDashboardProps) 
   const hiddenWidgets = widgets.filter((w) => !w.visible);
   const activeWidget = activeId ? widgets.find((w) => w.id === activeId) : null;
   
-  const fullWidthWidgets = visibleWidgets.filter((w) => w.column === "full");
-  const leftColumnWidgets = visibleWidgets.filter((w) => w.column === "left");
-  const rightColumnWidgets = visibleWidgets.filter((w) => w.column === "right");
+  const getColSpanClass = (colSpan: number) => {
+    switch (colSpan) {
+      case 1: return "col-span-1";
+      case 2: return "col-span-1 md:col-span-2";
+      case 3: return "col-span-1 md:col-span-2 lg:col-span-3";
+      case 4: return "col-span-1 md:col-span-2 lg:col-span-4";
+      default: return "col-span-1";
+    }
+  };
 
   return (
     <div className="space-y-4 sm:space-y-6">
@@ -349,14 +409,15 @@ export function DraggableDashboard({ teamId = "ALL" }: DraggableDashboardProps) 
             items={visibleWidgets.map((w) => w.id)}
             strategy={verticalListSortingStrategy}
           >
-            <div className="space-y-6 p-4 border-2 border-dashed border-primary/30 rounded-lg bg-muted/20">
-              <p className="text-sm text-muted-foreground text-center">Drag widgets to reorder. Changes apply to all views.</p>
+            <div className="space-y-4 p-4 border-2 border-dashed border-primary/30 rounded-lg bg-muted/20">
+              <p className="text-sm text-muted-foreground text-center">Drag to reorder. Use width buttons to resize. Save when done.</p>
               {visibleWidgets.map((widget) => (
                 <SortableWidget
                   key={widget.id}
                   widget={widget}
                   isEditMode={isEditMode}
                   onRemove={handleRemoveWidget}
+                  onChangeColSpan={handleChangeColSpan}
                   teamId={teamId}
                 />
               ))}
@@ -379,26 +440,11 @@ export function DraggableDashboard({ teamId = "ALL" }: DraggableDashboardProps) 
           </DragOverlay>
         </DndContext>
       ) : (
-        <div className="space-y-6">
-          {fullWidthWidgets.slice(0, 3).map((widget) => (
-            <WidgetComponent key={widget.id} widgetId={widget.id} teamId={teamId} />
-          ))}
-
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
-            <div className="md:col-span-1 xl:col-span-2 space-y-6">
-              {leftColumnWidgets.map((widget) => (
-                <WidgetComponent key={widget.id} widgetId={widget.id} teamId={teamId} />
-              ))}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+          {visibleWidgets.map((widget) => (
+            <div key={widget.id} className={getColSpanClass(widget.colSpan)}>
+              <WidgetComponent widgetId={widget.id} teamId={teamId} />
             </div>
-            <div className="md:col-span-1 xl:col-span-1 flex flex-col gap-6">
-              {rightColumnWidgets.map((widget) => (
-                <WidgetComponent key={widget.id} widgetId={widget.id} teamId={teamId} />
-              ))}
-            </div>
-          </div>
-
-          {fullWidthWidgets.slice(3).map((widget) => (
-            <WidgetComponent key={widget.id} widgetId={widget.id} teamId={teamId} />
           ))}
         </div>
       )}

@@ -10175,9 +10175,13 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
           id: z.string(),
           name: z.string(),
           visible: z.boolean(),
-          column: z.enum(["left", "right", "full"]),
+          colSpan: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]).optional(),
+          column: z.enum(["left", "right", "full"]).optional(),
           order: z.number(),
-        });
+        }).refine(
+          (widget) => widget.colSpan !== undefined || widget.column !== undefined,
+          { message: "Widget must have either colSpan or column" }
+        );
         
         const layoutSchema = z.object({
           widgets: z.array(widgetSchema),
