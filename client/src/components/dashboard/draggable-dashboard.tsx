@@ -1,4 +1,5 @@
-import { useState, useCallback, useMemo, useEffect } from "react";
+import type React from "react";
+import { useState, useCallback, useMemo, useEffect, useRef } from "react";
 import {
   DndContext,
   closestCenter,
@@ -16,7 +17,7 @@ import {
   SortableContext,
   sortableKeyboardCoordinates,
   useSortable,
-  verticalListSortingStrategy,
+  rectSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -25,7 +26,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
-import { GripVertical, Settings, X, Plus, RotateCcw, ChevronUp, ChevronDown } from "lucide-react";
+import { GripVertical, Settings, X, Plus, RotateCcw, ChevronUp, ChevronDown, GripHorizontal } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -167,15 +168,14 @@ const WidgetComponent = ({ widgetId, teamId = "ALL" }: { widgetId: string; teamI
   }
 };
 
-interface SortableWidgetProps {
+interface GridEditableWidgetProps {
   widget: WidgetConfig;
-  isEditMode: boolean;
   onRemove: (id: string) => void;
   onChangeColSpan: (id: string, colSpan: 1 | 2 | 3 | 4) => void;
   teamId: string;
 }
 
-function SortableWidget({ widget, isEditMode, onRemove, onChangeColSpan, teamId }: SortableWidgetProps) {
+function GridEditableWidget({ widget, onRemove, onChangeColSpan, teamId }: GridEditableWidgetProps) {
   const {
     attributes,
     listeners,
@@ -183,11 +183,78 @@ function SortableWidget({ widget, isEditMode, onRemove, onChangeColSpan, teamId 
     transform,
     transition,
     isDragging,
-  } = useSortable({ id: widget.id, disabled: !isEditMode });
+  } = useSortable({ id: widget.id });
+
+  const [isResizing, setIsResizing] = useState(false);
+  const [resizeStartX, setResizeStartX] = useState(0);
+  const [initialColSpan, setInitialColSpan] = useState<1 | 2 | 3 | 4>(widget.colSpan);
+  const [initialColumnWidth, setInitialColumnWidth] = useState(0);
+  const widgetRef = useRef<HTMLDivElement>(null);
 
   const style = {
     transform: CSS.Transform.toString(transform),
-    transition,
+    transition: isResizing ? 'none' : transition,
+  };
+
+  const getColSpanClass = (colSpan: number) => {
+    switch (colSpan) {
+      case 1: return "lg:col-span-1";
+      case 2: return "lg:col-span-2";
+      case 3: return "lg:col-span-3";
+      case 4: return "lg:col-span-4";
+      default: return "lg:col-span-1";
+    }
+  };
+
+  const handleResizeStart = useCallback((e: React.MouseEvent<HTMLDivElement> | React.TouchEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsResizing(true);
+    setInitialColSpan(widget.colSpan);
+    const clientX = 'touches' in e ? e.touches[0].clientX : e.clientX;
+    setResizeStartX(clientX);
+    const columnWidth = widgetRef.current ? widgetRef.current.offsetWidth / widget.colSpan : 200;
+    setInitialColumnWidth(columnWidth);
+  }, [widget.colSpan]);
+
+  useEffect(() => {
+    if (!isResizing) return;
+
+    const handleMouseMove = (e: MouseEvent | TouchEvent) => {
+      const clientX = 'touches' in e ? e.touches[0].clientX : e.clientX;
+      const deltaX = clientX - resizeStartX;
+      const columnsToAdd = Math.round(deltaX / initialColumnWidth);
+      const newColSpan = Math.max(1, Math.min(4, initialColSpan + columnsToAdd)) as 1 | 2 | 3 | 4;
+      if (newColSpan !== widget.colSpan) {
+        onChangeColSpan(widget.id, newColSpan);
+      }
+    };
+
+    const handleMouseUp = () => {
+      setIsResizing(false);
+    };
+
+    document.addEventListener('mousemove', handleMouseMove);
+    document.addEventListener('mouseup', handleMouseUp);
+    document.addEventListener('touchmove', handleMouseMove);
+    document.addEventListener('touchend', handleMouseUp);
+
+    return () => {
+      document.removeEventListener('mousemove', handleMouseMove);
+      document.removeEventListener('mouseup', handleMouseUp);
+      document.removeEventListener('touchmove', handleMouseMove);
+      document.removeEventListener('touchend', handleMouseUp);
+    };
+  }, [isResizing, resizeStartX, initialColSpan, initialColumnWidth, widget.colSpan, widget.id, onChangeColSpan]);
+
+  const getEditColSpanClass = (colSpan: number) => {
+    switch (colSpan) {
+      case 1: return "col-span-1";
+      case 2: return "col-span-1 md:col-span-2";
+      case 3: return "col-span-1 md:col-span-2 lg:col-span-3";
+      case 4: return "col-span-1 md:col-span-2 lg:col-span-4";
+      default: return "col-span-1";
+    }
   };
 
   return (
@@ -195,51 +262,48 @@ function SortableWidget({ widget, isEditMode, onRemove, onChangeColSpan, teamId 
       ref={setNodeRef}
       style={style}
       className={cn(
-        "relative group",
-        isDragging && "opacity-50 z-50",
-        isEditMode && "ring-2 ring-dashed ring-primary/30 rounded-lg p-2"
+        "relative",
+        getEditColSpanClass(widget.colSpan),
+        isDragging && "opacity-50 z-50"
       )}
     >
-      {isEditMode && (
-        <div className="absolute -top-2 -right-2 z-10 flex gap-1">
+      <div
+        ref={widgetRef}
+        className="relative ring-2 ring-primary/40 rounded-lg overflow-hidden bg-background"
+      >
+        <div className="absolute top-0 left-0 right-0 z-20 bg-primary/90 text-primary-foreground px-3 py-1.5 flex items-center gap-2">
+          <div
+            {...attributes}
+            {...listeners}
+            className="cursor-grab active:cursor-grabbing p-1 hover:bg-primary-foreground/20 rounded touch-manipulation"
+          >
+            <GripVertical className="h-4 w-4" />
+          </div>
+          <span className="font-medium text-sm flex-1 truncate">{widget.name}</span>
+          <span className="text-xs opacity-80">{widget.colSpan === 4 ? 'Full' : `${widget.colSpan} col`}</span>
           <Button
-            variant="destructive"
+            variant="ghost"
             size="icon"
-            className="h-6 w-6 rounded-full shadow-md"
+            className="h-6 w-6 text-primary-foreground hover:bg-primary-foreground/20 hover:text-primary-foreground"
             onClick={() => onRemove(widget.id)}
           >
             <X className="h-3 w-3" />
           </Button>
         </div>
-      )}
-      {isEditMode && (
-        <div className="flex items-center gap-2 mb-2 flex-wrap">
-          <div
-            {...attributes}
-            {...listeners}
-            className="cursor-grab active:cursor-grabbing bg-background/90 backdrop-blur-sm rounded-lg p-2 shadow-md touch-manipulation"
-          >
-            <GripVertical className="h-5 w-5 text-muted-foreground" />
-          </div>
-          <span className="font-medium text-sm">{widget.name}</span>
-          <div className="flex-1" />
-          <div className="flex items-center gap-1 bg-muted rounded-lg p-1">
-            <span className="text-xs text-muted-foreground px-1">Width:</span>
-            {([1, 2, 3, 4] as const).map((span) => (
-              <Button
-                key={span}
-                variant={widget.colSpan === span ? "default" : "ghost"}
-                size="sm"
-                className="h-7 w-7 p-0 text-xs"
-                onClick={() => onChangeColSpan(widget.id, span)}
-              >
-                {span === 4 ? "Full" : span}
-              </Button>
-            ))}
-          </div>
+        <div className="pt-10">
+          <WidgetComponent widgetId={widget.id} teamId={teamId} />
         </div>
-      )}
-      <WidgetComponent widgetId={widget.id} teamId={teamId} />
+        <div
+          className={cn(
+            "absolute top-10 bottom-0 right-0 w-3 cursor-ew-resize bg-primary/20 hover:bg-primary/40 transition-colors flex items-center justify-center",
+            isResizing && "bg-primary/60"
+          )}
+          onMouseDown={handleResizeStart}
+          onTouchStart={handleResizeStart}
+        >
+          <GripHorizontal className="h-4 w-4 text-primary rotate-90" />
+        </div>
+      </div>
     </div>
   );
 }
@@ -680,32 +744,33 @@ export function DraggableDashboard({ teamId = "ALL" }: DraggableDashboardProps) 
         >
           <SortableContext
             items={visibleWidgets.map((w) => w.id)}
-            strategy={verticalListSortingStrategy}
+            strategy={rectSortingStrategy}
           >
-            <div className="space-y-4 p-4 border-2 border-dashed border-primary/30 rounded-lg bg-muted/20">
-              <p className="text-sm text-muted-foreground text-center">Drag to reorder. Use width buttons to resize. Save when done.</p>
-              {visibleWidgets.map((widget) => (
-                <SortableWidget
-                  key={widget.id}
-                  widget={widget}
-                  isEditMode={isEditMode}
-                  onRemove={handleRemoveWidget}
-                  onChangeColSpan={handleChangeColSpan}
-                  teamId={teamId}
-                />
-              ))}
+            <div className="p-4 border-2 border-dashed border-primary/30 rounded-lg bg-muted/20">
+              <p className="text-sm text-muted-foreground text-center mb-4">Drag widgets to reorder. Drag the right edge to resize. Save when done.</p>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                {visibleWidgets.map((widget) => (
+                  <GridEditableWidget
+                    key={widget.id}
+                    widget={widget}
+                    onRemove={handleRemoveWidget}
+                    onChangeColSpan={handleChangeColSpan}
+                    teamId={teamId}
+                  />
+                ))}
+              </div>
             </div>
           </SortableContext>
 
           <DragOverlay>
             {activeWidget ? (
-              <div className="opacity-80 shadow-2xl">
-                <Card>
+              <div className="opacity-80 shadow-2xl pointer-events-none">
+                <Card className="bg-primary/10 border-primary">
                   <CardHeader className="pb-2">
                     <CardTitle className="text-sm">{activeWidget.name}</CardTitle>
                   </CardHeader>
-                  <CardContent className="h-20 flex items-center justify-center text-muted-foreground">
-                    Dragging...
+                  <CardContent className="h-16 flex items-center justify-center text-muted-foreground">
+                    {activeWidget.colSpan === 4 ? 'Full width' : `${activeWidget.colSpan} columns`}
                   </CardContent>
                 </Card>
               </div>
