@@ -347,20 +347,20 @@ function GridEditableWidget({ widget, onRemove, onChangeColSpan, teamId }: GridE
         ref={widgetRef}
         className="relative ring-2 ring-primary/40 rounded-lg overflow-hidden bg-background"
       >
-        <div className="absolute top-0 left-0 right-0 z-20 bg-primary/90 text-primary-foreground px-3 py-1.5 flex items-center gap-2">
+        <div className="absolute top-0 left-0 right-0 z-20 bg-slate-800 text-white px-3 py-1.5 flex items-center gap-2">
           <div
             {...attributes}
             {...listeners}
-            className="cursor-grab active:cursor-grabbing p-1 hover:bg-primary-foreground/20 rounded touch-manipulation"
+            className="cursor-grab active:cursor-grabbing p-1 hover:bg-white/20 rounded touch-manipulation"
           >
-            <GripVertical className="h-4 w-4" />
+            <GripVertical className="h-4 w-4 text-white" />
           </div>
-          <span className="font-medium text-sm flex-1 truncate">{widget.name}</span>
-          <span className="text-xs opacity-80">{widget.colSpan === 4 ? 'Full' : `${widget.colSpan} col`}</span>
+          <span className="font-medium text-sm flex-1 truncate text-white">{widget.name}</span>
+          <span className="text-xs text-white/80">{widget.colSpan === 4 ? 'Full' : `${widget.colSpan} col`}</span>
           <Button
             variant="ghost"
             size="icon"
-            className="h-6 w-6 text-primary-foreground hover:bg-primary-foreground/20 hover:text-primary-foreground"
+            className="h-6 w-6 text-white hover:bg-white/20 hover:text-white"
             onClick={() => onRemove(widget.id)}
           >
             <X className="h-3 w-3" />
