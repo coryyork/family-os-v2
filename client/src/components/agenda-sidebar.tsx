@@ -1013,17 +1013,22 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
       </div>
       </div>
 
-      {/* Mobile Overlay */}
+      {/* Mobile Bottom Sheet Overlay */}
       {isMobileOpen && (
         <div className="md:hidden fixed inset-0 z-50 bg-black/50" onClick={onMobileClose}>
           <div 
-            className="fixed right-0 top-0 h-full w-80 max-w-[90vw] bg-card border-l border-border flex flex-col transform transition-transform duration-300 ease-in-out" 
+            className="fixed bottom-0 left-0 right-0 max-h-[85vh] bg-card border-t border-border rounded-t-2xl flex flex-col transform transition-transform duration-300 ease-in-out shadow-2xl" 
             onClick={(e) => e.stopPropagation()}
           >
+            {/* Drag Handle */}
+            <div className="flex justify-center py-2">
+              <div className="w-10 h-1 bg-muted-foreground/30 rounded-full" />
+            </div>
+            
             {/* Mobile Header with Close Button */}
-            <div className="p-3 border-b border-border">
-              <div className="flex items-center justify-between mb-2">
-                <h3 className="font-semibold text-foreground text-sm">Agenda</h3>
+            <div className="px-4 pb-3 border-b border-border">
+              <div className="flex items-center justify-between">
+                <h3 className="font-semibold text-foreground text-base">Meeting Agenda</h3>
                 <div className="flex items-center gap-2">
                   <Badge variant="outline" className="text-xs">
                     {displaySections.filter(s => s.status === "completed").length}/{displaySections.length}
@@ -1032,34 +1037,33 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
                     variant="ghost"
                     size="sm"
                     onClick={onMobileClose}
+                    className="h-8 w-8 p-0"
                     data-testid="button-close-mobile-agenda"
                   >
-                    <X className="h-4 w-4" />
+                    <X className="h-5 w-5" />
                   </Button>
                 </div>
               </div>
               
+            </div>
+              
+            {/* Mobile Controls Section */}
+            <div className="px-4 py-3 border-b border-border bg-muted/30">
               {/* Start Meeting Button for Scheduled Meetings - Mobile */}
               {meeting.status === "scheduled" && onStart && (
-                <div className="mb-2 p-2 bg-primary/5 rounded-lg border border-primary/20">
-                  <div className="flex items-center justify-between mb-2">
-                    <div className="flex items-center gap-2">
-                      <Clock className="h-4 w-4 text-primary" />
-                      <span className="text-sm font-medium text-muted-foreground">Ready to start</span>
-                    </div>
-                    <Badge variant="outline" className="text-xs">Scheduled</Badge>
-                  </div>
-                  <Button
-                    onClick={onStart}
-                    disabled={isControlLoading}
-                    size="sm"
-                    className="w-full h-8 bg-green-600 hover:bg-green-700 text-white"
-                    data-testid="mobile-sidebar-button-start"
-                  >
-                    <Play className="h-3 w-3 mr-1" />
-                    Start Meeting
-                  </Button>
-                </div>
+                <Button
+                  onClick={() => {
+                    onStart();
+                    onMobileClose?.();
+                  }}
+                  disabled={isControlLoading}
+                  size="lg"
+                  className="w-full bg-green-600 hover:bg-green-700 text-white"
+                  data-testid="mobile-sidebar-button-start"
+                >
+                  <Play className="h-4 w-4 mr-2" />
+                  Start Meeting
+                </Button>
               )}
               
               {/* Meeting Timer Display for Mobile */}

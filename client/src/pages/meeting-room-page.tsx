@@ -795,27 +795,117 @@ export default function MeetingRoomPage() {
                 </div>
               </div>
 
-              {/* Content Sections */}
-              <div className="flex-1 overflow-auto p-3 sm:p-4">
-                <div className="h-full flex flex-col gap-4">
-                  {/* Mobile Agenda Toggle Button */}
-                  <div className="md:hidden">
-                    <Button
-                      variant="outline"
-                      onClick={() => setIsMobileAgendaOpen(true)}
-                      className="w-full flex items-center justify-center gap-2"
-                      data-testid="button-open-mobile-agenda"
-                    >
-                      <Menu className="h-4 w-4" />
-                      View Agenda
-                    </Button>
+              {/* Mobile Meeting Controls Bar - Only visible on mobile when meeting is active */}
+              {(meeting.status === "scheduled" || meeting.status === "in_progress" || meeting.status === "paused") && (
+                <div className="md:hidden border-b border-border bg-card px-3 py-2">
+                  <div className="flex items-center justify-between gap-2">
+                    {/* Timer or Start Button */}
+                    {meeting.status === "scheduled" ? (
+                      <Button
+                        onClick={() => startMeetingMutation.mutate()}
+                        disabled={startMeetingMutation.isPending}
+                        size="sm"
+                        className="flex-1 bg-green-600 hover:bg-green-700 text-white"
+                        data-testid="mobile-button-start"
+                      >
+                        <Play className="h-4 w-4 mr-1" />
+                        Start Meeting
+                      </Button>
+                    ) : (
+                      <>
+                        {/* Timer Display */}
+                        <div className="flex items-center gap-2">
+                          <div className={`w-2 h-2 rounded-full ${meeting.status === "in_progress" ? "bg-green-500 animate-pulse" : "bg-yellow-500"}`} />
+                          <span className={`text-lg font-mono font-bold ${
+                            meeting.status === "paused" ? "text-yellow-600 dark:text-yellow-400" : "text-green-600 dark:text-green-400"
+                          }`}>
+                            {(() => {
+                              const totalPausedMs = meeting.totalPausedMs || 0;
+                              const startTime = new Date(meeting.startedAt!).getTime();
+                              let elapsed = 0;
+                              if (meeting.status === "paused" && meeting.pausedAt) {
+                                elapsed = Math.max(0, new Date(meeting.pausedAt).getTime() - startTime - totalPausedMs);
+                              } else {
+                                elapsed = Math.max(0, Date.now() - startTime - totalPausedMs);
+                              }
+                              const mins = Math.floor(elapsed / 60000);
+                              const secs = Math.floor((elapsed % 60000) / 1000);
+                              return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+                            })()}
+                          </span>
+                        </div>
+                        
+                        {/* Control Buttons */}
+                        <div className="flex items-center gap-2">
+                          {meeting.status === "in_progress" && (
+                            <Button
+                              onClick={() => pauseMeetingMutation.mutate()}
+                              disabled={pauseMeetingMutation.isPending}
+                              variant="secondary"
+                              size="sm"
+                              data-testid="mobile-button-pause"
+                            >
+                              <Pause className="h-4 w-4" />
+                            </Button>
+                          )}
+                          {meeting.status === "paused" && (
+                            <Button
+                              onClick={() => resumeMeetingMutation.mutate()}
+                              disabled={resumeMeetingMutation.isPending}
+                              size="sm"
+                              className="bg-green-600 hover:bg-green-700 text-white"
+                              data-testid="mobile-button-resume"
+                            >
+                              <Play className="h-4 w-4" />
+                            </Button>
+                          )}
+                          <Button
+                            onClick={() => setShowRatingModal(true)}
+                            disabled={completeMeetingMutation.isPending}
+                            variant="destructive"
+                            size="sm"
+                            data-testid="mobile-button-end"
+                          >
+                            <Square className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            onClick={() => setIsMobileAgendaOpen(true)}
+                            variant="outline"
+                            size="sm"
+                            data-testid="mobile-button-agenda"
+                          >
+                            <Menu className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      </>
+                    )}
                   </div>
+                </div>
+              )}
+
+              {/* Content Sections */}
+              <div className="flex-1 overflow-auto p-2 sm:p-4">
+                <div className="h-full flex flex-col gap-3 sm:gap-4">
+                  {/* Mobile Agenda Toggle Button - Only show when meeting not started */}
+                  {meeting.status === "scheduled" && (
+                    <div className="md:hidden">
+                      <Button
+                        variant="outline"
+                        onClick={() => setIsMobileAgendaOpen(true)}
+                        className="w-full flex items-center justify-center gap-2"
+                        data-testid="button-open-mobile-agenda"
+                      >
+                        <Menu className="h-4 w-4" />
+                        View Agenda
+                      </Button>
+                    </div>
+                  )}
 
                   {/* Top Section - Agenda and Team Data */}
-                  <div className="w-full min-h-[400px] md:min-h-[500px]">
+                  <div className="w-full flex-1 min-h-0 md:min-h-[500px]">
                     <Card className="h-full">
                       <CardContent className="p-0 h-full">
-                        <div className="flex h-full flex-col md:flex-row min-h-[400px] md:min-h-[500px]">
+                        <div className="flex h-full flex-col md:flex-row">
                           {/* Agenda Sidebar - Hidden on mobile, visible on desktop */}
                           <div className="hidden md:block w-72 md:w-80 xl:w-96 border-r h-full shrink-0 bg-card">
                             <AgendaSidebar 
@@ -834,7 +924,7 @@ export default function MeetingRoomPage() {
                             />
                           </div>
                           
-                          {/* Mobile Agenda Overlay */}
+                          {/* Mobile Agenda Bottom Sheet */}
                           <AgendaSidebar 
                             meeting={meeting} 
                             sectionTimings={sectionTimings}

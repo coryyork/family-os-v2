@@ -617,8 +617,8 @@ function GoalsSection({ goals, stats, teamMembers, teamId }: {
                           </div>
                         </div>
                         
-                        {/* Table Header */}
-                        <div className="grid grid-cols-12 gap-2 py-2 px-4 text-xs font-medium text-muted-foreground border-b bg-muted/10">
+                        {/* Table Header - Hidden on mobile */}
+                        <div className="hidden md:grid grid-cols-12 gap-2 py-2 px-4 text-xs font-medium text-muted-foreground border-b bg-muted/10">
                           <div className="col-span-1"></div>
                           <div className="col-span-4">Title</div>
                           <div className="col-span-2">Status</div>
@@ -637,8 +637,8 @@ function GoalsSection({ goals, stats, teamMembers, teamId }: {
                             
                             return (
                               <div key={goal.id} data-testid={`goal-${goal.id}`}>
-                                {/* Goal Row */}
-                                <div className="grid grid-cols-12 gap-2 py-3 px-4 items-center hover:bg-muted/20 transition-colors">
+                                {/* Goal Row - Desktop Table Layout */}
+                                <div className="hidden md:grid grid-cols-12 gap-2 py-3 px-4 items-center hover:bg-muted/20 transition-colors">
                                   {/* Expand toggle */}
                                   <div className="col-span-1 flex items-center justify-center">
                                     {hasMilestones && (
@@ -720,6 +720,70 @@ function GoalsSection({ goals, stats, teamMembers, teamId }: {
                                   </div>
                                 </div>
                                 
+                                {/* Goal Row - Mobile Card Layout */}
+                                <div className="md:hidden p-3 hover:bg-muted/20 transition-colors">
+                                  <div className="flex items-start justify-between gap-2 mb-2">
+                                    <div className="flex items-start gap-2 flex-1 min-w-0">
+                                      {hasMilestones && (
+                                        <button
+                                          onClick={() => toggleMilestoneExpanded(goal.id)}
+                                          className="p-0.5 hover:bg-muted rounded mt-0.5 shrink-0"
+                                          data-testid={`expand-goal-mobile-${goal.id}`}
+                                        >
+                                          {isMilestoneExpanded ? (
+                                            <ChevronDown className="h-4 w-4 text-muted-foreground" />
+                                          ) : (
+                                            <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                                          )}
+                                        </button>
+                                      )}
+                                      <span className={`text-sm ${goal.status === 'completed' ? 'line-through text-muted-foreground' : ''}`}>
+                                        {goal.title}
+                                      </span>
+                                    </div>
+                                    <Select
+                                      value={goal.status || 'on_track'}
+                                      onValueChange={(value) => updateGoalStatusMutation.mutate({ goalId: goal.id, status: value })}
+                                      disabled={updateGoalStatusMutation.isPending}
+                                    >
+                                      <SelectTrigger 
+                                        className={`h-6 w-auto text-xs font-medium border-0 px-2 ${getStatusBadgeStyle(goal.status || 'on_track')}`}
+                                        data-testid={`select-goal-status-mobile-${goal.id}`}
+                                      >
+                                        <SelectValue />
+                                      </SelectTrigger>
+                                      <SelectContent>
+                                        {GOAL_STATUS_OPTIONS.filter(s => s.value !== 'cancelled').map((option) => (
+                                          <SelectItem key={option.value} value={option.value}>
+                                            <div className="flex items-center gap-2">
+                                              <div className={`w-2 h-2 rounded-full ${option.color}`} />
+                                              <span>{option.label}</span>
+                                            </div>
+                                          </SelectItem>
+                                        ))}
+                                      </SelectContent>
+                                    </Select>
+                                  </div>
+                                  <div className="flex items-center gap-4 text-xs text-muted-foreground">
+                                    {totalMilestones > 0 && (
+                                      <div className="flex items-center gap-1.5">
+                                        <div className="w-12 h-1.5 bg-muted rounded-full overflow-hidden">
+                                          <div 
+                                            className="h-full bg-orange-500"
+                                            style={{ width: `${milestoneProgress}%` }}
+                                          />
+                                        </div>
+                                        <span>{completedMilestones}/{totalMilestones}</span>
+                                      </div>
+                                    )}
+                                    {goal.dueDate && (
+                                      <span className={goal.dueDate && new Date(goal.dueDate) < new Date() ? 'text-orange-500' : ''}>
+                                        Due {format(new Date(goal.dueDate), 'MMM d')}
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                                
                                 {/* Expanded Milestones - Horizontal Timeline */}
                                 {isMilestoneExpanded && hasMilestones && (
                                   <HorizontalMilestoneTimeline 
@@ -754,8 +818,8 @@ function GoalsSection({ goals, stats, teamMembers, teamId }: {
                         </div>
                       </div>
                       
-                      {/* Table Header */}
-                      <div className="grid grid-cols-12 gap-2 py-2 px-4 text-xs font-medium text-muted-foreground border-b bg-muted/10">
+                      {/* Table Header - Hidden on mobile */}
+                      <div className="hidden md:grid grid-cols-12 gap-2 py-2 px-4 text-xs font-medium text-muted-foreground border-b bg-muted/10">
                         <div className="col-span-1"></div>
                         <div className="col-span-4">Title</div>
                         <div className="col-span-2">Status</div>
@@ -774,8 +838,8 @@ function GoalsSection({ goals, stats, teamMembers, teamId }: {
                           
                           return (
                             <div key={goal.id} data-testid={`goal-${goal.id}`}>
-                              {/* Goal Row */}
-                              <div className="grid grid-cols-12 gap-2 py-3 px-4 items-center hover:bg-muted/20 transition-colors">
+                              {/* Goal Row - Desktop */}
+                              <div className="hidden md:grid grid-cols-12 gap-2 py-3 px-4 items-center hover:bg-muted/20 transition-colors">
                                 {/* Expand toggle */}
                                 <div className="col-span-1 flex items-center justify-center">
                                   {hasMilestones && (
@@ -854,6 +918,63 @@ function GoalsSection({ goals, stats, teamMembers, teamId }: {
                                   }`}>
                                     {goal.dueDate ? format(new Date(goal.dueDate), 'MMM d') : '-'}
                                   </span>
+                                </div>
+                              </div>
+                              
+                              {/* Goal Row - Mobile */}
+                              <div className="md:hidden p-3 hover:bg-muted/20 transition-colors">
+                                <div className="flex items-start justify-between gap-2 mb-2">
+                                  <div className="flex items-start gap-2 flex-1 min-w-0">
+                                    {hasMilestones && (
+                                      <button
+                                        onClick={() => toggleMilestoneExpanded(goal.id)}
+                                        className="p-0.5 hover:bg-muted rounded mt-0.5 shrink-0"
+                                      >
+                                        {isMilestoneExpanded ? (
+                                          <ChevronDown className="h-4 w-4 text-muted-foreground" />
+                                        ) : (
+                                          <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                                        )}
+                                      </button>
+                                    )}
+                                    <span className={`text-sm ${goal.status === 'completed' ? 'line-through text-muted-foreground' : ''}`}>
+                                      {goal.title}
+                                    </span>
+                                  </div>
+                                  <Select
+                                    value={goal.status || 'on_track'}
+                                    onValueChange={(value) => updateGoalStatusMutation.mutate({ goalId: goal.id, status: value })}
+                                    disabled={updateGoalStatusMutation.isPending}
+                                  >
+                                    <SelectTrigger className={`h-6 w-auto text-xs font-medium border-0 px-2 ${getStatusBadgeStyle(goal.status || 'on_track')}`}>
+                                      <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      {GOAL_STATUS_OPTIONS.filter(s => s.value !== 'cancelled').map((option) => (
+                                        <SelectItem key={option.value} value={option.value}>
+                                          <div className="flex items-center gap-2">
+                                            <div className={`w-2 h-2 rounded-full ${option.color}`} />
+                                            <span>{option.label}</span>
+                                          </div>
+                                        </SelectItem>
+                                      ))}
+                                    </SelectContent>
+                                  </Select>
+                                </div>
+                                <div className="flex items-center gap-4 text-xs text-muted-foreground">
+                                  {totalMilestones > 0 && (
+                                    <div className="flex items-center gap-1.5">
+                                      <div className="w-12 h-1.5 bg-muted rounded-full overflow-hidden">
+                                        <div className="h-full bg-orange-500" style={{ width: `${milestoneProgress}%` }} />
+                                      </div>
+                                      <span>{completedMilestones}/{totalMilestones}</span>
+                                    </div>
+                                  )}
+                                  {goal.dueDate && (
+                                    <span className={goal.dueDate && new Date(goal.dueDate) < new Date() ? 'text-orange-500' : ''}>
+                                      Due {format(new Date(goal.dueDate), 'MMM d')}
+                                    </span>
+                                  )}
                                 </div>
                               </div>
                               
