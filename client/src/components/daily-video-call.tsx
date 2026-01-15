@@ -1242,7 +1242,7 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
             initial={{ opacity: 0, y: 50, scale: 0.9 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 50, scale: 0.9 }}
-            className="absolute bottom-16 sm:bottom-20 left-2 right-16 sm:left-4 sm:right-20 md:left-auto md:right-24 md:w-80 z-10"
+            className="absolute bottom-36 sm:bottom-32 left-2 right-16 sm:left-4 sm:right-20 md:left-auto md:right-24 md:w-80 z-10"
           >
             <Card className="bg-white dark:bg-zinc-900 shadow-2xl border-2 border-orange-500 ring-2 ring-orange-500/30">
               <CardContent className="p-2 sm:p-4">
@@ -1273,8 +1273,8 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
         )}
       </AnimatePresence>
       
-      {/* Recording Controls Overlay - Bottom on mobile, top-left on desktop (to avoid Daily.co header icons) */}
-      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 md:bottom-auto md:top-12 md:left-4 md:right-auto md:translate-x-0 z-10 flex items-center gap-2">
+      {/* Recording Controls Overlay - Above Daily.co controls on mobile, top-left on desktop */}
+      <div className="absolute bottom-24 left-1/2 -translate-x-1/2 md:bottom-auto md:top-12 md:left-4 md:right-auto md:translate-x-0 z-10 flex items-center gap-2">
         {isRecording && (
           <div className="flex items-center gap-2 bg-red-500/90 px-3 py-2 rounded-lg shadow-lg" data-testid="recording-indicator">
             <Circle className="h-3 w-3 fill-white text-white animate-pulse" />
