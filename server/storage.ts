@@ -140,7 +140,7 @@ export interface IStorage {
   getActiveTimers(userId: string): Promise<any[]>;
   getAllTimeEntries(companyId: string, filters?: { userId?: string; startDate?: string; endDate?: string; }, sortBy?: string, sortOrder?: 'asc' | 'desc'): Promise<any[]>;
   getTimesheetAnalytics(companyId: string, filters?: { userId?: string; startDate?: string; endDate?: string; }): Promise<any>;
-  getCompanyUsers(companyId: string): Promise<Array<{ id: string; name: string; email: string; }>>;
+  getCompanyUsers(companyId: string): Promise<Array<{ id: string; name: string; email: string; role?: string; }>>;
   getUsersWithLimitlessApiKey(): Promise<User[]>;
   updateUserLimitlessLastProcessed(userId: string, timestamp: Date): Promise<void>;
   
@@ -5137,14 +5137,20 @@ export class DatabaseStorage implements IStorage {
     };
   }
 
-  async getCompanyUsers(companyId: string): Promise<Array<{ id: string; name: string; email: string; }>> {
+  async getCompanyUsers(companyId: string): Promise<Array<{ id: string; name: string; email: string; role?: string; }>> {
+    // Join with user_companies to get the role for each user in this company
     const results = await db
       .select({
         id: users.id,
         name: users.name,
         email: users.username,
+        role: userCompanies.role,
       })
       .from(users)
+      .leftJoin(userCompanies, and(
+        eq(userCompanies.userId, users.id),
+        eq(userCompanies.companyId, companyId)
+      ))
       .where(eq(users.companyId, companyId))
       .orderBy(users.name);
     
@@ -5155,6 +5161,7 @@ export class DatabaseStorage implements IStorage {
         id: user.id,
         name: user.name || user.email || 'Unknown User',
         email: user.email || '',
+        role: user.role || undefined,
       }));
   }
 
