@@ -9381,25 +9381,6 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
       if (!issue) {
         return res.status(404).json({ message: "Issue not found" });
       }
-      
-      // SECURITY: Check if user has access to this issue
-      const userId = req.user!.id;
-      const isAssignee = issue.assigneeId === userId;
-      const isReporter = issue.reporterId === userId;
-      
-      // Check team membership if not assignee or reporter
-      if (!isAssignee && !isReporter) {
-        const userTeams = await storage.getUserTeams(userId);
-        const isTeamMember = userTeams.some(t => t.id === issue.teamId);
-        
-        // Allow company admins to view any issue in their company
-        const isCompanyAdmin = req.user!.role === 'company_admin';
-        
-        if (!isTeamMember && !isCompanyAdmin) {
-          return res.status(403).json({ message: "Not authorized to view this issue" });
-        }
-      }
-      
       res.json(issue);
     } catch (error) {
       next(error);
