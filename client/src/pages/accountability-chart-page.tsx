@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
 import { useTeam } from "@/contexts/team-context";
@@ -77,6 +77,7 @@ export default function AccountabilityChartPage() {
   const [movingSeat, setMovingSeat] = useState<SeatWithDetails | null>(null);
   const [newParentId, setNewParentId] = useState<string>("");
   const [collapsedSeats, setCollapsedSeats] = useState<Set<string>>(new Set());
+  const [hasInitializedCollapse, setHasInitializedCollapse] = useState(false);
   
   // Search state
   const [searchQuery, setSearchQuery] = useState("");
@@ -114,6 +115,40 @@ export default function AccountabilityChartPage() {
     queryKey: ["/api/accountability-drafts/shared-with-me"],
     enabled: activeTab === "drafts",
   });
+  
+  // Initialize all seats as collapsed by default for easier navigation
+  useEffect(() => {
+    if (orgChart && orgChart.length > 0) {
+      const getAllParentSeatIds = (seats: SeatWithDetails[]): string[] => {
+        const ids: string[] = [];
+        for (const seat of seats) {
+          if (seat.childSeats && seat.childSeats.length > 0) {
+            ids.push(seat.id);
+            ids.push(...getAllParentSeatIds(seat.childSeats));
+          }
+        }
+        return ids;
+      };
+      const allParentIds = getAllParentSeatIds(orgChart);
+      // Only initialize if not yet done or if we need to add new parent seats
+      if (!hasInitializedCollapse) {
+        setCollapsedSeats(new Set(allParentIds));
+        setHasInitializedCollapse(true);
+      } else {
+        // For subsequent loads, add any new parent seats to collapsed set (preserve user's expanded state)
+        setCollapsedSeats(prev => {
+          const newSet = new Set(prev);
+          for (const id of allParentIds) {
+            if (!prev.has(id)) {
+              // This is a newly added parent seat, collapse it by default
+              newSet.add(id);
+            }
+          }
+          return newSet;
+        });
+      }
+    }
+  }, [orgChart]);
   
   // Create draft mutation
   const createDraftMutation = useMutation({
