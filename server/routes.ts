@@ -8,7 +8,7 @@ import { setupAuth } from "./auth";
 import { storage } from "./storage";
 import { db } from "./db";
 import { eq, and, inArray, ne, desc, sql, or, isNull } from "drizzle-orm";
-import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, delegateIssueSchema, sendBackIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema, updateOrgChartSeatSchema, updateOrgChartRoleSchema, insertAIKnowledgeItemSchema, insertAIKnowledgeFileSchema, insertAISettingsSchema, insertAIConversationSchema, insertMeetingTypeSchema, insertMeetingSchema, insertMeetingSessionSchema, insertMeetingAttendeeSchema, insertVisionMapSchema, visionMaps, visionAnnuals, visionQuarterlies, visionAnnualGoalSlots, visionQuarterlyGoalSlots, insertProcessMapSchema, insertProcessStageSchema, insertRoomSchema, insertRecordingSchema, User, issues, teams, meetings, meetingAttendees, meetingSessions, todos, todoComments, todoActivities, goals, goalTeams, goalMilestones, dailyPulseReports, scorecardEntries, scorecardLineItems, timeEntries, processMaps, processStages, teamMembers, aiKnowledgeItems, dashboardPreferences, aiSettings, users, companies, rooms, recordings, todoIceIdeas, peopleAnalyzerEntries, peopleAnalyzerRatings, userCompanies, quizQuestions, peopleAnalyzerReports, quarterlyDiscussions, quarterlyDiscussionFeedback, warGamePlayerCountries, warGameOrders, warGameResourceAwards, warGameTerritoryOwnership, insertTeamTalkCommentSchema, accounts, accountAssignments, accountNotes, scratchPad } from "@shared/schema";
+import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, delegateIssueSchema, sendBackIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema, updateOrgChartSeatSchema, updateOrgChartRoleSchema, insertAIKnowledgeItemSchema, insertAIKnowledgeFileSchema, insertAISettingsSchema, insertAIConversationSchema, insertMeetingTypeSchema, insertMeetingSchema, insertMeetingSessionSchema, insertMeetingAttendeeSchema, insertVisionMapSchema, visionMaps, visionAnnuals, visionQuarterlies, visionAnnualGoalSlots, visionQuarterlyGoalSlots, insertProcessMapSchema, insertProcessStageSchema, insertRoomSchema, insertRecordingSchema, User, issues, teams, meetings, meetingAttendees, meetingSessions, todos, todoComments, todoActivities, goals, goalTeams, goalMilestones, goalTodos, dailyPulseReports, scorecardEntries, scorecardLineItems, timeEntries, processMaps, processStages, teamMembers, aiKnowledgeItems, dashboardPreferences, aiSettings, users, companies, rooms, recordings, todoIceIdeas, peopleAnalyzerEntries, peopleAnalyzerRatings, userCompanies, quizQuestions, peopleAnalyzerReports, quarterlyDiscussions, quarterlyDiscussionFeedback, warGamePlayerCountries, warGameOrders, warGameResourceAwards, warGameTerritoryOwnership, insertTeamTalkCommentSchema, accounts, accountAssignments, accountNotes, scratchPad } from "@shared/schema";
 import { createDailyRoom, deleteDailyRoom, getDailyRoom, testDailyApiKey, DailyAPIError, startRecording, stopRecording, getRecording, getRecordingAccessLink, updateDailyRoom, getTranscriptsForRoom, getTranscriptAccessLink, getBatchProcessorAccessLink, listRecordingsForRoom, createMeetingToken, getRoomPresence } from "./daily";
 import { z } from "zod";
 import { scrypt, randomBytes, timingSafeEqual, createHmac } from "crypto";
@@ -7364,6 +7364,14 @@ export function registerRoutes(app: Express): Server {
             })
             .returning();
 
+          // Also create the goal-todo relationship so it shows in Related Todos
+          if (goal?.id) {
+            await tx.insert(goalTodos).values({
+              goalId: goal.id,
+              todoId: linkedTodo.id,
+            });
+          }
+
           // Update milestone with linked todo ID within same transaction
           const [updatedMilestone] = await tx
             .update(goalMilestones)
@@ -7488,6 +7496,14 @@ export function registerRoutes(app: Express): Server {
               status: 'not_started',
             })
             .returning();
+          
+          // Also create the goal-todo relationship so it shows in Related Todos
+          if (goal?.id) {
+            await tx.insert(goalTodos).values({
+              goalId: goal.id,
+              todoId: linkedTodo.id,
+            });
+          }
           
           // Update milestone with linked todo ID
           const [finalMilestone] = await tx
