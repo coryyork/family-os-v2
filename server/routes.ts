@@ -2333,6 +2333,11 @@ export function registerRoutes(app: Express): Server {
 
   app.post("/api/teams", requireAuth, async (req, res, next) => {
     try {
+      // Only company admins can create teams
+      if (req.user!.role !== 'company_admin') {
+        return res.status(403).json({ error: "Only company admins can create teams" });
+      }
+      
       const validatedData = insertTeamSchema.parse({
         ...req.body,
         companyId: req.user!.companyId,

@@ -1236,17 +1236,39 @@ export class DatabaseStorage implements IStorage {
   async getTeamsByCompany(companyId: string, forUserId?: string): Promise<Team[]> {
     const allTeams = await db.select().from(teams).where(eq(teams.companyId, companyId));
     
-    // SECURITY: Personal spaces are ONLY visible to their owner (leaderId)
-    // If forUserId is provided, filter out personal spaces that don't belong to that user
-    // If forUserId is NOT provided, exclude ALL personal spaces (safer default)
+    // SECURITY: Personal spaces and private teams have restricted visibility
+    // - Personal spaces: ONLY visible to their owner (leaderId)
+    // - Private teams: ONLY visible to their members
+    // Company admins should NOT see other people's private teams or personal spaces
+    
     if (forUserId) {
-      return allTeams.filter(team => 
-        !team.isPersonalSpace || team.leaderId === forUserId
-      );
+      // Get the user's team memberships to check private team access (scoped to this company)
+      const userMemberships = await db
+        .select({ teamId: teamMembers.teamId })
+        .from(teamMembers)
+        .innerJoin(teams, eq(teamMembers.teamId, teams.id))
+        .where(and(
+          eq(teamMembers.userId, forUserId),
+          eq(teams.companyId, companyId)
+        ));
+      const userTeamIds = new Set(userMemberships.map(m => m.teamId));
+      
+      return allTeams.filter(team => {
+        // Personal spaces: only visible to owner
+        if (team.isPersonalSpace) {
+          return team.leaderId === forUserId;
+        }
+        // Private teams: only visible to members
+        if (team.isPrivate) {
+          return userTeamIds.has(team.id);
+        }
+        // Public teams: visible to all in company
+        return true;
+      });
     }
     
-    // No userId provided - exclude ALL personal spaces for safety
-    return allTeams.filter(team => !team.isPersonalSpace);
+    // No userId provided - exclude ALL personal spaces and private teams for safety
+    return allTeams.filter(team => !team.isPersonalSpace && !team.isPrivate);
   }
 
   async getUserTeams(userId: string, companyId?: string): Promise<Team[]> {
