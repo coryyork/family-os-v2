@@ -5238,7 +5238,8 @@ export function registerRoutes(app: Express): Server {
       
       if (teamId === "ALL") {
         // For company admins requesting ALL teams' goals - filtered by active company
-        const goals = await storage.getGoalsByAllTeams(userId, companyId);
+        // Pass user role: admins see all non-private teams + private teams they're members of
+        const goals = await storage.getGoalsByAllTeams(userId, companyId, req.user!.role);
         res.json(goals);
       } else {
         // PRIVACY: Check access for private teams
@@ -5510,11 +5511,13 @@ export function registerRoutes(app: Express): Server {
   });
 
   // Get goals for current user from all their teams (filtered by active company)
+  // Company admins see all non-private team goals + private team goals only if they're members
   app.get("/api/goals", requireAuth, async (req, res, next) => {
     try {
       const userId = req.user!.id;
       const companyId = req.user!.companyId;
-      const goals = await storage.getGoalsByAllTeams(userId, companyId);
+      const userRole = req.user!.role;
+      const goals = await storage.getGoalsByAllTeams(userId, companyId, userRole);
       res.json(goals);
     } catch (error) {
       next(error);

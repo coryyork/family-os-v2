@@ -176,7 +176,7 @@ export interface IStorage {
   getGoal(id: string): Promise<Goal | undefined>;
   getGoalsByTeam(teamId: string): Promise<Goal[]>;
   getGoalsByUser(userId: string, companyId?: string): Promise<Goal[]>;
-  getGoalsByAllTeams(userId: string, companyId?: string): Promise<Goal[]>;
+  getGoalsByAllTeams(userId: string, companyId?: string, userRole?: string): Promise<Goal[]>;
   getCompanyLevelGoals(companyId: string): Promise<Goal[]>;
   createGoal(goal: InsertGoal, teamIds: string[]): Promise<Goal>;
   updateGoal(id: string, updates: Partial<Goal>): Promise<Goal>;
@@ -1708,7 +1708,7 @@ export class DatabaseStorage implements IStorage {
     return userGoals;
   }
 
-  async getGoalsByAllTeams(userId: string, companyId?: string): Promise<Goal[]> {
+  async getGoalsByAllTeams(userId: string, companyId?: string, userRole?: string): Promise<Goal[]> {
     // Use provided companyId for multi-org isolation, or fallback to user's default company
     let activeCompanyId = companyId;
     
@@ -1724,17 +1724,48 @@ export class DatabaseStorage implements IStorage {
       activeCompanyId = requestingUser.companyId;
     }
 
-    // Get all teams that the user has access to within the active company
-    const userTeams = await db
-      .select({ teamId: teamMembers.teamId })
-      .from(teamMembers)
-      .innerJoin(teams, eq(teamMembers.teamId, teams.id))
-      .where(and(
-        eq(teamMembers.userId, userId),
-        eq(teams.companyId, activeCompanyId)
-      ));
+    let accessibleTeamIds: string[];
 
-    const accessibleTeamIds = userTeams.map(ut => ut.teamId);
+    // For company admins: show goals from ALL non-private teams + private teams they're members of
+    if (userRole === 'company_admin') {
+      // Get all non-private teams in the company
+      const publicTeams = await db
+        .select({ teamId: teams.id })
+        .from(teams)
+        .where(and(
+          eq(teams.companyId, activeCompanyId),
+          or(eq(teams.isPrivate, false), isNull(teams.isPrivate))
+        ));
+      
+      // Get private teams the admin is a member of
+      const privateTeamsMemberOf = await db
+        .select({ teamId: teamMembers.teamId })
+        .from(teamMembers)
+        .innerJoin(teams, eq(teamMembers.teamId, teams.id))
+        .where(and(
+          eq(teamMembers.userId, userId),
+          eq(teams.companyId, activeCompanyId),
+          eq(teams.isPrivate, true)
+        ));
+
+      // Combine both lists
+      const allTeamIds = new Set<string>();
+      publicTeams.forEach(t => allTeamIds.add(t.teamId));
+      privateTeamsMemberOf.forEach(t => allTeamIds.add(t.teamId));
+      accessibleTeamIds = Array.from(allTeamIds);
+    } else {
+      // For non-admins: only get teams they are members of (existing behavior)
+      const userTeams = await db
+        .select({ teamId: teamMembers.teamId })
+        .from(teamMembers)
+        .innerJoin(teams, eq(teamMembers.teamId, teams.id))
+        .where(and(
+          eq(teamMembers.userId, userId),
+          eq(teams.companyId, activeCompanyId)
+        ));
+
+      accessibleTeamIds = userTeams.map(ut => ut.teamId);
+    }
     
     if (accessibleTeamIds.length === 0) {
       return [];
