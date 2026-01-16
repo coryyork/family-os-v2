@@ -26,7 +26,7 @@ import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { 
@@ -2554,260 +2554,8 @@ export default function IssueDetailsPage() {
                 </Card>
               </div>
 
-              {/* Right column - Files and Properties */}
+              {/* Right column - Properties */}
               <div className="space-y-6">
-                {/* Create Todo Form */}
-                {showCreateTodo && (
-                  <Card className="border-blue-200 dark:border-blue-800">
-                    <CardHeader className="bg-blue-50 dark:bg-blue-900/20">
-                      <CardTitle className="flex items-center gap-2 text-lg">
-                        <Plus className="h-5 w-5 text-blue-600 dark:text-blue-400" />
-                        Create Action Item
-                      </CardTitle>
-                    </CardHeader>
-                    <CardContent className="pt-6">
-                      <Form {...todoForm}>
-                        <form onSubmit={todoForm.handleSubmit(onTodoSubmit)} className="space-y-4">
-                          <FormField
-                            control={todoForm.control}
-                            name="title"
-                            render={({ field }) => (
-                              <FormItem>
-                                <FormLabel>Title</FormLabel>
-                                <FormControl>
-                                  <Input {...field} placeholder="What needs to be done?" data-testid="input-todo-title" />
-                                </FormControl>
-                                <FormMessage />
-                              </FormItem>
-                            )}
-                          />
-
-                          <FormField
-                            control={todoForm.control}
-                            name="description"
-                            render={({ field }) => (
-                              <FormItem>
-                                <FormLabel>Description (Optional)</FormLabel>
-                                <FormControl>
-                                  <Textarea {...field} value={field.value || ""} placeholder="Add details..." rows={2} data-testid="textarea-todo-description" />
-                                </FormControl>
-                                <FormMessage />
-                              </FormItem>
-                            )}
-                          />
-
-                          <FormField
-                            control={todoForm.control}
-                            name="teamId"
-                            render={({ field }) => (
-                              <FormItem>
-                                <FormLabel>Team</FormLabel>
-                                <Select onValueChange={field.onChange} value={field.value}>
-                                  <FormControl>
-                                    <SelectTrigger data-testid="select-todo-team">
-                                      <SelectValue />
-                                    </SelectTrigger>
-                                  </FormControl>
-                                  <SelectContent>
-                                    {teams?.map((team) => (
-                                      <SelectItem key={team.id} value={team.id} data-testid={`select-team-${team.id}`}>
-                                        {team.name}
-                                      </SelectItem>
-                                    ))}
-                                  </SelectContent>
-                                </Select>
-                                <FormMessage />
-                              </FormItem>
-                            )}
-                          />
-
-                          <FormField
-                            control={todoForm.control}
-                            name="assigneeId"
-                            render={({ field }) => (
-                              <FormItem>
-                                <FormLabel>Assignee</FormLabel>
-                                <Select onValueChange={field.onChange} value={field.value}>
-                                  <FormControl>
-                                    <SelectTrigger data-testid="select-todo-assignee">
-                                      <SelectValue />
-                                    </SelectTrigger>
-                                  </FormControl>
-                                  <SelectContent>
-                                    {selectedTeamMembers.map((member) => (
-                                      <SelectItem key={member.id} value={member.id} data-testid={`select-assignee-${member.id}`}>
-                                        {member.name}
-                                      </SelectItem>
-                                    ))}
-                                  </SelectContent>
-                                </Select>
-                                <FormMessage />
-                              </FormItem>
-                            )}
-                          />
-
-                          <FormField
-                            control={todoForm.control}
-                            name="priority"
-                            render={({ field }) => (
-                              <FormItem>
-                                <FormLabel>Priority</FormLabel>
-                                <Select onValueChange={field.onChange} value={field.value || "3"}>
-                                  <FormControl>
-                                    <SelectTrigger data-testid="select-todo-priority">
-                                      <SelectValue />
-                                    </SelectTrigger>
-                                  </FormControl>
-                                  <SelectContent>
-                                    <SelectItem value="5" data-testid="select-priority-5">
-                                      <Badge variant="destructive" className="font-medium">Level 5 (Highest)</Badge>
-                                    </SelectItem>
-                                    <SelectItem value="4" data-testid="select-priority-4">
-                                      <Badge variant="default" className="font-medium">Level 4</Badge>
-                                    </SelectItem>
-                                    <SelectItem value="3" data-testid="select-priority-3">
-                                      <Badge variant="secondary" className="font-medium">Level 3</Badge>
-                                    </SelectItem>
-                                    <SelectItem value="2" data-testid="select-priority-2">
-                                      <Badge variant="outline" className="font-medium">Level 2</Badge>
-                                    </SelectItem>
-                                    <SelectItem value="1" data-testid="select-priority-1">
-                                      <Badge variant="outline" className="font-medium">Level 1 (Lowest)</Badge>
-                                    </SelectItem>
-                                  </SelectContent>
-                                </Select>
-                                <FormMessage />
-                              </FormItem>
-                            )}
-                          />
-
-                          <FormField
-                            control={todoForm.control}
-                            name="dueDate"
-                            render={({ field }) => (
-                              <FormItem>
-                                <FormLabel>Due Date (Optional)</FormLabel>
-                                <Popover open={isDatePickerOpen} onOpenChange={setIsDatePickerOpen}>
-                                  <PopoverTrigger asChild>
-                                    <FormControl>
-                                      <Button
-                                        variant="outline"
-                                        className={cn(
-                                          "w-full pl-3 text-left font-normal",
-                                          !field.value && "text-muted-foreground"
-                                        )}
-                                        data-testid="button-select-date"
-                                      >
-                                        {field.value ? (
-                                          format(field.value, "PPP")
-                                        ) : (
-                                          <span>Pick a date</span>
-                                        )}
-                                        <CalendarIcon className="ml-auto h-4 w-4 opacity-50" />
-                                      </Button>
-                                    </FormControl>
-                                  </PopoverTrigger>
-                                  <PopoverContent className="w-auto p-0 bg-white dark:bg-gray-900" align="start">
-                                    <Calendar
-                                      mode="single"
-                                      selected={field.value || undefined}
-                                      onSelect={(date) => {
-                                        field.onChange(date);
-                                        setIsDatePickerOpen(false);
-                                      }}
-                                      disabled={(date) =>
-                                        date < new Date(new Date().setHours(0, 0, 0, 0))
-                                      }
-                                      initialFocus
-                                      className="rounded-md border shadow-lg"
-                                      data-testid="calendar-due-date"
-                                    />
-                                  </PopoverContent>
-                                </Popover>
-                                <FormMessage />
-                              </FormItem>
-                            )}
-                          />
-
-                          {selectedDate && (
-                            <div className="space-y-2">
-                              <Label>Due Time</Label>
-                              <div className="flex gap-2">
-                                <Select 
-                                  value={selectedTime.hours} 
-                                  onValueChange={(value) => setSelectedTime(prev => ({ ...prev, hours: value }))}
-                                >
-                                  <SelectTrigger className="w-24" data-testid="select-time-hours">
-                                    <SelectValue />
-                                  </SelectTrigger>
-                                  <SelectContent>
-                                    {Array.from({ length: 12 }, (_, i) => i + 1).map(hour => (
-                                      <SelectItem key={hour} value={hour.toString()}>
-                                        {hour}
-                                      </SelectItem>
-                                    ))}
-                                  </SelectContent>
-                                </Select>
-                                <Select 
-                                  value={selectedTime.minutes} 
-                                  onValueChange={(value) => setSelectedTime(prev => ({ ...prev, minutes: value }))}
-                                >
-                                  <SelectTrigger className="w-24" data-testid="select-time-minutes">
-                                    <SelectValue />
-                                  </SelectTrigger>
-                                  <SelectContent>
-                                    {["00", "15", "30", "45"].map(minute => (
-                                      <SelectItem key={minute} value={minute}>
-                                        {minute}
-                                      </SelectItem>
-                                    ))}
-                                  </SelectContent>
-                                </Select>
-                                <Select 
-                                  value={selectedTime.period} 
-                                  onValueChange={(value) => setSelectedTime(prev => ({ ...prev, period: value as "AM" | "PM" }))}
-                                >
-                                  <SelectTrigger className="w-20" data-testid="select-time-period">
-                                    <SelectValue />
-                                  </SelectTrigger>
-                                  <SelectContent>
-                                    <SelectItem value="AM">AM</SelectItem>
-                                    <SelectItem value="PM">PM</SelectItem>
-                                  </SelectContent>
-                                </Select>
-                              </div>
-                            </div>
-                          )}
-
-                          <div className="flex gap-2 pt-2">
-                            <Button 
-                              type="submit" 
-                              disabled={createTodoMutation.isPending}
-                              className="flex-1"
-                              data-testid="button-save-todo"
-                            >
-                              {createTodoMutation.isPending ? (
-                                <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
-                              ) : (
-                                <CheckCircle2 className="h-4 w-4 mr-2" />
-                              )}
-                              Create Todo
-                            </Button>
-                            <Button 
-                              type="button" 
-                              variant="outline" 
-                              onClick={handleCancelTodo}
-                              data-testid="button-cancel-todo"
-                            >
-                              <X className="h-4 w-4" />
-                            </Button>
-                          </div>
-                        </form>
-                      </Form>
-                    </CardContent>
-                  </Card>
-                )}
-
                 {/* Issue Properties */}
                 <Card>
                   <CardHeader>
@@ -2855,6 +2603,256 @@ export default function IssueDetailsPage() {
         </main>
       </div>
       
+      {/* Create Todo Dialog */}
+      <Dialog open={showCreateTodo} onOpenChange={(open) => !open && setShowCreateTodo(false)}>
+        <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Plus className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+              Create Action Item
+            </DialogTitle>
+          </DialogHeader>
+          <Form {...todoForm}>
+            <form onSubmit={todoForm.handleSubmit(onTodoSubmit)} className="space-y-4">
+              <FormField
+                control={todoForm.control}
+                name="title"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Title</FormLabel>
+                    <FormControl>
+                      <Input {...field} placeholder="What needs to be done?" data-testid="input-todo-title" />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={todoForm.control}
+                name="description"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Description (Optional)</FormLabel>
+                    <FormControl>
+                      <Textarea {...field} value={field.value || ""} placeholder="Add details..." rows={2} data-testid="textarea-todo-description" />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={todoForm.control}
+                name="teamId"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Team</FormLabel>
+                    <Select onValueChange={field.onChange} value={field.value}>
+                      <FormControl>
+                        <SelectTrigger data-testid="select-todo-team">
+                          <SelectValue />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        {teams?.map((team) => (
+                          <SelectItem key={team.id} value={team.id} data-testid={`select-team-${team.id}`}>
+                            {team.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={todoForm.control}
+                name="assigneeId"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Assignee</FormLabel>
+                    <Select onValueChange={field.onChange} value={field.value}>
+                      <FormControl>
+                        <SelectTrigger data-testid="select-todo-assignee">
+                          <SelectValue />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        {selectedTeamMembers.map((member) => (
+                          <SelectItem key={member.id} value={member.id} data-testid={`select-assignee-${member.id}`}>
+                            {member.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={todoForm.control}
+                name="priority"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Priority</FormLabel>
+                    <Select onValueChange={field.onChange} value={field.value || "3"}>
+                      <FormControl>
+                        <SelectTrigger data-testid="select-todo-priority">
+                          <SelectValue />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="5" data-testid="select-priority-5">
+                          <Badge variant="destructive" className="font-medium">Level 5 (Highest)</Badge>
+                        </SelectItem>
+                        <SelectItem value="4" data-testid="select-priority-4">
+                          <Badge variant="default" className="font-medium">Level 4</Badge>
+                        </SelectItem>
+                        <SelectItem value="3" data-testid="select-priority-3">
+                          <Badge variant="secondary" className="font-medium">Level 3</Badge>
+                        </SelectItem>
+                        <SelectItem value="2" data-testid="select-priority-2">
+                          <Badge variant="outline" className="font-medium">Level 2</Badge>
+                        </SelectItem>
+                        <SelectItem value="1" data-testid="select-priority-1">
+                          <Badge variant="outline" className="font-medium">Level 1 (Lowest)</Badge>
+                        </SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={todoForm.control}
+                name="dueDate"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Due Date (Optional)</FormLabel>
+                    <Popover open={isDatePickerOpen} onOpenChange={setIsDatePickerOpen}>
+                      <PopoverTrigger asChild>
+                        <FormControl>
+                          <Button
+                            variant="outline"
+                            className={cn(
+                              "w-full pl-3 text-left font-normal",
+                              !field.value && "text-muted-foreground"
+                            )}
+                            data-testid="button-select-date"
+                          >
+                            {field.value ? (
+                              format(field.value, "PPP")
+                            ) : (
+                              <span>Pick a date</span>
+                            )}
+                            <CalendarIcon className="ml-auto h-4 w-4 opacity-50" />
+                          </Button>
+                        </FormControl>
+                      </PopoverTrigger>
+                      <PopoverContent className="w-auto p-0 bg-white dark:bg-gray-900" align="start">
+                        <Calendar
+                          mode="single"
+                          selected={field.value || undefined}
+                          onSelect={(date) => {
+                            field.onChange(date);
+                            setIsDatePickerOpen(false);
+                          }}
+                          disabled={(date) =>
+                            date < new Date(new Date().setHours(0, 0, 0, 0))
+                          }
+                          initialFocus
+                          className="rounded-md border shadow-lg"
+                          data-testid="calendar-due-date"
+                        />
+                      </PopoverContent>
+                    </Popover>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              {selectedDate && (
+                <div className="space-y-2">
+                  <Label>Due Time</Label>
+                  <div className="flex gap-2">
+                    <Select 
+                      value={selectedTime.hours} 
+                      onValueChange={(value) => setSelectedTime(prev => ({ ...prev, hours: value }))}
+                    >
+                      <SelectTrigger className="w-24" data-testid="select-time-hours">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {Array.from({ length: 12 }, (_, i) => i + 1).map(hour => (
+                          <SelectItem key={hour} value={hour.toString()}>
+                            {hour}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <Select 
+                      value={selectedTime.minutes} 
+                      onValueChange={(value) => setSelectedTime(prev => ({ ...prev, minutes: value }))}
+                    >
+                      <SelectTrigger className="w-24" data-testid="select-time-minutes">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {["00", "15", "30", "45"].map(minute => (
+                          <SelectItem key={minute} value={minute}>
+                            {minute}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <Select 
+                      value={selectedTime.period} 
+                      onValueChange={(value) => setSelectedTime(prev => ({ ...prev, period: value as "AM" | "PM" }))}
+                    >
+                      <SelectTrigger className="w-20" data-testid="select-time-period">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="AM">AM</SelectItem>
+                        <SelectItem value="PM">PM</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex gap-2 pt-2">
+                <Button 
+                  type="submit" 
+                  disabled={createTodoMutation.isPending}
+                  className="flex-1"
+                  data-testid="button-save-todo"
+                >
+                  {createTodoMutation.isPending ? (
+                    <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
+                  ) : (
+                    <CheckCircle2 className="h-4 w-4 mr-2" />
+                  )}
+                  Create Todo
+                </Button>
+                <Button 
+                  type="button" 
+                  variant="outline" 
+                  onClick={handleCancelTodo}
+                  data-testid="button-cancel-todo"
+                >
+                  Cancel
+                </Button>
+              </div>
+            </form>
+          </Form>
+        </DialogContent>
+      </Dialog>
+
       {/* Image Lightbox Modal */}
       <Dialog open={!!lightboxImage} onOpenChange={(open) => !open && setLightboxImage(null)}>
         <DialogContent className="max-w-[90vw] max-h-[90vh] p-0 bg-black/95 border-0">
