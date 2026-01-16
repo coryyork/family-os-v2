@@ -625,6 +625,27 @@ export default function TeamsPage() {
                             )}
                           </div>
                         </div>
+                        
+                        {/* Privacy toggle for company admins who are members of this team */}
+                        {user?.role === 'company_admin' && isUserMember && !team.isPersonalSpace && (
+                          <div className="flex items-center justify-between mt-3 pt-3 border-t">
+                            <div className="flex items-center gap-2 text-sm">
+                              <Lock className="h-4 w-4 text-muted-foreground" />
+                              <span className="text-muted-foreground">Private Team</span>
+                            </div>
+                            <Switch
+                              checked={team.isPrivate || false}
+                              onCheckedChange={(checked) => {
+                                updateTeamMutation.mutate({
+                                  teamId: team.id,
+                                  updates: { isPrivate: checked }
+                                });
+                              }}
+                              disabled={updateTeamMutation.isPending}
+                              data-testid={`switch-team-privacy-${index}`}
+                            />
+                          </div>
+                        )}
                       </CardContent>
                     </Card>
                   );
