@@ -89,7 +89,7 @@ export default function Header({ teams = [], selectedTeamId, onTeamChange, user,
             </Link>
           </Button>
           
-          <SuperSearch variant="icon" />
+          {/* Temporarily disabled - <SuperSearch variant="icon" /> */}
           
           {/* Calendar Drawer Button */}
           <Button
