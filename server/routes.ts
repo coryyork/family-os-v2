@@ -7357,6 +7357,7 @@ export function registerRoutes(app: Express): Server {
               assigneeId,
               createdBy: userId,
               teamId: primaryTeamId,
+              goalId: goal?.id,
               dueDate: dueDate ? new Date(dueDate) : null,
               priority: todoPriority,
               status: 'not_started',
@@ -7370,7 +7371,7 @@ export function registerRoutes(app: Express): Server {
             .where(eq(goalMilestones.id, newMilestone.id))
             .returning();
 
-          console.log(`✅ Created linked todo for milestone "${title.trim()}" assigned to ${assigneeId}`);
+          console.log(`✅ Created linked todo for milestone "${title.trim()}" linked to goal "${goal?.title}"`);
           return updatedMilestone;
         }
 
@@ -7481,6 +7482,7 @@ export function registerRoutes(app: Express): Server {
               assigneeId: updates.assigneeId,
               createdBy: userId,
               teamId: primaryTeamId,
+              goalId: goal?.id,
               dueDate: updatedMilestone.dueDate,
               priority: todoPriority,
               status: 'not_started',
@@ -7494,7 +7496,7 @@ export function registerRoutes(app: Express): Server {
             .where(eq(goalMilestones.id, milestoneId))
             .returning();
           
-          console.log(`✅ Created linked todo for milestone "${updatedMilestone.title}"`);
+          console.log(`✅ Created linked todo for milestone "${updatedMilestone.title}" linked to goal "${goal?.title}"`);
           return finalMilestone;
         }
         // Case 2: Linked todo exists - sync changes to it
