@@ -7660,10 +7660,23 @@ export function registerRoutes(app: Express): Server {
   app.get("/api/todos/:id", requireAuth, async (req, res, next) => {
     try {
       const { id } = req.params;
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
+      
       const todo = await storage.getTodo(id);
       
       if (!todo) {
         return res.status(404).json({ error: "Todo not found" });
+      }
+      
+      // SECURITY: Check if user has access to this todo
+      // Access is allowed if: user is team member, OR user is assignee, OR user created it
+      const isAssignee = todo.assigneeId === userId;
+      const isCreator = todo.createdBy === userId;
+      const hasTeamAccess = todo.teamId ? await checkUserAccessToTeam(userId, todo.teamId, userCompanyId) : false;
+      
+      if (!isAssignee && !isCreator && !hasTeamAccess) {
+        return res.status(403).json({ error: "Access denied. You must be a team member or the assignee." });
       }
       
       res.json(todo);
@@ -9377,10 +9390,24 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
   app.get("/api/issues/:id", requireAuth, async (req, res, next) => {
     try {
       const { id } = req.params;
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
+      
       const issue = await storage.getIssue(id);
       if (!issue) {
         return res.status(404).json({ message: "Issue not found" });
       }
+      
+      // SECURITY: Check if user has access to this issue
+      // Access is allowed if: user is team member, OR user is assignee, OR user is reporter
+      const isAssignee = issue.assigneeId === userId;
+      const isReporter = issue.reporterId === userId;
+      const hasTeamAccess = issue.teamId ? await checkUserAccessToTeam(userId, issue.teamId, userCompanyId) : false;
+      
+      if (!isAssignee && !isReporter && !hasTeamAccess) {
+        return res.status(403).json({ message: "Access denied. You must be a team member, assignee, or reporter." });
+      }
+      
       res.json(issue);
     } catch (error) {
       next(error);
