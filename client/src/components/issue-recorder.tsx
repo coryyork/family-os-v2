@@ -134,15 +134,17 @@ export function IssueRecorder({ issueId, issueTitle }: IssueRecorderProps) {
     setIsUploading(true);
     try {
       // Step 1: Create recording record with processing status
-      const recording = await apiRequest("POST", `/api/issues/${issueId}/recordings`, {
+      const recordingResponse = await apiRequest("POST", `/api/issues/${issueId}/recordings`, {
         title: recordingTitle.trim(),
         recordingType: pendingRecordingType,
         durationSeconds: pendingDuration,
         fileSize: pendingFile.size,
       });
+      const recording = await recordingResponse.json();
 
       // Step 2: Get pre-signed upload URL (bound to this specific recording for security)
-      const { uploadURL } = await apiRequest("POST", `/api/issues/${issueId}/recordings/${recording.id}/upload-url`);
+      const uploadUrlResponse = await apiRequest("POST", `/api/issues/${issueId}/recordings/${recording.id}/upload-url`);
+      const { uploadURL } = await uploadUrlResponse.json();
 
       // Step 3: Upload blob to pre-signed URL (PUT, not POST multipart)
       const contentType = pendingFile.type || 'video/webm';
