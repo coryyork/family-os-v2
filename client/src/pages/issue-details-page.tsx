@@ -2274,92 +2274,8 @@ export default function IssueDetailsPage() {
                       {recommendedSolutionId && (
                         <div className="bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg p-4">
                           <p className="text-sm text-green-900 dark:text-green-300">
-                            <strong>Implementation Plan:</strong> Break down your recommended solution (marked with ⭐) into actionable todos with deadlines.
+                            <strong>Ready to implement!</strong> Create action items in the section below to break down your recommended solution (marked with ⭐) into actionable todos with deadlines.
                           </p>
-                        </div>
-                      )}
-
-                      <Button
-                        onClick={() => setShowCreateTodo(true)}
-                        className="w-full"
-                        data-testid="button-create-todo"
-                      >
-                        <Plus className="h-4 w-4 mr-2" />
-                        Create Action Item
-                      </Button>
-
-                      {/* Related Todos Timeline */}
-                      {relatedTodos && relatedTodos.length > 0 && (
-                        <div className="space-y-3 mt-6">
-                          <h4 className="font-semibold text-gray-900 dark:text-gray-100 flex items-center gap-2">
-                            <CheckCircle2 className="h-5 w-5 text-green-500" />
-                            Action Items Timeline
-                            <Badge variant="secondary" className="ml-auto">
-                              {relatedTodos.length}
-                            </Badge>
-                          </h4>
-                          <div className="space-y-3">
-                            {relatedTodos.map((todo) => (
-                              <div 
-                                key={todo.id}
-                                className="flex items-start gap-3 p-4 bg-gray-50 dark:bg-gray-800/50 rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-700/50 transition-colors cursor-pointer"
-                                onClick={() => todo.id && setLocation(`/todos/${todo.id}`)}
-                                data-testid={`todo-item-${todo.id}`}
-                              >
-                                <div className="flex-shrink-0 mt-1">
-                                  {todo.status === 'completed' ? (
-                                    <CheckCircle className="h-5 w-5 text-green-500" />
-                                  ) : todo.status === 'in_progress' ? (
-                                    <Clock className="h-5 w-5 text-blue-500" />
-                                  ) : todo.status === 'blocked' ? (
-                                    <AlertCircle className="h-5 w-5 text-red-500" />
-                                  ) : (
-                                    <div className="h-5 w-5 rounded-full border-2 border-gray-300 dark:border-gray-600" />
-                                  )}
-                                </div>
-                                <div className="flex-1 min-w-0">
-                                  <div className="flex items-center gap-2 mb-1">
-                                    <h4 className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate flex-1">
-                                      {todo.title}
-                                    </h4>
-                                    <Badge 
-                                      variant={getLevelBadgeVariant(todo.priority || "3")} 
-                                      className="text-xs px-2 py-0.5 flex-shrink-0"
-                                    >
-                                      {todo.priority || "3"}
-                                    </Badge>
-                                  </div>
-                                  <div className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
-                                    <span className="capitalize">
-                                      {(todo.status || 'not_started').replace('_', ' ')}
-                                    </span>
-                                    {todo.assignee && (
-                                      <>
-                                        <span>•</span>
-                                        <div className="flex items-center gap-1">
-                                          <Avatar className="h-4 w-4">
-                                            <AvatarImage src={`/api/avatar/${todo.assignee.id}`} alt={todo.assignee.name} />
-                                            <AvatarFallback className="text-xs">
-                                              {getUserInitials(todo.assignee.name)}
-                                            </AvatarFallback>
-                                          </Avatar>
-                                          <span>{todo.assignee.name}</span>
-                                        </div>
-                                      </>
-                                    )}
-                                    {todo.dueDate && (
-                                      <>
-                                        <span>•</span>
-                                        <span>
-                                          Due {format(new Date(todo.dueDate), 'MMM d, yyyy')}
-                                        </span>
-                                      </>
-                                    )}
-                                  </div>
-                                </div>
-                              </div>
-                            ))}
-                          </div>
                         </div>
                       )}
                     </div>
@@ -2369,6 +2285,101 @@ export default function IssueDetailsPage() {
                 </CollapsibleContent>
               </div>
             </Collapsible>
+
+            {/* Action Items Section - Always visible, separate from IDS */}
+            <Card className="mb-6">
+              <CardHeader className="flex flex-row items-center justify-between">
+                <CardTitle className="flex items-center gap-2">
+                  <CheckCircle2 className="h-5 w-5 text-green-500" />
+                  Action Items
+                  {relatedTodos && relatedTodos.length > 0 && (
+                    <Badge variant="secondary">
+                      {relatedTodos.length}
+                    </Badge>
+                  )}
+                </CardTitle>
+                <Button
+                  onClick={() => setShowCreateTodo(true)}
+                  size="sm"
+                  data-testid="button-create-todo"
+                >
+                  <Plus className="h-4 w-4 mr-2" />
+                  Create Todo
+                </Button>
+              </CardHeader>
+              <CardContent>
+                {relatedTodos && relatedTodos.length > 0 ? (
+                  <div className="space-y-3">
+                    {relatedTodos.map((todo) => (
+                      <div 
+                        key={todo.id}
+                        className="flex items-start gap-3 p-4 bg-gray-50 dark:bg-gray-800/50 rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-700/50 transition-colors cursor-pointer"
+                        onClick={() => todo.id && setLocation(`/todos/${todo.id}`)}
+                        data-testid={`todo-item-${todo.id}`}
+                      >
+                        <div className="flex-shrink-0 mt-1">
+                          {todo.status === 'completed' ? (
+                            <CheckCircle className="h-5 w-5 text-green-500" />
+                          ) : todo.status === 'in_progress' ? (
+                            <Clock className="h-5 w-5 text-blue-500" />
+                          ) : todo.status === 'blocked' ? (
+                            <AlertCircle className="h-5 w-5 text-red-500" />
+                          ) : (
+                            <div className="h-5 w-5 rounded-full border-2 border-gray-300 dark:border-gray-600" />
+                          )}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2 mb-1">
+                            <h4 className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate flex-1">
+                              {todo.title}
+                            </h4>
+                            <Badge 
+                              variant={getLevelBadgeVariant(todo.priority || "3")} 
+                              className="text-xs px-2 py-0.5 flex-shrink-0"
+                            >
+                              {todo.priority || "3"}
+                            </Badge>
+                          </div>
+                          <div className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+                            <span className="capitalize">
+                              {(todo.status || 'not_started').replace('_', ' ')}
+                            </span>
+                            {todo.assignee && (
+                              <>
+                                <span>•</span>
+                                <div className="flex items-center gap-1">
+                                  <Avatar className="h-4 w-4">
+                                    <AvatarImage src={`/api/avatar/${todo.assignee.id}`} alt={todo.assignee.name} />
+                                    <AvatarFallback className="text-xs">
+                                      {getUserInitials(todo.assignee.name)}
+                                    </AvatarFallback>
+                                  </Avatar>
+                                  <span>{todo.assignee.name}</span>
+                                </div>
+                              </>
+                            )}
+                            {todo.dueDate && (
+                              <>
+                                <span>•</span>
+                                <span>
+                                  Due {format(new Date(todo.dueDate), 'MMM d, yyyy')}
+                                </span>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-center py-8 text-gray-500 dark:text-gray-400">
+                    <CheckCircle2 className="h-12 w-12 mx-auto mb-3 opacity-30" />
+                    <p className="text-sm">No action items yet</p>
+                    <p className="text-xs mt-1">Create todos to track work on this issue</p>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
 
             {/* Files Section - Full Width for Better Preview */}
             <Card className="mb-6">
