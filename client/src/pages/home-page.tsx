@@ -11,7 +11,9 @@ import { PWAInstallPrompt } from "@/components/pwa-install-prompt";
 import { GameLaunchAnnouncement } from "@/components/game-launch-announcement";
 import { WarGameAnnouncement } from "@/components/war-game-announcement";
 import { OnboardingCard, OnboardingWizard } from "@/components/onboarding";
-import { Loader2 } from "lucide-react";
+import { DashboardProvider, useDashboard } from "@/contexts/dashboard-context";
+import { Button } from "@/components/ui/button";
+import { Loader2, GripVertical } from "lucide-react";
 import { Team, User } from "@shared/schema";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 
@@ -21,6 +23,26 @@ interface OnboardingStatus {
   isFullyCompleted: boolean;
   isDismissed: boolean;
   isCompanyAdmin: boolean;
+}
+
+function CustomizeButton() {
+  const { isEditMode, setIsEditMode } = useDashboard();
+  
+  if (isEditMode) {
+    return null;
+  }
+  
+  return (
+    <Button 
+      variant="outline" 
+      size="sm" 
+      onClick={() => setIsEditMode(true)}
+      className="gap-2"
+    >
+      <GripVertical className="h-4 w-4" />
+      Customize
+    </Button>
+  );
 }
 
 export default function HomePage() {
@@ -159,58 +181,61 @@ export default function HomePage() {
   }
 
   return (
-    <div className="flex h-screen overflow-hidden bg-background">
-      <Sidebar 
-        user={user} 
-        teams={teams} 
-        selectedTeamId={selectedTeamId} 
-        onTeamChange={handleTeamChange}
-      />
-      
-      <div className="flex-1 flex flex-col overflow-hidden">
-        <Header 
-          teams={teams}
-          selectedTeamId={selectedTeamId}
+    <DashboardProvider>
+      <div className="flex h-screen overflow-hidden bg-background">
+        <Sidebar 
+          user={user} 
+          teams={teams} 
+          selectedTeamId={selectedTeamId} 
           onTeamChange={handleTeamChange}
-          user={user || undefined}
         />
         
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 sm:space-y-6">
-          {onboardingStatus && 
-           onboardingStatus.isCompanyAdmin && 
-           !onboardingStatus.isFullyCompleted && 
-           !onboardingStatus.isDismissed && (
-            <OnboardingCard 
-              onOpenWizard={() => setShowOnboardingWizard(true)}
-              onDismiss={handleDismissOnboarding}
-            />
-          )}
+        <div className="flex-1 flex flex-col overflow-hidden">
+          <Header 
+            teams={teams}
+            selectedTeamId={selectedTeamId}
+            onTeamChange={handleTeamChange}
+            user={user || undefined}
+            teamBarActions={<CustomizeButton />}
+          />
           
-          <DraggableDashboard teamId="ALL" />
-        </main>
+          <main className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 sm:space-y-6">
+            {onboardingStatus && 
+             onboardingStatus.isCompanyAdmin && 
+             !onboardingStatus.isFullyCompleted && 
+             !onboardingStatus.isDismissed && (
+              <OnboardingCard 
+                onOpenWizard={() => setShowOnboardingWizard(true)}
+                onDismiss={handleDismissOnboarding}
+              />
+            )}
+            
+            <DraggableDashboard teamId="ALL" />
+          </main>
+        </div>
+
+        {/* Phone Number Prompt */}
+        <PhoneNumberPrompt
+          isOpen={showPhonePrompt}
+          onClose={() => setShowPhonePrompt(false)}
+        />
+
+        {/* PWA Install Prompt */}
+        <PWAInstallPrompt />
+
+        {/* Smart Goals Feature Announcement */}
+        <GameLaunchAnnouncement />
+
+        {/* War Game Announcement - only shows if user hasn't claimed territory */}
+        <WarGameAnnouncement />
+
+        {/* Onboarding Wizard for new company admins */}
+        <OnboardingWizard
+          open={showOnboardingWizard}
+          onOpenChange={setShowOnboardingWizard}
+          onDismiss={handleDismissOnboarding}
+        />
       </div>
-
-      {/* Phone Number Prompt */}
-      <PhoneNumberPrompt
-        isOpen={showPhonePrompt}
-        onClose={() => setShowPhonePrompt(false)}
-      />
-
-      {/* PWA Install Prompt */}
-      <PWAInstallPrompt />
-
-      {/* Smart Goals Feature Announcement */}
-      <GameLaunchAnnouncement />
-
-      {/* War Game Announcement - only shows if user hasn't claimed territory */}
-      <WarGameAnnouncement />
-
-      {/* Onboarding Wizard for new company admins */}
-      <OnboardingWizard
-        open={showOnboardingWizard}
-        onOpenChange={setShowOnboardingWizard}
-        onDismiss={handleDismissOnboarding}
-      />
-    </div>
+    </DashboardProvider>
   );
 }

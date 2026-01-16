@@ -44,6 +44,7 @@ import RecentGoals from "./recent-goals";
 import MyAssignedIssues from "./critical-issues";
 import WorldAtWork from "./world-at-work";
 import WritingPad from "./writing-pad";
+import { useDashboardOptional } from "@/contexts/dashboard-context";
 
 function useIsMobile() {
   const [isMobile, setIsMobile] = useState(false);
@@ -463,9 +464,14 @@ export function DraggableDashboard({ teamId = "ALL" }: DraggableDashboardProps) 
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const isMobile = useIsMobile();
-  const [isEditMode, setIsEditMode] = useState(false);
+  const [localIsEditMode, setLocalIsEditMode] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [showAddWidget, setShowAddWidget] = useState(false);
+  
+  // Use context if available, otherwise use local state
+  const dashboardContext = useDashboardOptional();
+  const isEditMode = dashboardContext?.isEditMode ?? localIsEditMode;
+  const setIsEditMode = dashboardContext?.setIsEditMode ?? setLocalIsEditMode;
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -755,15 +761,18 @@ export function DraggableDashboard({ teamId = "ALL" }: DraggableDashboardProps) 
               </Button>
             </>
           ) : (
-            <Button 
-              variant="default" 
-              size="sm" 
-              onClick={() => setIsEditMode(true)}
-              className="bg-primary/90 hover:bg-primary shadow-md hover:shadow-lg transition-all duration-200 gap-2"
-            >
-              <GripVertical className="h-4 w-4" />
-              Customize
-            </Button>
+            // Only show the Customize button here if context is NOT available
+            !dashboardContext && (
+              <Button 
+                variant="default" 
+                size="sm" 
+                onClick={() => setIsEditMode(true)}
+                className="bg-primary/90 hover:bg-primary shadow-md hover:shadow-lg transition-all duration-200 gap-2"
+              >
+                <GripVertical className="h-4 w-4" />
+                Customize
+              </Button>
+            )
           )}
         </div>
 
@@ -846,15 +855,19 @@ export function DraggableDashboard({ teamId = "ALL" }: DraggableDashboardProps) 
             </Button>
           </>
         ) : (
-          <Button 
-            variant="default" 
-            size="sm" 
-            onClick={() => setIsEditMode(true)}
-            className="bg-primary/90 hover:bg-primary shadow-md hover:shadow-lg transition-all duration-200 gap-2"
-          >
-            <GripVertical className="h-4 w-4" />
-            Customize Dashboard
-          </Button>
+          // Only show the Customize button here if context is NOT available
+          // (i.e., the button is shown in the header via DashboardProvider)
+          !dashboardContext && (
+            <Button 
+              variant="default" 
+              size="sm" 
+              onClick={() => setIsEditMode(true)}
+              className="bg-primary/90 hover:bg-primary shadow-md hover:shadow-lg transition-all duration-200 gap-2"
+            >
+              <GripVertical className="h-4 w-4" />
+              Customize Dashboard
+            </Button>
+          )
         )}
       </div>
 
