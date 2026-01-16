@@ -9993,20 +9993,10 @@ export class DatabaseStorage implements IStorage {
     
     const userTeamIds = userTeamsInCompany.map(t => t.teamId);
     
-    // Get all public (non-private) teams in the company that user can see search results from
-    const publicCompanyTeams = await db
-      .select({ id: teams.id })
-      .from(teams)
-      .where(and(
-        eq(teams.companyId, companyId),
-        eq(teams.isPrivate, false)
-      ));
-    
-    const publicTeamIds = publicCompanyTeams.map(t => t.id);
-    
-    // Combined accessible team IDs: user's company teams + public company teams (all within same company)
-    const accessibleTeamIds = [...new Set([...userTeamIds, ...publicTeamIds])];
-    console.log(`🔍 [SEARCH DEBUG] accessibleTeamIds:`, accessibleTeamIds, `length:`, accessibleTeamIds.length);
+    // SECURITY FIX: Only use teams the user is a member of
+    // Users should NOT see content from teams they don't belong to, even if those teams are public
+    const accessibleTeamIds = userTeamIds;
+    console.log(`🔍 [SEARCH DEBUG] accessibleTeamIds (user's teams only):`, accessibleTeamIds, `length:`, accessibleTeamIds.length);
 
     // Search Goals - from accessible teams, company-scoped, or user-assigned
     if (shouldSearch('goals') || shouldSearch('goal')) {
