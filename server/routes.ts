@@ -6822,6 +6822,7 @@ export function registerRoutes(app: Express): Server {
   // Get goal with details (comments, milestones, related todos and issues)
   app.get("/api/goals/:goalId/details", requireAuth, async (req, res, next) => {
     try {
+      const userId = req.user!.id;
       const userCompanyId = req.user!.companyId;
       const goalWithDetails = await storage.getGoalWithDetails(req.params.goalId, userCompanyId);
       
@@ -6841,13 +6842,18 @@ export function registerRoutes(app: Express): Server {
         }
       }
       
-      // Additional verification for goals with teams (double-check company boundaries)
+      // SECURITY: Check if user is a member of at least one of the goal's teams
       if (goalWithDetails.teams && goalWithDetails.teams.length > 0) {
-        const hasAccess = goalWithDetails.teams.some((team: any) => team.companyId === userCompanyId);
-        if (!hasAccess) {
+        // Use checkUserAccessToTeam helper for consistent authorization
+        const accessChecks = await Promise.all(
+          goalWithDetails.teams.map((team: any) => checkUserAccessToTeam(userId, team.id, userCompanyId))
+        );
+        const isMemberOfGoalTeam = accessChecks.some(hasAccess => hasAccess);
+        
+        if (!isMemberOfGoalTeam) {
           return res.status(403).json({ 
             error: 'Access denied',
-            message: 'You do not have access to this goal\'s teams.'
+            message: 'You must be a member of this goal\'s team to view it.'
           });
         }
       }
@@ -7669,14 +7675,11 @@ export function registerRoutes(app: Express): Server {
         return res.status(404).json({ error: "Todo not found" });
       }
       
-      // SECURITY: Check if user has access to this todo
-      // Access is allowed if: user is team member, OR user is assignee, OR user created it
-      const isAssignee = todo.assigneeId === userId;
-      const isCreator = todo.createdBy === userId;
+      // SECURITY: Check if user is a member of the todo's team
       const hasTeamAccess = todo.teamId ? await checkUserAccessToTeam(userId, todo.teamId, userCompanyId) : false;
       
-      if (!isAssignee && !isCreator && !hasTeamAccess) {
-        return res.status(403).json({ error: "Access denied. You must be a team member or the assignee." });
+      if (!hasTeamAccess) {
+        return res.status(403).json({ error: "Access denied. You must be a member of this team." });
       }
       
       res.json(todo);
@@ -9398,14 +9401,11 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
         return res.status(404).json({ message: "Issue not found" });
       }
       
-      // SECURITY: Check if user has access to this issue
-      // Access is allowed if: user is team member, OR user is assignee, OR user is reporter
-      const isAssignee = issue.assigneeId === userId;
-      const isReporter = issue.reporterId === userId;
+      // SECURITY: Check if user is a member of the issue's team
       const hasTeamAccess = issue.teamId ? await checkUserAccessToTeam(userId, issue.teamId, userCompanyId) : false;
       
-      if (!isAssignee && !isReporter && !hasTeamAccess) {
-        return res.status(403).json({ message: "Access denied. You must be a team member, assignee, or reporter." });
+      if (!hasTeamAccess) {
+        return res.status(403).json({ message: "Access denied. You must be a member of this team." });
       }
       
       res.json(issue);
