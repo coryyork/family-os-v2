@@ -7330,45 +7330,54 @@ export function registerRoutes(app: Express): Server {
       const goalTeams = await storage.getGoalTeams(goalId);
       const primaryTeamId = goalTeams[0]?.id;
 
-      // Create the milestone first
-      let milestone = await storage.createGoalMilestone({
-        goalId,
-        title: title.trim(),
-        description: description?.trim() || null,
-        dueDate: dueDate ? new Date(dueDate) : null,
-        assigneeId: assigneeId || null,
-      });
+      // Use transaction to ensure atomicity of milestone + todo creation
+      const milestone = await db.transaction(async (tx) => {
+        // Create the milestone
+        const [newMilestone] = await tx
+          .insert(goalMilestones)
+          .values({
+            goalId,
+            title: title.trim(),
+            description: description?.trim() || null,
+            dueDate: dueDate ? new Date(dueDate) : null,
+            assigneeId: assigneeId || null,
+          })
+          .returning();
 
-      // If assignee is set, create a linked todo
-      if (assigneeId && primaryTeamId) {
-        try {
-          // Map goal priority to todo priority
+        // If assignee is set, create a linked todo atomically
+        if (assigneeId && primaryTeamId) {
           const todoPriority = goal?.priority === "company" ? "1" : 
                               goal?.priority === "team" ? "2" : "3";
           
-          const linkedTodo = await storage.createTodo({
-            title: `[Milestone] ${title.trim()}`,
-            description: description?.trim() || `Milestone from goal: ${goal?.title || 'Unknown Goal'}`,
-            assigneeId,
-            createdBy: userId,
-            teamId: primaryTeamId,
-            dueDate: dueDate ? new Date(dueDate) : null,
-            priority: todoPriority,
-            status: 'not_started',
-          });
+          const [linkedTodo] = await tx
+            .insert(todos)
+            .values({
+              title: `[Milestone] ${title.trim()}`,
+              description: description?.trim() || `Milestone from goal: ${goal?.title || 'Unknown Goal'}`,
+              assigneeId,
+              createdBy: userId,
+              teamId: primaryTeamId,
+              dueDate: dueDate ? new Date(dueDate) : null,
+              priority: todoPriority,
+              status: 'not_started',
+            })
+            .returning();
 
-          // Update milestone with linked todo ID
-          milestone = await storage.updateGoalMilestone(milestone.id, {
-            linkedTodoId: linkedTodo.id,
-          });
+          // Update milestone with linked todo ID within same transaction
+          const [updatedMilestone] = await tx
+            .update(goalMilestones)
+            .set({ linkedTodoId: linkedTodo.id })
+            .where(eq(goalMilestones.id, newMilestone.id))
+            .returning();
 
           console.log(`✅ Created linked todo for milestone "${title.trim()}" assigned to ${assigneeId}`);
-        } catch (todoError) {
-          console.error('Failed to create linked todo for milestone:', todoError);
+          return updatedMilestone;
         }
-      }
+
+        return newMilestone;
+      });
       
-      // Create activity for milestone creation
+      // Create activity for milestone creation (outside transaction - non-critical)
       try {
         if (goal) {
           const activityPromises = goalTeams.map(team => 
@@ -7423,83 +7432,104 @@ export function registerRoutes(app: Express): Server {
         updates.completedAt = updates.completedAt ? new Date(updates.completedAt) : null;
       }
       
-      let milestone = await storage.updateGoalMilestone(milestoneId, updates);
-      
-      // Handle linked todo synchronization (one-way: milestone -> todo)
+      // Get goal details for todo creation
       const goal = await storage.getGoal(originalMilestone.goalId);
       const goalTeams = await storage.getGoalTeams(originalMilestone.goalId);
       const primaryTeamId = goalTeams[0]?.id;
       
-      // Case 1: Assignee is being set and no linked todo exists - create new todo
-      if (updates.assigneeId && !originalMilestone.linkedTodoId && primaryTeamId) {
-        try {
+      // Use transaction for atomic milestone update + todo sync
+      const milestone = await db.transaction(async (tx) => {
+        // Lock the milestone row to prevent race conditions (SELECT FOR UPDATE)
+        const [currentMilestone] = await tx
+          .select()
+          .from(goalMilestones)
+          .where(eq(goalMilestones.id, milestoneId))
+          .limit(1)
+          .for('update');
+        
+        if (!currentMilestone) {
+          throw new Error('Milestone not found');
+        }
+        
+        // Build milestone update values
+        const milestoneUpdateValues: any = {};
+        if (updates.title !== undefined) milestoneUpdateValues.title = updates.title;
+        if (updates.description !== undefined) milestoneUpdateValues.description = updates.description;
+        if (updates.dueDate !== undefined) milestoneUpdateValues.dueDate = updates.dueDate;
+        if (updates.completed !== undefined) milestoneUpdateValues.completed = updates.completed;
+        if (updates.completedAt !== undefined) milestoneUpdateValues.completedAt = updates.completedAt;
+        if (updates.assigneeId !== undefined) milestoneUpdateValues.assigneeId = updates.assigneeId;
+        milestoneUpdateValues.updatedAt = new Date();
+        
+        // Update the milestone
+        const [updatedMilestone] = await tx
+          .update(goalMilestones)
+          .set(milestoneUpdateValues)
+          .where(eq(goalMilestones.id, milestoneId))
+          .returning();
+        
+        // Case 1: Assignee is being set and no linked todo exists - create new todo atomically
+        if (updates.assigneeId && !currentMilestone.linkedTodoId && primaryTeamId) {
           const todoPriority = goal?.priority === "company" ? "1" : 
                               goal?.priority === "team" ? "2" : "3";
           
-          const linkedTodo = await storage.createTodo({
-            title: `[Milestone] ${milestone.title}`,
-            description: milestone.description || `Milestone from goal: ${goal?.title || 'Unknown Goal'}`,
-            assigneeId: updates.assigneeId,
-            createdBy: userId,
-            teamId: primaryTeamId,
-            dueDate: milestone.dueDate,
-            priority: todoPriority,
-            status: 'not_started',
-          });
+          const [linkedTodo] = await tx
+            .insert(todos)
+            .values({
+              title: `[Milestone] ${updatedMilestone.title}`,
+              description: updatedMilestone.description || `Milestone from goal: ${goal?.title || 'Unknown Goal'}`,
+              assigneeId: updates.assigneeId,
+              createdBy: userId,
+              teamId: primaryTeamId,
+              dueDate: updatedMilestone.dueDate,
+              priority: todoPriority,
+              status: 'not_started',
+            })
+            .returning();
           
-          milestone = await storage.updateGoalMilestone(milestoneId, {
-            linkedTodoId: linkedTodo.id,
-          });
+          // Update milestone with linked todo ID
+          const [finalMilestone] = await tx
+            .update(goalMilestones)
+            .set({ linkedTodoId: linkedTodo.id })
+            .where(eq(goalMilestones.id, milestoneId))
+            .returning();
           
-          console.log(`✅ Created linked todo for milestone "${milestone.title}"`);
-        } catch (todoError) {
-          console.error('Failed to create linked todo for milestone:', todoError);
+          console.log(`✅ Created linked todo for milestone "${updatedMilestone.title}"`);
+          return finalMilestone;
         }
-      }
-      // Case 2: Linked todo exists - sync changes to it
-      else if (originalMilestone.linkedTodoId) {
-        try {
+        // Case 2: Linked todo exists - sync changes to it
+        else if (currentMilestone.linkedTodoId) {
           const todoUpdates: any = {};
           
-          // Sync title changes
           if (updates.title !== undefined) {
             todoUpdates.title = `[Milestone] ${updates.title}`;
           }
-          
-          // Sync due date changes
           if (updates.dueDate !== undefined) {
             todoUpdates.dueDate = updates.dueDate;
           }
-          
-          // Sync completion status
           if (updates.completed !== undefined) {
             todoUpdates.status = updates.completed ? 'completed' : 'not_started';
-            if (updates.completed) {
-              todoUpdates.completedAt = new Date();
-            } else {
-              todoUpdates.completedAt = null;
-            }
+            todoUpdates.completedAt = updates.completed ? new Date() : null;
           }
-          
-          // Sync assignee changes
           if (updates.assigneeId !== undefined) {
             todoUpdates.assigneeId = updates.assigneeId;
           }
           
-          // Only update if there are changes to sync
           if (Object.keys(todoUpdates).length > 0) {
-            await storage.updateTodo(originalMilestone.linkedTodoId, todoUpdates);
-            console.log(`🔄 Synced milestone changes to linked todo ${originalMilestone.linkedTodoId}`);
+            await tx
+              .update(todos)
+              .set(todoUpdates)
+              .where(eq(todos.id, currentMilestone.linkedTodoId));
+            console.log(`🔄 Synced milestone changes to linked todo ${currentMilestone.linkedTodoId}`);
           }
-        } catch (syncError) {
-          console.error('Failed to sync milestone changes to linked todo:', syncError);
         }
-      }
+        
+        return updatedMilestone;
+      });
       
-      // Create activity for milestone update
+      // Create activity for milestone update (outside transaction - non-critical)
       if (originalMilestone && originalMilestone.goal) {
         try {
-          // Determine what changed
           let changeDetails = '';
           if (updates.completed !== undefined && updates.completed !== originalMilestone.completed) {
             changeDetails = updates.completed ? `Completed milestone "${originalMilestone.title}"` : `Reopened milestone "${originalMilestone.title}"`;
