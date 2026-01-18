@@ -265,13 +265,10 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange, isC
       <div 
         className={cn(
           "hidden lg:flex bg-card border-r border-border flex-col h-screen overflow-hidden transition-all duration-300 ease-in-out",
-          isCollapsed ? "w-0" : "w-64"
+          isCollapsed ? "w-16" : "w-64"
         )}
       >
-        <div className={cn(
-          "flex-1 overflow-auto transition-opacity duration-200",
-          isCollapsed ? "opacity-0 pointer-events-none" : "opacity-100"
-        )}>
+        <div className="flex-1 overflow-auto">
           <SidebarContent 
             user={user}
             teams={teams}
@@ -292,22 +289,6 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange, isC
           />
         </div>
       </div>
-      
-      {/* Floating Expand Button - shows when sidebar is collapsed */}
-      {isCollapsed && (
-        <div className="hidden lg:block fixed left-0 top-1/2 -translate-y-1/2 z-50">
-          <Button
-            variant="secondary"
-            size="icon"
-            onClick={toggleCollapsed}
-            className="h-12 w-6 rounded-l-none rounded-r-lg border border-l-0 border-border shadow-md hover:w-8 transition-all duration-200"
-            data-testid="button-expand-sidebar"
-            title="Expand sidebar (Ctrl+\)"
-          >
-            <ChevronRight className="h-4 w-4" />
-          </Button>
-        </div>
-      )}
 
       {/* Mobile Sidebar Overlay */}
       {isMobileMenuOpen && (
@@ -452,26 +433,31 @@ function SidebarContent({
   return (
     <div className="flex flex-col h-full">
       {/* Company Header */}
-      <div className="p-3 sm:p-4 border-b border-border">
-        <div className="flex items-center justify-between">
+      <div className={cn("border-b border-border", isCollapsed ? "p-2" : "p-3 sm:p-4")}>
+        <div className={cn("flex items-center", isCollapsed ? "justify-center" : "justify-between")}>
           <Link 
             href="/dashboard" 
-            className="flex items-center space-x-2 sm:space-x-3 hover:opacity-80 transition-opacity cursor-pointer"
+            className={cn(
+              "flex items-center hover:opacity-80 transition-opacity cursor-pointer",
+              isCollapsed ? "justify-center" : "space-x-2 sm:space-x-3"
+            )}
             onClick={closeMobileMenu}
             data-testid="logo-dashboard-link"
           >
-            <div className="w-9 h-9 bg-black flex items-center justify-center border-2 border-black">
+            <div className="w-9 h-9 bg-black flex items-center justify-center border-2 border-black flex-shrink-0">
               <div className="w-7 h-7 border-2 border-white flex items-center justify-center bg-black">
                 <span className="text-white font-bold text-lg">0</span>
               </div>
             </div>
-            <div>
-              <div className="font-semibold text-card-foreground leading-none">DayZero</div>
-              <div className="text-[10px] text-muted-foreground tracking-wider">.TEAM</div>
-            </div>
+            {!isCollapsed && (
+              <div>
+                <div className="font-semibold text-card-foreground leading-none">DayZero</div>
+                <div className="text-[10px] text-muted-foreground tracking-wider">.TEAM</div>
+              </div>
+            )}
           </Link>
-          {/* Collapse Toggle Button - only show on desktop */}
-          {toggleCollapsed && (
+          {/* Collapse Toggle Button - only show on desktop when expanded */}
+          {toggleCollapsed && !isCollapsed && (
             <Button
               variant="ghost"
               size="icon"
@@ -484,6 +470,21 @@ function SidebarContent({
             </Button>
           )}
         </div>
+        {/* Expand button when collapsed */}
+        {toggleCollapsed && isCollapsed && (
+          <div className="hidden lg:flex justify-center mt-2">
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={toggleCollapsed}
+              className="h-8 w-8 text-muted-foreground hover:text-foreground"
+              data-testid="button-expand-sidebar"
+              title="Expand sidebar (Ctrl+\)"
+            >
+              <PanelLeft className="h-4 w-4" />
+            </Button>
+          </div>
+        )}
       </div>
 
       {/* Team Selector - Only show on mobile (desktop shows in header bar) */}
@@ -513,8 +514,8 @@ function SidebarContent({
       </div>
 
       {/* Navigation */}
-      <nav className="flex-1 p-3 sm:p-4">
-        <div className="space-y-2">
+      <nav className={cn("flex-1", isCollapsed ? "p-2" : "p-3 sm:p-4")}>
+        <div className={cn("space-y-1", isCollapsed && "space-y-2")}>
           {navigation.map((item) => {
             const Icon = item.icon;
             const isActive = location === item.href;
@@ -531,84 +532,112 @@ function SidebarContent({
               <div key={item.name}>
                 {hasChildren ? (
                   <div>
-                    <button
-                      onClick={() => {
-                        setExpandedMenus(prev => ({ ...prev, [item.name]: !prev[item.name] }));
-                      }}
-                      className={cn(
-                        "w-full flex items-center space-x-3 px-3 py-2 rounded-md transition-colors text-left",
-                        (isActive || hasActiveChild)
-                          ? "bg-primary text-primary-foreground"
-                          : "text-card-foreground hover:bg-accent hover:text-accent-foreground"
-                      )}
-                      data-testid={`nav-${item.name.toLowerCase()}`}
-                    >
-                      <Icon className="w-4 h-4" />
-                      <span className="font-medium flex-1">{item.name}</span>
-                      {item.count !== null && (
-                        <Badge 
-                          variant={item.variant || "secondary"} 
-                          className="mr-2"
-                          data-testid={`badge-${item.name.toLowerCase()}-count`}
+                    {isCollapsed ? (
+                      <Link
+                        href={item.href}
+                        className={cn(
+                          "flex items-center justify-center p-2 rounded-md transition-colors",
+                          (isActive || hasActiveChild)
+                            ? "bg-primary text-primary-foreground"
+                            : "text-card-foreground hover:bg-accent hover:text-accent-foreground"
+                        )}
+                        data-testid={`nav-${item.name.toLowerCase()}`}
+                        onClick={closeMobileMenu}
+                        title={item.name}
+                      >
+                        <Icon className="w-5 h-5" />
+                        {item.count !== null && (
+                          <span className="absolute -top-1 -right-1 w-2 h-2 bg-destructive rounded-full" />
+                        )}
+                      </Link>
+                    ) : (
+                      <>
+                        <button
+                          onClick={() => {
+                            setExpandedMenus(prev => ({ ...prev, [item.name]: !prev[item.name] }));
+                          }}
+                          className={cn(
+                            "w-full flex items-center space-x-3 px-3 py-2 rounded-md transition-colors text-left",
+                            (isActive || hasActiveChild)
+                              ? "bg-primary text-primary-foreground"
+                              : "text-card-foreground hover:bg-accent hover:text-accent-foreground"
+                          )}
+                          data-testid={`nav-${item.name.toLowerCase()}`}
                         >
-                          {item.count}
-                        </Badge>
-                      )}
-                      {isExpanded ? (
-                        <ChevronDown className="w-4 h-4" />
-                      ) : (
-                        <ChevronRight className="w-4 h-4" />
-                      )}
-                    </button>
-                    
-                    {isExpanded && (
-                      <div className="ml-6 mt-1 space-y-1">
-                        {item.children.map((child: any) => {
-                          const ChildIcon = child.icon;
-                          const isChildActive = location === child.href;
-                          return (
-                            <Link
-                              key={child.name}
-                              href={child.href}
-                              className={cn(
-                                "flex items-center space-x-3 px-3 py-2 rounded-md transition-colors text-sm",
-                                isChildActive
-                                  ? "bg-accent text-accent-foreground"
-                                  : "text-muted-foreground hover:bg-accent/50 hover:text-accent-foreground"
-                              )}
-                              data-testid={`nav-${child.name.toLowerCase().replace(/\s+/g, '-')}`}
-                              onClick={closeMobileMenu}
+                          <Icon className="w-4 h-4" />
+                          <span className="font-medium flex-1">{item.name}</span>
+                          {item.count !== null && (
+                            <Badge 
+                              variant={item.variant || "secondary"} 
+                              className="mr-2"
+                              data-testid={`badge-${item.name.toLowerCase()}-count`}
                             >
-                              <ChildIcon className="w-4 h-4" />
-                              <span>{child.name}</span>
-                            </Link>
-                          );
-                        })}
-                      </div>
+                              {item.count}
+                            </Badge>
+                          )}
+                          {isExpanded ? (
+                            <ChevronDown className="w-4 h-4" />
+                          ) : (
+                            <ChevronRight className="w-4 h-4" />
+                          )}
+                        </button>
+                        
+                        {isExpanded && (
+                          <div className="ml-6 mt-1 space-y-1">
+                            {item.children.map((child: any) => {
+                              const ChildIcon = child.icon;
+                              const isChildActive = location === child.href;
+                              return (
+                                <Link
+                                  key={child.name}
+                                  href={child.href}
+                                  className={cn(
+                                    "flex items-center space-x-3 px-3 py-2 rounded-md transition-colors text-sm",
+                                    isChildActive
+                                      ? "bg-accent text-accent-foreground"
+                                      : "text-muted-foreground hover:bg-accent/50 hover:text-accent-foreground"
+                                  )}
+                                  data-testid={`nav-${child.name.toLowerCase().replace(/\s+/g, '-')}`}
+                                  onClick={closeMobileMenu}
+                                >
+                                  <ChildIcon className="w-4 h-4" />
+                                  <span>{child.name}</span>
+                                </Link>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </>
                     )}
                   </div>
                 ) : (
                   <Link
                     href={item.href}
                     className={cn(
-                      "flex items-center space-x-3 px-3 py-2 rounded-md transition-colors",
+                      "flex items-center rounded-md transition-colors",
+                      isCollapsed ? "justify-center p-2" : "space-x-3 px-3 py-2",
                       isActive
                         ? "bg-primary text-primary-foreground"
                         : "text-card-foreground hover:bg-accent hover:text-accent-foreground"
                     )}
                     data-testid={`nav-${item.name.toLowerCase()}`}
                     onClick={closeMobileMenu}
+                    title={isCollapsed ? item.name : undefined}
                   >
-                    <Icon className="w-4 h-4" />
-                    <span className="font-medium">{item.name}</span>
-                    {item.count !== null && (
-                      <Badge 
-                        variant={item.variant || "secondary"} 
-                        className="ml-auto"
-                        data-testid={`badge-${item.name.toLowerCase()}-count`}
-                      >
-                        {item.count}
-                      </Badge>
+                    <Icon className={cn(isCollapsed ? "w-5 h-5" : "w-4 h-4")} />
+                    {!isCollapsed && (
+                      <>
+                        <span className="font-medium">{item.name}</span>
+                        {item.count !== null && (
+                          <Badge 
+                            variant={item.variant || "secondary"} 
+                            className="ml-auto"
+                            data-testid={`badge-${item.name.toLowerCase()}-count`}
+                          >
+                            {item.count}
+                          </Badge>
+                        )}
+                      </>
                     )}
                   </Link>
                 )}
@@ -619,7 +648,7 @@ function SidebarContent({
 
         <div className="mt-8">
           <div className="border-t border-border mb-3"></div>
-          <div className="space-y-2">
+          <div className={cn("space-y-1", isCollapsed && "space-y-2")}>
             {management
               .filter((item) => !('adminOnly' in item && item.adminOnly) || user?.role === 'company_admin')
               .filter((item) => !('requiresLimitless' in item && item.requiresLimitless) || isLimitlessConnected)
@@ -631,16 +660,18 @@ function SidebarContent({
                     key={item.name}
                     href={item.href}
                     className={cn(
-                      "flex items-center space-x-3 px-3 py-2 rounded-md transition-colors",
+                      "flex items-center rounded-md transition-colors",
+                      isCollapsed ? "justify-center p-2" : "space-x-3 px-3 py-2",
                       isActive
                         ? "bg-primary text-primary-foreground"
                         : "text-card-foreground hover:bg-accent hover:text-accent-foreground"
                     )}
                     data-testid={`nav-${item.name.toLowerCase().replace(' ', '-')}`}
                     onClick={closeMobileMenu}
+                    title={isCollapsed ? item.name : undefined}
                   >
-                    <Icon className="w-4 h-4" />
-                    <span>{item.name}</span>
+                    <Icon className={cn(isCollapsed ? "w-5 h-5" : "w-4 h-4")} />
+                    {!isCollapsed && <span>{item.name}</span>}
                   </Link>
                 );
               })}
@@ -650,120 +681,157 @@ function SidebarContent({
         {/* Super Admin Section - Only for cory@webware.io */}
         {user?.username === "cory@webware.io" && (
           <div className="mt-8">
-            <div className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-3 flex items-center gap-2">
-              <Shield className="w-3 h-3 text-destructive" />
-              Super Admin
-            </div>
-            <div className="space-y-2">
+            {!isCollapsed && (
+              <div className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-3 flex items-center gap-2">
+                <Shield className="w-3 h-3 text-destructive" />
+                Super Admin
+              </div>
+            )}
+            <div className={cn("space-y-1", isCollapsed && "space-y-2")}>
               <Link
                 href="/admin/accounts"
                 className={cn(
-                  "flex items-center space-x-3 px-3 py-2 rounded-md transition-colors",
+                  "flex items-center rounded-md transition-colors",
+                  isCollapsed ? "justify-center p-2" : "space-x-3 px-3 py-2",
                   location === "/admin/accounts"
                     ? "bg-destructive text-destructive-foreground"
                     : "text-card-foreground hover:bg-accent hover:text-accent-foreground"
                 )}
                 data-testid="nav-admin-accounts"
                 onClick={closeMobileMenu}
+                title={isCollapsed ? "DayZero Accounts" : undefined}
               >
-                <Shield className="w-4 h-4" />
-                <span>DayZero Accounts</span>
+                <Shield className={cn(isCollapsed ? "w-5 h-5" : "w-4 h-4")} />
+                {!isCollapsed && <span>DayZero Accounts</span>}
               </Link>
             </div>
           </div>
         )}
 
-        {/* Organization Switcher - At bottom of nav */}
-        <div className="mt-auto pt-4 border-t border-border">
-          <Select value={user?.companyId || "default"} onValueChange={handleCompanyChange}>
-            <SelectTrigger className="w-full" data-testid="select-company">
-              <SelectValue placeholder="Select organization" />
-            </SelectTrigger>
-            <SelectContent>
-              {companies.map((company) => (
-                <SelectItem key={company.id} value={company.id}>
-                  {company.name}
+        {/* Organization Switcher - Hide when collapsed */}
+        {!isCollapsed && (
+          <div className="mt-auto pt-4 border-t border-border">
+            <Select value={user?.companyId || "default"} onValueChange={handleCompanyChange}>
+              <SelectTrigger className="w-full" data-testid="select-company">
+                <SelectValue placeholder="Select organization" />
+              </SelectTrigger>
+              <SelectContent>
+                {companies.map((company) => (
+                  <SelectItem key={company.id} value={company.id}>
+                    {company.name}
+                  </SelectItem>
+                ))}
+                <SelectItem value="create-new" className="text-blue-600 font-medium" data-testid="create-new-account">
+                  <div className="flex items-center space-x-2">
+                    <Plus className="h-4 w-4" />
+                    <span>Create New Account</span>
+                  </div>
                 </SelectItem>
-              ))}
-              <SelectItem value="create-new" className="text-blue-600 font-medium" data-testid="create-new-account">
-                <div className="flex items-center space-x-2">
-                  <Plus className="h-4 w-4" />
-                  <span>Create New Account</span>
-                </div>
-              </SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
+              </SelectContent>
+            </Select>
+          </div>
+        )}
       </nav>
 
       {/* User Profile */}
-      <div className="p-4 border-t border-border">
-        <div className="flex items-center space-x-3 mb-3">
-          <div className="w-8 h-8 bg-primary rounded-full flex items-center justify-center overflow-hidden">
-            {user?.profilePhotoPath ? (
-              <img
-                src={user.profilePhotoPath}
-                alt={user?.name || "User"}
-                className="w-full h-full object-cover"
-              />
-            ) : (
-              <span className="text-primary-foreground font-medium text-sm">
-                {user?.name ? getUserInitials(user.name) : "??"}
-              </span>
-            )}
-          </div>
-          <div className="flex-1 min-w-0">
-            <div className="font-medium text-card-foreground truncate" data-testid="text-user-name">
-              {user?.name || "Unknown User"}
+      <div className={cn("border-t border-border", isCollapsed ? "p-2" : "p-4")}>
+        {isCollapsed ? (
+          <div className="flex flex-col items-center gap-2">
+            <div className="w-8 h-8 bg-primary rounded-full flex items-center justify-center overflow-hidden" title={user?.name || "User"}>
+              {user?.profilePhotoPath ? (
+                <img
+                  src={user.profilePhotoPath}
+                  alt={user?.name || "User"}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <span className="text-primary-foreground font-medium text-sm">
+                  {user?.name ? getUserInitials(user.name) : "??"}
+                </span>
+              )}
             </div>
-            <div className="text-xs text-muted-foreground truncate" data-testid="text-user-role">
-              {user?.role?.replace('_', ' ') || "Member"}
+            <Button 
+              variant="ghost" 
+              size="icon"
+              onClick={() => logoutMutation.mutate()}
+              disabled={logoutMutation.isPending}
+              className="h-8 w-8 text-muted-foreground hover:text-foreground"
+              data-testid="button-logout-collapsed"
+              title="Sign out"
+            >
+              <LogOut className="w-4 h-4" />
+            </Button>
+          </div>
+        ) : (
+          <>
+            <div className="flex items-center space-x-3 mb-3">
+              <div className="w-8 h-8 bg-primary rounded-full flex items-center justify-center overflow-hidden">
+                {user?.profilePhotoPath ? (
+                  <img
+                    src={user.profilePhotoPath}
+                    alt={user?.name || "User"}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <span className="text-primary-foreground font-medium text-sm">
+                    {user?.name ? getUserInitials(user.name) : "??"}
+                  </span>
+                )}
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="font-medium text-card-foreground truncate" data-testid="text-user-name">
+                  {user?.name || "Unknown User"}
+                </div>
+                <div className="text-xs text-muted-foreground truncate" data-testid="text-user-role">
+                  {user?.role?.replace('_', ' ') || "Member"}
+                </div>
+              </div>
+              {/* Desktop: Keep dropdown menu */}
+              <div className="hidden lg:block">
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button 
+                      variant="ghost" 
+                      size="sm" 
+                      className="p-2 min-h-[44px] min-w-[44px] touch-manipulation" 
+                      data-testid="button-user-menu"
+                    >
+                      <MoreVertical className="w-4 h-4" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-48">
+                    <DropdownMenuItem 
+                      onClick={() => logoutMutation.mutate()}
+                      disabled={logoutMutation.isPending}
+                      className="cursor-pointer touch-manipulation"
+                      data-testid="button-logout-desktop"
+                    >
+                      <LogOut className="mr-2 h-4 w-4" />
+                      {logoutMutation.isPending ? 'Signing out...' : 'Sign out'}
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
             </div>
-          </div>
-          {/* Desktop: Keep dropdown menu */}
-          <div className="hidden lg:block">
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button 
-                  variant="ghost" 
-                  size="sm" 
-                  className="p-2 min-h-[44px] min-w-[44px] touch-manipulation" 
-                  data-testid="button-user-menu"
-                >
-                  <MoreVertical className="w-4 h-4" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-48">
-                <DropdownMenuItem 
-                  onClick={() => logoutMutation.mutate()}
-                  disabled={logoutMutation.isPending}
-                  className="cursor-pointer touch-manipulation"
-                  data-testid="button-logout-desktop"
-                >
-                  <LogOut className="mr-2 h-4 w-4" />
-                  {logoutMutation.isPending ? 'Signing out...' : 'Sign out'}
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-        </div>
-        
-        {/* Mobile: Direct logout button */}
-        <div className="lg:hidden">
-          <Button 
-            variant="outline" 
-            onClick={() => {
-              logoutMutation.mutate();
-              closeMobileMenu();
-            }}
-            disabled={logoutMutation.isPending}
-            className="w-full h-11 text-base font-medium touch-manipulation"
-            data-testid="button-logout-mobile"
-          >
-            <LogOut className="mr-2 h-4 w-4" />
-            {logoutMutation.isPending ? 'Signing out...' : 'Sign out'}
-          </Button>
-        </div>
+            
+            {/* Mobile: Direct logout button */}
+            <div className="lg:hidden">
+              <Button 
+                variant="outline" 
+                onClick={() => {
+                  logoutMutation.mutate();
+                  closeMobileMenu();
+                }}
+                disabled={logoutMutation.isPending}
+                className="w-full h-11 text-base font-medium touch-manipulation"
+                data-testid="button-logout-mobile"
+              >
+                <LogOut className="mr-2 h-4 w-4" />
+                {logoutMutation.isPending ? 'Signing out...' : 'Sign out'}
+              </Button>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );
