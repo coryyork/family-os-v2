@@ -860,14 +860,31 @@ export default function IssuesPage() {
                           </div>
                           
                           <div className="flex items-center gap-4">
-                            {isCurrentQuarter && (
-                              <div className="flex items-center gap-2 bg-amber-100 dark:bg-amber-900/50 px-2 py-1 rounded-lg text-sm">
-                                <Timer className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
-                                <span className="font-medium text-amber-700 dark:text-amber-300">
-                                  {issueStats.daysLeftInQuarter}d left
-                                </span>
-                              </div>
-                            )}
+                            {isCurrentQuarter && (() => {
+                              const totalDaysInQuarter = 90;
+                              const daysElapsed = totalDaysInQuarter - issueStats.daysLeftInQuarter;
+                              const progressPercent = Math.min(100, Math.max(0, (daysElapsed / totalDaysInQuarter) * 100));
+                              
+                              return (
+                                <div className="flex items-center gap-3 bg-amber-100 dark:bg-amber-900/50 px-3 py-2 rounded-lg">
+                                  <div className="flex items-center gap-2">
+                                    <Timer className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+                                    <span className="font-bold text-amber-700 dark:text-amber-300">
+                                      {issueStats.daysLeftInQuarter} days left
+                                    </span>
+                                  </div>
+                                  <div className="w-24 h-2 bg-amber-200 dark:bg-amber-800 rounded-full overflow-hidden">
+                                    <div 
+                                      className="h-full bg-gradient-to-r from-amber-500 to-orange-500 dark:from-amber-400 dark:to-orange-400 rounded-full transition-all duration-500"
+                                      style={{ width: `${progressPercent}%` }}
+                                    />
+                                  </div>
+                                  <span className="text-xs text-amber-600 dark:text-amber-400 font-medium">
+                                    {Math.round(progressPercent)}%
+                                  </span>
+                                </div>
+                              );
+                            })()}
                             <div className="flex items-center gap-2 bg-emerald-100 dark:bg-emerald-900/50 px-3 py-1.5 rounded-lg">
                               <span className="text-lg font-bold text-emerald-700 dark:text-emerald-300">{currentStat.totalResolved}</span>
                               <span className="text-sm text-emerald-600 dark:text-emerald-400">resolved</span>
