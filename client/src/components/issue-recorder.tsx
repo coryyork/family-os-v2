@@ -489,9 +489,16 @@ function RecordingCard({
                       </>
                     )}
                   </Badge>
-                  {recording.status === "ready" && (
+                  {recording.status === "ready" ? (
                     <Badge className="bg-green-500 text-white text-xs">Ready</Badge>
-                  )}
+                  ) : recording.status === "processing" ? (
+                    <Badge className="bg-yellow-500 text-white text-xs flex items-center gap-1">
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                      Processing
+                    </Badge>
+                  ) : recording.status === "failed" ? (
+                    <Badge className="bg-red-500 text-white text-xs">Failed</Badge>
+                  ) : null}
                 </div>
               </div>
               <div className="flex items-center justify-between mt-2">
@@ -505,12 +512,13 @@ function RecordingCard({
                   )}
                 </div>
                 <div className="flex items-center gap-1">
-                  {recording.status === "ready" && recording.fileUrl && (
+                  {recording.fileUrl && (
                     <Button
                       variant="ghost"
                       size="sm"
                       onClick={onPlay}
                       data-testid={`button-play-${recording.id}`}
+                      title={recording.status !== "ready" ? "Recording may still be processing" : "Play recording"}
                     >
                       <Play className="h-4 w-4" />
                     </Button>
