@@ -9185,11 +9185,25 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
         return res.status(403).json({ message: accessCheck.reason || "Access denied" });
       }
       
-      // Get all resolved issues (not cancelled) for this team - for accurate "resolved" stats
+      // Get all issues for this team
       const issues = await storage.getIssuesByTeam(teamId);
+      
+      // Separate resolved and active issues
       const resolvedIssues = issues.filter(issue => 
         issue.status === 'resolved' && issue.createdAt
       );
+      const activeIssues = issues.filter(issue => 
+        issue.status !== 'resolved' && issue.status !== 'cancelled'
+      );
+      
+      // Calculate active issues by priority (current snapshot, not time-based)
+      const activePriorityBreakdown: { priority: string; count: number }[] = [];
+      const priorities = ['5', '4', '3', '2', '1'];
+      priorities.forEach(priority => {
+        const count = activeIssues.filter(i => i.priority === priority).length;
+        activePriorityBreakdown.push({ priority: `L${priority}`, count });
+      });
+      const totalActive = activeIssues.length;
       
       // Helper function to calculate days open
       const calculateDaysOpen = (issue: typeof resolvedIssues[0]) => {
@@ -9304,6 +9318,8 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
         currentYear,
         currentQuarterIndex: currentQuarterIndex >= 0 ? currentQuarterIndex : 0,
         daysLeftInQuarter,
+        activePriorityBreakdown,
+        totalActive,
       });
     } catch (error) {
       next(error);
