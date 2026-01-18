@@ -8,8 +8,6 @@ import Header from "@/components/layout/header";
 import { DraggableDashboard } from "@/components/dashboard/draggable-dashboard";
 import { PhoneNumberPrompt } from "@/components/phone-number-prompt";
 import { PWAInstallPrompt } from "@/components/pwa-install-prompt";
-import { GameLaunchAnnouncement } from "@/components/game-launch-announcement";
-import { WarGameAnnouncement } from "@/components/war-game-announcement";
 import { OnboardingCard, OnboardingWizard } from "@/components/onboarding";
 import { DashboardProvider, useDashboard } from "@/contexts/dashboard-context";
 import { Button } from "@/components/ui/button";
@@ -223,11 +221,6 @@ export default function HomePage() {
         {/* PWA Install Prompt */}
         <PWAInstallPrompt />
 
-        {/* Smart Goals Feature Announcement */}
-        <GameLaunchAnnouncement />
-
-        {/* War Game Announcement - only shows if user hasn't claimed territory */}
-        <WarGameAnnouncement />
 
         {/* Onboarding Wizard for new company admins */}
         <OnboardingWizard
