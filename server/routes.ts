@@ -9185,31 +9185,37 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
         return res.status(403).json({ message: accessCheck.reason || "Access denied" });
       }
       
-      // Get all resolved/cancelled issues for this team
+      // Get all resolved issues (not cancelled) for this team - for accurate "resolved" stats
       const issues = await storage.getIssuesByTeam(teamId);
-      const closedIssues = issues.filter(issue => 
-        (issue.status === 'resolved' || issue.status === 'cancelled') && 
-        issue.createdAt
+      const resolvedIssues = issues.filter(issue => 
+        issue.status === 'resolved' && issue.createdAt
       );
       
-      // Calculate quarterly stats
-      const quarterlyStats: { 
-        quarter: string; 
-        year: number;
-        avgDaysOpen: number; 
-        issueCount: number;
-        resolvedCount: number;
-        cancelledCount: number;
-      }[] = [];
+      // Helper function to calculate days open
+      const calculateDaysOpen = (issue: typeof resolvedIssues[0]) => {
+        if (!issue.createdAt) return 0;
+        const createdAt = new Date(issue.createdAt);
+        const resolvedAt = issue.resolvedAt ? new Date(issue.resolvedAt) : new Date();
+        return Math.max(0, Math.round((resolvedAt.getTime() - createdAt.getTime()) / (1000 * 60 * 60 * 24)));
+      };
+      
+      // Get current quarter info first
+      const now = new Date();
+      const currentQuarter = Math.ceil((now.getMonth() + 1) / 3);
+      const currentYear = now.getFullYear();
       
       // Group issues by quarter
-      const issuesByQuarter = new Map<string, typeof closedIssues>();
+      const issuesByQuarter = new Map<string, typeof resolvedIssues>();
       
-      closedIssues.forEach(issue => {
+      // Always ensure current quarter exists in the map
+      const currentKey = `${currentQuarter}-${currentYear}`;
+      issuesByQuarter.set(currentKey, []);
+      
+      resolvedIssues.forEach(issue => {
         const resolvedDate = issue.resolvedAt || new Date();
         const quarter = Math.ceil((resolvedDate.getMonth() + 1) / 3);
         const year = resolvedDate.getFullYear();
-        const key = `Q${quarter} ${year}`;
+        const key = `${quarter}-${year}`;
         
         if (!issuesByQuarter.has(key)) {
           issuesByQuarter.set(key, []);
@@ -9217,70 +9223,87 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
         issuesByQuarter.get(key)!.push(issue);
       });
       
-      // Calculate average days open for each quarter
+      // Calculate stats for each quarter with priority breakdown
+      const quarterlyStats: { 
+        quarter: number; 
+        year: number;
+        avgDaysOpen: number; 
+        totalResolved: number;
+        priorityBreakdown: {
+          priority: string;
+          avgDays: number;
+          count: number;
+        }[];
+      }[] = [];
+      
       issuesByQuarter.forEach((quarterIssues, key) => {
-        const [quarterStr, yearStr] = key.split(' ');
-        const quarter = parseInt(quarterStr.replace('Q', ''));
-        const year = parseInt(yearStr);
+        const [q, y] = key.split('-');
+        const quarter = parseInt(q);
+        const year = parseInt(y);
         
+        // Overall average for the quarter (resolved issues only)
         let totalDays = 0;
-        let validIssueCount = 0;
-        let resolvedCount = 0;
-        let cancelledCount = 0;
-        
         quarterIssues.forEach(issue => {
-          if (issue.createdAt) {
-            const createdAt = new Date(issue.createdAt);
-            const resolvedAt = issue.resolvedAt ? new Date(issue.resolvedAt) : new Date();
-            const daysOpen = Math.max(0, Math.round((resolvedAt.getTime() - createdAt.getTime()) / (1000 * 60 * 60 * 24)));
-            totalDays += daysOpen;
-            validIssueCount++;
+          totalDays += calculateDaysOpen(issue);
+        });
+        const avgDaysOpen = quarterIssues.length > 0 ? Math.round(totalDays / quarterIssues.length) : 0;
+        
+        // Priority breakdown (L5, L4, L3, L2, L1)
+        const priorityBreakdown: { priority: string; avgDays: number; count: number }[] = [];
+        const priorities = ['5', '4', '3', '2', '1'];
+        
+        priorities.forEach(priority => {
+          const priorityIssues = quarterIssues.filter(i => i.priority === priority);
+          if (priorityIssues.length > 0) {
+            let priorityTotalDays = 0;
+            priorityIssues.forEach(issue => {
+              priorityTotalDays += calculateDaysOpen(issue);
+            });
+            priorityBreakdown.push({
+              priority: `L${priority}`,
+              avgDays: Math.round(priorityTotalDays / priorityIssues.length),
+              count: priorityIssues.length,
+            });
+          } else {
+            priorityBreakdown.push({
+              priority: `L${priority}`,
+              avgDays: 0,
+              count: 0,
+            });
           }
-          
-          if (issue.status === 'resolved') resolvedCount++;
-          if (issue.status === 'cancelled') cancelledCount++;
         });
         
         quarterlyStats.push({
-          quarter: quarterStr,
+          quarter,
           year,
-          avgDaysOpen: validIssueCount > 0 ? Math.round(totalDays / validIssueCount) : 0,
-          issueCount: quarterIssues.length,
-          resolvedCount,
-          cancelledCount,
+          avgDaysOpen,
+          totalResolved: quarterIssues.length,
+          priorityBreakdown,
         });
       });
       
       // Sort by year and quarter (most recent first)
       quarterlyStats.sort((a, b) => {
         if (a.year !== b.year) return b.year - a.year;
-        return parseInt(b.quarter.replace('Q', '')) - parseInt(a.quarter.replace('Q', ''));
+        return b.quarter - a.quarter;
       });
       
-      // Get current quarter info
-      const now = new Date();
-      const currentQuarter = Math.ceil((now.getMonth() + 1) / 3);
-      const currentYear = now.getFullYear();
-      const currentQuarterKey = `Q${currentQuarter}`;
+      // Find index of current quarter
+      const currentQuarterIndex = quarterlyStats.findIndex(
+        stat => stat.quarter === currentQuarter && stat.year === currentYear
+      );
       
-      // Calculate overall average
-      const allDays = closedIssues.reduce((sum, issue) => {
-        if (issue.createdAt) {
-          const createdAt = new Date(issue.createdAt);
-          const resolvedAt = issue.resolvedAt ? new Date(issue.resolvedAt) : new Date();
-          return sum + Math.max(0, Math.round((resolvedAt.getTime() - createdAt.getTime()) / (1000 * 60 * 60 * 24)));
-        }
-        return sum;
-      }, 0);
-      
-      const overallAvgDaysOpen = closedIssues.length > 0 ? Math.round(allDays / closedIssues.length) : 0;
+      // Calculate days left in current quarter
+      const quarterEndMonth = currentQuarter * 3;
+      const quarterEndDate = new Date(currentYear, quarterEndMonth, 0); // Last day of quarter end month
+      const daysLeftInQuarter = Math.max(0, Math.ceil((quarterEndDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)));
       
       res.json({
         quarterlyStats,
-        currentQuarter: currentQuarterKey,
+        currentQuarter,
         currentYear,
-        overallAvgDaysOpen,
-        totalClosedIssues: closedIssues.length,
+        currentQuarterIndex: currentQuarterIndex >= 0 ? currentQuarterIndex : 0,
+        daysLeftInQuarter,
       });
     } catch (error) {
       next(error);

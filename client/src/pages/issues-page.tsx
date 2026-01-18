@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Issue, InsertIssue, Team, User, Goal } from "@shared/schema";
@@ -19,7 +19,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Bug, Plus, AlertCircle, CheckCircle, Clock, Search, Filter, User as UserIcon, CheckCheck, Eye, ArrowRight, Undo2, Users, Merge, Building2, Calendar, TrendingDown, TrendingUp } from "lucide-react";
+import { Bug, Plus, AlertCircle, CheckCircle, Clock, Search, Filter, User as UserIcon, CheckCheck, Eye, ArrowRight, Undo2, Users, Merge, Building2, Calendar, TrendingDown, TrendingUp, ChevronLeft, ChevronRight, Timer } from "lucide-react";
 import { useLocation } from "wouter";
 import { CombineIssuesDialog } from "@/components/combine-issues-dialog";
 
@@ -34,21 +34,26 @@ const createIssueSchema = z.object({
 
 type CreateIssueFormData = z.infer<typeof createIssueSchema>;
 
+interface PriorityBreakdown {
+  priority: string;
+  avgDays: number;
+  count: number;
+}
+
 interface QuarterlyStats {
-  quarter: string;
+  quarter: number;
   year: number;
   avgDaysOpen: number;
-  issueCount: number;
-  resolvedCount: number;
-  cancelledCount: number;
+  totalResolved: number;
+  priorityBreakdown: PriorityBreakdown[];
 }
 
 interface IssueStats {
   quarterlyStats: QuarterlyStats[];
-  currentQuarter: string;
+  currentQuarter: number;
   currentYear: number;
-  overallAvgDaysOpen: number;
-  totalClosedIssues: number;
+  currentQuarterIndex: number;
+  daysLeftInQuarter: number;
 }
 
 export default function IssuesPage() {
@@ -72,6 +77,7 @@ export default function IssuesPage() {
   const [selectedTargetTeam, setSelectedTargetTeam] = useState<string>("");
   const [combineDialogOpen, setCombineDialogOpen] = useState<boolean>(false);
   const [selectedIssueForCombine, setSelectedIssueForCombine] = useState<Issue | null>(null);
+  const [selectedQuarterIndex, setSelectedQuarterIndex] = useState<number>(0);
   const quickIssueInputRef = useRef<HTMLInputElement>(null);
 
 
@@ -110,6 +116,13 @@ export default function IssuesPage() {
     queryKey: ["/api/teams", selectedTeamId, "issues", "stats"],
     enabled: !!selectedTeamId,
   });
+
+  // Sync selected quarter to current quarter when data loads
+  useEffect(() => {
+    if (issueStats?.currentQuarterIndex !== undefined) {
+      setSelectedQuarterIndex(issueStats.currentQuarterIndex);
+    }
+  }, [issueStats?.currentQuarterIndex]);
 
   // Set default assignee to current user
   if (user?.id && quickIssueAssignee === "unassigned") {
@@ -756,63 +769,97 @@ export default function IssuesPage() {
             </Card>
 
             {/* Quarterly Resolution Stats */}
-            {issueStats && issueStats.totalClosedIssues > 0 && (
-              <Card className="bg-gradient-to-r from-slate-50 to-slate-100 dark:from-slate-900 dark:to-slate-800 border-slate-200 dark:border-slate-700">
-                <CardContent className="p-4 sm:p-6">
-                  <div className="flex items-center gap-2 mb-4">
-                    <Calendar className="h-5 w-5 text-slate-600 dark:text-slate-400" />
-                    <h3 className="font-semibold text-slate-800 dark:text-slate-200">Average Days to Resolution by Quarter</h3>
-                  </div>
-                  <div className="flex flex-wrap gap-4">
-                    {/* Overall average */}
-                    <div className="flex-shrink-0 bg-white dark:bg-slate-800 rounded-lg px-4 py-3 shadow-sm border border-slate-200 dark:border-slate-600">
-                      <div className="text-xs text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-1">Overall</div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-2xl font-bold text-slate-800 dark:text-slate-200">{issueStats.overallAvgDaysOpen}</span>
-                        <span className="text-sm text-slate-500 dark:text-slate-400">days</span>
+            {issueStats && issueStats.quarterlyStats.length > 0 && (() => {
+              const currentStat = issueStats.quarterlyStats[selectedQuarterIndex];
+              const isCurrentQuarter = currentStat && currentStat.quarter === issueStats.currentQuarter && currentStat.year === issueStats.currentYear;
+              
+              return currentStat ? (
+                <Card className="bg-gradient-to-r from-slate-50 to-slate-100 dark:from-slate-900 dark:to-slate-800 border-slate-200 dark:border-slate-700">
+                  <CardContent className="p-4 sm:p-6">
+                    {/* Header with Quarter Navigation */}
+                    <div className="flex items-center justify-between mb-4">
+                      <div className="flex items-center gap-3">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setSelectedQuarterIndex(Math.min(selectedQuarterIndex + 1, issueStats.quarterlyStats.length - 1))}
+                          disabled={selectedQuarterIndex >= issueStats.quarterlyStats.length - 1}
+                          className="h-8 w-8 p-0"
+                        >
+                          <ChevronLeft className="h-4 w-4" />
+                        </Button>
+                        <div className="text-center">
+                          <h3 className="font-semibold text-slate-800 dark:text-slate-200 text-lg">
+                            Q{currentStat.quarter} {currentStat.year}
+                          </h3>
+                          {isCurrentQuarter && (
+                            <span className="text-xs px-2 py-0.5 rounded-full bg-blue-100 dark:bg-blue-900 text-blue-600 dark:text-blue-400 font-medium">
+                              Current Quarter
+                            </span>
+                          )}
+                        </div>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setSelectedQuarterIndex(Math.max(selectedQuarterIndex - 1, 0))}
+                          disabled={selectedQuarterIndex <= 0}
+                          className="h-8 w-8 p-0"
+                        >
+                          <ChevronRight className="h-4 w-4" />
+                        </Button>
                       </div>
-                      <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">{issueStats.totalClosedIssues} issues closed</div>
+                      
+                      {/* Days Left in Quarter */}
+                      {isCurrentQuarter && (
+                        <div className="flex items-center gap-2 bg-amber-50 dark:bg-amber-900/30 px-3 py-1.5 rounded-lg border border-amber-200 dark:border-amber-700">
+                          <Timer className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+                          <span className="text-sm font-medium text-amber-700 dark:text-amber-300">
+                            {issueStats.daysLeftInQuarter} days left
+                          </span>
+                        </div>
+                      )}
                     </div>
                     
-                    {/* Quarterly breakdown - show last 4 quarters */}
-                    {issueStats.quarterlyStats.slice(0, 4).map((stat, index) => {
-                      const prevStat = issueStats.quarterlyStats[index + 1];
-                      const isImproving = prevStat && stat.avgDaysOpen < prevStat.avgDaysOpen;
-                      const isWorsening = prevStat && stat.avgDaysOpen > prevStat.avgDaysOpen;
-                      const isCurrentQuarter = stat.quarter === issueStats.currentQuarter && stat.year === issueStats.currentYear;
+                    {/* Stats Grid */}
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-3">
+                      {/* Total Resolved */}
+                      <div className="bg-white dark:bg-slate-800 rounded-lg px-4 py-3 shadow-sm border border-slate-200 dark:border-slate-600">
+                        <div className="text-xs text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-1">Total Resolved</div>
+                        <div className="text-2xl font-bold text-slate-800 dark:text-slate-200">{currentStat.totalResolved}</div>
+                      </div>
                       
-                      return (
+                      {/* Average Time */}
+                      <div className="bg-white dark:bg-slate-800 rounded-lg px-4 py-3 shadow-sm border border-slate-200 dark:border-slate-600">
+                        <div className="text-xs text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-1">Avg. Time</div>
+                        <div className="flex items-baseline gap-1">
+                          <span className="text-2xl font-bold text-slate-800 dark:text-slate-200">{currentStat.avgDaysOpen}</span>
+                          <span className="text-sm text-slate-500 dark:text-slate-400">days</span>
+                        </div>
+                      </div>
+                      
+                      {/* Priority Breakdown - L5 to L1 */}
+                      {currentStat.priorityBreakdown.map((pb) => (
                         <div 
-                          key={`${stat.quarter}-${stat.year}`}
-                          className={`flex-shrink-0 bg-white dark:bg-slate-800 rounded-lg px-4 py-3 shadow-sm border ${
-                            isCurrentQuarter 
-                              ? 'border-blue-300 dark:border-blue-600 ring-1 ring-blue-200 dark:ring-blue-700' 
-                              : 'border-slate-200 dark:border-slate-600'
-                          }`}
+                          key={pb.priority}
+                          className="bg-white dark:bg-slate-800 rounded-lg px-4 py-3 shadow-sm border border-slate-200 dark:border-slate-600"
                         >
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-xs text-slate-500 dark:text-slate-400 uppercase tracking-wide">{stat.quarter} {stat.year}</span>
-                            {isCurrentQuarter && (
-                              <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-blue-100 dark:bg-blue-900 text-blue-600 dark:text-blue-400 font-medium">Current</span>
-                            )}
+                          <div className="text-xs text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-1">{pb.priority}</div>
+                          <div className="flex items-baseline gap-1">
+                            <span className="text-2xl font-bold text-slate-800 dark:text-slate-200">
+                              {pb.count > 0 ? pb.avgDays : '-'}
+                            </span>
+                            {pb.count > 0 && <span className="text-sm text-slate-500 dark:text-slate-400">days</span>}
                           </div>
-                          <div className="flex items-center gap-2 mt-1">
-                            <span className="text-2xl font-bold text-slate-800 dark:text-slate-200">{stat.avgDaysOpen}</span>
-                            <span className="text-sm text-slate-500 dark:text-slate-400">days</span>
-                            {isImproving && <TrendingDown className="h-4 w-4 text-green-500" title="Improved from previous quarter" />}
-                            {isWorsening && <TrendingUp className="h-4 w-4 text-red-500" title="Increased from previous quarter" />}
-                          </div>
-                          <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 mt-1">
-                            <span>{stat.resolvedCount} resolved</span>
-                            {stat.cancelledCount > 0 && <span>• {stat.cancelledCount} cancelled</span>}
+                          <div className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">
+                            {pb.count} issue{pb.count !== 1 ? 's' : ''}
                           </div>
                         </div>
-                      );
-                    })}
-                  </div>
-                </CardContent>
-              </Card>
-            )}
+                      ))}
+                    </div>
+                  </CardContent>
+                </Card>
+              ) : null;
+            })()}
 
             {/* Issues List */}
             {issuesLoading ? (
