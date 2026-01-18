@@ -9172,6 +9172,120 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
     }
   });
 
+  // Get quarterly issue resolution stats for a team
+  app.get("/api/teams/:teamId/issues/stats", requireAuth, async (req, res, next) => {
+    try {
+      const { teamId } = req.params;
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
+      
+      // PRIVACY: Check access for private teams
+      const accessCheck = await checkPrivateTeamAccess(userId, teamId, userCompanyId);
+      if (!accessCheck.allowed) {
+        return res.status(403).json({ message: accessCheck.reason || "Access denied" });
+      }
+      
+      // Get all resolved/cancelled issues for this team
+      const issues = await storage.getIssuesByTeam(teamId);
+      const closedIssues = issues.filter(issue => 
+        (issue.status === 'resolved' || issue.status === 'cancelled') && 
+        issue.createdAt
+      );
+      
+      // Calculate quarterly stats
+      const quarterlyStats: { 
+        quarter: string; 
+        year: number;
+        avgDaysOpen: number; 
+        issueCount: number;
+        resolvedCount: number;
+        cancelledCount: number;
+      }[] = [];
+      
+      // Group issues by quarter
+      const issuesByQuarter = new Map<string, typeof closedIssues>();
+      
+      closedIssues.forEach(issue => {
+        const resolvedDate = issue.resolvedAt || new Date();
+        const quarter = Math.ceil((resolvedDate.getMonth() + 1) / 3);
+        const year = resolvedDate.getFullYear();
+        const key = `Q${quarter} ${year}`;
+        
+        if (!issuesByQuarter.has(key)) {
+          issuesByQuarter.set(key, []);
+        }
+        issuesByQuarter.get(key)!.push(issue);
+      });
+      
+      // Calculate average days open for each quarter
+      issuesByQuarter.forEach((quarterIssues, key) => {
+        const [quarterStr, yearStr] = key.split(' ');
+        const quarter = parseInt(quarterStr.replace('Q', ''));
+        const year = parseInt(yearStr);
+        
+        let totalDays = 0;
+        let validIssueCount = 0;
+        let resolvedCount = 0;
+        let cancelledCount = 0;
+        
+        quarterIssues.forEach(issue => {
+          if (issue.createdAt) {
+            const createdAt = new Date(issue.createdAt);
+            const resolvedAt = issue.resolvedAt ? new Date(issue.resolvedAt) : new Date();
+            const daysOpen = Math.max(0, Math.round((resolvedAt.getTime() - createdAt.getTime()) / (1000 * 60 * 60 * 24)));
+            totalDays += daysOpen;
+            validIssueCount++;
+          }
+          
+          if (issue.status === 'resolved') resolvedCount++;
+          if (issue.status === 'cancelled') cancelledCount++;
+        });
+        
+        quarterlyStats.push({
+          quarter: quarterStr,
+          year,
+          avgDaysOpen: validIssueCount > 0 ? Math.round(totalDays / validIssueCount) : 0,
+          issueCount: quarterIssues.length,
+          resolvedCount,
+          cancelledCount,
+        });
+      });
+      
+      // Sort by year and quarter (most recent first)
+      quarterlyStats.sort((a, b) => {
+        if (a.year !== b.year) return b.year - a.year;
+        return parseInt(b.quarter.replace('Q', '')) - parseInt(a.quarter.replace('Q', ''));
+      });
+      
+      // Get current quarter info
+      const now = new Date();
+      const currentQuarter = Math.ceil((now.getMonth() + 1) / 3);
+      const currentYear = now.getFullYear();
+      const currentQuarterKey = `Q${currentQuarter}`;
+      
+      // Calculate overall average
+      const allDays = closedIssues.reduce((sum, issue) => {
+        if (issue.createdAt) {
+          const createdAt = new Date(issue.createdAt);
+          const resolvedAt = issue.resolvedAt ? new Date(issue.resolvedAt) : new Date();
+          return sum + Math.max(0, Math.round((resolvedAt.getTime() - createdAt.getTime()) / (1000 * 60 * 60 * 24)));
+        }
+        return sum;
+      }, 0);
+      
+      const overallAvgDaysOpen = closedIssues.length > 0 ? Math.round(allDays / closedIssues.length) : 0;
+      
+      res.json({
+        quarterlyStats,
+        currentQuarter: currentQuarterKey,
+        currentYear,
+        overallAvgDaysOpen,
+        totalClosedIssues: closedIssues.length,
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
 
   app.get("/api/company/level5-issues", requireAuth, async (req, res, next) => {
     try {
@@ -9505,7 +9619,21 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
         }
       }
       
-      const issue = await storage.updateIssue(id, validatedUpdates);
+      // Set resolvedAt when status changes to resolved or cancelled
+      const updatesToApply = { ...validatedUpdates };
+      if (validatedUpdates.status && (validatedUpdates.status === 'resolved' || validatedUpdates.status === 'cancelled')) {
+        if (originalIssue.status !== 'resolved' && originalIssue.status !== 'cancelled') {
+          (updatesToApply as any).resolvedAt = new Date();
+        }
+      } else if (validatedUpdates.status && originalIssue.status !== validatedUpdates.status) {
+        // If reopening an issue, clear the resolvedAt
+        if ((originalIssue.status === 'resolved' || originalIssue.status === 'cancelled') && 
+            (validatedUpdates.status === 'open' || validatedUpdates.status === 'in_progress')) {
+          (updatesToApply as any).resolvedAt = null;
+        }
+      }
+      
+      const issue = await storage.updateIssue(id, updatesToApply);
       
       // Track changes in issue activity
       const changes: any = {};

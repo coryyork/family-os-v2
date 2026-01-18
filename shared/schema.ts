@@ -274,6 +274,7 @@ export const issues = pgTable("issues", {
   delegatedAt: timestamp("delegated_at"),
   isDelegated: boolean("is_delegated").default(false),
   createdAt: timestamp("created_at").defaultNow(),
+  resolvedAt: timestamp("resolved_at"),
 });
 
 // Daily Pulse Reports table
