@@ -2283,11 +2283,27 @@ export default function IssueDetailsPage() {
             </Card>
 
             {/* Files Section - Full Width for Better Preview */}
-            <Card className="mb-6">
+            {(() => {
+              const legacyAttachments = issue?.description ? parseLegacyAttachments(issue.description) : [];
+              const allFiles = [
+                ...(issueFiles || []).map(f => ({ ...f, isLegacy: false as const })),
+                ...legacyAttachments.filter(la => 
+                  !(issueFiles || []).some(f => f.objectPath === la.objectPath)
+                ),
+              ];
+              const fileCount = allFiles.length;
+              
+              return (
+            <Card className={`mb-6 ${fileCount > 0 ? 'border-indigo-200 dark:border-indigo-800 bg-indigo-50/30 dark:bg-indigo-900/10' : ''}`}>
               <CardHeader className="flex flex-row items-center justify-between">
                 <CardTitle className="flex items-center gap-2">
                   <Paperclip className="h-5 w-5 text-indigo-500" />
                   Files & Attachments
+                  {fileCount > 0 && (
+                    <Badge variant="secondary" className="ml-2 bg-indigo-100 dark:bg-indigo-900 text-indigo-700 dark:text-indigo-300">
+                      {fileCount} file{fileCount !== 1 ? 's' : ''}
+                    </Badge>
+                  )}
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
@@ -2304,21 +2320,10 @@ export default function IssueDetailsPage() {
                   </ObjectUploader>
                 </div>
 
-                {(() => {
-                  const legacyAttachments = issue?.description ? parseLegacyAttachments(issue.description) : [];
-                  const allFiles = [
-                    ...(issueFiles || []).map(f => ({ ...f, isLegacy: false as const })),
-                    ...legacyAttachments.filter(la => 
-                      !(issueFiles || []).some(f => f.objectPath === la.objectPath)
-                    ),
-                  ];
-                  
-                  if (allFiles.length === 0) return null;
-                  
-                  return (
+                {fileCount > 0 && (
                   <div className="space-y-4">
                     <h4 className="text-sm font-medium text-gray-700 dark:text-gray-300">
-                      Uploaded Files ({allFiles.length})
+                      Uploaded Files ({fileCount})
                     </h4>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       {allFiles.map((file) => {
@@ -2417,10 +2422,11 @@ export default function IssueDetailsPage() {
                       })}
                     </div>
                   </div>
-                  );
-                })()}
+                )}
               </CardContent>
             </Card>
+              );
+            })()}
 
             {/* Recordings Section - Loom-style screen recordings */}
             <Card className="mb-6">
