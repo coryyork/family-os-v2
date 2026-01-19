@@ -2263,9 +2263,10 @@ export default function GoalsPage() {
                         {group.goals.length > 0 && (
                           <div className="grid grid-cols-12 gap-2 py-2 text-xs font-medium text-muted-foreground border-b mb-1">
                             <div className="col-span-1"></div>
-                            <div className="col-span-4">Title</div>
+                            <div className="col-span-3">Title</div>
                             <div className="col-span-2">Status</div>
-                            <div className="col-span-3">Milestones</div>
+                            <div className="col-span-2">Milestones</div>
+                            <div className="col-span-2">Latest Update</div>
                             <div className="col-span-2 text-right">Due by</div>
                           </div>
                         )}
@@ -2339,7 +2340,7 @@ export default function GoalsPage() {
                                     
                                           {/* Title */}
                                           <div 
-                                            className="col-span-4"
+                                            className="col-span-3"
                                             onClick={() => setLocation(`/goals/${goal.id}`)}
                                           >
                                             <span className={`text-sm group-hover:text-cyan-600 transition-colors
@@ -2381,10 +2382,10 @@ export default function GoalsPage() {
                                           </div>
                                     
                                           {/* Milestone Progress */}
-                                          <div className="col-span-3 flex items-center gap-2">
+                                          <div className="col-span-2 flex items-center gap-2">
                                             {totalMilestones > 0 ? (
                                               <>
-                                                <div className="flex-1 h-2 bg-muted rounded-full overflow-hidden max-w-20">
+                                                <div className="flex-1 h-2 bg-muted rounded-full overflow-hidden max-w-16">
                                                   <div 
                                                     className="h-full bg-orange-500 transition-all duration-300"
                                                     style={{ width: `${milestoneProgress}%` }}
@@ -2397,6 +2398,36 @@ export default function GoalsPage() {
                                             ) : (
                                               <span className="text-xs text-muted-foreground">-</span>
                                             )}
+                                          </div>
+                                    
+                                          {/* Latest Update */}
+                                          <div className="col-span-2" onClick={() => setLocation(`/goals/${goal.id}`)}>
+                                            {(() => {
+                                              const latestUpdate = (goal as any).latestUpdate;
+                                              if (!latestUpdate) {
+                                                return (
+                                                  <span className="text-xs text-red-600 dark:text-red-400 italic">
+                                                    No updates yet
+                                                  </span>
+                                                );
+                                              }
+                                              const updateDate = new Date(latestUpdate.createdAt);
+                                              const now = new Date();
+                                              const diffDays = Math.floor((now.getTime() - updateDate.getTime()) / (1000 * 60 * 60 * 24));
+                                              const isRecent = diffDays <= 7;
+                                              
+                                              return (
+                                                <div className="flex flex-col gap-0.5">
+                                                  <span className={`text-xs truncate max-w-[120px] ${isRecent ? 'text-foreground' : 'text-muted-foreground'}`}>
+                                                    {latestUpdate.content?.substring(0, 40) || 'Update'}
+                                                    {latestUpdate.content?.length > 40 ? '...' : ''}
+                                                  </span>
+                                                  <span className="text-[10px] text-muted-foreground">
+                                                    {format(updateDate, 'MMM d')}
+                                                  </span>
+                                                </div>
+                                              );
+                                            })()}
                                           </div>
                                     
                                           {/* Due date with inline calendar picker */}
