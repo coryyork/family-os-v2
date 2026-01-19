@@ -9166,7 +9166,27 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
       }
       
       const issues = await storage.getIssuesByTeam(teamId);
-      res.json(issues);
+      
+      // Fetch latest update for each issue
+      const issuesWithUpdates = await Promise.all(
+        issues.map(async (issue) => {
+          const latestUpdate = await storage.getLatestIssueUpdate(issue.id);
+          return {
+            ...issue,
+            latestUpdate: latestUpdate ? {
+              id: latestUpdate.id,
+              content: latestUpdate.content,
+              createdAt: latestUpdate.createdAt,
+              createdBy: latestUpdate.createdBy ? { 
+                id: latestUpdate.createdBy.id, 
+                name: latestUpdate.createdBy.name 
+              } : null
+            } : null
+          };
+        })
+      );
+      
+      res.json(issuesWithUpdates);
     } catch (error) {
       next(error);
     }

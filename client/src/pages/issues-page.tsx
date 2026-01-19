@@ -19,8 +19,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Bug, Plus, AlertCircle, CheckCircle, Clock, Search, Filter, User as UserIcon, CheckCheck, Eye, ArrowRight, Undo2, Users, Merge, Building2, Calendar, TrendingDown, TrendingUp, ChevronLeft, ChevronRight, Timer } from "lucide-react";
+import { Bug, Plus, AlertCircle, CheckCircle, Clock, Search, Filter, User as UserIcon, CheckCheck, Eye, ArrowRight, Undo2, Users, Merge, Building2, Calendar, TrendingDown, TrendingUp, ChevronLeft, ChevronRight, Timer, MessageSquare } from "lucide-react";
 import { useLocation } from "wouter";
+import { differenceInDays } from "date-fns";
 import { CombineIssuesDialog } from "@/components/combine-issues-dialog";
 
 const createIssueSchema = z.object({
@@ -1004,6 +1005,45 @@ export default function IssuesPage() {
                                 {issue.description}
                               </p>
                             )}
+                            
+                            {/* Latest Update Section */}
+                            {(() => {
+                              const latestUpdate = (issue as any).latestUpdate;
+                              if (!latestUpdate) {
+                                return (
+                                  <div className="mb-3 p-2 bg-red-50 dark:bg-red-900/20 rounded-md border border-red-200 dark:border-red-800">
+                                    <span className="text-xs text-red-600 dark:text-red-400 italic flex items-center gap-1">
+                                      <MessageSquare className="h-3 w-3" />
+                                      No updates yet
+                                    </span>
+                                  </div>
+                                );
+                              }
+                              const daysSinceUpdate = differenceInDays(new Date(), new Date(latestUpdate.createdAt));
+                              const isOverdue = daysSinceUpdate >= 7;
+                              return (
+                                <div className={`mb-3 p-2 rounded-md border ${isOverdue ? 'bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-800' : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700'}`}>
+                                  <div className="flex items-start gap-2">
+                                    <MessageSquare className={`h-3 w-3 mt-0.5 flex-shrink-0 ${isOverdue ? 'text-red-500' : 'text-slate-400'}`} />
+                                    <div className="flex-1 min-w-0">
+                                      <p className={`text-xs line-clamp-2 ${isOverdue ? 'text-red-600 dark:text-red-400' : 'text-muted-foreground'}`}>
+                                        {latestUpdate.content}
+                                      </p>
+                                      <div className="flex items-center gap-2 mt-1">
+                                        <span className={`text-[10px] ${isOverdue ? 'text-red-500 font-medium' : 'opacity-70'}`}>
+                                          {isOverdue ? `⚠ ${daysSinceUpdate} days ago` : `${daysSinceUpdate}d ago`}
+                                        </span>
+                                        {latestUpdate.createdBy && (
+                                          <span className="text-[10px] text-muted-foreground">
+                                            by {latestUpdate.createdBy.name}
+                                          </span>
+                                        )}
+                                      </div>
+                                    </div>
+                                  </div>
+                                </div>
+                              );
+                            })()}
                             
                             <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
                               {/* Status Inline Edit */}
