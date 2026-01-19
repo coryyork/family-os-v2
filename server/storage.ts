@@ -97,7 +97,7 @@ import {
   type CompanyEvent, type InsertCompanyEvent, companyEvents,
   type PersonalEvent, type InsertPersonalEvent, personalEvents,
   type AccountabilityChartDraft, type InsertAccountabilityChartDraft, accountabilityChartDrafts,
-  type DraftOrgChartSeat, type InsertDraftOrgChartSeat, draftOrgChartSeats,
+  type DraftOrgChartSeat, type InsertDraftOrgChartSeat, draftOrgChartSeats, draftOrgChartSeatAssignments,
   type DraftOrgChartRole, type InsertDraftOrgChartRole, draftOrgChartRoles,
   type DraftUserShare, type InsertDraftUserShare, draftUserShares,
   type TeamTalkRecording, type InsertTeamTalkRecording, teamTalkRecordings,
