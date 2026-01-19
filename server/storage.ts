@@ -1172,42 +1172,361 @@ export class DatabaseStorage implements IStorage {
   }
 
   async deleteUserWithReassignment(userId: string, reassignToUserId: string): Promise<void> {
-    // Reassign todos to the new user
-    await db.update(todos)
-      .set({ assigneeId: reassignToUserId })
-      .where(eq(todos.assigneeId, userId));
-    
-    // Reassign issues where user is assignee
-    await db.update(issues)
-      .set({ assigneeId: reassignToUserId })
-      .where(eq(issues.assigneeId, userId));
-    
-    // Reassign issues where user is reporter
-    await db.update(issues)
-      .set({ reporterId: reassignToUserId })
-      .where(eq(issues.reporterId, userId));
-    
-    // Reassign goals to the new user
-    await db.update(goals)
-      .set({ assigneeId: reassignToUserId })
-      .where(eq(goals.assigneeId, userId));
-    
-    // Reassign team leadership
-    await db.update(teams)
-      .set({ leaderId: reassignToUserId })
-      .where(eq(teams.leaderId, userId));
-    
-    // Remove user from all teams
-    await db.delete(teamMembers).where(eq(teamMembers.userId, userId));
-    
-    // Delete all notifications for the user
-    await db.delete(notifications).where(eq(notifications.userId, userId));
-    
-    // Remove user from user_companies
-    await db.delete(userCompanies).where(eq(userCompanies.userId, userId));
-    
-    // Finally, delete the user account
-    await db.delete(users).where(eq(users.id, userId));
+    // Use a transaction to ensure all operations complete or none do
+    await db.transaction(async (tx) => {
+      // === REASSIGN OWNERSHIP ===
+      // Reassign todos
+      await tx.update(todos)
+        .set({ assigneeId: reassignToUserId })
+        .where(eq(todos.assigneeId, userId));
+      await tx.update(todos)
+        .set({ createdBy: reassignToUserId })
+        .where(eq(todos.createdBy, userId));
+      
+      // Reassign issues
+      await tx.update(issues)
+        .set({ assigneeId: reassignToUserId })
+        .where(eq(issues.assigneeId, userId));
+      await tx.update(issues)
+        .set({ reporterId: reassignToUserId })
+        .where(eq(issues.reporterId, userId));
+      
+      // Reassign goals
+      await tx.update(goals)
+        .set({ assigneeId: reassignToUserId })
+        .where(eq(goals.assigneeId, userId));
+      
+      // Reassign goal milestones
+      await tx.update(goalMilestones)
+        .set({ assigneeId: reassignToUserId })
+        .where(eq(goalMilestones.assigneeId, userId));
+      
+      // Reassign team leadership
+      await tx.update(teams)
+        .set({ leaderId: reassignToUserId })
+        .where(eq(teams.leaderId, userId));
+      
+      // Reassign scorecards and scorecard line items
+      await tx.update(scorecards)
+        .set({ ownerId: reassignToUserId })
+        .where(eq(scorecards.ownerId, userId));
+      await tx.update(scorecardLineItems)
+        .set({ ownerId: reassignToUserId })
+        .where(eq(scorecardLineItems.ownerId, userId));
+      
+      // Reassign recordings
+      await tx.update(recordings)
+        .set({ ownerId: reassignToUserId })
+        .where(eq(recordings.ownerId, userId));
+      
+      // Reassign rooms
+      await tx.update(rooms)
+        .set({ createdBy: reassignToUserId })
+        .where(eq(rooms.createdBy, userId));
+      
+      // Reassign org chart seats
+      await tx.update(orgChartSeats)
+        .set({ assignedUserId: reassignToUserId })
+        .where(eq(orgChartSeats.assignedUserId, userId));
+      
+      // Reassign draft org chart seats
+      await tx.update(draftOrgChartSeats)
+        .set({ assignedUserId: reassignToUserId })
+        .where(eq(draftOrgChartSeats.assignedUserId, userId));
+      
+      // Reassign accountability chart drafts
+      await tx.update(accountabilityChartDrafts)
+        .set({ createdById: reassignToUserId })
+        .where(eq(accountabilityChartDrafts.createdById, userId));
+      
+      // Reassign AI knowledge items
+      await tx.update(aiKnowledgeItems)
+        .set({ ownerId: reassignToUserId })
+        .where(eq(aiKnowledgeItems.ownerId, userId));
+      await tx.update(aiKnowledgeItems)
+        .set({ userId: reassignToUserId })
+        .where(eq(aiKnowledgeItems.userId, userId));
+      
+      // Reassign goal updates
+      await tx.update(goalUpdates)
+        .set({ createdById: reassignToUserId })
+        .where(eq(goalUpdates.createdById, userId));
+      
+      // Reassign issue updates
+      await tx.update(issueUpdates)
+        .set({ createdById: reassignToUserId })
+        .where(eq(issueUpdates.createdById, userId));
+      
+      // Reassign vision maps
+      await tx.update(visionMaps)
+        .set({ ownerId: reassignToUserId })
+        .where(eq(visionMaps.ownerId, userId));
+      
+      // Reassign knowledge collections
+      await tx.update(knowledgeCollections)
+        .set({ createdBy: reassignToUserId })
+        .where(eq(knowledgeCollections.createdBy, userId));
+      
+      // Reassign badges
+      await tx.update(badges)
+        .set({ createdBy: reassignToUserId })
+        .where(eq(badges.createdBy, userId));
+      
+      // Reassign quiz templates
+      await tx.update(quizTemplates)
+        .set({ createdBy: reassignToUserId })
+        .where(eq(quizTemplates.createdBy, userId));
+      
+      // Reassign quizzes
+      await tx.update(quizzes)
+        .set({ createdBy: reassignToUserId })
+        .where(eq(quizzes.createdBy, userId));
+      
+      // Reassign goal templates
+      await tx.update(goalTemplates)
+        .set({ createdBy: reassignToUserId })
+        .where(eq(goalTemplates.createdBy, userId));
+      
+      // Reassign company events
+      await tx.update(companyEvents)
+        .set({ createdBy: reassignToUserId })
+        .where(eq(companyEvents.createdBy, userId));
+      
+      // Reassign headlines
+      await tx.update(headlines)
+        .set({ createdBy: reassignToUserId })
+        .where(eq(headlines.createdBy, userId));
+      
+      // Reassign meetings
+      await tx.update(meetings)
+        .set({ createdBy: reassignToUserId })
+        .where(eq(meetings.createdBy, userId));
+      
+      // Reassign meeting agendas
+      await tx.update(meetingAgendas)
+        .set({ createdBy: reassignToUserId })
+        .where(eq(meetingAgendas.createdBy, userId));
+      
+      // Reassign scorecard entries
+      await tx.update(scorecardEntries)
+        .set({ createdBy: reassignToUserId })
+        .where(eq(scorecardEntries.createdBy, userId));
+      
+      // Reassign file uploads
+      await tx.update(goalFiles)
+        .set({ uploadedBy: reassignToUserId })
+        .where(eq(goalFiles.uploadedBy, userId));
+      await tx.update(issueFiles)
+        .set({ uploadedBy: reassignToUserId })
+        .where(eq(issueFiles.uploadedBy, userId));
+      await tx.update(todoFiles)
+        .set({ uploadedBy: reassignToUserId })
+        .where(eq(todoFiles.uploadedBy, userId));
+      
+      // Reassign comments
+      await tx.update(goalComments)
+        .set({ userId: reassignToUserId })
+        .where(eq(goalComments.userId, userId));
+      await tx.update(issueComments)
+        .set({ userId: reassignToUserId })
+        .where(eq(issueComments.userId, userId));
+      await tx.update(todoComments)
+        .set({ userId: reassignToUserId })
+        .where(eq(todoComments.userId, userId));
+      await tx.update(teamTalkComments)
+        .set({ userId: reassignToUserId })
+        .where(eq(teamTalkComments.userId, userId));
+      await tx.update(aiKnowledgeItemComments)
+        .set({ userId: reassignToUserId })
+        .where(eq(aiKnowledgeItemComments.userId, userId));
+      
+      // Reassign activity recordings
+      await tx.update(teamTalkRecordings)
+        .set({ creatorId: reassignToUserId })
+        .where(eq(teamTalkRecordings.creatorId, userId));
+      await tx.update(issueRecordings)
+        .set({ creatorId: reassignToUserId })
+        .where(eq(issueRecordings.creatorId, userId));
+      
+      // Reassign people analyzer entries and reports
+      await tx.update(peopleAnalyzerEntries)
+        .set({ createdBy: reassignToUserId })
+        .where(eq(peopleAnalyzerEntries.createdBy, userId));
+      await tx.update(peopleAnalyzerReports)
+        .set({ createdBy: reassignToUserId })
+        .where(eq(peopleAnalyzerReports.createdBy, userId));
+      
+      // Reassign todo ice ideas
+      await tx.update(todoIceIdeas)
+        .set({ authorId: reassignToUserId })
+        .where(eq(todoIceIdeas.authorId, userId));
+      
+      // Reassign todo voting options
+      await tx.update(todoVotingOptions)
+        .set({ authorId: reassignToUserId })
+        .where(eq(todoVotingOptions.authorId, userId));
+      
+      // Reassign account field definitions
+      await tx.update(accountFieldDefinitions)
+        .set({ createdBy: reassignToUserId })
+        .where(eq(accountFieldDefinitions.createdBy, userId));
+      
+      // Reassign account notes
+      await tx.update(accountNotes)
+        .set({ authorId: reassignToUserId })
+        .where(eq(accountNotes.authorId, userId));
+      
+      // Reassign AI knowledge item versions
+      await tx.update(aiKnowledgeItemVersions)
+        .set({ createdById: reassignToUserId })
+        .where(eq(aiKnowledgeItemVersions.createdById, userId));
+      
+      // Reassign war game references where user is target
+      await tx.update(warGameOrders)
+        .set({ targetUserId: reassignToUserId })
+        .where(eq(warGameOrders.targetUserId, userId));
+      
+      // === DELETE USER-SPECIFIC RECORDS ===
+      // These are records that are personal to the user and shouldn't be transferred
+      
+      // Delete team memberships
+      await tx.delete(teamMembers).where(eq(teamMembers.userId, userId));
+      
+      // Delete notifications
+      await tx.delete(notifications).where(eq(notifications.userId, userId));
+      
+      // Delete user companies link
+      await tx.delete(userCompanies).where(eq(userCompanies.userId, userId));
+      
+      // Delete AI settings
+      await tx.delete(aiSettings).where(eq(aiSettings.userId, userId));
+      
+      // Delete AI conversations
+      await tx.delete(aiConversations).where(eq(aiConversations.userId, userId));
+      
+      // Delete dashboard preferences
+      await tx.delete(dashboardPreferences).where(eq(dashboardPreferences.userId, userId));
+      
+      // Delete followers
+      await tx.delete(followers).where(eq(followers.userId, userId));
+      
+      // Delete activity likes
+      await tx.delete(activityLikes).where(eq(activityLikes.userId, userId));
+      
+      // Delete activity comments
+      await tx.delete(activityComments).where(eq(activityComments.userId, userId));
+      
+      // Delete team activities
+      await tx.delete(teamActivities).where(eq(teamActivities.userId, userId));
+      
+      // Delete todo activities
+      await tx.delete(todoActivities).where(eq(todoActivities.userId, userId));
+      
+      // Delete issue activities
+      await tx.delete(issueActivities).where(eq(issueActivities.userId, userId));
+      
+      // Delete time entries
+      await tx.delete(timeEntries).where(eq(timeEntries.userId, userId));
+      
+      // Delete daily pulse reports
+      await tx.delete(dailyPulseReports).where(eq(dailyPulseReports.userId, userId));
+      
+      // Delete scratch pad
+      await tx.delete(scratchPad).where(eq(scratchPad.userId, userId));
+      
+      // Delete personal events
+      await tx.delete(personalEvents).where(eq(personalEvents.userId, userId));
+      
+      // Delete Google calendar connections
+      await tx.delete(googleCalendarConnections).where(eq(googleCalendarConnections.userId, userId));
+      
+      // Delete inbound email events
+      await tx.delete(inboundEmailEvents).where(eq(inboundEmailEvents.userId, userId));
+      
+      // Delete wallet pass registrations
+      await tx.delete(walletPassRegistrations).where(eq(walletPassRegistrations.userId, userId));
+      
+      // Delete user world clocks
+      await tx.delete(userWorldClocks).where(eq(userWorldClocks.userId, userId));
+      
+      // Delete AI knowledge item views
+      await tx.delete(aiKnowledgeItemViews).where(eq(aiKnowledgeItemViews.userId, userId));
+      
+      // Delete todo votes
+      await tx.delete(todoVotes).where(eq(todoVotes.userId, userId));
+      
+      // Delete quiz responses
+      await tx.delete(quizResponses).where(eq(quizResponses.respondentId, userId));
+      
+      // Delete user badges
+      await tx.delete(userBadges).where(eq(userBadges.userId, userId));
+      await tx.delete(userBadges).where(eq(userBadges.awardedBy, userId));
+      
+      // Delete meeting attendees
+      await tx.delete(meetingAttendees).where(eq(meetingAttendees.userId, userId));
+      
+      // Delete meeting attendee feedback
+      await tx.delete(meetingAttendeeFeedback).where(eq(meetingAttendeeFeedback.userId, userId));
+      
+      // Delete account assignments
+      await tx.delete(accountAssignments).where(eq(accountAssignments.userId, userId));
+      
+      // Delete org chart seat assignments
+      await tx.delete(orgChartSeatAssignments).where(eq(orgChartSeatAssignments.userId, userId));
+      
+      // Delete draft org chart seat assignments
+      await tx.delete(draftOrgChartSeatAssignments).where(eq(draftOrgChartSeatAssignments.userId, userId));
+      
+      // Delete draft user shares
+      await tx.delete(draftUserShares).where(eq(draftUserShares.userId, userId));
+      await tx.delete(draftUserShares).where(eq(draftUserShares.sharedById, userId));
+      
+      // Delete todo template assignments
+      await tx.delete(todoTemplateAssignments).where(eq(todoTemplateAssignments.appliedBy, userId));
+      
+      // Delete people analyzer entries where user is the subject
+      await tx.delete(peopleAnalyzerEntries).where(eq(peopleAnalyzerEntries.userId, userId));
+      
+      // Delete quarterly discussions
+      await tx.delete(quarterlyDiscussions).where(eq(quarterlyDiscussions.initiatorId, userId));
+      await tx.delete(quarterlyDiscussions).where(eq(quarterlyDiscussions.participantId, userId));
+      
+      // Delete quarterly discussion feedback
+      await tx.delete(quarterlyDiscussionFeedback).where(eq(quarterlyDiscussionFeedback.subjectUserId, userId));
+      await tx.delete(quarterlyDiscussionFeedback).where(eq(quarterlyDiscussionFeedback.submittedBy, userId));
+      
+      // Delete AI meeting suggestions
+      await tx.delete(aiMeetingSuggestions).where(eq(aiMeetingSuggestions.suggestedAssigneeId, userId));
+      await tx.delete(aiMeetingSuggestions).where(eq(aiMeetingSuggestions.respondedByUserId, userId));
+      
+      // Handle activity ring challenges - set winner to null before deleting challenges
+      await tx.update(activityRingChallenges)
+        .set({ winnerUserId: null })
+        .where(eq(activityRingChallenges.winnerUserId, userId));
+      await tx.update(activityRingChallengeDays)
+        .set({ dayWinnerUserId: null })
+        .where(eq(activityRingChallengeDays.dayWinnerUserId, userId));
+      
+      // Delete activity ring challenges and related
+      await tx.delete(activityRingChallenges).where(eq(activityRingChallenges.challengerId, userId));
+      await tx.delete(activityRingChallenges).where(eq(activityRingChallenges.challengeeId, userId));
+      await tx.delete(activityRingTrophies).where(eq(activityRingTrophies.ownerUserId, userId));
+      await tx.delete(activityRingTrophies).where(eq(activityRingTrophies.opponentUserId, userId));
+      
+      // Delete war game records
+      await tx.delete(warGameOrders).where(eq(warGameOrders.userId, userId));
+      await tx.delete(warGamePlayerCountries).where(eq(warGamePlayerCountries.userId, userId));
+      await tx.delete(warGameTerritoryOwnership).where(eq(warGameTerritoryOwnership.ownerId, userId));
+      await tx.delete(warGameBattleResults).where(eq(warGameBattleResults.attackerId, userId));
+      await tx.delete(warGameBattleResults).where(eq(warGameBattleResults.defenderId, userId));
+      await tx.delete(warGameResourceAwards).where(eq(warGameResourceAwards.userId, userId));
+      await tx.update(warGameAnnualSeasons)
+        .set({ championUserId: null })
+        .where(eq(warGameAnnualSeasons.championUserId, userId));
+      
+      // Finally, delete the user account
+      await tx.delete(users).where(eq(users.id, userId));
+    });
   }
 
   async updateUserPresence(userId: string, isOnline: boolean): Promise<User> {
