@@ -208,6 +208,17 @@ export const goalUpdates = pgTable("goal_updates", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+// Issue Updates table - weekly status updates for issues
+export const issueUpdates = pgTable("issue_updates", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  issueId: varchar("issue_id").references(() => issues.id, { onDelete: "cascade" }).notNull(),
+  content: text("content").notNull(), // Text content of the update
+  videoUrl: text("video_url"), // Optional video recording URL
+  videoThumbnailUrl: text("video_thumbnail_url"), // Optional video thumbnail
+  createdById: varchar("created_by_id").references(() => users.id).notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 // Todo status enum
 export const todoStatusEnum = pgEnum("todo_status", ["not_started", "in_progress", "completed", "on_hold", "blocked"]);
 
@@ -1059,6 +1070,18 @@ export const issuesRelations = relations(issues, ({ one, many }) => ({
   comments: many(issueComments),
   files: many(issueFiles),
   relatedTodos: many(todos), // Todos created from this issue
+  updates: many(issueUpdates),
+}));
+
+export const issueUpdatesRelations = relations(issueUpdates, ({ one }) => ({
+  issue: one(issues, {
+    fields: [issueUpdates.issueId],
+    references: [issues.id],
+  }),
+  createdBy: one(users, {
+    fields: [issueUpdates.createdById],
+    references: [users.id],
+  }),
 }));
 
 export const goalTodosRelations = relations(goalTodos, ({ one }) => ({
@@ -4023,6 +4046,15 @@ export const insertGoalUpdateSchema = createInsertSchema(goalUpdates).omit({
 
 export type GoalUpdate = typeof goalUpdates.$inferSelect;
 export type InsertGoalUpdate = z.infer<typeof insertGoalUpdateSchema>;
+
+// Issue Updates schemas and types
+export const insertIssueUpdateSchema = createInsertSchema(issueUpdates).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type IssueUpdate = typeof issueUpdates.$inferSelect;
+export type InsertIssueUpdate = z.infer<typeof insertIssueUpdateSchema>;
 
 // ==================== CRM ACCOUNTS ====================
 
