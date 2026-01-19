@@ -1263,11 +1263,6 @@ export class DatabaseStorage implements IStorage {
         .set({ ownerId: reassignToUserId })
         .where(eq(visionMaps.ownerId, userId));
       
-      // Reassign knowledge collections
-      await tx.update(knowledgeCollections)
-        .set({ createdBy: reassignToUserId })
-        .where(eq(knowledgeCollections.createdBy, userId));
-      
       // Reassign badges
       await tx.update(badges)
         .set({ createdBy: reassignToUserId })
