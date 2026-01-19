@@ -71,6 +71,7 @@ import IssueActivityFeed from "@/components/issue-activity-feed";
 import { ObjectUploader } from "@/components/ObjectUploader";
 import { FollowButton } from "@/components/follow-button";
 import { IssueRecorder } from "@/components/issue-recorder";
+import { IssueUpdates } from "@/components/IssueUpdates";
 
 interface IssueWithDetails extends Issue {
   assignee?: User;
@@ -2281,6 +2282,15 @@ export default function IssueDetailsPage() {
                 )}
               </CardContent>
             </Card>
+
+            {/* Issue Updates Section */}
+            <div className="mb-6">
+              <IssueUpdates
+                issueId={issueId!}
+                isOwner={issue?.assigneeId === user?.id || issue?.reporterId === user?.id}
+                currentUserId={user?.id || ""}
+              />
+            </div>
 
             {/* Files Section - Full Width for Better Preview */}
             {(() => {
