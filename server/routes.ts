@@ -12653,6 +12653,100 @@ Keep the tone professional but conversational. Be specific about which metrics y
     }
   });
 
+  // Issue Updates endpoints - weekly status updates for issues
+  app.get("/api/issues/:issueId/updates", requireAuth, async (req, res, next) => {
+    try {
+      const { issueId } = req.params;
+      const updates = await storage.getIssueUpdates(issueId);
+      // Sanitize createdBy user object to remove sensitive fields
+      const sanitized = updates.map(u => ({
+        ...u,
+        createdBy: u.createdBy ? { id: u.createdBy.id, name: u.createdBy.name, email: u.createdBy.email, photoUrl: u.createdBy.photoUrl } : null
+      }));
+      res.json(sanitized);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/issues/:issueId/updates/latest", requireAuth, async (req, res, next) => {
+    try {
+      const { issueId } = req.params;
+      const update = await storage.getLatestIssueUpdate(issueId);
+      if (!update) {
+        return res.json(null);
+      }
+      res.json({
+        ...update,
+        createdBy: update.createdBy ? { id: update.createdBy.id, name: update.createdBy.name, email: update.createdBy.email, photoUrl: update.createdBy.photoUrl } : null
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/issues/:issueId/updates", requireAuth, async (req, res, next) => {
+    try {
+      const { issueId } = req.params;
+      const { content, videoUrl, videoThumbnailUrl } = req.body;
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
+
+      if (!content || content.trim() === '') {
+        return res.status(400).json({ error: "Update content is required" });
+      }
+
+      // Verify issue exists
+      const issue = await storage.getIssue(issueId);
+      if (!issue) {
+        return res.status(404).json({ error: "Issue not found" });
+      }
+
+      // SECURITY: Check user access to team
+      if (!await checkUserAccessToTeam(userId, issue.teamId, userCompanyId)) {
+        return res.status(403).json({ message: "Access denied." });
+      }
+
+      const update = await storage.createIssueUpdate({
+        issueId,
+        content: content.trim(),
+        videoUrl: videoUrl || null,
+        videoThumbnailUrl: videoThumbnailUrl || null,
+        createdById: userId,
+      });
+
+      res.status(201).json(update);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.delete("/api/issues/:issueId/updates/:updateId", requireAuth, async (req, res, next) => {
+    try {
+      const { issueId, updateId } = req.params;
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
+
+      // Verify issue exists
+      const issue = await storage.getIssue(issueId);
+      if (!issue) {
+        return res.status(404).json({ error: "Issue not found" });
+      }
+
+      // SECURITY: Check user access to team
+      if (!await checkUserAccessToTeam(userId, issue.teamId, userCompanyId)) {
+        return res.status(403).json({ message: "Access denied." });
+      }
+
+      // For now, allow any team member to delete updates
+      // Could restrict to only the creator if needed
+      await storage.deleteIssueUpdate(updateId);
+      res.status(204).send();
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Todo Files endpoints
   // Get upload URL for todo file
   app.post("/api/todos/:todoId/files/upload-url", requireAuth, async (req, res, next) => {
