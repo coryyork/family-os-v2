@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { Bell, BellRing, X, Check, Clock, ArrowRight, BarChart3, Trophy, Archive } from "lucide-react";
+import { Bell, BellRing, X, Check, Clock, ArrowRight, BarChart3, Trophy, Archive, Circle, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
@@ -100,6 +100,22 @@ export function NotificationsCenter() {
         headers: { "Content-Type": "application/json" },
       });
       if (!response.ok) throw new Error('Failed to mark notification as read');
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/notifications"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/notifications/unread-count"] });
+    },
+  });
+
+  // Mark notification as unread
+  const markAsUnreadMutation = useMutation({
+    mutationFn: async (notificationId: string) => {
+      const response = await fetch(`/api/notifications/${notificationId}/unread`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+      });
+      if (!response.ok) throw new Error('Failed to mark notification as unread');
       return response.json();
     },
     onSuccess: () => {
@@ -244,7 +260,8 @@ export function NotificationsCenter() {
                   key={notification.id}
                   notification={notification}
                   onMarkAsRead={markAsReadMutation.mutate}
-                  isMarking={markAsReadMutation.isPending}
+                  onMarkAsUnread={markAsUnreadMutation.mutate}
+                  isMarking={markAsReadMutation.isPending || markAsUnreadMutation.isPending}
                 />
               ))}
             </div>
@@ -258,6 +275,7 @@ export function NotificationsCenter() {
 interface NotificationItemProps {
   notification: Notification;
   onMarkAsRead: (id: string) => void;
+  onMarkAsUnread: (id: string) => void;
   isMarking: boolean;
 }
 
@@ -290,7 +308,7 @@ const getNotificationUrl = (notification: Notification): string | null => {
   }
 };
 
-function NotificationItem({ notification, onMarkAsRead, isMarking }: NotificationItemProps) {
+function NotificationItem({ notification, onMarkAsRead, onMarkAsUnread, isMarking }: NotificationItemProps) {
   const timeAgo = getTimeAgo(notification.createdAt ? new Date(notification.createdAt) : new Date());
   const [, setLocation] = useLocation();
   const navigationUrl = getNotificationUrl(notification);
@@ -317,6 +335,15 @@ function NotificationItem({ notification, onMarkAsRead, isMarking }: Notificatio
       
       // Navigate to the related content
       setLocation(navigationUrl);
+    }
+  };
+
+  const handleToggleRead = (e: { stopPropagation: () => void }) => {
+    e.stopPropagation();
+    if (notification.read) {
+      onMarkAsUnread(notification.id);
+    } else {
+      onMarkAsRead(notification.id);
     }
   };
 
@@ -375,21 +402,26 @@ function NotificationItem({ notification, onMarkAsRead, isMarking }: Notificatio
           </div>
         </div>
         
-        {!notification.read && (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={(e) => {
-              e.stopPropagation();
-              onMarkAsRead(notification.id);
-            }}
-            disabled={isMarking}
-            className="h-8 w-8 p-0 hover:bg-cyan-500/20 text-cyan-400 hover:text-cyan-300"
-            data-testid={`button-mark-read-${notification.id}`}
-          >
-            <Check className="h-4 w-4" />
-          </Button>
-        )}
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={handleToggleRead}
+          disabled={isMarking}
+          className={cn(
+            "h-10 w-10 p-0 rounded-full transition-all flex-shrink-0",
+            notification.read 
+              ? "hover:bg-cyan-500/20 text-gray-500 hover:text-cyan-400" 
+              : "hover:bg-cyan-500/20 text-cyan-400 hover:text-cyan-300"
+          )}
+          title={notification.read ? "Mark as unread" : "Mark as read"}
+          data-testid={`button-toggle-read-${notification.id}`}
+        >
+          {notification.read ? (
+            <Circle className="h-5 w-5" />
+          ) : (
+            <CheckCircle2 className="h-5 w-5" />
+          )}
+        </Button>
       </div>
     </div>
   );

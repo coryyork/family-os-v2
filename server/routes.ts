@@ -10895,6 +10895,16 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
     }
   });
 
+  app.patch("/api/notifications/:id/unread", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const notification = await storage.markNotificationAsUnread(id);
+      res.json(notification);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   app.patch("/api/notifications/mark-all-read", requireAuth, async (req, res, next) => {
     try {
       const userId = req.user!.id;

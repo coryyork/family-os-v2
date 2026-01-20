@@ -378,6 +378,7 @@ export interface IStorage {
   getUserNotifications(userId: string, includeArchived?: boolean): Promise<Notification[]>;
   createNotification(notification: InsertNotification): Promise<Notification>;
   markNotificationAsRead(notificationId: string): Promise<Notification>;
+  markNotificationAsUnread(notificationId: string): Promise<Notification>;
   markAllNotificationsAsRead(userId: string): Promise<void>;
   getUnreadNotificationCount(userId: string): Promise<number>;
   archiveNotification(notificationId: string, userId: string): Promise<Notification | undefined>;
@@ -4777,6 +4778,15 @@ export class DatabaseStorage implements IStorage {
     const [result] = await db
       .update(notifications)
       .set({ read: true })
+      .where(eq(notifications.id, notificationId))
+      .returning();
+    return result;
+  }
+
+  async markNotificationAsUnread(notificationId: string): Promise<Notification> {
+    const [result] = await db
+      .update(notifications)
+      .set({ read: false })
       .where(eq(notifications.id, notificationId))
       .returning();
     return result;
