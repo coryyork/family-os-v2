@@ -19,14 +19,19 @@ import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, v
 import { CSS } from "@dnd-kit/utilities";
 import { GripVertical } from "lucide-react";
 
-// Extended goal interface to include milestones
+// Extended goal interface to include milestones and parent goal info
 interface GoalWithMilestones extends Goal {
   milestones?: GoalMilestone[];
   teams?: { id: string; name: string }[];
+  parentGoal?: {
+    id: string;
+    title: string;
+    timeframe?: string;
+  } | null;
 }
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
-import { Target, Search, Plus, Calendar, User as UserIcon, CheckCircle2, Circle, Trash2, Eye, ChevronDown, ChevronRight, Building2, TrendingUp, Filter, Sparkles, RefreshCw, List, CalendarDays, FileText, Edit, X, Settings, Copy } from "lucide-react";
+import { Target, Search, Plus, Calendar, User as UserIcon, CheckCircle2, Circle, Trash2, Eye, ChevronDown, ChevronRight, Building2, TrendingUp, Filter, Sparkles, RefreshCw, List, CalendarDays, FileText, Edit, X, Settings, Copy, Flag } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -200,6 +205,14 @@ function GoalCard({
                   >
                     {goal.title}
                   </h3>
+                  {goal.parentGoal && (
+                    <div className="flex items-center gap-1 px-2 py-0.5 bg-blue-50 dark:bg-blue-900/30 rounded-full border border-blue-200 dark:border-blue-800">
+                      <Flag className="h-3 w-3 text-blue-500" />
+                      <span className="text-xs text-blue-600 dark:text-blue-400 truncate max-w-[120px]" title={goal.parentGoal.title}>
+                        {goal.parentGoal.title}
+                      </span>
+                    </div>
+                  )}
                   {selectedTeamId === "ALL" && (goal as any).teams && (goal as any).teams.length > 0 && (
                     <div className="flex flex-wrap gap-1">
                       {(goal as any).teams.map((team: any, index: number) => (
@@ -1950,6 +1963,14 @@ export default function GoalsPage() {
                                   >
                                     {goal.title}
                                   </span>
+                                  {(goal as GoalWithMilestones).parentGoal && (
+                                    <div className="flex items-center gap-1 mt-0.5">
+                                      <Flag className="h-3 w-3 text-blue-500" />
+                                      <span className="text-[10px] text-blue-600 dark:text-blue-400 truncate max-w-[150px]" title={(goal as GoalWithMilestones).parentGoal?.title}>
+                                        {(goal as GoalWithMilestones).parentGoal?.title}
+                                      </span>
+                                    </div>
+                                  )}
                                 </div>
                                 
                                 {/* Inline Status Selector */}

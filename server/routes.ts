@@ -5251,12 +5251,27 @@ export function registerRoutes(app: Express): Server {
         goals = await storage.getGoalsByTeam(teamId);
       }
       
-      // Fetch latest update for each goal
+      // Fetch latest update and parent goal info for each goal
       const goalsWithUpdates = await Promise.all(
         goals.map(async (goal) => {
           const latestUpdate = await storage.getLatestGoalUpdate(goal.id);
+          
+          // Fetch parent goal info if this is a quarterly goal linked to an annual goal
+          let parentGoal = null;
+          if (goal.parentGoalId) {
+            const parent = await storage.getGoal(goal.parentGoalId);
+            if (parent) {
+              parentGoal = {
+                id: parent.id,
+                title: parent.title,
+                timeframe: parent.timeframe,
+              };
+            }
+          }
+          
           return {
             ...goal,
+            parentGoal,
             latestUpdate: latestUpdate ? {
               id: latestUpdate.id,
               content: latestUpdate.content,
@@ -5539,12 +5554,27 @@ export function registerRoutes(app: Express): Server {
       const userRole = req.user!.role;
       const goals = await storage.getGoalsByAllTeams(userId, companyId, userRole);
       
-      // Fetch latest update for each goal
+      // Fetch latest update and parent goal info for each goal
       const goalsWithUpdates = await Promise.all(
         goals.map(async (goal) => {
           const latestUpdate = await storage.getLatestGoalUpdate(goal.id);
+          
+          // Fetch parent goal info if this is a quarterly goal linked to an annual goal
+          let parentGoal = null;
+          if (goal.parentGoalId) {
+            const parent = await storage.getGoal(goal.parentGoalId);
+            if (parent) {
+              parentGoal = {
+                id: parent.id,
+                title: parent.title,
+                timeframe: parent.timeframe,
+              };
+            }
+          }
+          
           return {
             ...goal,
+            parentGoal,
             latestUpdate: latestUpdate ? {
               id: latestUpdate.id,
               content: latestUpdate.content,

@@ -43,6 +43,7 @@ export default function VisionMapPage() {
   const [addRockYearLabel, setAddRockYearLabel] = useState<string>("Y1");
   const [newRockTitle, setNewRockTitle] = useState("");
   const [newRockDescription, setNewRockDescription] = useState("");
+  const [selectedParentAnnualGoalId, setSelectedParentAnnualGoalId] = useState<string | null>(null);
   
   const [visionStartYear, setVisionStartYear] = useState<number>(new Date().getFullYear());
   const startYearInitializedRef = useRef(false); // Track if we've loaded from DB
@@ -493,7 +494,7 @@ export default function VisionMapPage() {
   };
 
   const createRockMutation = useMutation({
-    mutationFn: async (data: { title: string; description?: string; dueDate: string; teamIds: string[] }) => {
+    mutationFn: async (data: { title: string; description?: string; dueDate: string; teamIds: string[]; parentGoalId?: string }) => {
       const res = await apiRequest("POST", "/api/goals", data);
       return res.json();
     },
@@ -522,6 +523,7 @@ export default function VisionMapPage() {
     setAddRockYearLabel(yearLabel);
     setNewRockTitle("");
     setNewRockDescription("");
+    setSelectedParentAnnualGoalId(null);
     setIsAddRockDialogOpen(true);
   };
 
@@ -552,6 +554,7 @@ export default function VisionMapPage() {
       description: newRockDescription.trim() || undefined,
       dueDate: getQuarterEndDate(addRockYear, addRockQuarter).toISOString(),
       teamIds: [teamId],
+      parentGoalId: selectedParentAnnualGoalId || undefined,
     });
   };
 
@@ -1410,6 +1413,28 @@ export default function VisionMapPage() {
                 rows={3}
                 data-testid="input-rock-description"
               />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="parent-annual-goal">Link to Annual Goal (optional)</Label>
+              <Select
+                value={selectedParentAnnualGoalId || "none"}
+                onValueChange={(value) => setSelectedParentAnnualGoalId(value === "none" ? null : value)}
+              >
+                <SelectTrigger data-testid="select-parent-annual-goal">
+                  <SelectValue placeholder="Select an annual goal..." />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">No parent goal</SelectItem>
+                  {(annualGoalsByPeriod[addRockYearLabel]?.goals || []).map((goal) => (
+                    <SelectItem key={goal.id} value={goal.id}>
+                      {goal.title}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-gray-500 dark:text-gray-400">
+                Link this quarterly rock to an annual goal from {addRockYearLabel}
+              </p>
             </div>
             <div className="text-sm text-gray-500 dark:text-gray-400">
               <span className="font-medium">Due Date:</span> End of {addRockQuarter} {addRockYear}
