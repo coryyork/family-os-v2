@@ -5236,11 +5236,11 @@ export function registerRoutes(app: Express): Server {
       const userId = req.user!.id;
       const companyId = req.user!.companyId;
       
+      let goals;
       if (teamId === "ALL") {
         // For company admins requesting ALL teams' goals - filtered by active company
         // Pass user role: admins see all non-private teams + private teams they're members of
-        const goals = await storage.getGoalsByAllTeams(userId, companyId, req.user!.role);
-        res.json(goals);
+        goals = await storage.getGoalsByAllTeams(userId, companyId, req.user!.role);
       } else {
         // PRIVACY: Check access for private teams
         const accessCheck = await checkPrivateTeamAccess(userId, teamId, companyId);
@@ -5248,9 +5248,29 @@ export function registerRoutes(app: Express): Server {
           return res.status(403).json({ message: accessCheck.reason || "Access denied" });
         }
         
-        const goals = await storage.getGoalsByTeam(teamId);
-        res.json(goals);
+        goals = await storage.getGoalsByTeam(teamId);
       }
+      
+      // Fetch latest update for each goal
+      const goalsWithUpdates = await Promise.all(
+        goals.map(async (goal) => {
+          const latestUpdate = await storage.getLatestGoalUpdate(goal.id);
+          return {
+            ...goal,
+            latestUpdate: latestUpdate ? {
+              id: latestUpdate.id,
+              content: latestUpdate.content,
+              createdAt: latestUpdate.createdAt,
+              createdBy: latestUpdate.createdBy ? { 
+                id: latestUpdate.createdBy.id, 
+                name: latestUpdate.createdBy.name 
+              } : null
+            } : null
+          };
+        })
+      );
+      
+      res.json(goalsWithUpdates);
     } catch (error) {
       next(error);
     }
@@ -5518,7 +5538,27 @@ export function registerRoutes(app: Express): Server {
       const companyId = req.user!.companyId;
       const userRole = req.user!.role;
       const goals = await storage.getGoalsByAllTeams(userId, companyId, userRole);
-      res.json(goals);
+      
+      // Fetch latest update for each goal
+      const goalsWithUpdates = await Promise.all(
+        goals.map(async (goal) => {
+          const latestUpdate = await storage.getLatestGoalUpdate(goal.id);
+          return {
+            ...goal,
+            latestUpdate: latestUpdate ? {
+              id: latestUpdate.id,
+              content: latestUpdate.content,
+              createdAt: latestUpdate.createdAt,
+              createdBy: latestUpdate.createdBy ? { 
+                id: latestUpdate.createdBy.id, 
+                name: latestUpdate.createdBy.name 
+              } : null
+            } : null
+          };
+        })
+      );
+      
+      res.json(goalsWithUpdates);
     } catch (error) {
       next(error);
     }
@@ -5529,7 +5569,27 @@ export function registerRoutes(app: Express): Server {
     try {
       const companyId = req.user!.companyId;
       const companyGoals = await storage.getCompanyLevelGoals(companyId);
-      res.json(companyGoals);
+      
+      // Fetch latest update for each goal
+      const goalsWithUpdates = await Promise.all(
+        companyGoals.map(async (goal) => {
+          const latestUpdate = await storage.getLatestGoalUpdate(goal.id);
+          return {
+            ...goal,
+            latestUpdate: latestUpdate ? {
+              id: latestUpdate.id,
+              content: latestUpdate.content,
+              createdAt: latestUpdate.createdAt,
+              createdBy: latestUpdate.createdBy ? { 
+                id: latestUpdate.createdBy.id, 
+                name: latestUpdate.createdBy.name 
+              } : null
+            } : null
+          };
+        })
+      );
+      
+      res.json(goalsWithUpdates);
     } catch (error) {
       next(error);
     }
