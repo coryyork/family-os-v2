@@ -118,6 +118,9 @@ export const teamMembers = pgTable("team_members", {
   joinedAt: timestamp("joined_at").defaultNow(),
 });
 
+// Goal timeframe enum for annual vs quarterly goals
+export const goalTimeframeEnum = pgEnum("goal_timeframe", ["annual", "quarterly"]);
+
 // Goals table
 export const goals = pgTable("goals", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -138,6 +141,9 @@ export const goals = pgTable("goals", {
   isTemplate: boolean("is_template").default(false), // Template goals are not shown in regular goal lists
   publicShareToken: text("public_share_token"),
   publicSharedAt: timestamp("public_shared_at"),
+  timeframe: goalTimeframeEnum("timeframe"), // 'annual' or 'quarterly' - null for legacy/personal goals
+  parentGoalId: varchar("parent_goal_id"), // Links quarterly goals to their parent annual goal
+  visionAnnualId: varchar("vision_annual_id"), // Links annual goals to vision map annual period (Y1, Y2, Y3)
   createdAt: timestamp("created_at").defaultNow(),
 });
 

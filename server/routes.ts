@@ -14256,6 +14256,170 @@ Keep the tone professional but conversational. Be specific about which metrics y
   });
 
   // ========================================
+  // Annual Goals API Routes
+  // ========================================
+
+  // Create an annual goal for a vision map annual period
+  app.post("/api/vision-maps/annuals/:annualId/goals", requireAuth, async (req, res, next) => {
+    try {
+      const { annualId } = req.params;
+      const userId = req.user!.id;
+      const companyId = req.user!.companyId;
+      const { title, description, teamId } = req.body;
+      
+      if (!title || typeof title !== 'string' || title.trim() === '') {
+        return res.status(400).json({ message: "Title is required" });
+      }
+      
+      // Verify access to the annual period
+      const annualWithVisionMap = await db
+        .select({
+          annual: visionAnnuals,
+          visionMap: visionMaps
+        })
+        .from(visionAnnuals)
+        .innerJoin(visionMaps, eq(visionAnnuals.visionMapId, visionMaps.id))
+        .where(eq(visionAnnuals.id, annualId));
+      
+      if (!annualWithVisionMap.length) {
+        return res.status(404).json({ message: "Annual period not found" });
+      }
+      
+      const { visionMap, annual } = annualWithVisionMap[0];
+      
+      if (visionMap.companyId !== companyId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
+      // Calculate start and end dates based on the annual period year
+      const year = annual.year || new Date().getFullYear();
+      const startDate = new Date(year, 0, 1); // Jan 1st
+      const dueDate = new Date(year, 11, 31); // Dec 31st
+      
+      // Create the annual goal
+      const goal = await storage.createGoal({
+        title: title.trim(),
+        description: description || null,
+        teamId: teamId || null,
+        assigneeId: userId,
+        status: 'on_track',
+        priority: 'company',
+        timeframe: 'annual',
+        visionAnnualId: annualId,
+        startDate,
+        dueDate,
+      });
+      
+      // Link to team if specified
+      if (teamId) {
+        await storage.addTeamToGoal(goal.id, teamId);
+      }
+      
+      res.status(201).json(goal);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Get annual goals for a vision annual period
+  app.get("/api/vision-maps/annuals/:annualId/goals", requireAuth, async (req, res, next) => {
+    try {
+      const { annualId } = req.params;
+      const companyId = req.user!.companyId;
+      
+      // Verify access to the annual period
+      const annualWithVisionMap = await db
+        .select({
+          annual: visionAnnuals,
+          visionMap: visionMaps
+        })
+        .from(visionAnnuals)
+        .innerJoin(visionMaps, eq(visionAnnuals.visionMapId, visionMaps.id))
+        .where(eq(visionAnnuals.id, annualId));
+      
+      if (!annualWithVisionMap.length) {
+        return res.status(404).json({ message: "Annual period not found" });
+      }
+      
+      if (annualWithVisionMap[0].visionMap.companyId !== companyId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
+      // Get all goals linked to this annual period
+      const annualGoals = await db
+        .select()
+        .from(goals)
+        .where(and(
+          eq(goals.visionAnnualId, annualId),
+          eq(goals.timeframe, 'annual'),
+          eq(goals.archived, false)
+        ))
+        .orderBy(goals.createdAt);
+      
+      res.json(annualGoals);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Update a goal's parent annual goal (for linking quarterly to annual)
+  app.patch("/api/goals/:goalId/parent", requireAuth, async (req, res, next) => {
+    try {
+      const { goalId } = req.params;
+      const { parentGoalId } = req.body;
+      const companyId = req.user!.companyId;
+      
+      // Verify the goal exists and user has access
+      const goal = await storage.getGoal(goalId);
+      if (!goal) {
+        return res.status(404).json({ message: "Goal not found" });
+      }
+      
+      // If setting a parent, verify the parent goal exists and is an annual goal
+      if (parentGoalId) {
+        const parentGoal = await storage.getGoal(parentGoalId);
+        if (!parentGoal) {
+          return res.status(404).json({ message: "Parent goal not found" });
+        }
+        if (parentGoal.timeframe !== 'annual') {
+          return res.status(400).json({ message: "Parent goal must be an annual goal" });
+        }
+      }
+      
+      // Update the goal's parent
+      const updatedGoal = await db
+        .update(goals)
+        .set({ parentGoalId: parentGoalId || null })
+        .where(eq(goals.id, goalId))
+        .returning();
+      
+      res.json(updatedGoal[0]);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Get child goals (quarterly goals linked to an annual goal)
+  app.get("/api/goals/:goalId/children", requireAuth, async (req, res, next) => {
+    try {
+      const { goalId } = req.params;
+      
+      const childGoals = await db
+        .select()
+        .from(goals)
+        .where(and(
+          eq(goals.parentGoalId, goalId),
+          eq(goals.archived, false)
+        ))
+        .orderBy(goals.createdAt);
+      
+      res.json(childGoals);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // ========================================
   // Process Mapper API Routes
   // ========================================
 

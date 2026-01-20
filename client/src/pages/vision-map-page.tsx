@@ -12,13 +12,15 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
-import { Plus, Target, Calendar, ChevronDown, ChevronUp, Check, Loader2, GripVertical, ExternalLink, FileText } from "lucide-react";
+import { Plus, Target, Calendar, ChevronDown, ChevronUp, Check, Loader2, GripVertical, ExternalLink, FileText, X, Flag } from "lucide-react";
 import { Link } from "wouter";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import type { InsertVisionMap, VisionMap } from "@shared/schema";
+import type { InsertVisionMap, VisionMap, Goal } from "@shared/schema";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { DndContext, DragOverlay, useDraggable, useDroppable, DragEndEvent, closestCenter } from "@dnd-kit/core";
 import { endOfQuarter, setQuarter, setYear } from "date-fns";
+
+type AnnualGoal = Goal & { childCount?: number };
 
 type ThreeYearPlanData = {
   [period: string]: {
@@ -44,6 +46,12 @@ export default function VisionMapPage() {
   
   const [visionStartYear, setVisionStartYear] = useState<number>(new Date().getFullYear());
   const startYearInitializedRef = useRef(false); // Track if we've loaded from DB
+  
+  // Annual goals state
+  const [newAnnualGoalInputs, setNewAnnualGoalInputs] = useState<Record<string, string>>({
+    Y1: "", Y2: "", Y3: ""
+  });
+  const [isAddingAnnualGoal, setIsAddingAnnualGoal] = useState<string | null>(null);
 
   // 3-Year Vision state management
   const [threeYearData, setThreeYearData] = useState<ThreeYearPlanData>({
@@ -206,6 +214,65 @@ export default function VisionMapPage() {
       });
     },
   });
+
+  // Map annual labels to their IDs
+  const annualIdMap = visionMapDetails?.annuals?.reduce((acc, annual) => {
+    const key = annual.label === "today" ? "Today" : annual.label.toUpperCase();
+    acc[key] = annual.id;
+    return acc;
+  }, {} as Record<string, string>) || {};
+
+  // Fetch annual goals for each year period (Y1, Y2, Y3)
+  const { data: y1AnnualGoals = [], isLoading: isLoadingY1Goals, isError: isErrorY1 } = useQuery<AnnualGoal[]>({
+    queryKey: [`/api/vision-maps/annuals/${annualIdMap.Y1}/goals`],
+    enabled: !!annualIdMap.Y1,
+  });
+
+  const { data: y2AnnualGoals = [], isLoading: isLoadingY2Goals, isError: isErrorY2 } = useQuery<AnnualGoal[]>({
+    queryKey: [`/api/vision-maps/annuals/${annualIdMap.Y2}/goals`],
+    enabled: !!annualIdMap.Y2,
+  });
+
+  const { data: y3AnnualGoals = [], isLoading: isLoadingY3Goals, isError: isErrorY3 } = useQuery<AnnualGoal[]>({
+    queryKey: [`/api/vision-maps/annuals/${annualIdMap.Y3}/goals`],
+    enabled: !!annualIdMap.Y3,
+  });
+
+  const annualGoalsByPeriod: Record<string, { goals: AnnualGoal[]; isLoading: boolean; isError: boolean }> = {
+    Y1: { goals: y1AnnualGoals, isLoading: isLoadingY1Goals, isError: isErrorY1 },
+    Y2: { goals: y2AnnualGoals, isLoading: isLoadingY2Goals, isError: isErrorY2 },
+    Y3: { goals: y3AnnualGoals, isLoading: isLoadingY3Goals, isError: isErrorY3 },
+  };
+
+  // Create annual goal mutation
+  const createAnnualGoalMutation = useMutation({
+    mutationFn: async ({ annualId, title }: { annualId: string; title: string; period: string }) => {
+      return apiRequest("POST", `/api/vision-maps/annuals/${annualId}/goals`, { title });
+    },
+    onSuccess: (_data, variables) => {
+      queryClient.invalidateQueries({ queryKey: [`/api/vision-maps/annuals/${variables.annualId}/goals`] });
+      setNewAnnualGoalInputs(prev => ({ ...prev, [variables.period]: "" }));
+      setIsAddingAnnualGoal(null);
+      toast({ title: "Annual goal created" });
+    },
+    onError: (error: any) => {
+      setIsAddingAnnualGoal(null);
+      toast({
+        title: "Failed to create annual goal",
+        description: error?.message || "Please try again",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleCreateAnnualGoal = (period: string) => {
+    const title = newAnnualGoalInputs[period]?.trim();
+    const annualId = annualIdMap[period];
+    if (!title || !annualId) return;
+    
+    setIsAddingAnnualGoal(period);
+    createAnnualGoalMutation.mutate({ annualId, title, period });
+  };
 
   // Combined save handler for the Save Changes button
   const handleSaveChanges = useCallback(() => {
@@ -773,6 +840,82 @@ export default function VisionMapPage() {
                               </div>
                             ))}
                           </div>
+                          
+                          {/* Annual Goals Section - Only for Y1, Y2, Y3 */}
+                          {period !== "Today" && (
+                            <div className="mt-6 pt-4 border-t border-gray-200 dark:border-gray-600">
+                              <div className="flex items-center justify-between mb-3">
+                                <div className="flex items-center gap-2">
+                                  <Flag className="h-4 w-4 text-blue-500" />
+                                  <span className="text-sm font-semibold text-gray-700 dark:text-gray-300">Annual Goals</span>
+                                </div>
+                              </div>
+                              
+                              {/* Loading state */}
+                              {annualGoalsByPeriod[period]?.isLoading && (
+                                <div className="flex items-center gap-2 text-sm text-gray-500 mb-3">
+                                  <Loader2 className="h-4 w-4 animate-spin" />
+                                  <span>Loading goals...</span>
+                                </div>
+                              )}
+                              
+                              {/* Error state */}
+                              {annualGoalsByPeriod[period]?.isError && (
+                                <div className="text-sm text-red-500 mb-3">
+                                  Failed to load goals
+                                </div>
+                              )}
+                              
+                              {/* Existing annual goals */}
+                              {!annualGoalsByPeriod[period]?.isLoading && !annualGoalsByPeriod[period]?.isError && (
+                                <div className="space-y-2 mb-3">
+                                  {(annualGoalsByPeriod[period]?.goals || []).map((goal) => (
+                                    <Link key={goal.id} href={`/goals/${goal.id}`}>
+                                      <div className="p-2 bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-800 rounded text-sm hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors cursor-pointer">
+                                        <div className="font-medium text-blue-700 dark:text-blue-300 truncate">{goal.title}</div>
+                                        {goal.status && (
+                                          <div className="text-xs text-blue-500 dark:text-blue-400 mt-1 capitalize">
+                                            {goal.status.replace('_', ' ')}
+                                          </div>
+                                        )}
+                                      </div>
+                                    </Link>
+                                  ))}
+                                </div>
+                              )}
+                              
+                              {/* Add new annual goal input */}
+                              <div className="flex gap-2">
+                                <input
+                                  type="text"
+                                  className="flex-1 border border-gray-200 dark:border-gray-600 dark:bg-gray-700 rounded px-2 py-1.5 text-sm focus:outline-none focus:border-blue-400 dark:text-gray-100"
+                                  placeholder="Add annual goal..."
+                                  value={newAnnualGoalInputs[period] || ""}
+                                  onChange={(e) => setNewAnnualGoalInputs(prev => ({ ...prev, [period]: e.target.value }))}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter' && newAnnualGoalInputs[period]?.trim()) {
+                                      handleCreateAnnualGoal(period);
+                                    }
+                                  }}
+                                  data-testid={`input-annual-goal-${period.toLowerCase()}`}
+                                />
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  className="h-8 w-8 p-0"
+                                  onClick={() => handleCreateAnnualGoal(period)}
+                                  disabled={!newAnnualGoalInputs[period]?.trim() || isAddingAnnualGoal === period}
+                                  data-testid={`button-add-annual-goal-${period.toLowerCase()}`}
+                                >
+                                  {isAddingAnnualGoal === period ? (
+                                    <Loader2 className="h-4 w-4 animate-spin" />
+                                  ) : (
+                                    <Plus className="h-4 w-4" />
+                                  )}
+                                </Button>
+                              </div>
+                            </div>
+                          )}
                         </div>
                       ))}
                     </div>
@@ -822,6 +965,79 @@ export default function VisionMapPage() {
                                 </div>
                               ))}
                             </div>
+                            
+                            {/* Mobile Annual Goals Section - Only for Y1, Y2, Y3 */}
+                            {period !== "Today" && (
+                              <div className="mt-6 pt-4 border-t border-gray-200 dark:border-gray-600">
+                                <div className="flex items-center gap-2 mb-3">
+                                  <Flag className="h-4 w-4 text-blue-500" />
+                                  <span className="text-sm font-semibold text-gray-700 dark:text-gray-300">Annual Goals</span>
+                                </div>
+                                
+                                {/* Loading state */}
+                                {annualGoalsByPeriod[period]?.isLoading && (
+                                  <div className="flex items-center gap-2 text-sm text-gray-500 mb-3">
+                                    <Loader2 className="h-4 w-4 animate-spin" />
+                                    <span>Loading goals...</span>
+                                  </div>
+                                )}
+                                
+                                {/* Error state */}
+                                {annualGoalsByPeriod[period]?.isError && (
+                                  <div className="text-sm text-red-500 mb-3">
+                                    Failed to load goals
+                                  </div>
+                                )}
+                                
+                                {/* Existing annual goals */}
+                                {!annualGoalsByPeriod[period]?.isLoading && !annualGoalsByPeriod[period]?.isError && (
+                                  <div className="space-y-2 mb-3">
+                                    {(annualGoalsByPeriod[period]?.goals || []).map((goal) => (
+                                      <Link key={goal.id} href={`/goals/${goal.id}`}>
+                                        <div className="p-2 bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-800 rounded text-sm">
+                                          <div className="font-medium text-blue-700 dark:text-blue-300">{goal.title}</div>
+                                          {goal.status && (
+                                            <div className="text-xs text-blue-500 dark:text-blue-400 mt-1 capitalize">
+                                              {goal.status.replace('_', ' ')}
+                                            </div>
+                                          )}
+                                        </div>
+                                      </Link>
+                                    ))}
+                                  </div>
+                                )}
+                                
+                                {/* Add new annual goal input */}
+                                <div className="flex gap-2">
+                                  <input
+                                    type="text"
+                                    className="flex-1 border border-gray-200 dark:border-gray-600 dark:bg-gray-700 rounded px-2 py-1.5 text-sm focus:outline-none focus:border-blue-400 dark:text-gray-100"
+                                    placeholder="Add annual goal..."
+                                    value={newAnnualGoalInputs[period] || ""}
+                                    onChange={(e) => setNewAnnualGoalInputs(prev => ({ ...prev, [period]: e.target.value }))}
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter' && newAnnualGoalInputs[period]?.trim()) {
+                                        handleCreateAnnualGoal(period);
+                                      }
+                                    }}
+                                    data-testid={`input-annual-goal-mobile-${period.toLowerCase()}`}
+                                  />
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    className="h-8 w-8 p-0"
+                                    onClick={() => handleCreateAnnualGoal(period)}
+                                    disabled={!newAnnualGoalInputs[period]?.trim() || isAddingAnnualGoal === period}
+                                  >
+                                    {isAddingAnnualGoal === period ? (
+                                      <Loader2 className="h-4 w-4 animate-spin" />
+                                    ) : (
+                                      <Plus className="h-4 w-4" />
+                                    )}
+                                  </Button>
+                                </div>
+                              </div>
+                            )}
                           </div>
                         </TabsContent>
                       ))}
