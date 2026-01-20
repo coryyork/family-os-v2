@@ -11,7 +11,7 @@ import Header from "@/components/layout/header";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
@@ -677,6 +677,10 @@ export default function DirectoryPage() {
                       <CardHeader className="pb-3">
                         <div className="flex items-center space-x-3">
                           <Avatar className="h-12 w-12">
+                            <AvatarImage 
+                              src={`/api/avatar/${companyUser.id}`} 
+                              alt={companyUser.name}
+                            />
                             <AvatarFallback className="text-sm font-medium">
                               {getUserInitials(companyUser.name)}
                             </AvatarFallback>
