@@ -278,6 +278,17 @@ export class ObjectStorageService {
       throw error;
     }
   }
+
+  // Gets a signed download URL for an object entity.
+  async getSignedDownloadURL(objectPath: string, ttlSec: number = 3600): Promise<string> {
+    const { bucketName, objectName } = parseObjectPath(objectPath);
+    return signObjectURL({
+      bucketName,
+      objectName,
+      method: "GET",
+      ttlSec,
+    });
+  }
 }
 
 function parseObjectPath(path: string): {
