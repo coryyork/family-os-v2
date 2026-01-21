@@ -10021,18 +10021,19 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
       const { id } = req.params;
       const validatedData = delegateIssueSchema.parse(req.body);
       
-      // Get the issue to verify ownership
+      // Get the issue to verify it exists
       const issue = await storage.getIssue(id);
       if (!issue) {
         return res.status(404).json({ message: "Issue not found" });
       }
       
-      // Verify the user is part of the team that owns the issue
-      const userTeams = await storage.getUserTeams(req.user!.id);
-      const isTeamMember = userTeams.some(t => t.id === issue.teamId);
-      
-      if (!isTeamMember && req.user!.role !== 'company_admin') {
-        return res.status(403).json({ message: "Not authorized to delegate this issue" });
+      // Verify the target team is not a private team
+      const targetTeam = await storage.getTeam(validatedData.toTeamId);
+      if (!targetTeam) {
+        return res.status(404).json({ message: "Target team not found" });
+      }
+      if (targetTeam.isPrivate) {
+        return res.status(403).json({ message: "Cannot delegate issues to private teams" });
       }
       
       // Delegate the issue
