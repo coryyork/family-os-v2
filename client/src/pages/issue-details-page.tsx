@@ -1769,6 +1769,18 @@ export default function IssueDetailsPage() {
                     </SelectContent>
                   </Select>
                 </div>
+
+                {issue.createdAt && (
+                  <>
+                    <Separator orientation="vertical" className="h-8 hidden sm:block" />
+                    <div className="flex items-center gap-2">
+                      <Clock className="h-4 w-4 text-gray-500" />
+                      <Badge variant="outline" className="font-medium" data-testid="badge-days-since-creation">
+                        Day {Math.floor((new Date().getTime() - new Date(issue.createdAt).getTime()) / (1000 * 60 * 60 * 24))}
+                      </Badge>
+                    </div>
+                  </>
+                )}
               </div>
             </div>
 
