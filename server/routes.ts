@@ -7154,7 +7154,7 @@ export function registerRoutes(app: Express): Server {
         mentionedUserIds,
       });
       
-      // Create notifications for mentioned users
+      // Create notifications for mentioned users and auto-follow them
       if (mentionedUserIds.length > 0) {
         // Get the goal details for the notification
         const userCompanyId = req.user!.companyId;
@@ -7164,6 +7164,15 @@ export function registerRoutes(app: Express): Server {
         // Create a notification for each mentioned user (excluding self-mentions)
         for (const mentionedUserId of mentionedUserIds) {
           if (mentionedUserId !== userId) {
+            // Auto-follow the goal for mentioned users
+            try {
+              await storage.followEntity(mentionedUserId, 'goal', goalId);
+              console.log(`👥 Auto-followed goal ${goalId} for mentioned user ${mentionedUserId}`);
+            } catch (followError) {
+              // Ignore if already following
+              console.log(`ℹ️ User ${mentionedUserId} may already be following goal ${goalId}`);
+            }
+            
             await storage.createNotification({
               userId: mentionedUserId,
               type: 'mention',
@@ -8564,7 +8573,7 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
       // Note: We no longer create a separate activity entry for comments
       // since the comment itself appears in the activity feed, avoiding duplicate entries
       
-      // Send notifications to mentioned users
+      // Send notifications to mentioned users and auto-follow them
       if (allMentionedUserIds.length > 0) {
         const todo = await storage.getTodo(todoId);
         const commenter = req.user!;
@@ -8572,6 +8581,15 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
         for (const mentionedUserId of allMentionedUserIds) {
           if (mentionedUserId !== req.user!.id) { // Don't notify self
             try {
+              // Auto-follow the todo for mentioned users
+              try {
+                await storage.followEntity(mentionedUserId, 'todo', todoId);
+                console.log(`👥 Auto-followed todo ${todoId} for mentioned user ${mentionedUserId}`);
+              } catch (followError) {
+                // Ignore if already following
+                console.log(`ℹ️ User ${mentionedUserId} may already be following todo ${todoId}`);
+              }
+              
               // Create in-app notification
               await storage.createNotification({
                 userId: mentionedUserId,
@@ -10246,7 +10264,7 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
       // Note: We no longer create a separate activity entry for comments
       // since the comment itself appears in the activity feed, avoiding duplicate entries
       
-      // Send notifications to mentioned users
+      // Send notifications to mentioned users and auto-follow them
       if (allMentionedUserIds.length > 0) {
         const issue = await storage.getIssue(issueId);
         const commenter = req.user!;
@@ -10254,6 +10272,15 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
         for (const mentionedUserId of allMentionedUserIds) {
           if (mentionedUserId !== req.user!.id) { // Don't notify self
             try {
+              // Auto-follow the issue for mentioned users
+              try {
+                await storage.followEntity(mentionedUserId, 'issue', issueId);
+                console.log(`👥 Auto-followed issue ${issueId} for mentioned user ${mentionedUserId}`);
+              } catch (followError) {
+                // Ignore if already following
+                console.log(`ℹ️ User ${mentionedUserId} may already be following issue ${issueId}`);
+              }
+              
               // Create in-app notification
               await storage.createNotification({
                 userId: mentionedUserId,
