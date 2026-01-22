@@ -2189,8 +2189,71 @@ export function registerRoutes(app: Express): Server {
       
       // Check if user already exists
       const existingUser = await storage.getUserByUsername(username);
+      
+      // Get company details for the email
+      const company = await storage.getCompany(companyId);
+      const loginUrl = `${req.protocol}://${req.get('host')}/auth`;
+      const inviterUser = req.user;
+      
       if (existingUser) {
-        return res.status(400).json({ message: "User with this email already exists" });
+        // User exists - check if already in this company
+        const alreadyInCompany = await storage.isUserInCompany(existingUser.id, companyId);
+        if (alreadyInCompany) {
+          return res.status(400).json({ message: "User is already a member of this organization" });
+        }
+        
+        // Add existing user to the new company
+        await storage.addUserToCompany(existingUser.id, companyId, role, false);
+        
+        // Create a private team for the user in this company
+        const privateTeam = await storage.createTeam({
+          name: `${existingUser.name}'s Private Space`,
+          description: `Private workspace for ${existingUser.name}`,
+          companyId,
+          leaderId: existingUser.id,
+          isPrivate: true,
+          isPersonalSpace: true,
+        });
+
+        // Add the user to their private team
+        await storage.addTeamMember({
+          teamId: privateTeam.id,
+          userId: existingUser.id,
+        });
+
+        // Add user to selected teams if any
+        if (teamIds && Array.isArray(teamIds)) {
+          for (const teamId of teamIds) {
+            await storage.addTeamMember({
+              teamId,
+              userId: existingUser.id,
+            });
+          }
+        }
+        
+        // Send email notifying they've been added to a new org
+        try {
+          const emailSent = await sendInvitationEmail(
+            username,
+            existingUser.name,
+            inviterUser?.name || 'Unknown',
+            company?.name || 'Your Company',
+            '(use your existing password)',
+            loginUrl
+          );
+          if (emailSent) {
+            console.log(`Organization invitation email sent to ${username}`);
+          }
+        } catch (emailError) {
+          console.error('Error sending org invitation email:', emailError);
+        }
+        
+        return res.status(201).json({ 
+          message: "User added to organization successfully", 
+          user: { id: existingUser.id, name: existingUser.name, username: existingUser.username },
+          existingUser: true,
+          emailSent: true
+        });
       }
 
       // Create the new user
@@ -2230,12 +2293,6 @@ export function registerRoutes(app: Express): Server {
       }
 
       // Send invitation email
-      const loginUrl = `${req.protocol}://${req.get('host')}/auth`;
-      const inviterUser = req.user;
-      
-      // Get company details for the email
-      const company = await storage.getCompany(companyId);
-      
       try {
         const emailSent = await sendInvitationEmail(
           username, // email
