@@ -887,12 +887,12 @@ export const aiToolFunctions: ToolFunction[] = [
   // Goals - Read/Write
   {
     name: "list_goals",
-    description: "LIST ALL GOALS - MANDATORY when user asks about goals. Use this to find goal IDs by title or see all goals. Always call this first when user asks 'what are my goals', 'show my goals', 'tell me my goals', 'list my goals', 'my goals', or wants to update, complete, or change a goal.",
+    description: "LIST ALL GOALS - MANDATORY when user asks about goals. Use this to find goal IDs by title or see all goals. IMPORTANT: When user asks about 'my goals', do NOT pass assigneeId - omit it entirely so the system uses the current user's ID directly. Only pass assigneeId when asking about a SPECIFIC OTHER person's goals (e.g., 'show me John's goals').",
     parameters: {
       type: "object",
       properties: {
         teamId: { type: "string", description: "Optional team ID to filter goals" },
-        assigneeId: { type: "string", description: "Optional assignee ID to filter goals" }
+        assigneeId: { type: "string", description: "ONLY use when asking about a SPECIFIC OTHER person's goals. Do NOT pass this for 'my goals' queries - the system will automatically use the current user." }
       }
     },
     execute: async (params, context) => {
@@ -903,18 +903,33 @@ export const aiToolFunctions: ToolFunction[] = [
         // If assigneeId looks like a name (not UUID), search for user by name
         let assigneeId = params.assigneeId;
         if (!params.assigneeId.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i)) {
-          // Might be a username or name - try to find the user
+          // First check if this matches the current user's name - use context.userId directly
+          const currentUser = await storage.getUser(context.userId);
+          const searchName = params.assigneeId.toLowerCase();
+          const currentUserName = currentUser?.name?.toLowerCase() || '';
+          const currentUserFirstName = currentUserName.split(' ')[0];
+          
+          // If the search matches the current user's name or first name, use context.userId directly
+          if (currentUserName === searchName || currentUserFirstName === searchName || 
+              currentUser?.username?.toLowerCase() === searchName) {
+            console.log(`list_goals: "${params.assigneeId}" matches current user, using context.userId directly`);
+            return await storage.getGoalsByUser(context.userId, context.companyId);
+          }
+          
+          // Otherwise search for other users
           const users = await storage.getUsersByCompany(context.companyId);
           const userByName = users.find((u: any) => 
-            u.name?.toLowerCase() === params.assigneeId.toLowerCase() ||
-            u.username?.toLowerCase() === params.assigneeId.toLowerCase()
+            u.name?.toLowerCase() === searchName ||
+            u.username?.toLowerCase() === searchName ||
+            u.name?.toLowerCase().split(' ')[0] === searchName // Match first name
           );
           if (userByName) {
             assigneeId = userByName.id;
             console.log(`list_goals: Found user by name "${params.assigneeId}" -> ${assigneeId}`);
           } else {
-            console.log(`list_goals: No user found with name "${params.assigneeId}"`);
-            return [];
+            console.log(`list_goals: No user found with name "${params.assigneeId}", defaulting to current user`);
+            // Instead of returning empty, default to current user's goals
+            return await storage.getGoalsByUser(context.userId, context.companyId);
           }
         }
         return await storage.getGoalsByUser(assigneeId, context.companyId);
