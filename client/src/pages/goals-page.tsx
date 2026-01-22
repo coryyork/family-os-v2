@@ -573,7 +573,7 @@ export default function GoalsPage() {
   const [addingGoalForOwner, setAddingGoalForOwner] = useState<string | null>(null);
   const [inlineGoalTitles, setInlineGoalTitles] = useState<Record<string, string>>({});
   const [expandedGoals, setExpandedGoals] = useState<Record<string, boolean>>({});
-  const [collapsedCompanySection, setCollapsedCompanySection] = useState<boolean>(false);
+  const [collapsedCompanySection, setCollapsedCompanySection] = useState<boolean>(true);
   const [filtersExpanded, setFiltersExpanded] = useState<boolean>(false);
   const [aiSummaryExpanded, setAiSummaryExpanded] = useState<boolean>(false);
   const [aiSummary, setAiSummary] = useState<string>("");
@@ -714,7 +714,7 @@ export default function GoalsPage() {
   });
   
   // State for company goals section
-  const [companyGoalsExpanded, setCompanyGoalsExpanded] = useState<boolean>(true);
+  const [companyGoalsExpanded, setCompanyGoalsExpanded] = useState<boolean>(false);
 
   // AI Summary mutation
   const generateAiSummaryMutation = useMutation({
