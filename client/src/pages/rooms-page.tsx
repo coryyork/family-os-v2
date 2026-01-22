@@ -13,7 +13,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { AspectRatio } from "@/components/ui/aspect-ratio";
-import { Video, Plus, Trash2, X, Copy, ExternalLink, Circle, Square, Users } from "lucide-react";
+import { Video, Plus, Trash2, X, Copy, ExternalLink, Circle, Square, Users, PhoneOff } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { apiRequest } from "@/lib/queryClient";
 import { useForm } from "react-hook-form";
@@ -25,7 +25,7 @@ import { useToast } from "@/hooks/use-toast";
 import { formatDistanceToNow } from "date-fns";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
-import { DailyVideoCall } from "@/components/daily-video-call";
+import { useVideoCall } from "@/contexts/video-call-context";
 import { ErrorBoundary } from "@/components/error-boundary";
 
 type Room = {
@@ -65,11 +65,10 @@ function RoomsPageContent() {
   const { selectedTeamId } = useTeam();
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
-  const [showJoinDialog, setShowJoinDialog] = useState(false);
-  const [selectedRoom, setSelectedRoom] = useState<Room | null>(null);
   const [roomToDelete, setRoomToDelete] = useState<Room | null>(null);
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  const { joinRoom, state: videoCallState, maximize } = useVideoCall();
 
   // Fetch teams
   const { data: teams = [] } = useQuery<Team[]>({
@@ -283,8 +282,11 @@ function RoomsPageContent() {
   };
 
   const handleJoinRoom = (room: Room) => {
-    setSelectedRoom(room);
-    setShowJoinDialog(true);
+    if (videoCallState.isConnected && videoCallState.roomId === room.id) {
+      maximize();
+      return;
+    }
+    joinRoom(room.id, room.dailyRoomUrl, room.name);
   };
 
   const handleDeleteRoom = (room: Room) => {
@@ -321,13 +323,6 @@ function RoomsPageContent() {
 
   const handleNewItem = () => {
     setShowCreateDialog(true);
-  };
-
-  const handleRecordingStateChange = (isRecording: boolean, recordingId?: string) => {
-    // Invalidate recordings query when recording state changes
-    if (!isRecording) {
-      queryClient.invalidateQueries({ queryKey: ["/api/recordings"] });
-    }
   };
 
   return (
@@ -515,11 +510,11 @@ function RoomsPageContent() {
                   <div className="flex flex-col sm:flex-row gap-3">
                     <Button
                       onClick={() => handleJoinRoom(personalRoom)}
-                      className="flex-1"
+                      className={`flex-1 ${videoCallState.isConnected && videoCallState.roomId === personalRoom.id ? 'bg-green-600 hover:bg-green-700' : ''}`}
                       data-testid="button-join-personal-room"
                     >
                       <Video className="h-4 w-4 mr-2" />
-                      Join Room
+                      {videoCallState.isConnected && videoCallState.roomId === personalRoom.id ? 'In Call - Rejoin' : 'Join Room'}
                     </Button>
                     <Button
                       onClick={() => handleCopyLink(personalRoom.dailyRoomUrl)}
@@ -686,11 +681,11 @@ function RoomsPageContent() {
                     </div>
                     <Button
                       onClick={() => handleJoinRoom(room)}
-                      className="w-full"
+                      className={`w-full ${videoCallState.isConnected && videoCallState.roomId === room.id ? 'bg-green-600 hover:bg-green-700' : ''}`}
                     data-testid={`button-join-room-${room.id}`}
                   >
                     <Video className="h-4 w-4 mr-2" />
-                    Join Room
+                    {videoCallState.isConnected && videoCallState.roomId === room.id ? 'In Call - Rejoin' : 'Join Room'}
                   </Button>
                 </CardContent>
               </Card>
@@ -770,29 +765,6 @@ function RoomsPageContent() {
                 </DialogFooter>
               </form>
             </Form>
-          </DialogContent>
-        </Dialog>
-
-        {/* Join Room Dialog (Full Screen) */}
-        <Dialog open={showJoinDialog} onOpenChange={setShowJoinDialog}>
-          <DialogContent 
-            className="w-full max-w-full sm:max-w-screen-xl h-[100dvh] sm:h-[90vh] p-0 sm:p-6 rounded-none sm:rounded-lg" 
-            data-testid="dialog-join-room"
-          >
-            <DialogHeader className="px-4 pt-4 sm:px-6 sm:pt-6 md:p-0 flex-shrink-0">
-              <DialogTitle className="text-base sm:text-lg">{selectedRoom?.name}</DialogTitle>
-            </DialogHeader>
-            
-            {/* Video Container */}
-            <div className="h-[calc(100dvh-3rem)] sm:h-[calc(90vh-8rem)]">
-              {selectedRoom && (
-                <DailyVideoCall
-                  roomUrl={selectedRoom.dailyRoomUrl}
-                  roomId={selectedRoom.id}
-                  onRecordingStateChange={handleRecordingStateChange}
-                />
-              )}
-            </div>
           </DialogContent>
         </Dialog>
 
