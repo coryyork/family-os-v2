@@ -1,6 +1,9 @@
 import { storage } from "./storage";
 import { webSocketBroadcaster } from "./websocket-broadcaster";
 import type { User, Team, Todo, Goal, Issue, Headline, TimeEntry } from "@shared/schema";
+import { todos, goalMilestones, goalTodos } from "@shared/schema";
+import { db } from "./db";
+import { eq } from "drizzle-orm";
 import { toZonedTime, fromZonedTime } from 'date-fns-tz';
 import { googleCalendarService } from './google-calendar-service';
 import { getTeamGoalAnalytics, getGoalAnalysis, generateTeamGoalAISummary, generateGoalAIAnalysis } from './goal-analytics';
@@ -2316,19 +2319,66 @@ export const aiToolFunctions: ToolFunction[] = [
         }
       }
 
-      const milestone = {
-        goalId: params.goalId,
-        title: params.title.trim(),
-        description: params.description?.trim() || null,
-        dueDate,
-        assigneeId,
-        completed: false
-      };
-
-      const newMilestone = await storage.createGoalMilestone(milestone);
-      
-      // Get team IDs for cache invalidation
+      // Get team IDs for cache invalidation and for linked todo creation
       const teamIds = goal.teams?.map((team: any) => team.id) || [];
+      const primaryTeamId = teamIds[0];
+
+      // Use transaction to ensure atomicity of milestone + linked todo creation
+      const newMilestone = await db.transaction(async (tx) => {
+        // Create the milestone
+        const [createdMilestone] = await tx
+          .insert(goalMilestones)
+          .values({
+            goalId: params.goalId,
+            title: params.title.trim(),
+            description: params.description?.trim() || null,
+            dueDate,
+            assigneeId,
+            completed: false,
+          })
+          .returning();
+
+        // If assignee is set, create a linked todo atomically (same as normal API)
+        if (assigneeId && primaryTeamId) {
+          const todoPriority = goal.priority === "company" ? "1" : 
+                              goal.priority === "team" ? "2" : "3";
+          
+          const [linkedTodo] = await tx
+            .insert(todos)
+            .values({
+              title: `[Milestone] ${params.title.trim()}`,
+              description: params.description?.trim() || `Milestone from goal: ${goal.title || 'Unknown Goal'}`,
+              assigneeId,
+              createdBy: context.userId,
+              teamId: primaryTeamId,
+              goalId: goal.id,
+              dueDate,
+              priority: todoPriority,
+              status: 'not_started',
+            })
+            .returning();
+
+          // Also create the goal-todo relationship so it shows in Related Todos
+          if (goal.id) {
+            await tx.insert(goalTodos).values({
+              goalId: goal.id,
+              todoId: linkedTodo.id,
+            });
+          }
+
+          // Update milestone with linked todo ID within same transaction
+          const [updatedMilestone] = await tx
+            .update(goalMilestones)
+            .set({ linkedTodoId: linkedTodo.id })
+            .where(eq(goalMilestones.id, createdMilestone.id))
+            .returning();
+
+          console.log(`✅ AI: Created linked todo for milestone "${params.title.trim()}" linked to goal "${goal.title}"`);
+          return updatedMilestone;
+        }
+
+        return createdMilestone;
+      });
       
       // Broadcast comprehensive cache invalidation for real-time updates
       const cacheKeys = [
@@ -2338,7 +2388,8 @@ export const aiToolFunctions: ToolFunction[] = [
         `/api/goals/${params.goalId}/milestones`,
         `/api/users/${assigneeId}/milestones`,
         `/api/dashboard/stats`,
-        ...teamIds.map(teamId => `/api/teams/${teamId}/goals`)
+        ...teamIds.map(teamId => `/api/teams/${teamId}/goals`),
+        ...teamIds.map(teamId => `/api/teams/${teamId}/todos`)
       ];
       
       await webSocketBroadcaster.broadcastCacheInvalidation(context.companyId, cacheKeys, {
@@ -2431,12 +2482,97 @@ export const aiToolFunctions: ToolFunction[] = [
         updates.description = updates.description.trim();
       }
 
-      const updatedMilestone = await storage.updateGoalMilestone(milestoneId, updates);
+      // Get team IDs for cache invalidation and linked todo creation
+      const teamIds = goal.teams?.map((team: any) => team.id) || [];
+      const primaryTeamId = teamIds[0];
+
+      // Use transaction to ensure atomicity of milestone update + linked todo sync
+      const updatedMilestone = await db.transaction(async (tx) => {
+        // Build update values
+        const milestoneUpdateValues: any = { updatedAt: new Date() };
+        if (updates.title !== undefined) milestoneUpdateValues.title = updates.title;
+        if (updates.description !== undefined) milestoneUpdateValues.description = updates.description;
+        if (updates.dueDate !== undefined) milestoneUpdateValues.dueDate = updates.dueDate;
+        if (updates.completed !== undefined) milestoneUpdateValues.completed = updates.completed;
+        if (updates.completedAt !== undefined) milestoneUpdateValues.completedAt = updates.completedAt;
+        if (updates.assigneeId !== undefined) milestoneUpdateValues.assigneeId = updates.assigneeId;
+        
+        // Update the milestone
+        const [updated] = await tx
+          .update(goalMilestones)
+          .set(milestoneUpdateValues)
+          .where(eq(goalMilestones.id, milestoneId))
+          .returning();
+        
+        // Case 1: Assignee is being set and no linked todo exists - create new todo atomically
+        if (updates.assigneeId && !milestone.linkedTodoId && primaryTeamId) {
+          const todoPriority = goal.priority === "company" ? "1" : 
+                              goal.priority === "team" ? "2" : "3";
+          
+          const [linkedTodo] = await tx
+            .insert(todos)
+            .values({
+              title: `[Milestone] ${updated.title}`,
+              description: updated.description || `Milestone from goal: ${goal.title || 'Unknown Goal'}`,
+              assigneeId: updates.assigneeId,
+              createdBy: context.userId,
+              teamId: primaryTeamId,
+              goalId: goal.id,
+              dueDate: updated.dueDate,
+              priority: todoPriority,
+              status: 'not_started',
+            })
+            .returning();
+          
+          // Also create the goal-todo relationship so it shows in Related Todos
+          if (goal.id) {
+            await tx.insert(goalTodos).values({
+              goalId: goal.id,
+              todoId: linkedTodo.id,
+            });
+          }
+          
+          // Update milestone with linked todo ID
+          const [finalMilestone] = await tx
+            .update(goalMilestones)
+            .set({ linkedTodoId: linkedTodo.id })
+            .where(eq(goalMilestones.id, milestoneId))
+            .returning();
+          
+          console.log(`✅ AI: Created linked todo for milestone "${updated.title}" linked to goal "${goal.title}"`);
+          return finalMilestone;
+        }
+        // Case 2: Linked todo exists - sync changes to it
+        else if (milestone.linkedTodoId) {
+          const todoUpdates: any = {};
+          
+          if (updates.title !== undefined) {
+            todoUpdates.title = `[Milestone] ${updates.title}`;
+          }
+          if (updates.dueDate !== undefined) {
+            todoUpdates.dueDate = updates.dueDate;
+          }
+          if (updates.completed !== undefined) {
+            todoUpdates.status = updates.completed ? 'completed' : 'not_started';
+            todoUpdates.completedAt = updates.completed ? new Date() : null;
+          }
+          if (updates.assigneeId !== undefined) {
+            todoUpdates.assigneeId = updates.assigneeId;
+          }
+          
+          if (Object.keys(todoUpdates).length > 0) {
+            await tx
+              .update(todos)
+              .set(todoUpdates)
+              .where(eq(todos.id, milestone.linkedTodoId));
+            console.log(`🔄 AI: Synced milestone changes to linked todo ${milestone.linkedTodoId}`);
+          }
+        }
+        
+        return updated;
+      });
       
       if (updatedMilestone) {
-        // Get team IDs for cache invalidation
-        const teamIds = goal.teams?.map((team: any) => team.id) || [];
-        
         // Build cache keys - include both old and new assignee if owner changed
         const assigneeCacheKeys = [];
         if (milestone.assigneeId) {
@@ -2454,7 +2590,8 @@ export const aiToolFunctions: ToolFunction[] = [
           `/api/goals/${milestone.goalId}/milestones`,
           ...assigneeCacheKeys,
           `/api/dashboard/stats`,
-          ...teamIds.map(teamId => `/api/teams/${teamId}/goals`)
+          ...teamIds.map(teamId => `/api/teams/${teamId}/goals`),
+          ...teamIds.map(teamId => `/api/teams/${teamId}/todos`)
         ];
         
         await webSocketBroadcaster.broadcastCacheInvalidation(context.companyId, cacheKeys, {
