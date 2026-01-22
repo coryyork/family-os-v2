@@ -9300,17 +9300,48 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
       const userId = req.user!.id;
       const userCompanyId = req.user!.companyId;
       
-      // PRIVACY: Check access for private teams
-      const accessCheck = await checkPrivateTeamAccess(userId, teamId, userCompanyId);
-      if (!accessCheck.allowed) {
-        return res.status(403).json({ message: accessCheck.reason || "Access denied" });
-      }
+      let issuesList: Issue[];
       
-      const issues = await storage.getIssuesByTeam(teamId);
+      if (teamId === "ALL") {
+        // For company admins requesting ALL teams data
+        // Verify the user is a company admin
+        const userCompanyLink = await storage.getUserCompanyLink(userId, userCompanyId);
+        const isCompanyAdmin = userCompanyLink?.role === "company_admin";
+        const isSuperAdmin = req.user?.role === "super_admin";
+        
+        if (!isCompanyAdmin && !isSuperAdmin) {
+          return res.status(403).json({ message: "Only company admins can view all teams' issues" });
+        }
+        
+        // Get all issues from all teams in the company (excluding personal spaces and private teams)
+        issuesList = await db
+          .select({
+            issue: issues
+          })
+          .from(issues)
+          .innerJoin(teams, eq(issues.teamId, teams.id))
+          .where(
+            and(
+              eq(teams.companyId, userCompanyId),
+              eq(teams.isPersonalSpace, false),
+              eq(teams.isPrivate, false)
+            )
+          )
+          .orderBy(desc(issues.createdAt))
+          .then(results => results.map(r => r.issue));
+      } else {
+        // PRIVACY: Check access for private teams
+        const accessCheck = await checkPrivateTeamAccess(userId, teamId, userCompanyId);
+        if (!accessCheck.allowed) {
+          return res.status(403).json({ message: accessCheck.reason || "Access denied" });
+        }
+        
+        issuesList = await storage.getIssuesByTeam(teamId);
+      }
       
       // Fetch latest update for each issue
       const issuesWithUpdates = await Promise.all(
-        issues.map(async (issue) => {
+        issuesList.map(async (issue) => {
           const latestUpdate = await storage.getLatestIssueUpdate(issue.id);
           return {
             ...issue,
@@ -9340,20 +9371,50 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
       const userId = req.user!.id;
       const userCompanyId = req.user!.companyId;
       
-      // PRIVACY: Check access for private teams
-      const accessCheck = await checkPrivateTeamAccess(userId, teamId, userCompanyId);
-      if (!accessCheck.allowed) {
-        return res.status(403).json({ message: accessCheck.reason || "Access denied" });
+      let issuesList: Issue[];
+      
+      if (teamId === "ALL") {
+        // For company admins requesting ALL teams data
+        const userCompanyLink = await storage.getUserCompanyLink(userId, userCompanyId);
+        const isCompanyAdmin = userCompanyLink?.role === "company_admin";
+        const isSuperAdmin = req.user?.role === "super_admin";
+        
+        if (!isCompanyAdmin && !isSuperAdmin) {
+          return res.status(403).json({ message: "Only company admins can view all teams' stats" });
+        }
+        
+        // Get all issues from all teams in the company (excluding personal spaces and private teams)
+        issuesList = await db
+          .select({
+            issue: issues
+          })
+          .from(issues)
+          .innerJoin(teams, eq(issues.teamId, teams.id))
+          .where(
+            and(
+              eq(teams.companyId, userCompanyId),
+              eq(teams.isPersonalSpace, false),
+              eq(teams.isPrivate, false)
+            )
+          )
+          .orderBy(desc(issues.createdAt))
+          .then(results => results.map(r => r.issue));
+      } else {
+        // PRIVACY: Check access for private teams
+        const accessCheck = await checkPrivateTeamAccess(userId, teamId, userCompanyId);
+        if (!accessCheck.allowed) {
+          return res.status(403).json({ message: accessCheck.reason || "Access denied" });
+        }
+        
+        // Get all issues for this team
+        issuesList = await storage.getIssuesByTeam(teamId);
       }
       
-      // Get all issues for this team
-      const issues = await storage.getIssuesByTeam(teamId);
-      
       // Separate resolved and active issues
-      const resolvedIssues = issues.filter(issue => 
+      const resolvedIssues = issuesList.filter(issue => 
         issue.status === 'resolved' && issue.createdAt
       );
-      const activeIssues = issues.filter(issue => 
+      const activeIssues = issuesList.filter(issue => 
         issue.status !== 'resolved' && issue.status !== 'cancelled'
       );
       
