@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Plus, BarChart3, TrendingUp, RefreshCw, CheckSquare, AlertTriangle, Clock, CheckCircle2 } from "lucide-react";
+import { BarChart3, TrendingUp, RefreshCw, CheckSquare, AlertTriangle, Clock, CheckCircle2 } from "lucide-react";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, PieChart, Pie, Cell, BarChart, Bar } from "recharts";
 
 type InsightTab = "rocks" | "meetings" | "todos" | "issues";
@@ -154,10 +154,6 @@ export default function InsightsPage() {
                   Explore, analyze, and act on insights to drive data-driven decisions across your organization.
                 </p>
               </div>
-              <Button className="bg-orange-500 hover:bg-orange-600 text-white" data-testid="button-create-insight">
-                <Plus className="w-4 h-4" />
-                Create
-              </Button>
             </div>
 
             <div className="border-b border-border">
