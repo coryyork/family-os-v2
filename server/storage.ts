@@ -140,6 +140,7 @@ export interface IStorage {
   getUserTodos(userId: string, companyId?: string): Promise<any[]>;
   getUserAssignedTodos(userId: string, companyId?: string): Promise<any[]>;
   getActiveTimers(userId: string): Promise<any[]>;
+  getRunningTimeEntriesForCompany(companyId: string): Promise<any[]>;
   getAllTimeEntries(companyId: string, filters?: { userId?: string; startDate?: string; endDate?: string; }, sortBy?: string, sortOrder?: 'asc' | 'desc'): Promise<any[]>;
   getTimesheetAnalytics(companyId: string, filters?: { userId?: string; startDate?: string; endDate?: string; }): Promise<any>;
   getCompanyUsers(companyId: string): Promise<Array<{ id: string; name: string; email: string; role?: string; }>>;
@@ -5408,6 +5409,36 @@ export class DatabaseStorage implements IStorage {
     
     return results.map(r => ({ 
       ...r.timeEntry, 
+      todo: r.todo?.id ? { title: r.todo.title } : null 
+    }));
+  }
+
+  async getRunningTimeEntriesForCompany(companyId: string): Promise<(TimeEntry & { user: { id: string; name: string; profileImageUrl?: string | null; } | null; todo: { title: string; } | null; })[]> {
+    const results = await db
+      .select({
+        timeEntry: timeEntries,
+        user: {
+          id: users.id,
+          name: users.name,
+          profileImageUrl: users.profileImageUrl,
+        },
+        todo: {
+          id: todos.id,
+          title: todos.title,
+        }
+      })
+      .from(timeEntries)
+      .innerJoin(users, eq(timeEntries.userId, users.id))
+      .leftJoin(todos, eq(timeEntries.todoId, todos.id))
+      .where(and(
+        eq(users.companyId, companyId),
+        eq(timeEntries.isRunning, true)
+      ))
+      .orderBy(desc(timeEntries.startTime));
+    
+    return results.map(r => ({ 
+      ...r.timeEntry, 
+      user: r.user?.id ? { id: r.user.id, name: r.user.name, profileImageUrl: r.user.profileImageUrl } : null,
       todo: r.todo?.id ? { title: r.todo.title } : null 
     }));
   }

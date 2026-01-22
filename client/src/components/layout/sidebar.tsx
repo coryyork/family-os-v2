@@ -109,7 +109,15 @@ const management = [
   { name: "Badges", icon: Award, href: "/badges", adminOnly: true },
   { name: "Knowledge Base", icon: Brain, href: "/knowledge-base" },
   { name: "Limitless", icon: Headphones, href: "/limitless", requiresLimitless: true },
-  { name: "Timesheets", icon: Clock, href: "/timesheets" },
+  { 
+    name: "Timesheets", 
+    icon: Clock, 
+    href: "/timesheets",
+    children: [
+      { name: "Timesheets", icon: Clock, href: "/timesheets" },
+      { name: "All Trackers", icon: Users, href: "/timesheets/all-trackers", adminOnly: true }
+    ]
+  },
   { name: "Reports", icon: BarChart3, href: "#" },
   { name: "Settings", icon: Settings, href: "/settings" },
 ];
@@ -584,7 +592,9 @@ function SidebarContent({
                         
                         {isExpanded && (
                           <div className="ml-6 mt-1 space-y-1">
-                            {item.children.map((child: any) => {
+                            {item.children
+                              .filter((child: any) => !child.adminOnly || user?.role === 'company_admin' || user?.role === 'super_admin')
+                              .map((child: any) => {
                               const ChildIcon = child.icon;
                               const isChildActive = location === child.href;
                               return (

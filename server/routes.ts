@@ -6233,6 +6233,39 @@ export function registerRoutes(app: Express): Server {
     }
   });
   
+  // Get all active timers across the company (admin only)
+  app.get("/api/timesheets/active-timers", requireAuth, async (req, res, next) => {
+    try {
+      // Only company admins and super admins can view all active timers
+      if (req.user!.role !== 'company_admin' && req.user!.role !== 'super_admin') {
+        return res.status(403).json({ error: "Only company administrators can view all active timers" });
+      }
+      
+      // Get all running time entries for the company
+      const runningEntries = await storage.getRunningTimeEntriesForCompany(req.user!.companyId);
+      
+      // Format the response to include user info
+      const activeTimers = runningEntries.map(entry => ({
+        id: entry.id,
+        todoId: entry.todoId,
+        todoTitle: entry.todo?.title || 'Unknown',
+        startTime: entry.startTime,
+        description: entry.description,
+        isRunning: entry.isRunning,
+        isPaused: entry.isPaused,
+        pausedAt: entry.pausedAt,
+        pausedDuration: entry.pausedDuration,
+        userId: entry.userId,
+        userName: entry.user?.name || 'Unknown',
+        userAvatar: entry.user?.profileImageUrl,
+      }));
+      
+      res.json(activeTimers);
+    } catch (error) {
+      next(error);
+    }
+  });
+  
   // Get user's active timers
   app.get("/api/users/:userId/active-timers", requireAuth, async (req, res, next) => {
     try {

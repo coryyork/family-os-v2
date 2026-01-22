@@ -35,6 +35,7 @@ import TeamInvitePage from "@/pages/team-invite-page";
 import SettingsPage from "@/pages/settings-page";
 import ProfilePage from "@/pages/profile-page";
 import TimesheetsPage from "@/pages/timesheets-page";
+import AllTrackersPage from "@/pages/all-trackers-page";
 import ScorecardsPage from "@/pages/scorecards-page";
 import ScorecardLineItemsPage from "@/pages/scorecard-line-items-page";
 import ScorecardEditPage from "@/pages/scorecard-edit-page";
@@ -116,6 +117,7 @@ function Router() {
         <ProtectedRoute path="/recordings" component={RecordingsPage} />
         <ProtectedRoute path="/knowledge-base" component={KnowledgeBasePage} />
         <ProtectedRoute path="/knowledge-base/:id" component={KnowledgeItemDetailPage} />
+        <ProtectedRoute path="/timesheets/all-trackers" component={AllTrackersPage} />
         <ProtectedRoute path="/timesheets" component={TimesheetsPage} />
         <ProtectedRoute path="/daily-pulse" component={DailyPulsePage} />
         <ProtectedRoute path="/insights" component={InsightsPage} />
