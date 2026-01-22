@@ -162,7 +162,7 @@ export function VideoCallProvider({ children }: { children: React.ReactNode }) {
         cleanup();
       });
 
-      await callObject.preAuth({
+      await callObject.join({
         url: roomUrl,
         token: tokenResponse.token,
       });
