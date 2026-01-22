@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Settings, User, Calendar, CheckCircle2, Circle, Target, FolderOpen, AlertTriangle, TrendingUp, Zap, Cpu, Activity, CheckCheck, Plus, Send, Clock, AlertCircle, Users, ExternalLink, ChevronDown, ChevronUp, GripVertical, BarChart3 } from "lucide-react";
+import { Settings, User, Calendar, CheckCircle2, Circle, Target, FolderOpen, AlertTriangle, TrendingUp, Zap, Cpu, Activity, CheckCheck, Plus, Send, Clock, AlertCircle, Users, ExternalLink, ChevronDown, ChevronUp, GripVertical, BarChart3, PlayCircle } from "lucide-react";
 import { format, isToday, isYesterday, formatDistanceToNow, startOfDay, endOfDay, parseISO, isBefore, isSameDay } from "date-fns";
 import { apiRequest } from "@/lib/queryClient";
 import type { Todo, User as UserType, TeamMember, DashboardPreferences } from "@shared/schema";
@@ -419,6 +419,93 @@ const UserScorecard = ({ userId }: { userId: string }) => {
   );
 };
 
+// Active Timer interface
+interface ActiveTimer {
+  id: string;
+  todoId: string;
+  todoTitle: string;
+  startTime: string;
+  description?: string;
+  isRunning: boolean;
+  isPaused?: boolean;
+  pausedAt?: string;
+  pausedDuration?: number;
+}
+
+// UserActiveTimer component - displays active timer for a team member
+const UserActiveTimer = ({ userId }: { userId: string }) => {
+  const [currentTime, setCurrentTime] = useState(new Date());
+  
+  // Update current time every second for live timer display
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setCurrentTime(new Date());
+    }, 1000);
+    return () => clearInterval(interval);
+  }, []);
+  
+  const { data: activeTimers = [] } = useQuery<ActiveTimer[]>({
+    queryKey: [`/api/users/${userId}/active-timers`],
+    enabled: !!userId,
+    staleTime: 10000,
+    refetchInterval: 15000,
+  });
+  
+  const calculateDuration = (timer: ActiveTimer) => {
+    const start = new Date(timer.startTime);
+    let diff = Math.floor((currentTime.getTime() - start.getTime()) / 1000);
+    
+    // Subtract paused duration
+    if (timer.pausedDuration) {
+      diff -= timer.pausedDuration;
+    }
+    
+    // If currently paused, also subtract time since pause started
+    if (timer.isPaused && timer.pausedAt) {
+      const pausedTime = Math.floor((currentTime.getTime() - new Date(timer.pausedAt).getTime()) / 1000);
+      diff -= pausedTime;
+    }
+    
+    const hours = Math.floor(diff / 3600);
+    const minutes = Math.floor((diff % 3600) / 60);
+    const seconds = diff % 60;
+    
+    if (hours > 0) {
+      return `${hours}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+    }
+    return `${minutes}:${seconds.toString().padStart(2, '0')}`;
+  };
+  
+  if (!activeTimers || activeTimers.length === 0) {
+    return null;
+  }
+  
+  return (
+    <div className="w-full mt-2 space-y-1.5">
+      {activeTimers.map((timer) => (
+        <Link 
+          key={timer.id} 
+          href={`/todos/${timer.todoId}`}
+          className="flex items-center gap-2 p-2 rounded-lg bg-gradient-to-r from-green-50/80 to-blue-50/80 dark:from-green-900/20 dark:to-blue-900/20 border border-green-200/50 dark:border-green-800/30 hover:from-green-100 hover:to-blue-100 dark:hover:from-green-900/30 dark:hover:to-blue-900/30 transition-colors cursor-pointer block"
+          data-testid={`active-timer-${timer.id}`}
+        >
+          <div className={`w-2 h-2 rounded-full flex-shrink-0 ${timer.isPaused ? 'bg-yellow-500' : 'bg-green-500 animate-pulse'}`} />
+          <PlayCircle className="h-3.5 w-3.5 text-green-600 dark:text-green-400 flex-shrink-0" />
+          <div className="flex-1 min-w-0">
+            <p className="text-xs font-medium text-green-800 dark:text-green-300 line-clamp-1">{timer.todoTitle}</p>
+          </div>
+          <div className="flex items-center gap-1 flex-shrink-0">
+            <Clock className="h-3 w-3 text-green-600 dark:text-green-400" />
+            <span className="text-xs font-mono font-semibold text-green-700 dark:text-green-300 tabular-nums">
+              {calculateDuration(timer)}
+            </span>
+          </div>
+        </Link>
+      ))}
+    </div>
+  );
+};
+
 // Sortable Member Card wrapper component
 interface SortableMemberCardProps {
   id: string;
@@ -426,9 +513,10 @@ interface SortableMemberCardProps {
   memberName: string;
   avatarUrl: string;
   ringsNode: React.ReactNode;
+  userId: string;
 }
 
-const SortableMemberCard = ({ id, children, memberName, avatarUrl, ringsNode }: SortableMemberCardProps) => {
+const SortableMemberCard = ({ id, children, memberName, avatarUrl, ringsNode, userId }: SortableMemberCardProps) => {
   const {
     attributes,
     listeners,
@@ -453,7 +541,7 @@ const SortableMemberCard = ({ id, children, memberName, avatarUrl, ringsNode }: 
       data-testid={`player-card-${id}`}
     >
       {/* Profile Header with integrated drag handle */}
-      <div className="flex items-center gap-2 mb-4">
+      <div className="flex items-center gap-2 mb-2">
         <div
           {...attributes}
           {...listeners}
@@ -475,7 +563,11 @@ const SortableMemberCard = ({ id, children, memberName, avatarUrl, ringsNode }: 
         </div>
         {ringsNode}
       </div>
-      {children}
+      {/* Active Timer for this team member */}
+      <UserActiveTimer userId={userId} />
+      <div className="mt-2">
+        {children}
+      </div>
     </Card>
   );
 };
@@ -1432,6 +1524,7 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                 <SortableMemberCard 
                   key={member.id} 
                   id={member.id}
+                  userId={member.id}
                   memberName={member.name}
                   avatarUrl={`/api/avatar/${member.id}`}
                   ringsNode={<MiniRings userId={member.id} />}
