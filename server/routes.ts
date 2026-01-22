@@ -8,7 +8,7 @@ import { setupAuth } from "./auth";
 import { storage } from "./storage";
 import { db } from "./db";
 import { eq, and, inArray, ne, desc, sql, or, isNull } from "drizzle-orm";
-import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, delegateIssueSchema, sendBackIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema, updateOrgChartSeatSchema, updateOrgChartRoleSchema, insertAIKnowledgeItemSchema, insertAIKnowledgeFileSchema, insertAISettingsSchema, insertAIConversationSchema, insertMeetingTypeSchema, insertMeetingSchema, insertMeetingSessionSchema, insertMeetingAttendeeSchema, insertVisionMapSchema, visionMaps, visionAnnuals, visionQuarterlies, visionAnnualGoalSlots, visionQuarterlyGoalSlots, insertProcessMapSchema, insertProcessStageSchema, insertRoomSchema, insertRecordingSchema, User, issues, teams, meetings, meetingAttendees, meetingSessions, todos, todoComments, todoActivities, goals, goalTeams, goalMilestones, goalTodos, dailyPulseReports, scorecardEntries, scorecardLineItems, timeEntries, processMaps, processStages, teamMembers, aiKnowledgeItems, dashboardPreferences, aiSettings, users, companies, rooms, recordings, todoIceIdeas, peopleAnalyzerEntries, peopleAnalyzerRatings, userCompanies, quizQuestions, peopleAnalyzerReports, quarterlyDiscussions, quarterlyDiscussionFeedback, warGamePlayerCountries, warGameOrders, warGameResourceAwards, warGameTerritoryOwnership, insertTeamTalkCommentSchema, accounts, accountAssignments, accountNotes, scratchPad } from "@shared/schema";
+import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, delegateIssueSchema, sendBackIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema, updateOrgChartSeatSchema, updateOrgChartRoleSchema, insertAIKnowledgeItemSchema, insertAIKnowledgeFileSchema, insertAISettingsSchema, insertAIConversationSchema, insertMeetingTypeSchema, insertMeetingSchema, insertMeetingSessionSchema, insertMeetingAttendeeSchema, insertVisionMapSchema, visionMaps, visionAnnuals, visionQuarterlies, visionAnnualGoalSlots, visionQuarterlyGoalSlots, insertProcessMapSchema, insertProcessStageSchema, insertRoomSchema, insertRecordingSchema, User, Todo, Issue, issues, teams, meetings, meetingAttendees, meetingSessions, todos, todoComments, todoActivities, goals, goalTeams, goalMilestones, goalTodos, dailyPulseReports, scorecardEntries, scorecardLineItems, timeEntries, processMaps, processStages, teamMembers, aiKnowledgeItems, dashboardPreferences, aiSettings, users, companies, rooms, recordings, todoIceIdeas, peopleAnalyzerEntries, peopleAnalyzerRatings, userCompanies, quizQuestions, peopleAnalyzerReports, quarterlyDiscussions, quarterlyDiscussionFeedback, warGamePlayerCountries, warGameOrders, warGameResourceAwards, warGameTerritoryOwnership, insertTeamTalkCommentSchema, accounts, accountAssignments, accountNotes, scratchPad } from "@shared/schema";
 import { createDailyRoom, deleteDailyRoom, getDailyRoom, testDailyApiKey, DailyAPIError, startRecording, stopRecording, getRecording, getRecordingAccessLink, updateDailyRoom, getTranscriptsForRoom, getTranscriptAccessLink, getBatchProcessorAccessLink, listRecordingsForRoom, createMeetingToken, getRoomPresence } from "./daily";
 import { z } from "zod";
 import { scrypt, randomBytes, timingSafeEqual, createHmac } from "crypto";
@@ -7839,14 +7839,46 @@ export function registerRoutes(app: Express): Server {
       const userId = req.user!.id;
       const userCompanyId = req.user!.companyId;
       
-      // PRIVACY: Check access for private teams
-      const accessCheck = await checkPrivateTeamAccess(userId, teamId, userCompanyId);
-      if (!accessCheck.allowed) {
-        return res.status(403).json({ message: accessCheck.reason || "Access denied" });
+      let todosList: Todo[];
+      
+      if (teamId === "ALL") {
+        // For company admins requesting ALL teams data
+        // Verify the user is a company admin
+        const userCompanyLink = await storage.getUserCompanyLink(userId, userCompanyId);
+        const isCompanyAdmin = userCompanyLink?.role === "company_admin";
+        const isSuperAdmin = req.user?.role === "super_admin";
+        
+        if (!isCompanyAdmin && !isSuperAdmin) {
+          return res.status(403).json({ message: "Only company admins can view all teams' todos" });
+        }
+        
+        // Get all todos from all teams in the company (excluding personal spaces and private teams)
+        todosList = await db
+          .select({
+            todo: todos
+          })
+          .from(todos)
+          .innerJoin(teams, eq(todos.teamId, teams.id))
+          .where(
+            and(
+              eq(teams.companyId, userCompanyId),
+              eq(teams.isPersonalSpace, false),
+              eq(teams.isPrivate, false)
+            )
+          )
+          .orderBy(desc(todos.createdAt))
+          .then(results => results.map(r => r.todo));
+      } else {
+        // PRIVACY: Check access for private teams
+        const accessCheck = await checkPrivateTeamAccess(userId, teamId, userCompanyId);
+        if (!accessCheck.allowed) {
+          return res.status(403).json({ message: accessCheck.reason || "Access denied" });
+        }
+        
+        todosList = await storage.getTodosByTeam(teamId);
       }
       
-      const todos = await storage.getTodosByTeam(teamId);
-      res.json(todos);
+      res.json(todosList);
     } catch (error) {
       next(error);
     }
