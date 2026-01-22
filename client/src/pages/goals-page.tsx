@@ -1889,13 +1889,13 @@ export default function GoalsPage() {
                   {!collapsedCompanySection && (
                     <div className="px-5 py-2">
                       {/* Table Header */}
-                      <div className="grid grid-cols-12 gap-2 py-2 text-xs font-medium text-muted-foreground border-b mb-1">
+                      <div className="grid grid-cols-6 sm:grid-cols-12 gap-1 sm:gap-2 py-2 text-xs font-medium text-muted-foreground border-b mb-1">
                         <div className="col-span-1 text-center">#</div>
-                        <div className="col-span-2">Title</div>
-                        <div className="col-span-1">Status</div>
-                        <div className="col-span-1">Progress</div>
-                        <div className="col-span-1">Owner</div>
-                        <div className="col-span-5">Latest Update</div>
+                        <div className="col-span-2 sm:col-span-2">Title</div>
+                        <div className="col-span-1 hidden sm:block">Status</div>
+                        <div className="col-span-1">Milestones</div>
+                        <div className="col-span-1 hidden sm:block">Owner</div>
+                        <div className="col-span-1 sm:col-span-5 hidden sm:block">Latest Update</div>
                         <div className="col-span-1 text-right">Due</div>
                       </div>
                       
@@ -1911,14 +1911,14 @@ export default function GoalsPage() {
                             <div key={goal.id} data-testid={`company-goal-container-${goal.id}`}>
                               {/* Goal Row */}
                               <div 
-                                className="grid grid-cols-12 gap-2 py-3 items-center hover:bg-muted/20 transition-colors cursor-pointer group"
+                                className="grid grid-cols-6 sm:grid-cols-12 gap-1 sm:gap-2 py-3 items-center hover:bg-muted/20 transition-colors cursor-pointer group"
                                 data-testid={`goal-row-${goal.id}`}
                               >
                                 {/* Priority Badge + Expand Toggle */}
-                                <div className="col-span-1 flex items-center justify-center gap-1">
+                                <div className="col-span-1 flex items-center justify-center gap-0.5 sm:gap-1">
                                   {(goal as any).companyPriority ? (
                                     <div 
-                                      className={`w-6 h-6 rounded-full flex items-center justify-center font-bold text-xs ${
+                                      className={`w-5 h-5 sm:w-6 sm:h-6 rounded-full flex items-center justify-center font-bold text-[10px] sm:text-xs ${
                                         (goal as any).companyPriority === 1 
                                           ? 'bg-amber-500 text-white ring-2 ring-amber-300' 
                                           : (goal as any).companyPriority === 2 
@@ -1933,7 +1933,7 @@ export default function GoalsPage() {
                                       {(goal as any).companyPriority}
                                     </div>
                                   ) : (
-                                    <span className="text-xs text-muted-foreground w-6 text-center">-</span>
+                                    <span className="text-xs text-muted-foreground w-5 sm:w-6 text-center">-</span>
                                   )}
                                   {totalMilestones > 0 && (
                                     <button
@@ -1945,9 +1945,9 @@ export default function GoalsPage() {
                                       data-testid={`expand-goal-${goal.id}`}
                                     >
                                       {isGoalExpanded ? (
-                                        <ChevronDown className="h-4 w-4 text-muted-foreground" />
+                                        <ChevronDown className="h-3 w-3 sm:h-4 sm:w-4 text-muted-foreground" />
                                       ) : (
-                                        <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                                        <ChevronRight className="h-3 w-3 sm:h-4 sm:w-4 text-muted-foreground" />
                                       )}
                                     </button>
                                   )}
@@ -1973,8 +1973,8 @@ export default function GoalsPage() {
                                   )}
                                 </div>
                                 
-                                {/* Inline Status Selector */}
-                                <div className="col-span-1" onClick={(e) => e.stopPropagation()}>
+                                {/* Inline Status Selector - hidden on mobile */}
+                                <div className="col-span-1 hidden sm:block" onClick={(e) => e.stopPropagation()}>
                                   {(() => {
                                     const currentStatus = statusOptions.find(s => s.value === (goal.status || 'on_track'));
                                     return (
@@ -2030,8 +2030,8 @@ export default function GoalsPage() {
                                   )}
                                 </div>
                                 
-                                {/* Owner - Larger Avatar with Photo */}
-                                <div className="col-span-1 flex items-center justify-center">
+                                {/* Owner - Larger Avatar with Photo - hidden on mobile */}
+                                <div className="col-span-1 hidden sm:flex items-center justify-center">
                                   <Avatar className="h-8 w-8">
                                     {getAssigneePhotoUrl(goal.assigneeId || '') && (
                                       <AvatarImage src={getAssigneePhotoUrl(goal.assigneeId || '')} alt={getAssigneeName(goal.assigneeId || '')} />
@@ -2042,8 +2042,8 @@ export default function GoalsPage() {
                                   </Avatar>
                                 </div>
                                 
-                                {/* Latest Update */}
-                                <div className="col-span-5" onClick={() => setLocation(`/goals/${goal.id}`)}>
+                                {/* Latest Update - hidden on mobile */}
+                                <div className="col-span-5 hidden sm:block" onClick={() => setLocation(`/goals/${goal.id}`)}>
                                   {(() => {
                                     const latestUpdate = (goal as any).latestUpdate;
                                     if (!latestUpdate) {
@@ -2282,13 +2282,13 @@ export default function GoalsPage() {
                       <div className="px-5 py-2">
                         {/* Table Header */}
                         {group.goals.length > 0 && (
-                          <div className="grid grid-cols-12 gap-2 py-2 text-xs font-medium text-muted-foreground border-b mb-1">
+                          <div className="grid grid-cols-6 sm:grid-cols-12 gap-1 sm:gap-2 py-2 text-xs font-medium text-muted-foreground border-b mb-1">
                             <div className="col-span-1"></div>
                             <div className="col-span-3">Title</div>
-                            <div className="col-span-2">Status</div>
-                            <div className="col-span-2">Milestones</div>
-                            <div className="col-span-2">Latest Update</div>
-                            <div className="col-span-2 text-right">Due by</div>
+                            <div className="col-span-1 hidden sm:block sm:col-span-2">Status</div>
+                            <div className="col-span-1 sm:col-span-2">Milestones</div>
+                            <div className="col-span-1 sm:col-span-2 hidden sm:block">Latest Update</div>
+                            <div className="col-span-1 sm:col-span-2 text-right">Due by</div>
                           </div>
                         )}
                         
@@ -2327,13 +2327,13 @@ export default function GoalsPage() {
                                       <div data-testid={`goal-container-${goal.id}`}>
                                         {/* Goal Row */}
                                         <div 
-                                          className="grid grid-cols-12 gap-2 py-3 items-center hover:bg-muted/20 transition-colors cursor-pointer group"
+                                          className="grid grid-cols-6 sm:grid-cols-12 gap-1 sm:gap-2 py-3 items-center hover:bg-muted/20 transition-colors cursor-pointer group"
                                           data-testid={`goal-row-${goal.id}`}
                                         >
                                           {/* Priority Badge + Expand Toggle */}
-                                          <div className="col-span-1 flex items-center justify-center gap-1">
+                                          <div className="col-span-1 flex items-center justify-center gap-0.5 sm:gap-1">
                                             {!hasFilters && goalIndex < 3 && (
-                                              <span className={`text-xs font-bold ${
+                                              <span className={`text-[10px] sm:text-xs font-bold ${
                                                 goalIndex === 0 ? 'text-amber-500' :
                                                 goalIndex === 1 ? 'text-slate-400' :
                                                 'text-orange-600'
@@ -2351,9 +2351,9 @@ export default function GoalsPage() {
                                                 data-testid={`expand-goal-${goal.id}`}
                                               >
                                                 {isGoalExpanded ? (
-                                                  <ChevronDown className="h-4 w-4 text-muted-foreground" />
+                                                  <ChevronDown className="h-3 w-3 sm:h-4 sm:w-4 text-muted-foreground" />
                                                 ) : (
-                                                  <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                                                  <ChevronRight className="h-3 w-3 sm:h-4 sm:w-4 text-muted-foreground" />
                                                 )}
                                               </button>
                                             )}
@@ -2364,15 +2364,15 @@ export default function GoalsPage() {
                                             className="col-span-3"
                                             onClick={() => setLocation(`/goals/${goal.id}`)}
                                           >
-                                            <span className={`text-sm group-hover:text-cyan-600 transition-colors
+                                            <span className={`text-xs sm:text-sm group-hover:text-cyan-600 transition-colors line-clamp-2
                                               ${goal.status === 'completed' ? 'line-through text-muted-foreground' : ''}`}
                                             >
                                               {goal.title}
                                             </span>
                                           </div>
                                     
-                                          {/* Inline Status Selector */}
-                                          <div className="col-span-2" onClick={(e) => e.stopPropagation()}>
+                                          {/* Inline Status Selector - hidden on mobile */}
+                                          <div className="col-span-2 hidden sm:block" onClick={(e) => e.stopPropagation()}>
                                             <Select
                                               value={goal.status || 'on_track'}
                                               onValueChange={(value) => updateGoalStatusMutation.mutate({ goalId: goal.id, status: value })}
@@ -2403,26 +2403,26 @@ export default function GoalsPage() {
                                           </div>
                                     
                                           {/* Milestone Progress */}
-                                          <div className="col-span-2 flex items-center gap-2">
+                                          <div className="col-span-1 sm:col-span-2 flex items-center gap-1 sm:gap-2">
                                             {totalMilestones > 0 ? (
                                               <>
-                                                <div className="flex-1 h-2 bg-muted rounded-full overflow-hidden max-w-16">
+                                                <div className="flex-1 h-1.5 sm:h-2 bg-muted rounded-full overflow-hidden max-w-8 sm:max-w-16">
                                                   <div 
                                                     className="h-full bg-orange-500 transition-all duration-300"
                                                     style={{ width: `${milestoneProgress}%` }}
                                                   />
                                                 </div>
-                                                <span className="text-xs text-muted-foreground whitespace-nowrap">
+                                                <span className="text-[10px] sm:text-xs text-muted-foreground whitespace-nowrap">
                                                   {completedMilestones}/{totalMilestones}
                                                 </span>
                                               </>
                                             ) : (
-                                              <span className="text-xs text-muted-foreground">-</span>
+                                              <span className="text-[10px] sm:text-xs text-muted-foreground">-</span>
                                             )}
                                           </div>
                                     
-                                          {/* Latest Update */}
-                                          <div className="col-span-2" onClick={() => setLocation(`/goals/${goal.id}`)}>
+                                          {/* Latest Update - hidden on mobile */}
+                                          <div className="col-span-2 hidden sm:block" onClick={() => setLocation(`/goals/${goal.id}`)}>
                                             {(() => {
                                               const latestUpdate = (goal as any).latestUpdate;
                                               if (!latestUpdate) {
@@ -2452,7 +2452,7 @@ export default function GoalsPage() {
                                           </div>
                                     
                                           {/* Due date with inline calendar picker */}
-                                          <div className="col-span-2 text-right" onClick={(e) => e.stopPropagation()}>
+                                          <div className="col-span-1 sm:col-span-2 text-right" onClick={(e) => e.stopPropagation()}>
                                             <InlineDatePicker 
                                               goalId={goal.id}
                                               dueDate={goal.dueDate}
