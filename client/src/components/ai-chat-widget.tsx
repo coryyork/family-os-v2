@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, useDragControls } from "framer-motion";
 import { useAI } from "@/contexts/ai-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -22,7 +22,8 @@ import {
   Lightbulb,
   ListTodo,
   CalendarPlus,
-  Calendar
+  Calendar,
+  GripVertical
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -109,6 +110,8 @@ export function AIChatWidget() {
   const [input, setInput] = useState("");
   const scrollAreaRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const dragControls = useDragControls();
+  const constraintsRef = useRef<HTMLDivElement>(null);
   
   // Auto-scroll to bottom when new messages arrive
   useEffect(() => {
@@ -150,90 +153,115 @@ export function AIChatWidget() {
   // Minimized state
   if (isMinimized) {
     return (
-      <motion.div
-        initial={{ y: 100, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        exit={{ y: 100, opacity: 0 }}
-        className="fixed bottom-6 right-6 z-50"
-        data-testid="ai-chat-minimized"
-      >
-        <Card className="w-80 shadow-2xl">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 p-4 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-t-lg">
-            <div className="flex items-center space-x-2">
-              <Bot className="h-5 w-5" />
-              <CardTitle className="text-base">Zero AI Assistant</CardTitle>
-            </div>
-            <div className="flex items-center space-x-1">
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-7 w-7 text-white hover:bg-white/20"
-                onClick={() => setIsMinimized(false)}
-              >
-                <Maximize2 className="h-4 w-4" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-7 w-7 text-white hover:bg-white/20"
-                onClick={() => setIsOpen(false)}
-              >
-                <X className="h-4 w-4" />
-              </Button>
-            </div>
-          </CardHeader>
-        </Card>
-      </motion.div>
+      <>
+        <div ref={constraintsRef} className="fixed inset-0 pointer-events-none z-40" />
+        <motion.div
+          drag
+          dragControls={dragControls}
+          dragListener={false}
+          dragMomentum={false}
+          dragElastic={0}
+          dragConstraints={constraintsRef}
+          initial={{ y: 100, opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
+          exit={{ y: 100, opacity: 0 }}
+          className="fixed bottom-6 right-6 z-50 touch-none"
+          data-testid="ai-chat-minimized"
+        >
+          <Card className="w-80 shadow-2xl">
+            <CardHeader 
+              className="flex flex-row items-center justify-between space-y-0 p-4 bg-gradient-to-r from-orange-500 to-orange-600 text-white rounded-t-lg cursor-grab active:cursor-grabbing select-none"
+              onPointerDown={(e) => dragControls.start(e)}
+            >
+              <div className="flex items-center space-x-2">
+                <GripVertical className="h-4 w-4 opacity-60" />
+                <Bot className="h-5 w-5" />
+                <CardTitle className="text-base">Zero AI</CardTitle>
+              </div>
+              <div className="flex items-center space-x-1">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-7 w-7 text-white hover:bg-white/20"
+                  onClick={(e) => { e.stopPropagation(); setIsMinimized(false); }}
+                >
+                  <Maximize2 className="h-4 w-4" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-7 w-7 text-white hover:bg-white/20"
+                  onClick={(e) => { e.stopPropagation(); setIsOpen(false); }}
+                >
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
+            </CardHeader>
+          </Card>
+        </motion.div>
+      </>
     );
   }
   
   // Full chat interface
   return (
-    <AnimatePresence>
-      <motion.div
-        initial={{ y: 100, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        exit={{ y: 100, opacity: 0 }}
-        className="fixed bottom-0 right-0 left-0 md:bottom-6 md:right-6 md:left-auto z-50 w-full md:w-96 h-[100dvh] md:h-[600px] flex flex-col"
-        data-testid="ai-chat-widget"
-      >
-        <Card className="h-full shadow-2xl flex flex-col rounded-none md:rounded-lg">
-          {/* Header */}
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 p-4 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-none md:rounded-t-lg">
-            <div className="flex items-center space-x-2">
-              <Bot className="h-5 w-5" />
-              <CardTitle className="text-base">Zero AI Assistant</CardTitle>
-            </div>
-            <div className="flex items-center space-x-1">
-              {messages.length > 0 && (
+    <>
+      <div ref={constraintsRef} className="fixed inset-0 pointer-events-none z-40" />
+      <AnimatePresence>
+        <motion.div
+          drag
+          dragControls={dragControls}
+          dragMomentum={false}
+          dragElastic={0}
+          dragConstraints={constraintsRef}
+          dragListener={false}
+          initial={{ y: 100, opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
+          exit={{ y: 100, opacity: 0 }}
+          className="fixed bottom-0 right-0 left-0 md:bottom-6 md:right-6 md:left-auto z-50 w-full md:w-96 h-[100dvh] md:h-[600px] flex flex-col touch-none"
+          data-testid="ai-chat-widget"
+        >
+          <Card className="h-full shadow-2xl flex flex-col rounded-none md:rounded-lg">
+            {/* Header - Draggable handle */}
+            <CardHeader 
+              className="flex flex-row items-center justify-between space-y-0 p-4 bg-gradient-to-r from-orange-500 to-orange-600 text-white rounded-none md:rounded-t-lg cursor-grab active:cursor-grabbing select-none"
+              onPointerDown={(e) => dragControls.start(e)}
+            >
+              <div className="flex items-center space-x-2">
+                <GripVertical className="h-4 w-4 opacity-60" />
+                <Bot className="h-5 w-5" />
+                <CardTitle className="text-base">Zero AI</CardTitle>
+              </div>
+              <div className="flex items-center space-x-1">
+                {messages.length > 0 && (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-7 w-7 text-white hover:bg-white/20"
+                    onClick={(e) => { e.stopPropagation(); clearConversation(); }}
+                    title="Clear conversation"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                )}
                 <Button
                   variant="ghost"
                   size="icon"
                   className="h-7 w-7 text-white hover:bg-white/20"
-                  onClick={clearConversation}
-                  title="Clear conversation"
+                  onClick={(e) => { e.stopPropagation(); setIsMinimized(true); }}
                 >
-                  <Trash2 className="h-4 w-4" />
+                  <Minimize2 className="h-4 w-4" />
                 </Button>
-              )}
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-7 w-7 text-white hover:bg-white/20"
-                onClick={() => setIsMinimized(true)}
-              >
-                <Minimize2 className="h-4 w-4" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-7 w-7 text-white hover:bg-white/20"
-                onClick={() => setIsOpen(false)}
-              >
-                <X className="h-4 w-4" />
-              </Button>
-            </div>
-          </CardHeader>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-7 w-7 text-white hover:bg-white/20"
+                  onClick={(e) => { e.stopPropagation(); setIsOpen(false); }}
+                >
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
+            </CardHeader>
           
           
           {/* Messages */}
@@ -340,5 +368,6 @@ export function AIChatWidget() {
         </Card>
       </motion.div>
     </AnimatePresence>
+    </>
   );
 }
