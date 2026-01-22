@@ -34,6 +34,8 @@ export function VideoCallProvider({ children }: { children: React.ReactNode }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const floatingContainerRef = useRef<HTMLDivElement | null>(null);
   const sessionIdRef = useRef<string | null>(null);
+  const joiningRoomIdRef = useRef<string | null>(null); // Track which room we're joining to prevent duplicates
+  const currentRoomIdRef = useRef<string | null>(null); // Track the room we're currently in
   
   const [state, setState] = useState<VideoCallState>({
     isConnected: false,
@@ -61,6 +63,8 @@ export function VideoCallProvider({ children }: { children: React.ReactNode }) {
       callObjectRef.current = null;
     }
     sessionIdRef.current = null;
+    joiningRoomIdRef.current = null;
+    currentRoomIdRef.current = null;
     setState({
       isConnected: false,
       isConnecting: false,
@@ -75,7 +79,26 @@ export function VideoCallProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const joinRoom = useCallback(async (roomId: string, roomUrl: string, roomName: string) => {
+    // Guard against multiple join attempts - check if we're already joining any room
+    if (joiningRoomIdRef.current) {
+      console.log("Already joining a room, ignoring duplicate request");
+      // If it's the same room, just maximize
+      if (joiningRoomIdRef.current === roomId) {
+        setState(prev => ({ ...prev, isMinimized: false }));
+      }
+      return;
+    }
+    
+    // If we're already connected to this room, just maximize
+    if (callObjectRef.current && currentRoomIdRef.current === roomId) {
+      console.log("Already in this room, just maximizing");
+      setState(prev => ({ ...prev, isMinimized: false }));
+      return;
+    }
+    
+    // If we have an active call to a different room, clean up first
     if (callObjectRef.current) {
+      console.log("Switching rooms, cleaning up previous call");
       cleanup();
     }
 
@@ -88,7 +111,10 @@ export function VideoCallProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    setState(prev => ({ ...prev, isConnecting: true, roomId, roomUrl, roomName }));
+    // Mark that we're joining this room
+    joiningRoomIdRef.current = roomId;
+    currentRoomIdRef.current = roomId;
+    setState(prev => ({ ...prev, isConnecting: true, isMinimized: false, roomId, roomUrl, roomName }));
 
     try {
       const response = await apiRequest("POST", `/api/rooms/${roomId}/meeting-token`, {});
@@ -124,6 +150,8 @@ export function VideoCallProvider({ children }: { children: React.ReactNode }) {
       });
 
       callObject.on('joined-meeting', async () => {
+        // Clear the joining ref now that we've successfully joined
+        joiningRoomIdRef.current = null;
         setState(prev => ({ ...prev, isConnected: true, isConnecting: false }));
         queryClient.invalidateQueries({ queryKey: ['/api/rooms/presence'] });
 

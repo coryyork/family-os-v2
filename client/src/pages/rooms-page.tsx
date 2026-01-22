@@ -282,8 +282,13 @@ function RoomsPageContent() {
   };
 
   const handleJoinRoom = (room: Room) => {
-    if (videoCallState.isConnected && videoCallState.roomId === room.id) {
+    // If already connected or connecting to this room, just maximize
+    if ((videoCallState.isConnected || videoCallState.isConnecting) && videoCallState.roomId === room.id) {
       maximize();
+      return;
+    }
+    // If currently connecting to any room, ignore new join requests
+    if (videoCallState.isConnecting) {
       return;
     }
     joinRoom(room.id, room.dailyRoomUrl, room.name);
