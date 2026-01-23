@@ -190,10 +190,35 @@ export function VideoCallProvider({ children }: { children: React.ReactNode }) {
         cleanup();
       });
 
+      // Add camera-error listener to catch permission issues
+      callObject.on('camera-error', (event) => {
+        console.error("Daily camera error:", event);
+      });
+
+      // Add access-state listener to track permission flow
+      callObject.on('access-state', (event) => {
+        console.log("Daily access state changed:", event);
+      });
+
+      // Use preAuth to validate the token first, then join
+      console.log("Calling preAuth with URL:", roomUrl);
+      try {
+        await callObject.preAuth({
+          url: roomUrl,
+          token: tokenResponse.token,
+        });
+        console.log("preAuth succeeded, now joining...");
+      } catch (preAuthErr) {
+        console.error("preAuth failed:", preAuthErr);
+        throw preAuthErr;
+      }
+
+      console.log("Calling join...");
       await callObject.join({
         url: roomUrl,
         token: tokenResponse.token,
       });
+      console.log("join() returned");
 
     } catch (err) {
       console.error("Failed to join room:", err);
