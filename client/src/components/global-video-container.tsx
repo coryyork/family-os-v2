@@ -278,9 +278,15 @@ export function GlobalVideoContainer() {
   const [showAIPanel, setShowAIPanel] = useState(false);
   const [dismissedSuggestionId, setDismissedSuggestionId] = useState<string | null>(null);
 
+  // Extract Zero presence for current session from the Map
+  const sessionZeroPresence = state.sessionId ? zeroPresence.get(state.sessionId) : undefined;
+  
+  // Check if Zero is active - either from local state or WebSocket presence
+  const isZeroActive = state.isZeroEnabled || sessionZeroPresence?.isPresent === true;
+
   const { data: suggestions = [] } = useQuery<AISuggestion[]>({
     queryKey: ['/api/meeting-sessions', state.sessionId, 'suggestions'],
-    enabled: !!state.sessionId && state.isZeroEnabled,
+    enabled: !!state.sessionId && isZeroActive,
     refetchInterval: 5000,
   });
 
@@ -312,12 +318,12 @@ export function GlobalVideoContainer() {
   const showFullScreen = hasActiveCall && !state.isMinimized;
   
   const handleToggleZeroAI = () => {
-    if (state.isZeroEnabled) {
+    if (isZeroActive) {
       enableZeroAI(false);
     } else {
       enableZeroAI(true);
     }
-    setShowAIPanel(!state.isZeroEnabled);
+    setShowAIPanel(!isZeroActive);
   };
 
   return (
@@ -472,10 +478,10 @@ export function GlobalVideoContainer() {
         {/* Zero AI participant tile */}
         {showFullScreen && state.isConnected && (
           <ZeroParticipantTile
-            isEnabled={state.isZeroEnabled}
+            isEnabled={isZeroActive}
             hasPendingSuggestions={hasPendingSuggestions}
             onTogglePanel={handleToggleZeroAI}
-            wsState={zeroPresence}
+            wsState={sessionZeroPresence}
           />
         )}
         
