@@ -169,6 +169,20 @@ export function usePresence(): UsePresenceReturn {
           reconnectTimeoutRef.current = null;
         }
         
+        // Send browser timezone to server for location inference
+        try {
+          const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+          ws.send(JSON.stringify({ 
+            type: 'timezone_update', 
+            timezone,
+            userAgent: navigator.userAgent,
+            timestamp: Date.now() 
+          }));
+          console.log('📍 [PRESENCE] Sent timezone:', timezone);
+        } catch (error) {
+          console.error('Failed to send timezone:', error);
+        }
+        
         // Start heartbeat for mobile stability (every 25 seconds)
         heartbeatIntervalRef.current = window.setInterval(() => {
           if (ws.readyState === WebSocket.OPEN) {
