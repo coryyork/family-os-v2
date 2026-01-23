@@ -16307,6 +16307,14 @@ When users ask about roles, responsibilities, who is in charge of something, or 
           
           // Broadcast the updated presence info to company users
           webSocketBroadcaster.broadcastPresenceUpdate(companyId, userId, true);
+          
+          // Also broadcast cache invalidation so all clients refetch user data with new city
+          webSocketBroadcaster.broadcastCacheInvalidation(companyId, ['/api/companies/users'], {
+            userId,
+            action: 'city_update',
+            entityType: 'user',
+            entityId: userId,
+          });
         } else {
           console.log('Received presence message from client:', data);
           // Handle other message types here as needed
