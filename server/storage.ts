@@ -1,5 +1,5 @@
 import { 
-  companies, teams, teamMembers, userCompanies, goals, goalTeams, goalTemplates, goalPublicVisitors, goalPublicVisitorEvents, goalUpdates, issueUpdates, todos, issues, users, dashboardPreferences, notifications, followers,
+  companies, teams, teamMembers, userCompanies, goals, goalTeams, goalTemplates, goalPublicVisitors, goalPublicVisitorEvents, goalUpdates, issueUpdates, todos, issues, users, userSessions, dashboardPreferences, notifications, followers,
   goalComments, goalTodos, goalIssues, goalMilestones, goalFiles, issueFiles, issueRecordings, todoFiles, teamActivities, activityLikes, activityComments, userWorldClocks, recordings, rooms, scratchPad, aiMeetingSuggestions, quarterlyDiscussions, quarterlyDiscussionFeedback, peopleAnalyzerEntries, peopleAnalyzerReports,
   warGameOrders, warGamePlayerCountries, warGameTerritoryOwnership, warGameBattleResults, warGameResourceAwards, warGameAnnualSeasons,
   todoActivities, todoComments, issueActivities, issueComments, timeEntries, scorecards, scorecardLineItems, scorecardLineItemAssignments, scorecardEntries, headlines,
@@ -135,6 +135,8 @@ export interface IStorage {
   deleteUserWithReassignment(userId: string, reassignToUserId: string): Promise<void>;
   updateUserPresence(userId: string, isOnline: boolean): Promise<User>;
   updateUserLastLogin(userId: string): Promise<User>;
+  createUserSession(session: { userId: string; companyId: string; browserTimezone?: string | null; inferredCity?: string | null; userAgent?: string | null; ipAddress?: string | null }): Promise<any>;
+  getUserSessions(userId: string, limit?: number): Promise<any[]>;
   getUserStats(userId: string): Promise<{ totalTodos: number; completedTodos: number; openIssues: number; totalTimeTracked: number; teamsCount: number; }>;
   getUserActivity(userId: string): Promise<any[]>;
   getUserTodos(userId: string, companyId?: string): Promise<any[]>;
@@ -1550,6 +1552,38 @@ export class DatabaseStorage implements IStorage {
       .where(eq(users.id, userId))
       .returning();
     return user;
+  }
+
+  async createUserSession(session: { 
+    userId: string; 
+    companyId: string; 
+    browserTimezone?: string | null; 
+    inferredCity?: string | null; 
+    userAgent?: string | null; 
+    ipAddress?: string | null 
+  }): Promise<any> {
+    const [newSession] = await db
+      .insert(userSessions)
+      .values({
+        userId: session.userId,
+        companyId: session.companyId,
+        browserTimezone: session.browserTimezone || null,
+        inferredCity: session.inferredCity || null,
+        userAgent: session.userAgent || null,
+        ipAddress: session.ipAddress || null,
+      })
+      .returning();
+    return newSession;
+  }
+
+  async getUserSessions(userId: string, limit: number = 50): Promise<any[]> {
+    const sessions = await db
+      .select()
+      .from(userSessions)
+      .where(eq(userSessions.userId, userId))
+      .orderBy(desc(userSessions.sessionStartedAt))
+      .limit(limit);
+    return sessions;
   }
 
   async getTeam(id: string): Promise<Team | undefined> {

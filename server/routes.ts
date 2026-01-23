@@ -112,6 +112,107 @@ function verifyDailyWebhookSignature(
   }
 }
 
+// Helper function to convert IANA timezone to city name
+// Maps common timezones to human-readable city names
+function timezoneToCity(timezone: string): string {
+  const timezoneMap: Record<string, string> = {
+    // North America
+    'America/New_York': 'New York',
+    'America/Chicago': 'Chicago',
+    'America/Denver': 'Denver',
+    'America/Los_Angeles': 'Los Angeles',
+    'America/Phoenix': 'Phoenix',
+    'America/Anchorage': 'Anchorage',
+    'America/Toronto': 'Toronto',
+    'America/Vancouver': 'Vancouver',
+    'America/Montreal': 'Montreal',
+    'America/Halifax': 'Halifax',
+    'America/Winnipeg': 'Winnipeg',
+    'America/Edmonton': 'Edmonton',
+    'America/Calgary': 'Calgary',
+    'America/Mexico_City': 'Mexico City',
+    'America/Tijuana': 'Tijuana',
+    'America/Detroit': 'Detroit',
+    'America/Indianapolis': 'Indianapolis',
+    'America/Boise': 'Boise',
+    'America/Juneau': 'Juneau',
+    'Pacific/Honolulu': 'Honolulu',
+    // Europe
+    'Europe/London': 'London',
+    'Europe/Paris': 'Paris',
+    'Europe/Berlin': 'Berlin',
+    'Europe/Amsterdam': 'Amsterdam',
+    'Europe/Rome': 'Rome',
+    'Europe/Madrid': 'Madrid',
+    'Europe/Lisbon': 'Lisbon',
+    'Europe/Brussels': 'Brussels',
+    'Europe/Vienna': 'Vienna',
+    'Europe/Stockholm': 'Stockholm',
+    'Europe/Oslo': 'Oslo',
+    'Europe/Copenhagen': 'Copenhagen',
+    'Europe/Helsinki': 'Helsinki',
+    'Europe/Dublin': 'Dublin',
+    'Europe/Athens': 'Athens',
+    'Europe/Istanbul': 'Istanbul',
+    'Europe/Moscow': 'Moscow',
+    'Europe/Zurich': 'Zurich',
+    'Europe/Warsaw': 'Warsaw',
+    'Europe/Prague': 'Prague',
+    'Europe/Budapest': 'Budapest',
+    // Asia Pacific
+    'Asia/Tokyo': 'Tokyo',
+    'Asia/Shanghai': 'Shanghai',
+    'Asia/Hong_Kong': 'Hong Kong',
+    'Asia/Singapore': 'Singapore',
+    'Asia/Seoul': 'Seoul',
+    'Asia/Taipei': 'Taipei',
+    'Asia/Bangkok': 'Bangkok',
+    'Asia/Jakarta': 'Jakarta',
+    'Asia/Manila': 'Manila',
+    'Asia/Kuala_Lumpur': 'Kuala Lumpur',
+    'Asia/Ho_Chi_Minh': 'Ho Chi Minh',
+    'Asia/Dubai': 'Dubai',
+    'Asia/Kolkata': 'Mumbai',
+    'Asia/Karachi': 'Karachi',
+    'Asia/Dhaka': 'Dhaka',
+    'Asia/Jerusalem': 'Jerusalem',
+    'Asia/Tel_Aviv': 'Tel Aviv',
+    'Australia/Sydney': 'Sydney',
+    'Australia/Melbourne': 'Melbourne',
+    'Australia/Brisbane': 'Brisbane',
+    'Australia/Perth': 'Perth',
+    'Australia/Adelaide': 'Adelaide',
+    'Pacific/Auckland': 'Auckland',
+    'Pacific/Fiji': 'Fiji',
+    // South America
+    'America/Sao_Paulo': 'São Paulo',
+    'America/Buenos_Aires': 'Buenos Aires',
+    'America/Lima': 'Lima',
+    'America/Santiago': 'Santiago',
+    'America/Bogota': 'Bogotá',
+    'America/Caracas': 'Caracas',
+    // Africa
+    'Africa/Johannesburg': 'Johannesburg',
+    'Africa/Cairo': 'Cairo',
+    'Africa/Lagos': 'Lagos',
+    'Africa/Nairobi': 'Nairobi',
+    'Africa/Casablanca': 'Casablanca',
+  };
+  
+  // Try direct lookup first
+  if (timezoneMap[timezone]) {
+    return timezoneMap[timezone];
+  }
+  
+  // Fallback: extract city from timezone string (e.g., "America/New_York" -> "New York")
+  const parts = timezone.split('/');
+  if (parts.length >= 2) {
+    return parts[parts.length - 1].replace(/_/g, ' ');
+  }
+  
+  return timezone;
+}
+
 // Helper function to sanitize user objects before sending to clients
 // Removes sensitive fields like API keys that should never be exposed
 function sanitizeUser<T extends User>(user: T): Omit<T, 'limitlessApiKey'> {
@@ -16173,7 +16274,7 @@ When users ask about roles, responsibilities, who is in charge of something, or 
     }
     
     // iOS mobile heartbeat handler - ping/pong for connection stability
-    ws.on('message', (message) => {
+    ws.on('message', async (message) => {
       try {
         const data = JSON.parse(message.toString());
         
@@ -16181,6 +16282,31 @@ When users ask about roles, responsibilities, who is in charge of something, or 
           // Respond to iOS mobile heartbeat ping with pong
           ws.send(JSON.stringify({ type: 'pong', timestamp: Date.now() }));
           console.log('💓 [PRESENCE] Heartbeat ping received, pong sent');
+        } else if (data.type === 'timezone_update' && userId && companyId) {
+          // Handle timezone update from client
+          const { timezone, userAgent } = data;
+          const city = timezoneToCity(timezone);
+          
+          console.log(`📍 [PRESENCE] User ${userId} timezone: ${timezone} -> ${city}`);
+          
+          // Update user's current city and timezone
+          await storage.updateUser(userId, {
+            currentCity: city,
+            currentTimezone: timezone,
+          });
+          
+          // Log session
+          await storage.createUserSession({
+            userId,
+            companyId,
+            browserTimezone: timezone,
+            inferredCity: city,
+            userAgent: userAgent || null,
+            ipAddress: null, // Could be extracted from request headers
+          });
+          
+          // Broadcast the updated presence info to company users
+          webSocketBroadcaster.broadcastPresenceUpdate(companyId, userId, true);
         } else {
           console.log('Received presence message from client:', data);
           // Handle other message types here as needed
