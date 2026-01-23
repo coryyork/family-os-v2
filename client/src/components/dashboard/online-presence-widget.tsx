@@ -16,8 +16,12 @@ export default function OnlinePresenceWidget() {
   const onlineCount = onlineUsersList.length;
 
   const getInitials = (user: User) => {
-    if (user.firstName && user.lastName) {
-      return `${user.firstName[0]}${user.lastName[0]}`.toUpperCase();
+    if (user.name) {
+      const parts = user.name.split(' ');
+      if (parts.length >= 2) {
+        return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+      }
+      return user.name.slice(0, 2).toUpperCase();
     }
     if (user.username) {
       return user.username.slice(0, 2).toUpperCase();
@@ -26,10 +30,14 @@ export default function OnlinePresenceWidget() {
   };
 
   const getDisplayName = (user: User) => {
-    if (user.firstName && user.lastName) {
-      return `${user.firstName} ${user.lastName}`;
+    return user.name || user.username || "Unknown";
+  };
+  
+  const getFirstName = (user: User) => {
+    if (user.name) {
+      return user.name.split(' ')[0];
     }
-    return user.username || "Unknown";
+    return user.username?.split('@')[0] || "User";
   };
 
   return (
@@ -59,7 +67,7 @@ export default function OnlinePresenceWidget() {
                 <div className="relative">
                   <Avatar className="h-10 w-10 border-2 border-green-500">
                     <AvatarImage 
-                      src={user.profileImage || `/api/avatar/${user.id}`} 
+                      src={user.profilePhotoPath || `/api/avatar/${user.id}`} 
                       alt={getDisplayName(user)} 
                     />
                     <AvatarFallback className="text-xs bg-primary/10">
@@ -69,7 +77,7 @@ export default function OnlinePresenceWidget() {
                   <Circle className="absolute -bottom-0.5 -right-0.5 h-3 w-3 fill-green-500 text-green-500" />
                 </div>
                 <span className="text-xs text-center max-w-[60px] truncate">
-                  {user.firstName || user.username?.split('@')[0] || "User"}
+                  {getFirstName(user)}
                 </span>
               </div>
             ))}

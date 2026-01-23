@@ -3968,7 +3968,9 @@ export function registerRoutes(app: Express): Server {
                   id: p.id,
                   userName: userProfile?.name || p.user_name || null,
                   userId: p.user_id || null,
-                  profilePhotoPath: userProfile?.profilePhotoPath || null
+                  profilePhotoPath: userProfile?.profilePhotoPath 
+                    ? userProfile.profilePhotoPath 
+                    : (p.user_id ? `/api/avatar/${p.user_id}` : null)
                 };
               })
             });
@@ -10699,15 +10701,21 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
     }
   });
 
-  // Serve user avatar by userId - returns profile photo or 404 if not set
+  // Serve user avatar by userId - returns profile photo or redirects to generated avatar
   app.get("/api/avatar/:userId", async (req, res, next) => {
     try {
       const { userId } = req.params;
       
       // Get user's profile photo path
       const user = await storage.getUser(userId);
+      
+      // If user doesn't exist or has no profile photo, redirect to a generated avatar
       if (!user || !user.profilePhotoPath) {
-        return res.sendStatus(404);
+        const name = user?.name || 'User';
+        const initials = name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase();
+        // Use ui-avatars.com to generate a placeholder avatar
+        const avatarUrl = `https://ui-avatars.com/api/?name=${encodeURIComponent(initials)}&background=10b981&color=fff&size=128&bold=true`;
+        return res.redirect(avatarUrl);
       }
       
       // Serve the profile photo from object storage
@@ -10724,7 +10732,12 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
       console.error("Error serving avatar:", error);
       const { ObjectNotFoundError } = await import('./objectStorage');
       if (error instanceof ObjectNotFoundError) {
-        return res.sendStatus(404);
+        // On object storage error, redirect to generated avatar as fallback
+        const user = await storage.getUser(req.params.userId);
+        const name = user?.name || 'User';
+        const initials = name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase();
+        const avatarUrl = `https://ui-avatars.com/api/?name=${encodeURIComponent(initials)}&background=10b981&color=fff&size=128&bold=true`;
+        return res.redirect(avatarUrl);
       }
       return res.sendStatus(500);
     }
