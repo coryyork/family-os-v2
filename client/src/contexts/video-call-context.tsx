@@ -235,9 +235,28 @@ export function VideoCallProvider({ children }: { children: React.ReactNode }) {
           const recording = await response.json();
           currentRecordingIdRef.current = recording.id;
           setState(prev => ({ ...prev, currentRecordingId: recording.id }));
+          
+          // Auto-enable Zero AI when recording starts (like the old DailyVideoCall component)
+          const currentSessionId = sessionIdRef.current;
+          const currentRoomId = currentRoomIdRef.current;
+          if (currentSessionId) {
+            console.log("🤖 Auto-enabling Zero AI for active recording...");
+            try {
+              await apiRequest("POST", `/api/meeting-sessions/${currentSessionId}/ai-assistant`, { enabled: true });
+              // Force immediate refetch to update UI with AI enabled state (matches old behavior)
+              if (currentRoomId) {
+                await queryClient.refetchQueries({ queryKey: ['/api/rooms', currentRoomId, 'meeting-session'] });
+              }
+              setState(prev => ({ ...prev, isZeroEnabled: true }));
+              console.log("✅ Zero AI auto-enabled for recording session");
+            } catch (aiErr) {
+              console.error("❌ Failed to auto-enable Zero AI:", aiErr);
+            }
+          }
+          
           toast({
             title: "Recording started",
-            description: "Your meeting is now being recorded.",
+            description: "Your meeting is now being recorded. Zero AI is listening.",
           });
         } catch (error) {
           console.error("Failed to save recording:", error);
