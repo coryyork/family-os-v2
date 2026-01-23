@@ -79,7 +79,23 @@ export const users = pgTable("users", {
   lastSeen: timestamp("last_seen").defaultNow(),
   limitlessApiKey: text("limitless_api_key"), // Limitless AI pendant API key
   limitlessLastProcessedAt: timestamp("limitless_last_processed_at"), // Last time Limitless transcripts were processed for this user
+  currentCity: text("current_city"), // Inferred city from browser timezone
+  currentTimezone: text("current_timezone"), // Current browser timezone (IANA format)
   createdAt: timestamp("created_at").defaultNow(),
+});
+
+// User Sessions table - logs user session history with location data
+export const userSessions = pgTable("user_sessions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+  companyId: varchar("company_id").references(() => companies.id, { onDelete: "cascade" }).notNull(),
+  browserTimezone: text("browser_timezone"), // IANA timezone from browser
+  inferredCity: text("inferred_city"), // City inferred from timezone
+  userAgent: text("user_agent"), // Browser/device info
+  ipAddress: text("ip_address"), // For additional geo inference
+  sessionStartedAt: timestamp("session_started_at").defaultNow(),
+  sessionEndedAt: timestamp("session_ended_at"),
+  lastActivityAt: timestamp("last_activity_at").defaultNow(),
 });
 
 // User Companies junction table - enables users to belong to multiple companies
@@ -1316,6 +1332,15 @@ export const insertUserCompanySchema = createInsertSchema(userCompanies).omit({
   id: true,
   joinedAt: true,
 });
+
+// User Sessions schema and types
+export const insertUserSessionSchema = createInsertSchema(userSessions).omit({
+  id: true,
+  sessionStartedAt: true,
+  lastActivityAt: true,
+});
+export type InsertUserSession = z.infer<typeof insertUserSessionSchema>;
+export type UserSession = typeof userSessions.$inferSelect;
 
 // Goal Teams schema and types
 export const insertGoalTeamSchema = createInsertSchema(goalTeams).omit({
