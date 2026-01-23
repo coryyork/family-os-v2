@@ -223,7 +223,7 @@ export function VideoCallProvider({ children }: { children: React.ReactNode }) {
             dailyRecordingId: event.recordingId || null,
             startedAt: new Date().toISOString(),
           };
-          const response = await apiRequest("POST", "/api/recordings", recordingData);
+          const response = await apiRequest("POST", "/api/recordings/create", recordingData);
           const recording = await response.json();
           currentRecordingIdRef.current = recording.id;
           setState(prev => ({ ...prev, currentRecordingId: recording.id }));
