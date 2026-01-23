@@ -9497,7 +9497,8 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
       if (teamId === "ALL") {
         // For company admins requesting ALL teams data
         // Verify the user is a company admin
-        const userCompanyLink = await storage.getUserCompanyLink(userId, userCompanyId);
+        const userCompanyLinks = await storage.getUserCompanyLinks(userId);
+        const userCompanyLink = userCompanyLinks.find(link => link.company.id === userCompanyId);
         const isCompanyAdmin = userCompanyLink?.role === "company_admin";
         const isSuperAdmin = req.user?.role === "super_admin";
         
@@ -9566,7 +9567,8 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
       
       if (teamId === "ALL") {
         // For company admins requesting ALL teams data
-        const userCompanyLink = await storage.getUserCompanyLink(userId, userCompanyId);
+        const userCompanyLinks = await storage.getUserCompanyLinks(userId);
+        const userCompanyLink = userCompanyLinks.find(link => link.company.id === userCompanyId);
         const isCompanyAdmin = userCompanyLink?.role === "company_admin";
         const isSuperAdmin = req.user?.role === "super_admin";
         
