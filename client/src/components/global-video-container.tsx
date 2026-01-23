@@ -250,19 +250,15 @@ export function GlobalVideoContainer() {
       </AnimatePresence>
       
       <div
-        className={`fixed z-50 transition-all duration-300 ease-in-out bg-gray-900 overflow-hidden ${
+        className={`fixed z-50 transition-all duration-300 ease-in-out bg-gray-900 overflow-hidden rounded-xl shadow-2xl ${
           showFullScreen
-            ? 'inset-4 sm:inset-8 rounded-xl shadow-2xl'
-            : hasActiveCall
-              ? 'pointer-events-none'
-              : 'w-0 h-0'
+            ? 'inset-4 sm:inset-8'
+            : hasActiveCall && state.isMinimized
+              ? 'bottom-4 right-4 w-80 h-60 sm:w-96 sm:h-72'
+              : hasActiveCall
+                ? 'bottom-4 right-4 w-80 h-60 sm:w-96 sm:h-72 opacity-0 pointer-events-none'
+                : 'w-0 h-0 opacity-0'
         }`}
-        style={{
-          left: hasActiveCall && !showFullScreen ? '-9999px' : undefined,
-          top: hasActiveCall && !showFullScreen ? '-9999px' : undefined,
-          width: hasActiveCall && !showFullScreen ? '320px' : undefined,
-          height: hasActiveCall && !showFullScreen ? '240px' : undefined,
-        }}
       >
         {showFullScreen && (
           <div className="absolute top-0 left-0 right-0 flex items-center justify-between px-4 py-3 bg-gray-800/90 border-b border-gray-700 z-10 backdrop-blur-sm">
@@ -341,11 +337,43 @@ export function GlobalVideoContainer() {
           ref={containerRef}
           className="absolute inset-0"
           style={{ 
-            top: showFullScreen ? '56px' : 0,
-            minWidth: hasActiveCall ? '320px' : undefined,
-            minHeight: hasActiveCall ? '240px' : undefined,
+            top: showFullScreen ? '56px' : (hasActiveCall && state.isMinimized ? '40px' : 0),
           }}
         />
+        
+        {/* Minimized header bar */}
+        {hasActiveCall && state.isMinimized && (
+          <div className="absolute top-0 left-0 right-0 flex items-center justify-between px-2 py-1.5 bg-gray-800/95 border-b border-gray-700 z-10">
+            <div className="flex items-center gap-2 min-w-0">
+              <Video className="h-4 w-4 text-white flex-shrink-0" />
+              <span className="text-white text-sm font-medium truncate">{state.roomName || "Video Call"}</span>
+              {state.isRecording && (
+                <Badge variant="secondary" className="bg-red-500/20 text-red-400 border-red-500/30 animate-pulse text-xs px-1.5 py-0.5">
+                  <Circle className="h-2 w-2 mr-0.5 fill-current" />
+                  REC
+                </Badge>
+              )}
+            </div>
+            <div className="flex items-center gap-1 flex-shrink-0">
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-6 w-6 p-0 text-white hover:bg-white/20 rounded"
+                onClick={(e) => { e.stopPropagation(); maximize(); }}
+              >
+                <Maximize2 className="h-3.5 w-3.5" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-6 w-6 p-0 text-white hover:bg-red-500 rounded"
+                onClick={(e) => { e.stopPropagation(); leaveRoom(); }}
+              >
+                <PhoneOff className="h-3.5 w-3.5" />
+              </Button>
+            </div>
+          </div>
+        )}
         
         {/* Zero AI participant tile */}
         {showFullScreen && state.isConnected && (
@@ -357,54 +385,6 @@ export function GlobalVideoContainer() {
           />
         )}
       </div>
-      
-      {/* Floating minimized call indicator - shows when call is active but minimized */}
-      <AnimatePresence>
-        {hasActiveCall && state.isMinimized && (
-          <motion.div
-            initial={{ opacity: 0, scale: 0.8, y: 20 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.8, y: 20 }}
-            className="fixed bottom-20 right-4 z-50 flex items-center gap-2 bg-green-600 text-white px-3 py-2 rounded-full shadow-lg cursor-pointer hover:bg-green-700 transition-colors"
-            onClick={() => maximize()}
-          >
-            <div className="relative flex items-center justify-center">
-              <Video className="h-5 w-5" />
-              <span className="absolute -top-1 -right-1 flex h-3 w-3">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-3 w-3 bg-white"></span>
-              </span>
-            </div>
-            <span className="text-sm font-medium max-w-[120px] truncate">
-              {state.roomName || "In Call"}
-            </span>
-            {state.participants > 0 && (
-              <Badge variant="secondary" className="bg-white/20 text-white text-xs px-1.5 py-0.5">
-                <Users className="h-3 w-3 mr-0.5" />
-                {state.participants}
-              </Badge>
-            )}
-            <div className="flex items-center gap-1 ml-1">
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-7 w-7 p-0 text-white hover:bg-white/20 rounded-full"
-                onClick={(e) => { e.stopPropagation(); maximize(); }}
-              >
-                <Maximize2 className="h-4 w-4" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-7 w-7 p-0 text-white hover:bg-red-500 rounded-full"
-                onClick={(e) => { e.stopPropagation(); leaveRoom(); }}
-              >
-                <PhoneOff className="h-4 w-4" />
-              </Button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
     </>
   );
 }
