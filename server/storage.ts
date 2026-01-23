@@ -145,7 +145,7 @@ export interface IStorage {
   getRunningTimeEntriesForCompany(companyId: string): Promise<any[]>;
   getAllTimeEntries(companyId: string, filters?: { userId?: string; startDate?: string; endDate?: string; }, sortBy?: string, sortOrder?: 'asc' | 'desc'): Promise<any[]>;
   getTimesheetAnalytics(companyId: string, filters?: { userId?: string; startDate?: string; endDate?: string; }): Promise<any>;
-  getCompanyUsers(companyId: string): Promise<Array<{ id: string; name: string; email: string; role?: string; }>>;
+  getCompanyUsers(companyId: string): Promise<Array<{ id: string; name: string; email: string; role?: string; currentCity?: string | null; profilePhotoPath?: string | null; }>>;
   getUsersWithLimitlessApiKey(): Promise<User[]>;
   updateUserLimitlessLastProcessed(userId: string, timestamp: Date): Promise<void>;
   
@@ -5617,7 +5617,7 @@ export class DatabaseStorage implements IStorage {
     };
   }
 
-  async getCompanyUsers(companyId: string): Promise<Array<{ id: string; name: string; email: string; role?: string; }>> {
+  async getCompanyUsers(companyId: string): Promise<Array<{ id: string; name: string; email: string; role?: string; currentCity?: string | null; profilePhotoPath?: string | null; }>> {
     // Join with user_companies to get the role for each user in this company
     const results = await db
       .select({
@@ -5625,6 +5625,8 @@ export class DatabaseStorage implements IStorage {
         name: users.name,
         email: users.username,
         role: userCompanies.role,
+        currentCity: users.currentCity,
+        profilePhotoPath: users.profilePhotoPath,
       })
       .from(users)
       .leftJoin(userCompanies, and(
@@ -5642,6 +5644,8 @@ export class DatabaseStorage implements IStorage {
         name: user.name || user.email || 'Unknown User',
         email: user.email || '',
         role: user.role || undefined,
+        currentCity: user.currentCity,
+        profilePhotoPath: user.profilePhotoPath,
       }));
   }
 
