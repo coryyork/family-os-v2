@@ -317,13 +317,14 @@ export function GlobalVideoContainer() {
   const hasActiveCall = state.isConnecting || state.isConnected;
   const showFullScreen = hasActiveCall && !state.isMinimized;
   
-  const handleToggleZeroAI = () => {
-    if (isZeroActive) {
-      enableZeroAI(false);
-    } else {
-      enableZeroAI(true);
-    }
-    setShowAIPanel(!isZeroActive);
+  // Toggle the suggestions panel visibility (does NOT disable AI)
+  const handleTogglePanel = () => {
+    setShowAIPanel(prev => !prev);
+  };
+  
+  // Separate function to enable/disable Zero AI
+  const handleToggleZeroAI = (enable: boolean) => {
+    enableZeroAI(enable);
   };
 
   return (
@@ -480,7 +481,7 @@ export function GlobalVideoContainer() {
           <ZeroParticipantTile
             isEnabled={isZeroActive}
             hasPendingSuggestions={hasPendingSuggestions}
-            onTogglePanel={handleToggleZeroAI}
+            onTogglePanel={handleTogglePanel}
             wsState={sessionZeroPresence}
           />
         )}
