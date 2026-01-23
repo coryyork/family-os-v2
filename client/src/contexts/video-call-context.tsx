@@ -200,25 +200,22 @@ export function VideoCallProvider({ children }: { children: React.ReactNode }) {
         console.log("Daily access state changed:", event);
       });
 
-      // Use preAuth to validate the token first, then join
-      console.log("Calling preAuth with URL:", roomUrl);
-      try {
-        await callObject.preAuth({
-          url: roomUrl,
-          token: tokenResponse.token,
-        });
-        console.log("preAuth succeeded, now joining...");
-      } catch (preAuthErr) {
-        console.error("preAuth failed:", preAuthErr);
-        throw preAuthErr;
-      }
+      // Add loading event
+      callObject.on('loading', () => {
+        console.log("Daily loading event fired");
+      });
 
-      console.log("Calling join...");
+      // Add loaded event
+      callObject.on('loaded', () => {
+        console.log("Daily loaded event fired - iframe ready");
+      });
+
+      console.log("Calling join with URL:", roomUrl);
       await callObject.join({
         url: roomUrl,
         token: tokenResponse.token,
       });
-      console.log("join() returned");
+      console.log("join() completed successfully");
 
     } catch (err) {
       console.error("Failed to join room:", err);
