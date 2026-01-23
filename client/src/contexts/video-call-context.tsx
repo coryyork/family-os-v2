@@ -116,6 +116,9 @@ export function VideoCallProvider({ children }: { children: React.ReactNode }) {
     currentRoomIdRef.current = roomId;
     setState(prev => ({ ...prev, isConnecting: true, isMinimized: false, roomId, roomUrl, roomName }));
 
+    // Wait for the next render cycle to ensure the container is properly sized/visible
+    await new Promise(resolve => setTimeout(resolve, 100));
+
     try {
       const response = await apiRequest("POST", `/api/rooms/${roomId}/meeting-token`, {});
       const tokenResponse = await response.json();
@@ -128,7 +131,20 @@ export function VideoCallProvider({ children }: { children: React.ReactNode }) {
         },
       }));
 
-      const callObject = DailyIframe.createFrame(containerRef.current, {
+      // Log container info for debugging
+      const container = containerRef.current;
+      if (container) {
+        const rect = container.getBoundingClientRect();
+        console.log("Container dimensions:", { 
+          width: rect.width, 
+          height: rect.height, 
+          top: rect.top, 
+          left: rect.left,
+          visible: rect.width > 0 && rect.height > 0
+        });
+      }
+
+      const callObject = DailyIframe.createFrame(containerRef.current!, {
         iframeStyle: {
           position: "absolute",
           top: "0",
