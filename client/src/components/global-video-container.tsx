@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { useVideoCall } from "@/contexts/video-call-context";
 import { usePresence, ZeroPresenceState } from "@/hooks/use-presence";
+import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Card, CardContent } from "@/components/ui/card";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { 
   Minimize2, 
@@ -16,9 +18,27 @@ import {
   Bot,
   Mic,
   Brain,
-  Zap
+  Zap,
+  Sparkles,
+  ChevronRight,
+  AlertCircle,
+  CheckCircle2,
+  Target,
+  Lightbulb
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
+
+interface AISuggestion {
+  id: string;
+  sessionId: string;
+  type: 'todo' | 'issue' | 'insight' | 'follow_up' | 'decision';
+  title: string;
+  description?: string;
+  suggestedAssigneeName?: string;
+  status: 'pending' | 'accepted' | 'rejected' | 'modified';
+  priority?: string;
+  createdAt: string;
+}
 
 type ZeroState = 'idle' | 'listening' | 'thinking' | 'suggesting';
 
@@ -217,11 +237,70 @@ function ZeroParticipantTile({
   );
 }
 
+function getSuggestionIcon(type: string) {
+  switch (type) {
+    case 'todo':
+      return <CheckCircle2 className="h-4 w-4" />;
+    case 'issue':
+      return <AlertCircle className="h-4 w-4" />;
+    case 'insight':
+      return <Lightbulb className="h-4 w-4" />;
+    case 'follow_up':
+      return <Target className="h-4 w-4" />;
+    case 'decision':
+      return <CheckCircle2 className="h-4 w-4" />;
+    default:
+      return <Sparkles className="h-4 w-4" />;
+  }
+}
+
+function getSuggestionColor(type: string) {
+  switch (type) {
+    case 'todo':
+      return 'bg-blue-500';
+    case 'issue':
+      return 'bg-red-500';
+    case 'insight':
+      return 'bg-yellow-500';
+    case 'follow_up':
+      return 'bg-purple-500';
+    case 'decision':
+      return 'bg-green-500';
+    default:
+      return 'bg-orange-500';
+  }
+}
+
 export function GlobalVideoContainer() {
   const { state, setContainerRef, leaveRoom, endMeeting, minimize, maximize, startRecording, stopRecording, enableZeroAI } = useVideoCall();
   const { zeroPresence } = usePresence();
   const containerRef = useRef<HTMLDivElement>(null);
   const [showAIPanel, setShowAIPanel] = useState(false);
+  const [dismissedSuggestionId, setDismissedSuggestionId] = useState<string | null>(null);
+
+  const { data: suggestions = [] } = useQuery<AISuggestion[]>({
+    queryKey: ['/api/meeting-sessions', state.sessionId, 'suggestions'],
+    enabled: !!state.sessionId && state.isZeroEnabled,
+    refetchInterval: 5000,
+  });
+
+  const pendingSuggestions = suggestions.filter(s => s.status === 'pending');
+  const hasPendingSuggestions = pendingSuggestions.length > 0;
+  const recentSuggestion = pendingSuggestions.find(s => s.id !== dismissedSuggestionId);
+
+  // Reset dismissed state when new suggestions arrive
+  useEffect(() => {
+    if (pendingSuggestions.length > 0) {
+      const hasNewSuggestion = pendingSuggestions.some(s => s.id !== dismissedSuggestionId);
+      if (!hasNewSuggestion && dismissedSuggestionId) {
+        // All suggestions were dismissed, but if there's a new one that's different, show it
+        const newestSuggestion = pendingSuggestions[0];
+        if (newestSuggestion && newestSuggestion.id !== dismissedSuggestionId) {
+          setDismissedSuggestionId(null);
+        }
+      }
+    }
+  }, [pendingSuggestions, dismissedSuggestionId]);
 
   useEffect(() => {
     if (containerRef.current) {
@@ -233,7 +312,12 @@ export function GlobalVideoContainer() {
   const showFullScreen = hasActiveCall && !state.isMinimized;
   
   const handleToggleZeroAI = () => {
-    enableZeroAI(!state.isZeroEnabled);
+    if (state.isZeroEnabled) {
+      enableZeroAI(false);
+    } else {
+      enableZeroAI(true);
+    }
+    setShowAIPanel(!state.isZeroEnabled);
   };
 
   return (
@@ -389,12 +473,61 @@ export function GlobalVideoContainer() {
         {showFullScreen && state.isConnected && (
           <ZeroParticipantTile
             isEnabled={state.isZeroEnabled}
-            hasPendingSuggestions={false}
+            hasPendingSuggestions={hasPendingSuggestions}
             onTogglePanel={handleToggleZeroAI}
             wsState={zeroPresence}
           />
         )}
+        
       </div>
+      
+      {/* Floating suggestion popup - rendered outside container to avoid clipping on mobile */}
+      <AnimatePresence>
+        {hasActiveCall && state.isConnected && recentSuggestion && (
+          <motion.div
+            key={recentSuggestion.id}
+            initial={{ opacity: 0, y: 20, scale: 0.9 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 20, scale: 0.9 }}
+            className={`fixed z-[60] ${
+              showFullScreen 
+                ? 'bottom-28 left-4 right-20 sm:left-8 sm:right-24 md:left-auto md:right-28 md:w-80'
+                : 'bottom-72 right-4 w-80 sm:bottom-80 sm:w-96'
+            }`}
+          >
+            <Card className="bg-white dark:bg-zinc-900 shadow-2xl border-2 border-orange-500 ring-2 ring-orange-500/30">
+              <CardContent className="p-2 sm:p-3">
+                <div className="flex items-start gap-2">
+                  <div className={`p-1.5 rounded-lg ${getSuggestionColor(recentSuggestion.type)} text-white flex-shrink-0 shadow-md`}>
+                    {getSuggestionIcon(recentSuggestion.type)}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-1">
+                      <Sparkles className="h-3 w-3 text-orange-500" />
+                      <span className="text-xs text-orange-600 dark:text-orange-400 font-semibold">Zero suggests</span>
+                    </div>
+                    <p className="font-medium text-sm mt-0.5 line-clamp-2 text-gray-900 dark:text-gray-100">{recentSuggestion.title}</p>
+                  </div>
+                  <div className="flex gap-1 flex-shrink-0">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-7 w-7 p-0 border-orange-500 text-orange-500 hover:bg-orange-50 dark:hover:bg-orange-950"
+                      onClick={() => {
+                        if (!showFullScreen) maximize();
+                        setDismissedSuggestionId(recentSuggestion.id);
+                      }}
+                      title="Dismiss suggestion"
+                    >
+                      <ChevronRight className="h-4 w-4" />
+                    </Button>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </>
   );
 }
