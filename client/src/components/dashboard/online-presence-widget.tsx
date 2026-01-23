@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { usePresence } from "@/hooks/use-presence";
-import { Users, Circle } from "lucide-react";
+import { Users, Circle, MapPin } from "lucide-react";
 import type { User } from "@shared/schema";
 
 export default function OnlinePresenceWidget() {
@@ -62,7 +62,7 @@ export default function OnlinePresenceWidget() {
               <div
                 key={user.id}
                 className="flex flex-col items-center gap-1 p-2 rounded-lg hover:bg-muted/50 transition-colors"
-                title={getDisplayName(user)}
+                title={`${getDisplayName(user)}${user.currentCity ? ` - ${user.currentCity}` : ''}`}
               >
                 <div className="relative">
                   <Avatar className="h-10 w-10 border-2 border-green-500">
@@ -76,9 +76,15 @@ export default function OnlinePresenceWidget() {
                   </Avatar>
                   <Circle className="absolute -bottom-0.5 -right-0.5 h-3 w-3 fill-green-500 text-green-500" />
                 </div>
-                <span className="text-xs text-center max-w-[60px] truncate">
+                <span className="text-xs text-center max-w-[70px] truncate font-medium">
                   {getFirstName(user)}
                 </span>
+                {user.currentCity && (
+                  <span className="text-[10px] text-muted-foreground flex items-center gap-0.5">
+                    <MapPin className="h-2.5 w-2.5" />
+                    {user.currentCity}
+                  </span>
+                )}
               </div>
             ))}
           </div>
