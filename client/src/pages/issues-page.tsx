@@ -828,155 +828,135 @@ export default function IssuesPage() {
               </CardContent>
             </Card>
 
-            {/* Issue Statistics Dashboard */}
+            {/* Issue Statistics Dashboard - Day Zero Style */}
             {issueStats && (
-              <div className="space-y-4">
-                {/* Active Issues Section */}
-                <Card className="bg-gradient-to-r from-orange-50 to-amber-50 dark:from-orange-950/30 dark:to-amber-950/30 border-orange-200 dark:border-orange-800">
-                  <CardContent className="p-4 sm:p-6">
-                    <div className="flex items-center justify-between mb-4">
-                      <div className="flex items-center gap-2">
-                        <AlertCircle className="h-5 w-5 text-orange-600 dark:text-orange-400" />
-                        <h3 className="font-semibold text-orange-800 dark:text-orange-200">Active Issues</h3>
+              <Card className="border border-border/50 bg-card/50 backdrop-blur-sm">
+                <CardContent className="p-4 sm:p-6">
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    {/* Active Issues Section */}
+                    <div className="space-y-4">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <div className="h-2 w-2 rounded-full bg-amber-500 animate-pulse" />
+                          <h3 className="text-sm font-medium text-foreground">Active Issues</h3>
+                        </div>
+                        <span className="text-2xl font-bold text-foreground">{issueStats.totalActive}</span>
                       </div>
-                      <div className="flex items-center gap-2 bg-orange-100 dark:bg-orange-900/50 px-3 py-1.5 rounded-lg">
-                        <span className="text-lg font-bold text-orange-700 dark:text-orange-300">{issueStats.totalActive}</span>
-                        <span className="text-sm text-orange-600 dark:text-orange-400">total pending</span>
+                      
+                      <div className="flex gap-2">
+                        {issueStats.activePriorityBreakdown.map((ap) => {
+                          const priorityConfig: Record<string, { bg: string; text: string; ring: string }> = {
+                            'L5': { bg: 'bg-red-500/10', text: 'text-red-600 dark:text-red-400', ring: 'ring-red-500/30' },
+                            'L4': { bg: 'bg-orange-500/10', text: 'text-orange-600 dark:text-orange-400', ring: 'ring-orange-500/30' },
+                            'L3': { bg: 'bg-amber-500/10', text: 'text-amber-600 dark:text-amber-400', ring: 'ring-amber-500/30' },
+                            'L2': { bg: 'bg-blue-500/10', text: 'text-blue-600 dark:text-blue-400', ring: 'ring-blue-500/30' },
+                            'L1': { bg: 'bg-slate-500/10', text: 'text-slate-600 dark:text-slate-400', ring: 'ring-slate-500/30' },
+                          };
+                          const config = priorityConfig[ap.priority] || priorityConfig['L1'];
+                          return (
+                            <div 
+                              key={ap.priority}
+                              className={`flex-1 rounded-xl ${config.bg} ring-1 ${config.ring} px-3 py-3 text-center transition-all hover:scale-105`}
+                            >
+                              <div className={`text-[10px] font-semibold uppercase tracking-wider ${config.text} opacity-70 mb-1`}>{ap.priority}</div>
+                              <div className={`text-xl font-bold ${config.text}`}>{ap.count}</div>
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
-                    
-                    <div className="grid grid-cols-5 gap-3">
-                      {issueStats.activePriorityBreakdown.map((ap) => {
-                        const priorityColors: Record<string, string> = {
-                          'L5': 'bg-red-100 dark:bg-red-900/40 border-red-300 dark:border-red-700 text-red-700 dark:text-red-300',
-                          'L4': 'bg-orange-100 dark:bg-orange-900/40 border-orange-300 dark:border-orange-700 text-orange-700 dark:text-orange-300',
-                          'L3': 'bg-yellow-100 dark:bg-yellow-900/40 border-yellow-300 dark:border-yellow-700 text-yellow-700 dark:text-yellow-300',
-                          'L2': 'bg-blue-100 dark:bg-blue-900/40 border-blue-300 dark:border-blue-700 text-blue-700 dark:text-blue-300',
-                          'L1': 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300',
-                        };
-                        return (
-                          <div 
-                            key={ap.priority}
-                            className={`rounded-lg px-3 py-3 text-center border ${priorityColors[ap.priority] || 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-600'}`}
-                          >
-                            <div className="text-xs font-medium uppercase tracking-wide opacity-75 mb-1">{ap.priority}</div>
-                            <div className="text-2xl font-bold">{ap.count}</div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </CardContent>
-                </Card>
 
-                {/* Quarterly Resolution Stats */}
-                {issueStats.quarterlyStats.length > 0 && (() => {
-                  const currentStat = issueStats.quarterlyStats[selectedQuarterIndex];
-                  const isCurrentQuarter = currentStat && currentStat.quarter === issueStats.currentQuarter && currentStat.year === issueStats.currentYear;
-                  
-                  return currentStat ? (
-                    <Card className="bg-gradient-to-r from-emerald-50 to-teal-50 dark:from-emerald-950/30 dark:to-teal-950/30 border-emerald-200 dark:border-emerald-800">
-                      <CardContent className="p-4 sm:p-6">
-                        <div className="flex items-center justify-between mb-4">
-                          <div className="flex items-center gap-3">
-                            <CheckCircle className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
-                            <h3 className="font-semibold text-emerald-800 dark:text-emerald-200">Resolution Stats</h3>
-                            <div className="flex items-center gap-2 ml-2">
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => setSelectedQuarterIndex(Math.min(selectedQuarterIndex + 1, issueStats.quarterlyStats.length - 1))}
-                                disabled={selectedQuarterIndex >= issueStats.quarterlyStats.length - 1}
-                                className="h-7 w-7 p-0"
-                              >
-                                <ChevronLeft className="h-4 w-4" />
-                              </Button>
-                              <div className="text-center min-w-[80px]">
-                                <span className="font-medium text-emerald-700 dark:text-emerald-300">
+                    {/* Resolution Stats Section */}
+                    {issueStats.quarterlyStats.length > 0 && (() => {
+                      const currentStat = issueStats.quarterlyStats[selectedQuarterIndex];
+                      const isCurrentQuarter = currentStat && currentStat.quarter === issueStats.currentQuarter && currentStat.year === issueStats.currentYear;
+                      
+                      if (!currentStat) return null;
+                      
+                      const totalDaysInQuarter = 90;
+                      const daysElapsed = totalDaysInQuarter - issueStats.daysLeftInQuarter;
+                      const progressPercent = Math.min(100, Math.max(0, (daysElapsed / totalDaysInQuarter) * 100));
+                      
+                      return (
+                        <div className="space-y-4">
+                          <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-3">
+                              <div className="flex items-center gap-2">
+                                <div className="h-2 w-2 rounded-full bg-emerald-500" />
+                                <h3 className="text-sm font-medium text-foreground">Resolution</h3>
+                              </div>
+                              <div className="flex items-center gap-1">
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => setSelectedQuarterIndex(Math.min(selectedQuarterIndex + 1, issueStats.quarterlyStats.length - 1))}
+                                  disabled={selectedQuarterIndex >= issueStats.quarterlyStats.length - 1}
+                                  className="h-6 w-6 p-0 text-muted-foreground hover:text-foreground"
+                                >
+                                  <ChevronLeft className="h-3 w-3" />
+                                </Button>
+                                <span className="text-xs font-medium text-muted-foreground min-w-[60px] text-center">
                                   Q{currentStat.quarter} {currentStat.year}
                                 </span>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => setSelectedQuarterIndex(Math.max(selectedQuarterIndex - 1, 0))}
+                                  disabled={selectedQuarterIndex <= 0}
+                                  className="h-6 w-6 p-0 text-muted-foreground hover:text-foreground"
+                                >
+                                  <ChevronRight className="h-3 w-3" />
+                                </Button>
                                 {isCurrentQuarter && (
-                                  <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-200 dark:bg-emerald-800 text-emerald-700 dark:text-emerald-300">
-                                    Current
+                                  <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 font-medium">
+                                    NOW
                                   </span>
                                 )}
                               </div>
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => setSelectedQuarterIndex(Math.max(selectedQuarterIndex - 1, 0))}
-                                disabled={selectedQuarterIndex <= 0}
-                                className="h-7 w-7 p-0"
-                              >
-                                <ChevronRight className="h-4 w-4" />
-                              </Button>
                             </div>
-                          </div>
-                          
-                          <div className="flex items-center gap-4">
-                            {isCurrentQuarter && (() => {
-                              const totalDaysInQuarter = 90;
-                              const daysElapsed = totalDaysInQuarter - issueStats.daysLeftInQuarter;
-                              const progressPercent = Math.min(100, Math.max(0, (daysElapsed / totalDaysInQuarter) * 100));
-                              
-                              return (
-                                <div className="flex items-center gap-3 bg-amber-100 dark:bg-amber-900/50 px-3 py-2 rounded-lg">
-                                  <div className="flex items-center gap-2">
-                                    <Timer className="h-4 w-4 text-amber-600 dark:text-amber-400" />
-                                    <span className="font-bold text-amber-700 dark:text-amber-300">
-                                      {issueStats.daysLeftInQuarter} days left
-                                    </span>
-                                  </div>
-                                  <div className="w-24 h-2 bg-amber-200 dark:bg-amber-800 rounded-full overflow-hidden">
+                            <div className="flex items-center gap-3">
+                              {isCurrentQuarter && (
+                                <div className="flex items-center gap-2">
+                                  <div className="w-16 h-1.5 bg-muted rounded-full overflow-hidden">
                                     <div 
-                                      className="h-full bg-gradient-to-r from-amber-500 to-orange-500 dark:from-amber-400 dark:to-orange-400 rounded-full transition-all duration-500"
+                                      className="h-full bg-gradient-to-r from-amber-400 to-orange-500 rounded-full transition-all duration-500"
                                       style={{ width: `${progressPercent}%` }}
                                     />
                                   </div>
-                                  <span className="text-xs text-amber-600 dark:text-amber-400 font-medium">
-                                    {Math.round(progressPercent)}%
+                                  <span className="text-xs text-muted-foreground font-medium">
+                                    {issueStats.daysLeftInQuarter}d
                                   </span>
                                 </div>
-                              );
-                            })()}
-                            <div className="flex items-center gap-2 bg-emerald-100 dark:bg-emerald-900/50 px-3 py-1.5 rounded-lg">
-                              <span className="text-lg font-bold text-emerald-700 dark:text-emerald-300">{currentStat.totalResolved}</span>
-                              <span className="text-sm text-emerald-600 dark:text-emerald-400">resolved</span>
-                            </div>
-                          </div>
-                        </div>
-                        
-                        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-                          <div className="bg-white/80 dark:bg-slate-800/50 rounded-lg px-4 py-3 border border-emerald-200 dark:border-emerald-700 col-span-1">
-                            <div className="text-xs text-emerald-600 dark:text-emerald-400 uppercase tracking-wide mb-1">Avg. Time</div>
-                            <div className="flex items-baseline gap-1">
-                              <span className="text-2xl font-bold text-emerald-800 dark:text-emerald-200">{currentStat.avgDaysOpen}</span>
-                              <span className="text-sm text-emerald-500 dark:text-emerald-500">days</span>
+                              )}
+                              <span className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">{currentStat.totalResolved}</span>
                             </div>
                           </div>
                           
-                          {currentStat.priorityBreakdown.map((pb) => (
-                            <div 
-                              key={pb.priority}
-                              className="bg-white/80 dark:bg-slate-800/50 rounded-lg px-4 py-3 border border-emerald-200 dark:border-emerald-700"
-                            >
-                              <div className="text-xs text-emerald-600 dark:text-emerald-400 uppercase tracking-wide mb-1">{pb.priority}</div>
-                              <div className="flex items-baseline gap-1">
-                                <span className="text-2xl font-bold text-emerald-800 dark:text-emerald-200">
-                                  {pb.count > 0 ? pb.avgDays : '-'}
-                                </span>
-                                {pb.count > 0 && <span className="text-sm text-emerald-500 dark:text-emerald-500">days</span>}
-                              </div>
-                              <div className="text-[10px] text-emerald-500 dark:text-emerald-600 mt-0.5">
-                                {pb.count} resolved
-                              </div>
+                          <div className="flex gap-2">
+                            <div className="flex-1 bg-muted/50 rounded-xl px-3 py-2.5 text-center ring-1 ring-border/50">
+                              <div className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground mb-0.5">Avg</div>
+                              <div className="text-lg font-bold text-foreground">{currentStat.avgDaysOpen}<span className="text-xs font-normal text-muted-foreground ml-0.5">d</span></div>
                             </div>
-                          ))}
+                            {currentStat.priorityBreakdown.map((pb) => (
+                              <div 
+                                key={pb.priority}
+                                className="flex-1 bg-muted/50 rounded-xl px-3 py-2.5 text-center ring-1 ring-border/50"
+                              >
+                                <div className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground mb-0.5">{pb.priority}</div>
+                                <div className="text-lg font-bold text-foreground">
+                                  {pb.count > 0 ? pb.avgDays : '-'}
+                                  {pb.count > 0 && <span className="text-xs font-normal text-muted-foreground ml-0.5">d</span>}
+                                </div>
+                                <div className="text-[9px] text-muted-foreground">{pb.count} done</div>
+                              </div>
+                            ))}
+                          </div>
                         </div>
-                      </CardContent>
-                    </Card>
-                  ) : null;
-                })()}
-              </div>
+                      );
+                    })()}
+                  </div>
+                </CardContent>
+              </Card>
             )}
 
             {/* Issues List */}
