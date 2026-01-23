@@ -9505,7 +9505,7 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
           return res.status(403).json({ message: "Only company admins can view all teams' issues" });
         }
         
-        // Get all issues from all teams in the company (excluding personal spaces and private teams)
+        // Get all issues from all teams in the company (excluding personal spaces only - company admins can see private teams)
         issuesList = await db
           .select({
             issue: issues
@@ -9515,8 +9515,7 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
           .where(
             and(
               eq(teams.companyId, userCompanyId),
-              eq(teams.isPersonalSpace, false),
-              eq(teams.isPrivate, false)
+              eq(teams.isPersonalSpace, false)
             )
           )
           .orderBy(desc(issues.createdAt))
@@ -9575,7 +9574,7 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
           return res.status(403).json({ message: "Only company admins can view all teams' stats" });
         }
         
-        // Get all issues from all teams in the company (excluding personal spaces and private teams)
+        // Get all issues from all teams in the company (excluding personal spaces only - company admins can see private teams)
         issuesList = await db
           .select({
             issue: issues
@@ -9585,8 +9584,7 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
           .where(
             and(
               eq(teams.companyId, userCompanyId),
-              eq(teams.isPersonalSpace, false),
-              eq(teams.isPrivate, false)
+              eq(teams.isPersonalSpace, false)
             )
           )
           .orderBy(desc(issues.createdAt))
