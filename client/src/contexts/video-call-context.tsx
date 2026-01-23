@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useCallback, useRef, useEffect } from "react";
-import DailyIframe, { DailyCall } from "@daily-co/daily-js";
+import DailyIframe, { DailyCall, DailyEventObjectRecordingStarted, DailyEventObjectRecordingStopped } from "@daily-co/daily-js";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 
@@ -13,6 +13,10 @@ interface VideoCallState {
   sessionId: string | null;
   userIdentity: { userId: string; userName: string } | null;
   participants: number;
+  isRecording: boolean;
+  isStartingRecording: boolean;
+  isStoppingRecording: boolean;
+  currentRecordingId: string | null;
 }
 
 interface VideoCallContextType {
@@ -24,6 +28,8 @@ interface VideoCallContextType {
   maximize: () => void;
   toggleMinimize: () => void;
   setContainerRef: (ref: HTMLDivElement | null) => void;
+  startRecording: () => Promise<void>;
+  stopRecording: () => Promise<void>;
 }
 
 const VideoCallContext = createContext<VideoCallContextType | null>(null);
@@ -34,8 +40,9 @@ export function VideoCallProvider({ children }: { children: React.ReactNode }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const floatingContainerRef = useRef<HTMLDivElement | null>(null);
   const sessionIdRef = useRef<string | null>(null);
-  const joiningRoomIdRef = useRef<string | null>(null); // Track which room we're joining to prevent duplicates
-  const currentRoomIdRef = useRef<string | null>(null); // Track the room we're currently in
+  const joiningRoomIdRef = useRef<string | null>(null);
+  const currentRoomIdRef = useRef<string | null>(null);
+  const currentRecordingIdRef = useRef<string | null>(null);
   
   const [state, setState] = useState<VideoCallState>({
     isConnected: false,
@@ -47,6 +54,10 @@ export function VideoCallProvider({ children }: { children: React.ReactNode }) {
     sessionId: null,
     userIdentity: null,
     participants: 0,
+    isRecording: false,
+    isStartingRecording: false,
+    isStoppingRecording: false,
+    currentRecordingId: null,
   });
 
   const setContainerRef = useCallback((ref: HTMLDivElement | null) => {
@@ -65,6 +76,7 @@ export function VideoCallProvider({ children }: { children: React.ReactNode }) {
     sessionIdRef.current = null;
     joiningRoomIdRef.current = null;
     currentRoomIdRef.current = null;
+    currentRecordingIdRef.current = null;
     setState({
       isConnected: false,
       isConnecting: false,
@@ -75,6 +87,10 @@ export function VideoCallProvider({ children }: { children: React.ReactNode }) {
       sessionId: null,
       userIdentity: null,
       participants: 0,
+      isRecording: false,
+      isStartingRecording: false,
+      isStoppingRecording: false,
+      currentRecordingId: null,
     });
   }, []);
 
@@ -196,6 +212,60 @@ export function VideoCallProvider({ children }: { children: React.ReactNode }) {
         setState(prev => ({ ...prev, participants }));
       });
 
+      // Recording event handlers
+      callObject.on('recording-started', async (event: DailyEventObjectRecordingStarted) => {
+        console.log("🎬 Recording started:", event);
+        setState(prev => ({ ...prev, isRecording: true, isStartingRecording: false }));
+        
+        try {
+          const recordingData = {
+            roomId,
+            dailyRecordingId: event.recordingId || null,
+            startedAt: new Date().toISOString(),
+          };
+          const response = await apiRequest("POST", "/api/recordings", recordingData);
+          const recording = await response.json();
+          currentRecordingIdRef.current = recording.id;
+          setState(prev => ({ ...prev, currentRecordingId: recording.id }));
+          toast({
+            title: "Recording started",
+            description: "Your meeting is now being recorded.",
+          });
+        } catch (error) {
+          console.error("Failed to save recording:", error);
+        }
+      });
+
+      callObject.on('recording-stopped', async (event: DailyEventObjectRecordingStopped) => {
+        console.log("⏹️ Recording stopped:", event);
+        setState(prev => ({ ...prev, isRecording: false, isStoppingRecording: false }));
+        
+        const recordingId = currentRecordingIdRef.current;
+        if (recordingId) {
+          try {
+            await apiRequest("PATCH", `/api/recordings/${recordingId}/stop`, {});
+            toast({
+              title: "Recording stopped",
+              description: "Your recording has been saved.",
+            });
+          } catch (error) {
+            console.error("Failed to update recording:", error);
+          }
+        }
+        currentRecordingIdRef.current = null;
+        setState(prev => ({ ...prev, currentRecordingId: null }));
+      });
+
+      callObject.on('recording-error', (event: any) => {
+        console.error("❌ Recording error:", event);
+        setState(prev => ({ ...prev, isRecording: false, isStartingRecording: false, isStoppingRecording: false }));
+        toast({
+          title: "Recording error",
+          description: event?.errorMsg || "There was an issue with the recording.",
+          variant: "destructive",
+        });
+      });
+
       callObject.on('error', (event) => {
         console.error("Daily error:", event);
         toast({
@@ -263,6 +333,58 @@ export function VideoCallProvider({ children }: { children: React.ReactNode }) {
     setState(prev => ({ ...prev, isMinimized: !prev.isMinimized }));
   }, []);
 
+  const startRecording = useCallback(async () => {
+    if (!callObjectRef.current) return;
+    
+    setState(prev => ({ ...prev, isStartingRecording: true }));
+    console.log("🎬 Starting recording...");
+    try {
+      await callObjectRef.current.startRecording();
+      console.log("🎬 startRecording() called successfully");
+      
+      // Also try to start transcription for the recording
+      try {
+        await callObjectRef.current.startTranscription();
+        console.log("📝 startTranscription() called successfully");
+      } catch (transcriptionError) {
+        console.warn("⚠️ Could not start transcription:", transcriptionError);
+      }
+    } catch (error) {
+      console.error("Error starting recording:", error);
+      setState(prev => ({ ...prev, isStartingRecording: false }));
+      toast({
+        title: "Failed to start recording",
+        description: "Could not start the recording. Please try again.",
+        variant: "destructive",
+      });
+    }
+  }, [toast]);
+
+  const stopRecording = useCallback(async () => {
+    if (!callObjectRef.current) return;
+    
+    setState(prev => ({ ...prev, isStoppingRecording: true }));
+    try {
+      // Stop transcription first
+      try {
+        await callObjectRef.current.stopTranscription();
+        console.log("📝 stopTranscription() called successfully");
+      } catch (transcriptionError) {
+        console.warn("⚠️ Could not stop transcription:", transcriptionError);
+      }
+      
+      await callObjectRef.current.stopRecording();
+    } catch (error) {
+      console.error("Error stopping recording:", error);
+      setState(prev => ({ ...prev, isStoppingRecording: false }));
+      toast({
+        title: "Failed to stop recording",
+        description: "Could not stop the recording. Please try again.",
+        variant: "destructive",
+      });
+    }
+  }, [toast]);
+
   useEffect(() => {
     return () => {
       cleanup();
@@ -280,6 +402,8 @@ export function VideoCallProvider({ children }: { children: React.ReactNode }) {
         maximize,
         toggleMinimize,
         setContainerRef,
+        startRecording,
+        stopRecording,
       }}
     >
       {children}
