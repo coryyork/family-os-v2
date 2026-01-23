@@ -87,7 +87,20 @@ export default function IssuesPage() {
   const [selectedIssueForCombine, setSelectedIssueForCombine] = useState<Issue | null>(null);
   const [selectedQuarterIndex, setSelectedQuarterIndex] = useState<number>(0);
   const [groupBy, setGroupBy] = useState<string>("none");
+  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
   const quickIssueInputRef = useRef<HTMLInputElement>(null);
+
+  const toggleGroupCollapse = (groupId: string) => {
+    setCollapsedGroups(prev => {
+      const next = new Set(prev);
+      if (next.has(groupId)) {
+        next.delete(groupId);
+      } else {
+        next.add(groupId);
+      }
+      return next;
+    });
+  };
 
 
   // Fetch issues for selected team
@@ -967,17 +980,24 @@ export default function IssuesPage() {
             ) : filteredIssues.length > 0 ? (
               groupedIssues ? (
                 <div className="space-y-6">
-                  {groupedIssues.map(([groupKey, group]) => (
+                  {groupedIssues.map(([groupKey, group]) => {
+                    const isCollapsed = collapsedGroups.has(groupKey);
+                    return (
                     <div key={groupKey} className="space-y-3">
-                      <div className="flex items-center gap-2 px-2 py-1 bg-muted/50 rounded-lg">
+                      <button 
+                        onClick={() => toggleGroupCollapse(groupKey)}
+                        className="w-full flex items-center gap-2 px-3 py-2 bg-muted/50 hover:bg-muted/80 rounded-lg transition-colors cursor-pointer"
+                      >
+                        <ChevronRight className={`h-4 w-4 text-muted-foreground transition-transform duration-200 ${isCollapsed ? '' : 'rotate-90'}`} />
                         {groupBy === "team" ? (
                           <Users className="h-4 w-4 text-muted-foreground" />
                         ) : (
                           <UserIcon className="h-4 w-4 text-muted-foreground" />
                         )}
-                        <h3 className="font-semibold text-foreground">{group.name}</h3>
+                        <h3 className="font-semibold text-foreground flex-1 text-left">{group.name}</h3>
                         <Badge variant="secondary" className="text-xs">{group.issues.length}</Badge>
-                      </div>
+                      </button>
+                      {!isCollapsed && (
                       <div className="space-y-4 pl-2">
                         {group.issues.map((issue) => (
                           <Card 
@@ -1126,8 +1146,10 @@ export default function IssuesPage() {
                           </Card>
                         ))}
                       </div>
+                      )}
                     </div>
-                  ))}
+                  );
+                  })}
                 </div>
               ) : (
               <div className="space-y-4">
