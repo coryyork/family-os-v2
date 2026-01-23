@@ -218,7 +218,7 @@ function ZeroParticipantTile({
 }
 
 export function GlobalVideoContainer() {
-  const { state, setContainerRef, leaveRoom, minimize, maximize, startRecording, stopRecording } = useVideoCall();
+  const { state, setContainerRef, leaveRoom, endMeeting, minimize, maximize, startRecording, stopRecording } = useVideoCall();
   const { zeroPresence } = usePresence();
   const containerRef = useRef<HTMLDivElement>(null);
   const [showAIPanel, setShowAIPanel] = useState(false);
@@ -321,13 +321,22 @@ export function GlobalVideoContainer() {
                 <span className="hidden sm:inline">Minimize</span>
               </Button>
               <Button
-                variant="destructive"
+                variant="ghost"
                 size="sm"
                 onClick={(e) => { e.stopPropagation(); leaveRoom(); }}
-                className="gap-1"
+                className="text-white hover:bg-white/10 gap-1"
               >
                 <PhoneOff className="h-4 w-4" />
                 <span className="hidden sm:inline">Leave</span>
+              </Button>
+              <Button
+                variant="destructive"
+                size="sm"
+                onClick={(e) => { e.stopPropagation(); endMeeting(); }}
+                className="gap-1"
+              >
+                <Square className="h-4 w-4" />
+                <span className="hidden sm:inline">End Meeting</span>
               </Button>
             </div>
           </div>

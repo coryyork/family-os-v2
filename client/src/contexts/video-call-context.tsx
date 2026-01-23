@@ -24,6 +24,7 @@ interface VideoCallContextType {
   callObject: DailyCall | null;
   joinRoom: (roomId: string, roomUrl: string, roomName: string) => Promise<void>;
   leaveRoom: () => void;
+  endMeeting: () => Promise<void>;
   minimize: () => void;
   maximize: () => void;
   toggleMinimize: () => void;
@@ -321,6 +322,47 @@ export function VideoCallProvider({ children }: { children: React.ReactNode }) {
     cleanup();
   }, [cleanup]);
 
+  const endMeeting = useCallback(async () => {
+    const roomId = currentRoomIdRef.current;
+    if (!roomId) return;
+    
+    try {
+      // Stop recording first if one is in progress
+      if (callObjectRef.current && currentRecordingIdRef.current) {
+        try {
+          await callObjectRef.current.stopRecording();
+          await apiRequest("PATCH", `/api/recordings/${currentRecordingIdRef.current}/stop`, {});
+          setState(prev => ({ ...prev, isRecording: false, currentRecordingId: null }));
+          currentRecordingIdRef.current = null;
+        } catch (err) {
+          console.error("Error stopping recording before ending meeting:", err);
+        }
+      }
+      
+      // End the meeting session
+      await apiRequest("POST", `/api/rooms/${roomId}/end-session`);
+      
+      // Leave the call
+      if (callObjectRef.current) {
+        callObjectRef.current.leave();
+      }
+      
+      toast({
+        title: "Meeting ended",
+        description: "The meeting has been ended and any active recording has been stopped.",
+      });
+      
+      cleanup();
+    } catch (error: any) {
+      console.error("Failed to end meeting:", error);
+      toast({
+        title: "Failed to end meeting",
+        description: error?.message || "Could not end the meeting. Please try again.",
+        variant: "destructive",
+      });
+    }
+  }, [cleanup, toast]);
+
   const minimize = useCallback(() => {
     setState(prev => ({ ...prev, isMinimized: true }));
   }, []);
@@ -398,6 +440,7 @@ export function VideoCallProvider({ children }: { children: React.ReactNode }) {
         callObject: callObjectRef.current,
         joinRoom,
         leaveRoom,
+        endMeeting,
         minimize,
         maximize,
         toggleMinimize,
