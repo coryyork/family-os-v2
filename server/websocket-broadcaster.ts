@@ -48,7 +48,7 @@ class WebSocketBroadcaster {
       type: 'cache_invalidate',
       queryKeys,
       timestamp: new Date().toISOString(),
-      context
+      metadata: context || {}
     });
     
     console.log(`🔄 [CACHE] Broadcasting cache invalidation to company ${companyId}:`, queryKeys);
