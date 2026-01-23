@@ -145,9 +145,9 @@ export function VideoCallProvider({ children }: { children: React.ReactNode }) {
 
       callObjectRef.current = callObject;
 
-      callObject.on('loaded', () => {
-        setState(prev => ({ ...prev, isConnecting: false }));
-      });
+      // Note: We intentionally don't handle 'loaded' event to set isConnecting false
+      // because 'loaded' fires when the iframe loads but BEFORE mic permissions are granted.
+      // We wait for 'joined-meeting' to indicate the connection is complete.
 
       callObject.on('joined-meeting', async () => {
         // Clear the joining ref now that we've successfully joined
