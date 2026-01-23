@@ -44,6 +44,7 @@ import RecentGoals from "./recent-goals";
 import MyAssignedIssues from "./critical-issues";
 import WorldAtWork from "./world-at-work";
 import WritingPad from "./writing-pad";
+import OnlinePresenceWidget from "./online-presence-widget";
 import { useDashboardOptional } from "@/contexts/dashboard-context";
 
 function useIsMobile() {
@@ -97,6 +98,7 @@ const DEFAULT_WIDGETS: WidgetConfig[] = [
   { id: "my-issues", name: "My Assigned Issues", visible: true, colSpan: 2, order: 11 },
   { id: "world-at-work", name: "World at Work", visible: false, colSpan: 2, order: 12 },
   { id: "writing-pad", name: "Writing Pad", visible: false, colSpan: 2, order: 13 },
+  { id: "online-presence", name: "Who's Online", visible: true, colSpan: 2, order: 14 },
 ];
 
 const DEFAULT_MOBILE_WIDGETS: MobileWidgetConfig[] = [
@@ -114,6 +116,7 @@ const DEFAULT_MOBILE_WIDGETS: MobileWidgetConfig[] = [
   { id: "my-issues", name: "My Assigned Issues", visible: true, order: 11 },
   { id: "world-at-work", name: "World at Work", visible: false, order: 12 },
   { id: "writing-pad", name: "Writing Pad", visible: false, order: 13 },
+  { id: "online-presence", name: "Who's Online", visible: true, order: 14 },
 ];
 
 interface LegacyWidgetConfig {
@@ -250,6 +253,8 @@ const WidgetComponent = ({ widgetId, teamId = "ALL" }: { widgetId: string; teamI
       return <WorldAtWork />;
     case "writing-pad":
       return <WritingPad />;
+    case "online-presence":
+      return <OnlinePresenceWidget />;
     default:
       return null;
   }
