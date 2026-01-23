@@ -86,6 +86,7 @@ export default function IssuesPage() {
   const [combineDialogOpen, setCombineDialogOpen] = useState<boolean>(false);
   const [selectedIssueForCombine, setSelectedIssueForCombine] = useState<Issue | null>(null);
   const [selectedQuarterIndex, setSelectedQuarterIndex] = useState<number>(0);
+  const [groupBy, setGroupBy] = useState<string>("none");
   const quickIssueInputRef = useRef<HTMLInputElement>(null);
 
 
@@ -111,6 +112,12 @@ export default function IssuesPage() {
   const { data: teamMembers } = useQuery<User[]>({
     queryKey: ["/api/teams", selectedTeamId, "members"],
     enabled: !!selectedTeamId,
+  });
+
+  // Fetch company users for All Teams grouping by owner
+  const { data: companyUsers } = useQuery<User[]>({
+    queryKey: ["/api/companies/users"],
+    enabled: selectedTeamId === "ALL",
   });
 
   // Fetch team goals for goal selection
@@ -539,7 +546,8 @@ export default function IssuesPage() {
 
   const getAssigneeName = (assigneeId: string | null) => {
     if (!assigneeId) return "Unassigned";
-    const assignee = teamMembers?.find(member => member.id === assigneeId);
+    const assignee = teamMembers?.find(member => member.id === assigneeId) || 
+                     companyUsers?.find(member => member.id === assigneeId);
     return assignee?.name || "Unknown";
   };
 
@@ -559,6 +567,38 @@ export default function IssuesPage() {
   const getUserInitials = (name: string) => {
     return name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
   };
+
+  const groupIssues = (issuesToGroup: Issue[]) => {
+    if (groupBy === "none" || selectedTeamId !== "ALL") {
+      return null;
+    }
+
+    const grouped: { [key: string]: { name: string; issues: Issue[] } } = {};
+
+    issuesToGroup.forEach(issue => {
+      if (groupBy === "team") {
+        const teamId = issue.teamId || "unknown";
+        const team = teams?.find(t => t.id === teamId);
+        const teamName = team?.name || "Unknown Team";
+        if (!grouped[teamId]) {
+          grouped[teamId] = { name: teamName, issues: [] };
+        }
+        grouped[teamId].issues.push(issue);
+      } else if (groupBy === "owner") {
+        const ownerId = issue.assigneeId || "unassigned";
+        const owner = companyUsers?.find(m => m.id === ownerId);
+        const ownerName = owner?.name || (ownerId === "unassigned" ? "Unassigned" : "Unknown");
+        if (!grouped[ownerId]) {
+          grouped[ownerId] = { name: ownerName, issues: [] };
+        }
+        grouped[ownerId].issues.push(issue);
+      }
+    });
+
+    return Object.entries(grouped).sort((a, b) => a[1].name.localeCompare(b[1].name));
+  };
+
+  const groupedIssues = groupIssues(filteredIssues);
 
   return (
     <div className="flex h-screen overflow-hidden bg-background">
@@ -692,6 +732,18 @@ export default function IssuesPage() {
                     <SelectItem value="title">Title (A-Z)</SelectItem>
                   </SelectContent>
                 </Select>
+                {selectedTeamId === "ALL" && (
+                  <Select value={groupBy} onValueChange={setGroupBy}>
+                    <SelectTrigger className="w-36" data-testid="select-group-by">
+                      <SelectValue placeholder="Group by" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">No Grouping</SelectItem>
+                      <SelectItem value="team">Group by Team</SelectItem>
+                      <SelectItem value="owner">Group by Owner</SelectItem>
+                    </SelectContent>
+                  </Select>
+                )}
               </div>
             </div>
 
@@ -933,6 +985,171 @@ export default function IssuesPage() {
                 <div className="text-muted-foreground">Loading issues...</div>
               </div>
             ) : filteredIssues.length > 0 ? (
+              groupedIssues ? (
+                <div className="space-y-6">
+                  {groupedIssues.map(([groupKey, group]) => (
+                    <div key={groupKey} className="space-y-3">
+                      <div className="flex items-center gap-2 px-2 py-1 bg-muted/50 rounded-lg">
+                        {groupBy === "team" ? (
+                          <Users className="h-4 w-4 text-muted-foreground" />
+                        ) : (
+                          <UserIcon className="h-4 w-4 text-muted-foreground" />
+                        )}
+                        <h3 className="font-semibold text-foreground">{group.name}</h3>
+                        <Badge variant="secondary" className="text-xs">{group.issues.length}</Badge>
+                      </div>
+                      <div className="space-y-4 pl-2">
+                        {group.issues.map((issue) => (
+                          <Card 
+                            key={issue.id} 
+                            className={`hover:shadow-md transition-shadow ${isCompanyGoalIssue(issue) ? "border-l-4 border-l-purple-500 bg-purple-50/30 dark:bg-purple-900/10" : ""}`}
+                            data-testid={`card-issue-${issue.id}`}
+                          >
+                            <CardContent className="p-4 sm:p-6">
+                              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                                <div className="flex items-start space-x-3 flex-1">
+                                  <div className={`flex-shrink-0 mt-1 p-1.5 rounded-md border ${getStatusBadgeStyles(issue.status || "open")}`}>
+                                    {getStatusIcon(issue.status || "open")}
+                                  </div>
+                                  
+                                  <div className="flex-1 min-w-0">
+                                    {isCompanyGoalIssue(issue) && (
+                                      <div className="mb-2">
+                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-purple-100 text-purple-700 dark:bg-purple-900/50 dark:text-purple-300" title={`Linked to company goal: ${getGoalTitle(issue.goalId || null)}`}>
+                                          <Building2 className="h-3 w-3" />
+                                          Company Goal Issue
+                                        </span>
+                                      </div>
+                                    )}
+                                    <div className="mb-2">
+                                      <h3 className="font-medium text-card-foreground mb-1">
+                                        {issue.title}
+                                      </h3>
+                                      <div className="flex flex-wrap items-center gap-2">
+                                        <Select 
+                                          value={issue.priority || "3"} 
+                                          onValueChange={(priority) => 
+                                            updateIssuePriorityMutation.mutate({ issueId: issue.id, priority })
+                                          }
+                                        >
+                                          <SelectTrigger className="w-auto h-auto p-0 border-0 bg-transparent hover:bg-muted/50 focus:ring-0">
+                                            <Badge 
+                                              variant={getLevelBadgeVariant(issue.priority || "3")}
+                                              className="cursor-pointer hover:bg-opacity-80 transition-colors"
+                                            >
+                                              {getLevelLabel(issue.priority || "3")}
+                                            </Badge>
+                                          </SelectTrigger>
+                                          <SelectContent>
+                                            <SelectItem value="1">Level 1 (Lowest)</SelectItem>
+                                            <SelectItem value="2">Level 2</SelectItem>
+                                            <SelectItem value="3">Level 3</SelectItem>
+                                            <SelectItem value="4">Level 4</SelectItem>
+                                            <SelectItem value="5">Level 5 (Highest)</SelectItem>
+                                          </SelectContent>
+                                        </Select>
+                                        {issue.createdAt && (
+                                          <Badge variant="outline" className="text-xs">
+                                            Day {Math.floor((new Date().getTime() - new Date(issue.createdAt).getTime()) / (1000 * 60 * 60 * 24))}
+                                          </Badge>
+                                        )}
+                                        {groupBy === "team" && issue.assigneeId && (
+                                          <Badge variant="outline" className="text-xs">
+                                            <UserIcon className="h-3 w-3 mr-1" />
+                                            {companyUsers?.find(u => u.id === issue.assigneeId)?.name || "Unknown"}
+                                          </Badge>
+                                        )}
+                                        {groupBy === "owner" && issue.teamId && (
+                                          <Badge variant="outline" className="text-xs">
+                                            <Users className="h-3 w-3 mr-1" />
+                                            {teams?.find(t => t.id === issue.teamId)?.name || "Unknown Team"}
+                                          </Badge>
+                                        )}
+                                      </div>
+                                    </div>
+                                    
+                                    {issue.description && (
+                                      <p className="text-muted-foreground text-sm mb-3 leading-relaxed line-clamp-2">
+                                        {issue.description}
+                                      </p>
+                                    )}
+
+                                    {/* Latest Update Section */}
+                                    {(() => {
+                                      const latestUpdate = (issue as any).latestUpdate;
+                                      if (!latestUpdate) {
+                                        return (
+                                          <div className="mb-3 p-2 bg-red-50 dark:bg-red-900/20 rounded-md border border-red-200 dark:border-red-800">
+                                            <span className="text-xs text-red-600 dark:text-red-400 italic flex items-center gap-1">
+                                              <MessageSquare className="h-3 w-3" />
+                                              No updates yet
+                                            </span>
+                                          </div>
+                                        );
+                                      }
+                                      const daysSinceUpdate = differenceInDays(new Date(), new Date(latestUpdate.createdAt));
+                                      const isOverdue = daysSinceUpdate >= 7;
+                                      return (
+                                        <div className={`mb-3 p-2 rounded-md border ${isOverdue ? 'bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-800' : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700'}`}>
+                                          <div className="flex items-start gap-2">
+                                            <MessageSquare className={`h-3 w-3 mt-0.5 flex-shrink-0 ${isOverdue ? 'text-red-500' : 'text-slate-400'}`} />
+                                            <div className="flex-1 min-w-0">
+                                              <p className={`text-xs line-clamp-2 ${isOverdue ? 'text-red-600 dark:text-red-400' : 'text-muted-foreground'}`}>
+                                                {latestUpdate.content}
+                                              </p>
+                                              <span className={`text-[10px] ${isOverdue ? 'text-red-500 font-medium' : 'opacity-70'}`}>
+                                                {isOverdue ? `⚠ ${daysSinceUpdate} days ago` : `${daysSinceUpdate}d ago`}
+                                              </span>
+                                            </div>
+                                          </div>
+                                        </div>
+                                      );
+                                    })()}
+
+                                    {/* Status */}
+                                    <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
+                                      <Select
+                                        value={issue.status || "open"}
+                                        onValueChange={(status) => updateIssueStatusMutation.mutate({ issueId: issue.id, status })}
+                                      >
+                                        <SelectTrigger className="w-auto h-auto p-0 border-0 bg-transparent hover:bg-muted/50 focus:ring-0">
+                                          <div className={`flex items-center gap-1 px-2 py-1 rounded-md border cursor-pointer ${getStatusBadgeStyles(issue.status || "open")}`}>
+                                            {getStatusIcon(issue.status || "open")}
+                                            <span className="text-xs font-medium">{formatStatus(issue.status || "open")}</span>
+                                          </div>
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                          <SelectItem value="open">Open</SelectItem>
+                                          <SelectItem value="in_progress">In Progress</SelectItem>
+                                          <SelectItem value="resolved">Resolved</SelectItem>
+                                          <SelectItem value="cancelled">Cancelled</SelectItem>
+                                        </SelectContent>
+                                      </Select>
+                                    </div>
+                                  </div>
+                                </div>
+                                
+                                <div className="flex items-start gap-2 flex-shrink-0">
+                                  <Button 
+                                    variant="outline" 
+                                    size="sm" 
+                                    className="text-xs px-3 py-1" 
+                                    onClick={() => setLocation(`/issues/${issue.id}`)}
+                                    data-testid={`button-view-issue-${issue.id}`}
+                                  >
+                                    <Eye className="h-3 w-3 mr-1" />
+                                    View
+                                  </Button>
+                                </div>
+                              </div>
+                            </CardContent>
+                          </Card>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
               <div className="space-y-4">
                 {filteredIssues.map((issue) => (
                   <Card 
@@ -1226,6 +1443,7 @@ export default function IssuesPage() {
                   </Card>
                 ))}
               </div>
+              )
             ) : (
               <Card>
                 <CardContent className="text-center py-12">
