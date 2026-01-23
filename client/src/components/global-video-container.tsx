@@ -218,7 +218,7 @@ function ZeroParticipantTile({
 }
 
 export function GlobalVideoContainer() {
-  const { state, setContainerRef, leaveRoom, endMeeting, minimize, maximize, startRecording, stopRecording } = useVideoCall();
+  const { state, setContainerRef, leaveRoom, endMeeting, minimize, maximize, startRecording, stopRecording, enableZeroAI } = useVideoCall();
   const { zeroPresence } = usePresence();
   const containerRef = useRef<HTMLDivElement>(null);
   const [showAIPanel, setShowAIPanel] = useState(false);
@@ -232,8 +232,9 @@ export function GlobalVideoContainer() {
   const hasActiveCall = state.isConnecting || state.isConnected;
   const showFullScreen = hasActiveCall && !state.isMinimized;
   
-  // For Zero AI tile, we'll show it as enabled when connected
-  const isZeroEnabled = state.isConnected;
+  const handleToggleZeroAI = () => {
+    enableZeroAI(!state.isZeroEnabled);
+  };
 
   return (
     <>
@@ -387,9 +388,9 @@ export function GlobalVideoContainer() {
         {/* Zero AI participant tile */}
         {showFullScreen && state.isConnected && (
           <ZeroParticipantTile
-            isEnabled={isZeroEnabled}
+            isEnabled={state.isZeroEnabled}
             hasPendingSuggestions={false}
-            onTogglePanel={() => setShowAIPanel(!showAIPanel)}
+            onTogglePanel={handleToggleZeroAI}
             wsState={zeroPresence}
           />
         )}

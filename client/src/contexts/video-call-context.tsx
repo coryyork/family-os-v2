@@ -17,6 +17,8 @@ interface VideoCallState {
   isStartingRecording: boolean;
   isStoppingRecording: boolean;
   currentRecordingId: string | null;
+  isZeroEnabled: boolean;
+  isEnablingZero: boolean;
 }
 
 interface VideoCallContextType {
@@ -31,6 +33,7 @@ interface VideoCallContextType {
   setContainerRef: (ref: HTMLDivElement | null) => void;
   startRecording: () => Promise<void>;
   stopRecording: () => Promise<void>;
+  enableZeroAI: (enable: boolean) => Promise<void>;
 }
 
 const VideoCallContext = createContext<VideoCallContextType | null>(null);
@@ -59,6 +62,8 @@ export function VideoCallProvider({ children }: { children: React.ReactNode }) {
     isStartingRecording: false,
     isStoppingRecording: false,
     currentRecordingId: null,
+    isZeroEnabled: false,
+    isEnablingZero: false,
   });
 
   const setContainerRef = useCallback((ref: HTMLDivElement | null) => {
@@ -92,6 +97,8 @@ export function VideoCallProvider({ children }: { children: React.ReactNode }) {
       isStartingRecording: false,
       isStoppingRecording: false,
       currentRecordingId: null,
+      isZeroEnabled: false,
+      isEnablingZero: false,
     });
   }, []);
 
@@ -267,6 +274,91 @@ export function VideoCallProvider({ children }: { children: React.ReactNode }) {
         });
       });
 
+      // Transcription event handlers for Zero AI
+      callObject.on('transcription-message', async (event: any) => {
+        const currentSessionId = sessionIdRef.current;
+        if (!currentSessionId) {
+          console.log("📝 No active session for transcript");
+          return;
+        }
+        
+        const { text, timestamp, rawResponse, participantId, is_final, user_name, user_id } = event;
+        
+        // Only process final transcripts
+        if (!is_final && !text) {
+          return;
+        }
+        
+        const transcriptText = text || rawResponse?.text;
+        if (!transcriptText || transcriptText.trim().length === 0) {
+          return;
+        }
+        
+        // Get speaker info from the event or fall back to current user
+        const userIdentity = state.userIdentity;
+        const speakerName = user_name || userIdentity?.userName || "Unknown";
+        const speakerId = user_id || userIdentity?.userId;
+        
+        console.log(`📝 Received transcript [${speakerName}]:`, transcriptText.substring(0, 50) + "...");
+        
+        try {
+          await apiRequest("POST", `/api/meeting-sessions/${currentSessionId}/transcript`, {
+            text: transcriptText,
+            timestamp: timestamp || Date.now(),
+            userId: speakerId,
+            userName: speakerName,
+            participantId: participantId,
+          });
+        } catch (error) {
+          console.error("❌ Failed to send transcript to backend:", error);
+        }
+      });
+
+      callObject.on('transcription-started', (event: any) => {
+        console.log("📝 Live transcription started - Zero AI will now process speech:", event);
+        toast({
+          title: "Live transcription active",
+          description: "Zero AI is now listening to the conversation.",
+        });
+      });
+
+      callObject.on('transcription-stopped', (event: any) => {
+        console.log("📝 Transcription stopped:", event);
+      });
+
+      callObject.on('transcription-error', (event: any) => {
+        console.error("❌ Transcription error:", event);
+        console.warn("⚠️ Live transcription requires enabling in Daily.co dashboard. Zero AI will use batch transcription instead.");
+      });
+
+      // Handle app-message for transcription data from some providers
+      callObject.on('app-message', async (event: any) => {
+        if (event.data?.type === 'transcription' || event.data?.text) {
+          const currentSessionId = sessionIdRef.current;
+          if (!currentSessionId) return;
+          
+          const transcriptText = event.data.text || event.data.transcript;
+          if (!transcriptText || transcriptText.trim().length === 0) return;
+          
+          // Get speaker info from the event or fall back to current user
+          const userIdentity = state.userIdentity;
+          const speakerName = event.data.user_name || userIdentity?.userName || "Unknown";
+          const speakerId = event.data.user_id || userIdentity?.userId;
+          
+          try {
+            await apiRequest("POST", `/api/meeting-sessions/${currentSessionId}/transcript`, {
+              text: transcriptText,
+              timestamp: event.data.timestamp || Date.now(),
+              userId: speakerId,
+              userName: speakerName,
+              participantId: event.fromId,
+            });
+          } catch (error) {
+            console.error("❌ Failed to send app-message transcript to backend:", error);
+          }
+        }
+      });
+
       callObject.on('error', (event) => {
         console.error("Daily error:", event);
         toast({
@@ -427,6 +519,62 @@ export function VideoCallProvider({ children }: { children: React.ReactNode }) {
     }
   }, [toast]);
 
+  const enableZeroAI = useCallback(async (enable: boolean) => {
+    const sessionId = sessionIdRef.current;
+    if (!sessionId || !callObjectRef.current) {
+      toast({
+        title: "Cannot enable Zero AI",
+        description: "You must be in an active meeting first.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setState(prev => ({ ...prev, isEnablingZero: true }));
+
+    try {
+      // Call backend to enable/disable AI assistant
+      await apiRequest("POST", `/api/meeting-sessions/${sessionId}/ai-assistant`, {
+        enabled: enable,
+      });
+
+      // Start or stop transcription based on enable state
+      if (enable) {
+        try {
+          await callObjectRef.current.startTranscription();
+          console.log("📝 Zero AI: startTranscription() called successfully");
+        } catch (transcriptionError) {
+          console.warn("⚠️ Could not start transcription for Zero AI:", transcriptionError);
+          // Continue anyway - batch transcription may be available
+        }
+      } else {
+        try {
+          await callObjectRef.current.stopTranscription();
+          console.log("📝 Zero AI: stopTranscription() called successfully");
+        } catch (transcriptionError) {
+          console.warn("⚠️ Could not stop transcription:", transcriptionError);
+        }
+      }
+
+      setState(prev => ({ ...prev, isZeroEnabled: enable, isEnablingZero: false }));
+      
+      toast({
+        title: enable ? "Zero AI enabled" : "Zero AI disabled",
+        description: enable 
+          ? "Zero is now listening to the conversation and will suggest action items."
+          : "Zero has stopped listening.",
+      });
+    } catch (error) {
+      console.error("Failed to toggle Zero AI:", error);
+      setState(prev => ({ ...prev, isEnablingZero: false }));
+      toast({
+        title: "Failed to toggle Zero AI",
+        description: "Could not change Zero AI state. Please try again.",
+        variant: "destructive",
+      });
+    }
+  }, [toast]);
+
   useEffect(() => {
     return () => {
       cleanup();
@@ -447,6 +595,7 @@ export function VideoCallProvider({ children }: { children: React.ReactNode }) {
         setContainerRef,
         startRecording,
         stopRecording,
+        enableZeroAI,
       }}
     >
       {children}
