@@ -16,6 +16,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -88,7 +89,24 @@ export default function IssuesPage() {
   const [selectedQuarterIndex, setSelectedQuarterIndex] = useState<number>(0);
   const [groupBy, setGroupBy] = useState<string>("none");
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
+  const [selectedPeopleFilter, setSelectedPeopleFilter] = useState<Set<string>>(new Set());
   const quickIssueInputRef = useRef<HTMLInputElement>(null);
+
+  const togglePersonFilter = (personId: string) => {
+    setSelectedPeopleFilter(prev => {
+      const next = new Set(prev);
+      if (next.has(personId)) {
+        next.delete(personId);
+      } else {
+        next.add(personId);
+      }
+      return next;
+    });
+  };
+
+  const clearPeopleFilter = () => {
+    setSelectedPeopleFilter(new Set());
+  };
 
   const toggleGroupCollapse = (groupId: string) => {
     setCollapsedGroups(prev => {
@@ -463,7 +481,11 @@ export default function IssuesPage() {
     const issueType = issue.issueType || "short_term";
     const matchesIssueType = issueTypeFilter === "all" || issueType === issueTypeFilter;
     
-    return matchesSearch && matchesStatus && matchesLevel && matchesArchiveView && matchesIssueType;
+    // Filter by selected people (only applies in All Teams view)
+    const matchesPeople = selectedPeopleFilter.size === 0 || 
+                          (issue.assigneeId && selectedPeopleFilter.has(issue.assigneeId));
+    
+    return matchesSearch && matchesStatus && matchesLevel && matchesArchiveView && matchesIssueType && matchesPeople;
   }).sort((a, b) => {
     switch (sortBy) {
       case "level-high-to-low":
@@ -746,16 +768,78 @@ export default function IssuesPage() {
                   </SelectContent>
                 </Select>
                 {selectedTeamId === "ALL" && (
-                  <Select value={groupBy} onValueChange={setGroupBy}>
-                    <SelectTrigger className="w-36" data-testid="select-group-by">
-                      <SelectValue placeholder="Group by" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="none">No Grouping</SelectItem>
-                      <SelectItem value="team">Group by Team</SelectItem>
-                      <SelectItem value="owner">Group by Owner</SelectItem>
-                    </SelectContent>
-                  </Select>
+                  <>
+                    <Select value={groupBy} onValueChange={setGroupBy}>
+                      <SelectTrigger className="w-36" data-testid="select-group-by">
+                        <SelectValue placeholder="Group by" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="none">No Grouping</SelectItem>
+                        <SelectItem value="team">Group by Team</SelectItem>
+                        <SelectItem value="owner">Group by Owner</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    
+                    {/* People Filter */}
+                    <Popover>
+                      <PopoverTrigger asChild>
+                        <Button 
+                          variant="outline" 
+                          size="sm" 
+                          className={`w-auto gap-2 ${selectedPeopleFilter.size > 0 ? 'border-primary bg-primary/5' : ''}`}
+                        >
+                          <Filter className="h-4 w-4" />
+                          <span className="hidden sm:inline">People</span>
+                          {selectedPeopleFilter.size > 0 && (
+                            <Badge variant="secondary" className="h-5 px-1.5 text-xs">
+                              {selectedPeopleFilter.size}
+                            </Badge>
+                          )}
+                        </Button>
+                      </PopoverTrigger>
+                      <PopoverContent className="w-64 p-0" align="end">
+                        <div className="p-3 border-b">
+                          <div className="flex items-center justify-between">
+                            <h4 className="text-sm font-medium">Filter by Person</h4>
+                            {selectedPeopleFilter.size > 0 && (
+                              <Button 
+                                variant="ghost" 
+                                size="sm" 
+                                className="h-auto py-1 px-2 text-xs text-muted-foreground hover:text-foreground"
+                                onClick={clearPeopleFilter}
+                              >
+                                Clear all
+                              </Button>
+                            )}
+                          </div>
+                        </div>
+                        <div className="max-h-64 overflow-y-auto p-2">
+                          {companyUsers?.map(user => (
+                            <label 
+                              key={user.id}
+                              className="flex items-center gap-3 px-2 py-2 rounded-md hover:bg-muted/50 cursor-pointer"
+                            >
+                              <input
+                                type="checkbox"
+                                checked={selectedPeopleFilter.has(user.id)}
+                                onChange={() => togglePersonFilter(user.id)}
+                                className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary"
+                              />
+                              <div className="flex items-center gap-2 flex-1 min-w-0">
+                                <div className="h-6 w-6 rounded-full bg-primary/10 flex items-center justify-center text-xs font-medium text-primary flex-shrink-0">
+                                  {getUserInitials(user.name)}
+                                </div>
+                                <span className="text-sm truncate">{user.name}</span>
+                              </div>
+                            </label>
+                          ))}
+                          {(!companyUsers || companyUsers.length === 0) && (
+                            <p className="text-sm text-muted-foreground text-center py-4">No users found</p>
+                          )}
+                        </div>
+                      </PopoverContent>
+                    </Popover>
+                  </>
                 )}
               </div>
             </div>
