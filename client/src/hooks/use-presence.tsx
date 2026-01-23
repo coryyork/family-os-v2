@@ -9,6 +9,12 @@ interface PresenceUpdate {
   timestamp: string;
 }
 
+interface InitialPresence {
+  type: 'initial_presence';
+  onlineUsers: string[];
+  timestamp: string;
+}
+
 interface CacheInvalidateMessage {
   type: 'cache_invalidate';
   queryKeys: string[];
@@ -199,11 +205,16 @@ export function usePresence(): UsePresenceReturn {
 
       ws.onmessage = (event) => {
         try {
-          const data: PresenceUpdate | CacheInvalidateMessage | ZeroPresenceMessage | AISuggestionMessage | { type: 'pong' } = JSON.parse(event.data);
+          const data: PresenceUpdate | InitialPresence | CacheInvalidateMessage | ZeroPresenceMessage | AISuggestionMessage | { type: 'pong' } = JSON.parse(event.data);
           
           if (data.type === 'pong') {
             lastPongRef.current = Date.now();
             console.log('💓 [PRESENCE] Heartbeat pong received');
+          } else if (data.type === 'initial_presence') {
+            // Handle initial list of online users when connecting
+            const initialData = data as InitialPresence;
+            console.log('📥 [PRESENCE] Received initial presence:', initialData.onlineUsers.length, 'users online');
+            setOnlineUsers(new Set(initialData.onlineUsers));
           } else if (data.type === 'presence_update') {
             const presenceData = data as PresenceUpdate;
             setOnlineUsers(prev => {

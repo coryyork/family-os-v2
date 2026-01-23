@@ -16261,11 +16261,24 @@ When users ask about roles, responsibilities, who is in charge of something, or 
     const companyId = url.searchParams.get('companyId');
     
     if (userId && companyId) {
+      // Get list of currently online users BEFORE adding the new user
+      const existingOnlineUsers = webSocketBroadcaster.getConnectedUsers(companyId);
+      
       connectedUsers.set(userId, { ws, userId, companyId });
       webSocketBroadcaster.addConnection(userId, ws, companyId);
       
       // Update user online status in database
       storage.updateUserPresence(userId, true).catch(console.error);
+      
+      // Send the new user the list of all currently online users (including themselves)
+      const allOnlineUsers = [...existingOnlineUsers, userId];
+      const initialPresenceMessage = JSON.stringify({
+        type: 'initial_presence',
+        onlineUsers: allOnlineUsers,
+        timestamp: new Date().toISOString()
+      });
+      ws.send(initialPresenceMessage);
+      console.log(`📤 [PRESENCE] Sent initial presence to ${userId}: ${allOnlineUsers.length} users online`);
       
       // Broadcast presence update to all users in the same company
       webSocketBroadcaster.broadcastPresenceUpdate(companyId, userId, true);
