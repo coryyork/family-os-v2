@@ -39,7 +39,8 @@ import {
   Globe,
   Radio,
   Building2,
-  Briefcase
+  Briefcase,
+  Gamepad2
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -97,7 +98,15 @@ const getNavigation = (overdueTodosCount: number = 0, openIssuesCount: number = 
   { name: "Recordings", icon: Film, href: "/recordings", count: null },
   { name: "Team Talk", icon: Radio, href: "/team-talk", count: null },
   { name: "Process Mapper", icon: GitBranch, href: "/process-maps", count: null },
-  { name: "World at Work", icon: Globe, href: "/war-game", count: null },
+  { 
+    name: "Games", 
+    icon: Gamepad2, 
+    href: "/games", 
+    count: null,
+    children: [
+      { name: "World at Work", icon: Globe, href: "/war-game" }
+    ]
+  },
 ];
 
 const management = [
