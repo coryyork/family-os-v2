@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
 import { apiRequest } from "@/lib/queryClient";
@@ -74,7 +74,15 @@ export default function StockMarketPage() {
   const queryClient = useQueryClient();
   
   const [searchQuery, setSearchQuery] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [selectedSymbol, setSelectedSymbol] = useState<string | null>(null);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchQuery);
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
   const [tradeDialog, setTradeDialog] = useState<{ type: 'buy' | 'sell'; symbol: string; companyName: string; price: number } | null>(null);
   const [tradeQuantity, setTradeQuantity] = useState("");
 
@@ -87,15 +95,16 @@ export default function StockMarketPage() {
   });
 
   const { data: searchResults, isLoading: searchLoading } = useQuery<{ results: any[] }>({
-    queryKey: ["/api/stock-market/search", searchQuery],
+    queryKey: ["/api/stock-market/search", debouncedSearch],
     queryFn: async () => {
-      const res = await fetch(`/api/stock-market/search?q=${encodeURIComponent(searchQuery)}`, {
+      const res = await fetch(`/api/stock-market/search?q=${encodeURIComponent(debouncedSearch)}`, {
         credentials: "include"
       });
       if (!res.ok) throw new Error("Search failed");
       return res.json();
     },
-    enabled: searchQuery.length >= 1,
+    enabled: debouncedSearch.length >= 2,
+    staleTime: 60000,
   });
 
   const { data: stockQuote, isLoading: quoteLoading, refetch: refetchQuote } = useQuery<StockQuote>({
