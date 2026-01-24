@@ -22923,8 +22923,9 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
   app.get("/api/stock-market/quote/:symbol", requireAuth, async (req, res, next) => {
     try {
       const { symbol } = req.params;
-      const upperSymbol = symbol.toUpperCase();
-      const isCanadian = upperSymbol.includes('.TO') || upperSymbol.includes('.V');
+      let upperSymbol = symbol.toUpperCase();
+      const isCanadian = upperSymbol.includes('.TO') || upperSymbol.includes('.V') || 
+                         upperSymbol.includes('.TRV') || upperSymbol.includes('.TRT');
       const isCrypto = upperSymbol.startsWith('CRYPTO:');
       
       if (isCanadian || isCrypto) {
@@ -22943,7 +22944,14 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
           apiUrl = `https://www.alphavantage.co/query?function=CURRENCY_EXCHANGE_RATE&from_currency=${cryptoSymbol}&to_currency=USD&apikey=${alphaVantageKey}`;
           assetType = 'crypto';
         } else {
-          // Canadian stock format: SHOP.TO or SHL.V
+          // Normalize Canadian symbol - extract base and add proper suffix
+          // SHL.TRV.TO or SHL.TRT -> SHL.TO
+          const parts = upperSymbol.split('.');
+          const baseSymbol = parts[0];
+          const endsWithV = upperSymbol.endsWith('.V');
+          upperSymbol = endsWithV ? `${baseSymbol}.V` : `${baseSymbol}.TO`;
+          console.log('[Quote] Normalized Canadian symbol:', symbol, '->', upperSymbol);
+          
           apiUrl = `https://www.alphavantage.co/query?function=GLOBAL_QUOTE&symbol=${upperSymbol}&apikey=${alphaVantageKey}`;
           assetType = 'canadian';
         }
