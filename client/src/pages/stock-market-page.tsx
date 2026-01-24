@@ -642,6 +642,16 @@ export default function StockMarketPage() {
                 onChange={(e) => setTradeQuantity(e.target.value)}
                 placeholder="Enter quantity"
               />
+              {tradeDialog?.type === 'buy' && portfolio && (
+                <p className="text-sm text-muted-foreground">
+                  Max you can buy: <span className="font-medium text-foreground">{Math.floor(portfolio.cashBalance / tradeDialog.price)} shares</span> ({formatCurrency(portfolio.cashBalance)} available)
+                </p>
+              )}
+              {tradeDialog?.type === 'sell' && (
+                <p className="text-sm text-muted-foreground">
+                  You own: <span className="font-medium text-foreground">{getUserHolding(tradeDialog.symbol)?.quantity || 0} shares</span>
+                </p>
+              )}
             </div>
             
             {tradeQuantity && tradeDialog && (
