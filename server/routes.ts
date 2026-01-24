@@ -22934,6 +22934,12 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
       );
       
       if (!response.ok) {
+        const isCanadian = symbol.includes('.TO') || symbol.includes('.V');
+        if (response.status === 403 && isCanadian) {
+          return res.status(403).json({ 
+            error: "Canadian stocks require a premium Finnhub subscription. US stocks are available on the free tier." 
+          });
+        }
         return res.status(response.status).json({ error: "Failed to fetch quote" });
       }
       
@@ -22980,15 +22986,11 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
       
       const results = await response.json();
       
-      // Filter to US and Canadian stocks
-      const canadianSuffixes = ['.TO', '.V']; // Toronto Stock Exchange, TSX Venture
-      
+      // Filter to US stocks only (Canadian stocks require premium Finnhub subscription)
       const filtered = (results.result || []).filter((item: any) => {
         const symbol = item.displaySymbol || item.symbol || '';
-        // Include US stocks (no suffix) or Canadian stocks (.TO or .V suffix)
-        const isUS = !symbol.includes('.');
-        const isCanadian = canadianSuffixes.some(suffix => symbol.endsWith(suffix));
-        return isUS || isCanadian;
+        // Only include US stocks (no exchange suffix like .TO, .V, .L, etc.)
+        return !symbol.includes('.');
       }).slice(0, 20);
       
       res.json({ results: filtered });
