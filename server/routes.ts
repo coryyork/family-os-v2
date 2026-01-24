@@ -10993,7 +10993,10 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
         updates.purchasePrice = purchasePrice;
       }
 
-      const stock = await storage.updateUserStock(stockId, updates);
+      const stock = await storage.updateUserStock(stockId, userId, updates);
+      if (!stock) {
+        return res.status(404).json({ error: "Stock not found" });
+      }
       res.json(stock);
     } catch (error) {
       console.error('Error updating user stock:', error);

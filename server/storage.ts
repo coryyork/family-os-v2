@@ -618,7 +618,7 @@ export interface IStorage {
   // User Stock methods (Stock Tracking Widget)
   getUserStocks(userId: string): Promise<UserStock[]>;
   createUserStock(data: InsertUserStock): Promise<UserStock>;
-  updateUserStock(id: string, updates: Partial<UserStock>): Promise<UserStock>;
+  updateUserStock(id: string, userId: string, updates: Partial<UserStock>): Promise<UserStock>;
   deleteUserStock(id: string, userId: string): Promise<void>;
 
   // Intercom Connection methods
@@ -8765,11 +8765,11 @@ export class DatabaseStorage implements IStorage {
     return result;
   }
 
-  async updateUserStock(id: string, updates: Partial<UserStock>): Promise<UserStock> {
+  async updateUserStock(id: string, userId: string, updates: Partial<UserStock>): Promise<UserStock> {
     const [result] = await db
       .update(userStocks)
       .set(updates)
-      .where(eq(userStocks.id, id))
+      .where(and(eq(userStocks.id, id), eq(userStocks.userId, userId)))
       .returning();
     return result;
   }
