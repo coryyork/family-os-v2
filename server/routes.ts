@@ -22933,8 +22933,13 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
           return res.status(503).json({ error: "Twelve Data API key not configured for Canadian stocks" });
         }
         
+        // Twelve Data needs plain symbol + exchange parameter
+        const isTSXV = upperSymbol.endsWith('.V');
+        const exchange = isTSXV ? 'TSXV' : 'TSX';
+        const plainSymbol = upperSymbol.replace('.TO', '').replace('.V', '');
+        
         const response = await fetch(
-          `https://api.twelvedata.com/quote?symbol=${upperSymbol}&apikey=${twelveDataKey}`
+          `https://api.twelvedata.com/quote?symbol=${plainSymbol}&exchange=${exchange}&apikey=${twelveDataKey}`
         );
         
         if (!response.ok) {
