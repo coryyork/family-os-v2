@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
-import { TrendingUp, TrendingDown, Plus, Trash2, RefreshCw, DollarSign, AlertCircle } from "lucide-react";
+import { TrendingUp, TrendingDown, Plus, Trash2, RefreshCw, DollarSign, AlertCircle, Search, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { UserStock } from "@shared/schema";
 
@@ -22,11 +22,20 @@ interface StockQuote {
   error?: string;
 }
 
+interface StockSearchResult {
+  symbol: string;
+  description: string;
+  type: string;
+}
+
 export default function StockTrackingWidget() {
   const [showAddForm, setShowAddForm] = useState(false);
-  const [newSymbol, setNewSymbol] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedStock, setSelectedStock] = useState<StockSearchResult | null>(null);
   const [newQuantity, setNewQuantity] = useState("");
   const [newPurchasePrice, setNewPurchasePrice] = useState("");
+  const [showSearchResults, setShowSearchResults] = useState(false);
+  const searchRef = useRef<HTMLDivElement>(null);
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
@@ -48,6 +57,28 @@ export default function StockTrackingWidget() {
     staleTime: 30000,
   });
 
+  const { data: searchResults = [], isLoading: searchLoading } = useQuery<StockSearchResult[]>({
+    queryKey: ["/api/stocks/search", searchQuery],
+    queryFn: async () => {
+      if (searchQuery.length < 1) return [];
+      const res = await fetch(`/api/stocks/search?q=${encodeURIComponent(searchQuery)}`);
+      if (!res.ok) return [];
+      return res.json();
+    },
+    enabled: searchQuery.length >= 1 && !selectedStock,
+    staleTime: 10000,
+  });
+
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (searchRef.current && !searchRef.current.contains(event.target as Node)) {
+        setShowSearchResults(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
   const addStockMutation = useMutation({
     mutationFn: async (data: { symbol: string; quantity: number; purchasePrice?: number }) => {
       const res = await apiRequest("POST", "/api/user/stocks", data);
@@ -56,7 +87,8 @@ export default function StockTrackingWidget() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/user/stocks"] });
       setShowAddForm(false);
-      setNewSymbol("");
+      setSearchQuery("");
+      setSelectedStock(null);
       setNewQuantity("");
       setNewPurchasePrice("");
       toast({ title: "Stock added successfully" });
@@ -86,9 +118,20 @@ export default function StockTrackingWidget() {
     },
   });
 
+  const handleSelectStock = (stock: StockSearchResult) => {
+    setSelectedStock(stock);
+    setSearchQuery(stock.symbol);
+    setShowSearchResults(false);
+  };
+
+  const handleClearSelection = () => {
+    setSelectedStock(null);
+    setSearchQuery("");
+  };
+
   const handleAddStock = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newSymbol.trim() || !newQuantity.trim()) return;
+    if (!selectedStock || !newQuantity.trim()) return;
 
     const quantity = parseFloat(newQuantity);
     if (isNaN(quantity) || quantity <= 0) {
@@ -99,7 +142,7 @@ export default function StockTrackingWidget() {
     const purchasePrice = newPurchasePrice ? parseFloat(newPurchasePrice) : undefined;
     
     addStockMutation.mutate({
-      symbol: newSymbol.toUpperCase().trim(),
+      symbol: selectedStock.symbol.toUpperCase(),
       quantity,
       purchasePrice: purchasePrice && !isNaN(purchasePrice) ? purchasePrice : undefined,
     });
@@ -129,7 +172,6 @@ export default function StockTrackingWidget() {
     }, 0);
   };
 
-  const hasApiKey = !quotes.some(q => q.error === "Stock API not configured");
   const apiError = quotes.find(q => q.error)?.error;
 
   if (stocksLoading) {
@@ -194,16 +236,77 @@ export default function StockTrackingWidget() {
 
         {showAddForm && (
           <form onSubmit={handleAddStock} className="mb-4 p-3 bg-muted/50 rounded-lg space-y-3">
-            <div className="grid grid-cols-3 gap-2">
+            <div ref={searchRef} className="relative">
+              {selectedStock ? (
+                <div className="flex items-center justify-between p-2 bg-primary/10 rounded-lg border border-primary/20">
+                  <div>
+                    <span className="font-semibold text-sm">{selectedStock.symbol}</span>
+                    <span className="text-xs text-muted-foreground ml-2">{selectedStock.description}</span>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="h-6 w-6"
+                    onClick={handleClearSelection}
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              ) : (
+                <>
+                  <div className="relative">
+                    <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                    <Input
+                      placeholder="Search stocks (e.g. Apple, AAPL)"
+                      value={searchQuery}
+                      onChange={(e) => {
+                        setSearchQuery(e.target.value);
+                        setShowSearchResults(true);
+                      }}
+                      onFocus={() => setShowSearchResults(true)}
+                      className="text-sm pl-8"
+                    />
+                    {searchLoading && (
+                      <div className="absolute right-2.5 top-1/2 -translate-y-1/2">
+                        <RefreshCw className="h-4 w-4 animate-spin text-muted-foreground" />
+                      </div>
+                    )}
+                  </div>
+                  {showSearchResults && searchResults.length > 0 && (
+                    <div className="absolute z-50 w-full mt-1 bg-popover border rounded-lg shadow-lg max-h-48 overflow-y-auto">
+                      {searchResults.map((result) => (
+                        <button
+                          key={result.symbol}
+                          type="button"
+                          className="w-full px-3 py-2 text-left hover:bg-muted/50 flex items-center justify-between transition-colors"
+                          onClick={() => handleSelectStock(result)}
+                        >
+                          <div className="flex-1 min-w-0">
+                            <span className="font-semibold text-sm">{result.symbol}</span>
+                            <span className="text-xs text-muted-foreground ml-2 truncate">
+                              {result.description}
+                            </span>
+                          </div>
+                          <span className="text-xs text-muted-foreground ml-2 shrink-0">
+                            {result.type}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {showSearchResults && searchQuery.length >= 1 && !searchLoading && searchResults.length === 0 && (
+                    <div className="absolute z-50 w-full mt-1 bg-popover border rounded-lg shadow-lg p-3 text-center text-sm text-muted-foreground">
+                      No stocks found
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
               <Input
-                placeholder="Symbol (e.g. AAPL)"
-                value={newSymbol}
-                onChange={(e) => setNewSymbol(e.target.value.toUpperCase())}
-                className="text-sm"
-                maxLength={10}
-              />
-              <Input
-                placeholder="Qty"
+                placeholder="Quantity"
                 type="number"
                 value={newQuantity}
                 onChange={(e) => setNewQuantity(e.target.value)}
@@ -212,7 +315,7 @@ export default function StockTrackingWidget() {
                 step="any"
               />
               <Input
-                placeholder="Cost (opt)"
+                placeholder="Cost per share (optional)"
                 type="number"
                 value={newPurchasePrice}
                 onChange={(e) => setNewPurchasePrice(e.target.value)}
@@ -225,7 +328,7 @@ export default function StockTrackingWidget() {
               <Button 
                 type="submit" 
                 size="sm" 
-                disabled={addStockMutation.isPending || !newSymbol || !newQuantity}
+                disabled={addStockMutation.isPending || !selectedStock || !newQuantity}
               >
                 Add Stock
               </Button>
@@ -233,7 +336,11 @@ export default function StockTrackingWidget() {
                 type="button" 
                 variant="ghost" 
                 size="sm"
-                onClick={() => setShowAddForm(false)}
+                onClick={() => {
+                  setShowAddForm(false);
+                  setSearchQuery("");
+                  setSelectedStock(null);
+                }}
               >
                 Cancel
               </Button>

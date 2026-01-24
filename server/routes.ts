@@ -11070,6 +11070,49 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
     }
   });
 
+  // Search for stock symbols using Finnhub API
+  app.get("/api/stocks/search", requireAuth, async (req, res, next) => {
+    try {
+      const { q } = req.query;
+      
+      if (!q || typeof q !== 'string' || q.trim().length === 0) {
+        return res.json([]);
+      }
+
+      const apiKey = process.env.FINNHUB_API_KEY;
+      if (!apiKey) {
+        return res.status(503).json({ 
+          error: "Stock API not configured", 
+          message: "Please add your Finnhub API key to enable stock search" 
+        });
+      }
+
+      const response = await fetch(
+        `https://finnhub.io/api/v1/search?q=${encodeURIComponent(q.trim())}&token=${apiKey}`
+      );
+      const data = await response.json();
+      
+      if (data.error) {
+        return res.status(400).json({ error: data.error });
+      }
+
+      // Filter to only show common stock types and limit results
+      const results = (data.result || [])
+        .filter((item: any) => item.type === 'Common Stock' || item.type === 'ETF')
+        .slice(0, 10)
+        .map((item: any) => ({
+          symbol: item.symbol,
+          description: item.description,
+          type: item.type,
+        }));
+
+      res.json(results);
+    } catch (error) {
+      console.error('Error searching stocks:', error);
+      next(error);
+    }
+  });
+
   // Serve profile photos
   app.get("/objects/:objectPath(*)", async (req, res, next) => {
     try {
