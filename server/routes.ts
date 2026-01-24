@@ -23108,13 +23108,20 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
             })
             .map((item: any) => {
               let symbol = item['1. symbol'] || '';
-              // Ensure Canadian stocks have .TO suffix for proper routing
-              if (!symbol.includes('.TO') && !symbol.includes('.V') && !symbol.includes('.TRT')) {
+              // Normalize Canadian symbols - Alpha Vantage returns formats like:
+              // SHL.TRV.TO, SHL.TRT.TO -> should become SHL.TO
+              // Handle XXX.YYY.TO or XXX.YYY.V patterns by stripping middle suffix
+              const toMatch = symbol.match(/^([A-Z]+)\.[A-Z]+\.TO$/);
+              const vMatch = symbol.match(/^([A-Z]+)\.[A-Z]+\.V$/);
+              if (toMatch) {
+                symbol = `${toMatch[1]}.TO`;
+              } else if (vMatch) {
+                symbol = `${vMatch[1]}.V`;
+              } else if (!symbol.includes('.TO') && !symbol.includes('.V')) {
+                // No exchange suffix - add .TO for TSX
                 symbol = `${symbol}.TO`;
               }
-              // Normalize .TRT to .TO
-              symbol = symbol.replace('.TRT', '.TO');
-              const isVenture = symbol.includes('.V');
+              const isVenture = symbol.endsWith('.V');
               return {
                 symbol: symbol,
                 displaySymbol: symbol,
