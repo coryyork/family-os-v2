@@ -22898,6 +22898,316 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
   });
 
   // =============================================
+  // STOCK MARKET GAME
+  // =============================================
+
+  // Get user's stock portfolio
+  app.get("/api/stock-market/portfolio", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      if (!user.companyId) {
+        return res.status(400).json({ error: "User must belong to a company" });
+      }
+      
+      const portfolio = await storage.getStockPortfolioWithHoldings(user.id, user.companyId);
+      const transactions = await storage.getStockTransactions(portfolio.id, 20);
+      
+      res.json({ ...portfolio, recentTransactions: transactions });
+    } catch (error) {
+      console.error("Error fetching stock portfolio:", error);
+      next(error);
+    }
+  });
+
+  // Get stock quote from Finnhub
+  app.get("/api/stock-market/quote/:symbol", requireAuth, async (req, res, next) => {
+    try {
+      const { symbol } = req.params;
+      const finnhubApiKey = process.env.FINNHUB_API_KEY;
+      
+      if (!finnhubApiKey) {
+        return res.status(503).json({ error: "Finnhub API key not configured" });
+      }
+      
+      const response = await fetch(
+        `https://finnhub.io/api/v1/quote?symbol=${symbol.toUpperCase()}&token=${finnhubApiKey}`
+      );
+      
+      if (!response.ok) {
+        return res.status(response.status).json({ error: "Failed to fetch quote" });
+      }
+      
+      const quote = await response.json();
+      
+      // Also fetch company profile for name
+      const profileResponse = await fetch(
+        `https://finnhub.io/api/v1/stock/profile2?symbol=${symbol.toUpperCase()}&token=${finnhubApiKey}`
+      );
+      
+      let profile = {};
+      if (profileResponse.ok) {
+        profile = await profileResponse.json();
+      }
+      
+      res.json({ ...quote, profile });
+    } catch (error) {
+      console.error("Error fetching stock quote:", error);
+      next(error);
+    }
+  });
+
+  // Search stocks
+  app.get("/api/stock-market/search", requireAuth, async (req, res, next) => {
+    try {
+      const { q } = req.query;
+      const finnhubApiKey = process.env.FINNHUB_API_KEY;
+      
+      if (!finnhubApiKey) {
+        return res.status(503).json({ error: "Finnhub API key not configured" });
+      }
+      
+      if (!q || typeof q !== 'string') {
+        return res.status(400).json({ error: "Query parameter 'q' is required" });
+      }
+      
+      const response = await fetch(
+        `https://finnhub.io/api/v1/search?q=${encodeURIComponent(q)}&token=${finnhubApiKey}`
+      );
+      
+      if (!response.ok) {
+        return res.status(response.status).json({ error: "Failed to search stocks" });
+      }
+      
+      const results = await response.json();
+      
+      // Filter to only US stocks (common exchanges)
+      const filtered = (results.result || []).filter((item: any) => 
+        ['NYSE', 'NASDAQ', 'AMEX', 'BATS'].some(ex => 
+          item.displaySymbol?.includes('.') === false
+        )
+      ).slice(0, 20);
+      
+      res.json({ results: filtered });
+    } catch (error) {
+      console.error("Error searching stocks:", error);
+      next(error);
+    }
+  });
+
+  // Buy stock
+  app.post("/api/stock-market/buy", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      if (!user.companyId) {
+        return res.status(400).json({ error: "User must belong to a company" });
+      }
+      
+      const { symbol, quantity, pricePerShare, companyName } = req.body;
+      
+      if (!symbol || !quantity || !pricePerShare) {
+        return res.status(400).json({ error: "Symbol, quantity, and pricePerShare are required" });
+      }
+      
+      if (quantity <= 0 || pricePerShare <= 0) {
+        return res.status(400).json({ error: "Quantity and price must be positive" });
+      }
+      
+      const totalCost = quantity * pricePerShare;
+      const portfolio = await storage.getOrCreateStockPortfolio(user.id, user.companyId);
+      
+      if (portfolio.cashBalance < totalCost) {
+        return res.status(400).json({ 
+          error: "Insufficient funds", 
+          available: portfolio.cashBalance,
+          required: totalCost
+        });
+      }
+      
+      // Update cash balance
+      const newCashBalance = portfolio.cashBalance - totalCost;
+      
+      // Check if already have this stock
+      const existingHolding = await storage.getStockHolding(portfolio.id, symbol);
+      
+      if (existingHolding) {
+        // Calculate new average cost
+        const totalShares = existingHolding.quantity + quantity;
+        const totalInvested = (existingHolding.averageCost * existingHolding.quantity) + totalCost;
+        const newAverageCost = totalInvested / totalShares;
+        
+        await storage.updateStockHolding(existingHolding.id, {
+          quantity: totalShares,
+          averageCost: newAverageCost,
+          currentPrice: pricePerShare,
+          lastPriceUpdate: new Date(),
+        });
+      } else {
+        // Create new holding
+        await storage.createStockHolding({
+          portfolioId: portfolio.id,
+          symbol: symbol.toUpperCase(),
+          companyName,
+          quantity,
+          averageCost: pricePerShare,
+          currentPrice: pricePerShare,
+          lastPriceUpdate: new Date(),
+        });
+      }
+      
+      // Record transaction
+      await storage.createStockTransaction({
+        portfolioId: portfolio.id,
+        symbol: symbol.toUpperCase(),
+        companyName,
+        transactionType: 'buy',
+        quantity,
+        pricePerShare,
+        totalAmount: totalCost,
+      });
+      
+      // Update portfolio
+      await storage.updateStockPortfolio(portfolio.id, {
+        cashBalance: newCashBalance,
+      });
+      
+      // Recalculate total value
+      const updatedPortfolio = await storage.getStockPortfolioWithHoldings(user.id, user.companyId);
+      const holdingsValue = (updatedPortfolio.holdings || []).reduce((sum: number, h: any) => 
+        sum + (h.currentPrice || h.averageCost) * h.quantity, 0
+      );
+      await storage.updateStockPortfolio(portfolio.id, {
+        totalValue: newCashBalance + holdingsValue,
+      });
+      
+      res.json({ 
+        success: true, 
+        message: `Bought ${quantity} shares of ${symbol.toUpperCase()} at $${pricePerShare.toFixed(2)}` 
+      });
+    } catch (error) {
+      console.error("Error buying stock:", error);
+      next(error);
+    }
+  });
+
+  // Sell stock
+  app.post("/api/stock-market/sell", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      if (!user.companyId) {
+        return res.status(400).json({ error: "User must belong to a company" });
+      }
+      
+      const { symbol, quantity, pricePerShare, companyName } = req.body;
+      
+      if (!symbol || !quantity || !pricePerShare) {
+        return res.status(400).json({ error: "Symbol, quantity, and pricePerShare are required" });
+      }
+      
+      if (quantity <= 0 || pricePerShare <= 0) {
+        return res.status(400).json({ error: "Quantity and price must be positive" });
+      }
+      
+      const portfolio = await storage.getOrCreateStockPortfolio(user.id, user.companyId);
+      const holding = await storage.getStockHolding(portfolio.id, symbol);
+      
+      if (!holding || holding.quantity < quantity) {
+        return res.status(400).json({ 
+          error: "Insufficient shares", 
+          available: holding?.quantity || 0,
+          requested: quantity
+        });
+      }
+      
+      const totalProceeds = quantity * pricePerShare;
+      const newCashBalance = portfolio.cashBalance + totalProceeds;
+      const remainingShares = holding.quantity - quantity;
+      
+      if (remainingShares === 0) {
+        // Delete the holding entirely
+        await storage.deleteStockHolding(holding.id);
+      } else {
+        // Update remaining shares
+        await storage.updateStockHolding(holding.id, {
+          quantity: remainingShares,
+          currentPrice: pricePerShare,
+          lastPriceUpdate: new Date(),
+        });
+      }
+      
+      // Record transaction
+      await storage.createStockTransaction({
+        portfolioId: portfolio.id,
+        symbol: symbol.toUpperCase(),
+        companyName,
+        transactionType: 'sell',
+        quantity,
+        pricePerShare,
+        totalAmount: totalProceeds,
+      });
+      
+      // Update portfolio cash
+      await storage.updateStockPortfolio(portfolio.id, {
+        cashBalance: newCashBalance,
+      });
+      
+      // Recalculate total value
+      const updatedPortfolio = await storage.getStockPortfolioWithHoldings(user.id, user.companyId);
+      const holdingsValue = (updatedPortfolio.holdings || []).reduce((sum: number, h: any) => 
+        sum + (h.currentPrice || h.averageCost) * h.quantity, 0
+      );
+      await storage.updateStockPortfolio(portfolio.id, {
+        totalValue: newCashBalance + holdingsValue,
+      });
+      
+      res.json({ 
+        success: true, 
+        message: `Sold ${quantity} shares of ${symbol.toUpperCase()} at $${pricePerShare.toFixed(2)}` 
+      });
+    } catch (error) {
+      console.error("Error selling stock:", error);
+      next(error);
+    }
+  });
+
+  // Get leaderboard
+  app.get("/api/stock-market/leaderboard", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      if (!user.companyId) {
+        return res.status(400).json({ error: "User must belong to a company" });
+      }
+      
+      const leaderboard = await storage.getStockLeaderboard(user.companyId);
+      res.json(leaderboard);
+    } catch (error) {
+      console.error("Error fetching leaderboard:", error);
+      next(error);
+    }
+  });
+
+  // Get transaction history
+  app.get("/api/stock-market/transactions", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      if (!user.companyId) {
+        return res.status(400).json({ error: "User must belong to a company" });
+      }
+      
+      const portfolio = await storage.getStockPortfolio(user.id, user.companyId);
+      if (!portfolio) {
+        return res.json([]);
+      }
+      
+      const limit = parseInt(req.query.limit as string) || 50;
+      const transactions = await storage.getStockTransactions(portfolio.id, limit);
+      res.json(transactions);
+    } catch (error) {
+      console.error("Error fetching transactions:", error);
+      next(error);
+    }
+  });
+
+  // =============================================
   // TEAM TALK RECORDINGS
   // =============================================
   
