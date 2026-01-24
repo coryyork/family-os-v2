@@ -6499,6 +6499,20 @@ export function registerRoutes(app: Express): Server {
       
       const goal = await storage.createGoal(validatedData, teamIdsArray);
       
+      // Create goal activity for creation (goal-level activity feed)
+      if (req.user) {
+        try {
+          await storage.createGoalActivity({
+            goalId: goal.id,
+            userId: req.user.id,
+            action: 'goal_created',
+            changes: JSON.stringify({ title: goal.title, description: goal.description }),
+          });
+        } catch (activityError) {
+          console.error('Failed to create goal activity:', activityError);
+        }
+      }
+      
       // Create activity entries for goal creation in all associated teams
       if (req.user) {
         try {
@@ -6686,6 +6700,36 @@ export function registerRoutes(app: Express): Server {
           } catch (notifyError) {
             console.error('Failed to notify goal followers:', notifyError);
           }
+        }
+        
+        // Create goal-level activities for each type of change
+        try {
+          if (originalGoal.title !== goal.title) {
+            await storage.createGoalActivity({
+              goalId: id,
+              userId: req.user.id,
+              action: 'title_changed',
+              changes: JSON.stringify({ from: originalGoal.title, to: goal.title }),
+            });
+          }
+          if (originalGoal.description !== goal.description) {
+            await storage.createGoalActivity({
+              goalId: id,
+              userId: req.user.id,
+              action: 'description_changed',
+              changes: JSON.stringify({ from: originalGoal.description || '', to: goal.description || '' }),
+            });
+          }
+          if (originalGoal.status !== goal.status) {
+            await storage.createGoalActivity({
+              goalId: id,
+              userId: req.user.id,
+              action: 'status_changed',
+              changes: JSON.stringify({ from: originalGoal.status, to: goal.status }),
+            });
+          }
+        } catch (activityError) {
+          console.error('Failed to create goal activity:', activityError);
         }
         
         // Create activity feed entries when goal status changes
@@ -7472,6 +7516,37 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Goal activities endpoints - activity feed tracking all goal changes
+  app.get("/api/goals/:goalId/activities", requireAuth, async (req, res, next) => {
+    try {
+      const { goalId } = req.params;
+      const userCompanyId = req.user!.companyId;
+      
+      // Verify user has access to this goal
+      const goal = await storage.getGoalWithDetails(goalId, userCompanyId);
+      if (!goal) {
+        return res.status(404).json({ error: 'Goal not found' });
+      }
+      
+      const activities = await storage.getGoalActivities(goalId);
+      
+      // Sort activities so goal_created is always first, then by newest
+      const sortedActivities = activities.sort((a, b) => {
+        // goal_created always first
+        if (a.action === 'goal_created' && b.action !== 'goal_created') return -1;
+        if (b.action === 'goal_created' && a.action !== 'goal_created') return 1;
+        // Then by date (newest first)
+        const aTime = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+        const bTime = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+        return bTime - aTime;
+      });
+      
+      res.json(sanitizeWithUsers(sortedActivities));
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Goal updates endpoints - weekly status updates from goal owners
   app.get("/api/goals/:goalId/updates", requireAuth, async (req, res, next) => {
     try {
@@ -7692,6 +7767,18 @@ export function registerRoutes(app: Express): Server {
         return newMilestone;
       });
       
+      // Create goal-level activity for milestone addition
+      try {
+        await storage.createGoalActivity({
+          goalId,
+          userId: req.user!.id,
+          action: 'milestone_added',
+          changes: JSON.stringify({ milestoneId: milestone.id, title: title.trim() }),
+        });
+      } catch (activityError) {
+        console.error('Failed to create goal milestone activity:', activityError);
+      }
+      
       // Create activity for milestone creation (outside transaction - non-critical)
       try {
         if (goal) {
@@ -7851,6 +7938,28 @@ export function registerRoutes(app: Express): Server {
         return updatedMilestone;
       });
       
+      // Create goal-level activity for milestone update/completion
+      try {
+        if (updates.completed !== undefined && updates.completed !== originalMilestone.completed) {
+          const action = updates.completed ? 'milestone_completed' : 'milestone_reopened';
+          await storage.createGoalActivity({
+            goalId: originalMilestone.goalId,
+            userId: req.user!.id,
+            action,
+            changes: JSON.stringify({ milestoneId, title: originalMilestone.title }),
+          });
+        } else if (updates.title !== undefined && updates.title !== originalMilestone.title) {
+          await storage.createGoalActivity({
+            goalId: originalMilestone.goalId,
+            userId: req.user!.id,
+            action: 'milestone_updated',
+            changes: JSON.stringify({ milestoneId, from: originalMilestone.title, to: updates.title }),
+          });
+        }
+      } catch (activityError) {
+        console.error('Failed to create goal milestone activity:', activityError);
+      }
+      
       // Create activity for milestone update (outside transaction - non-critical)
       if (originalMilestone && originalMilestone.goal) {
         try {
@@ -7907,6 +8016,18 @@ export function registerRoutes(app: Express): Server {
       }
       
       await storage.deleteGoalMilestone(milestoneId);
+      
+      // Create goal-level activity for milestone removal
+      try {
+        await storage.createGoalActivity({
+          goalId: milestone.goalId,
+          userId: req.user!.id,
+          action: 'milestone_removed',
+          changes: JSON.stringify({ milestoneId, title: milestone.title }),
+        });
+      } catch (activityError) {
+        console.error('Failed to create goal milestone removal activity:', activityError);
+      }
       
       // Create activity for milestone deletion
       if (milestone && milestone.goal) {
@@ -8557,6 +8678,14 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
           try {
             const goal = await storage.getGoal(todo.goalId);
             if (goal) {
+              // Create goal-level activity for the activity feed
+              await storage.createGoalActivity({
+                goalId: todo.goalId,
+                userId: req.user!.id,
+                action: 'todo_linked',
+                changes: JSON.stringify({ todoId: todo.id, title: todo.title }),
+              });
+              
               const goalTeams = await storage.getGoalTeams(todo.goalId);
               const activityPromises = goalTeams.map(team => 
                 storage.createTeamActivity({
@@ -8605,6 +8734,14 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
           try {
             const goal = await storage.getGoal(originalTodo.goalId);
             if (goal) {
+              // Create goal-level activity for the activity feed
+              await storage.createGoalActivity({
+                goalId: originalTodo.goalId,
+                userId: req.user!.id,
+                action: 'todo_unlinked',
+                changes: JSON.stringify({ todoId: todo.id, title: todo.title }),
+              });
+              
               const goalTeams = await storage.getGoalTeams(originalTodo.goalId);
               const activityPromises = goalTeams.map(team => 
                 storage.createTeamActivity({
@@ -10135,6 +10272,14 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
           try {
             const goal = await storage.getGoal(issue.goalId);
             if (goal) {
+              // Create goal-level activity for the activity feed
+              await storage.createGoalActivity({
+                goalId: issue.goalId,
+                userId: req.user!.id,
+                action: 'issue_linked',
+                changes: JSON.stringify({ issueId: issue.id, title: issue.title }),
+              });
+              
               const goalTeams = await storage.getGoalTeams(issue.goalId);
               const activityPromises = goalTeams.map(team => 
                 storage.createTeamActivity({
@@ -10183,6 +10328,14 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
           try {
             const goal = await storage.getGoal(originalIssue.goalId);
             if (goal) {
+              // Create goal-level activity for the activity feed
+              await storage.createGoalActivity({
+                goalId: originalIssue.goalId,
+                userId: req.user!.id,
+                action: 'issue_unlinked',
+                changes: JSON.stringify({ issueId: issue.id, title: issue.title }),
+              });
+              
               const goalTeams = await storage.getGoalTeams(originalIssue.goalId);
               const activityPromises = goalTeams.map(team => 
                 storage.createTeamActivity({

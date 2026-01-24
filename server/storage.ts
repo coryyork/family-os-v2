@@ -2,7 +2,7 @@ import {
   companies, teams, teamMembers, userCompanies, goals, goalTeams, goalTemplates, goalPublicVisitors, goalPublicVisitorEvents, goalUpdates, issueUpdates, todos, issues, users, userSessions, dashboardPreferences, notifications, followers,
   goalComments, goalTodos, goalIssues, goalMilestones, goalFiles, issueFiles, issueRecordings, todoFiles, teamActivities, activityLikes, activityComments, userWorldClocks, recordings, rooms, scratchPad, aiMeetingSuggestions, quarterlyDiscussions, quarterlyDiscussionFeedback, peopleAnalyzerEntries, peopleAnalyzerReports,
   warGameOrders, warGamePlayerCountries, warGameTerritoryOwnership, warGameBattleResults, warGameResourceAwards, warGameAnnualSeasons,
-  todoActivities, todoComments, issueActivities, issueComments, timeEntries, scorecards, scorecardLineItems, scorecardLineItemAssignments, scorecardEntries, headlines,
+  todoActivities, todoComments, issueActivities, issueComments, goalActivities, timeEntries, scorecards, scorecardLineItems, scorecardLineItemAssignments, scorecardEntries, headlines,
   orgChartSeats, orgChartRoles, orgChartSeatAssignments, aiKnowledgeItems, aiKnowledgeItemTeams, aiKnowledgeItemVersions, aiKnowledgeItemComments, aiKnowledgeFiles, aiKnowledgeItemViews, aiSettings, aiConversations, googleCalendarConnections, pipefyConnections,
   inboundEmailEvents, meetingTypes, meetings, meetingSessions, meetingAttendees, meetingAgendas, meetingAgendaSections, meetingAttendeeFeedback,
   visionMaps, visionAnnuals, visionAnnualGoalSlots, visionQuarterlies, visionQuarterlyGoalSlots, dailyPulseReports,
@@ -38,6 +38,7 @@ import {
   type TodoActivity, type InsertTodoActivity,
   type TodoComment, type InsertTodoComment,
   type IssueActivity, type InsertIssueActivity,
+  type GoalActivity, type InsertGoalActivity,
   type IssueComment, type InsertIssueComment,
   type TimeEntry, type InsertTimeEntry,
   type Scorecard, type InsertScorecard,
@@ -312,6 +313,8 @@ export interface IStorage {
   // Issue activity methods
   createIssueActivity(activity: InsertIssueActivity): Promise<IssueActivity>;
   getIssueActivities(issueId: string): Promise<(IssueActivity & { user: User })[]>;
+  createGoalActivity(activity: InsertGoalActivity): Promise<GoalActivity>;
+  getGoalActivities(goalId: string): Promise<(GoalActivity & { user: User })[]>;
   
   // Issue comment methods
   createIssueComment(comment: InsertIssueComment): Promise<IssueComment>;
@@ -4518,6 +4521,31 @@ export class DatabaseStorage implements IStorage {
       .innerJoin(users, eq(issueActivities.userId, users.id))
       .where(eq(issueActivities.issueId, issueId))
       .orderBy(desc(issueActivities.createdAt));
+    
+    return results.map(r => ({
+      ...r.activity,
+      user: r.user
+    }));
+  }
+
+  async createGoalActivity(activity: InsertGoalActivity): Promise<GoalActivity> {
+    const [goalActivity] = await db
+      .insert(goalActivities)
+      .values(activity)
+      .returning();
+    return goalActivity;
+  }
+
+  async getGoalActivities(goalId: string): Promise<(GoalActivity & { user: User })[]> {
+    const results = await db
+      .select({
+        activity: goalActivities,
+        user: users
+      })
+      .from(goalActivities)
+      .innerJoin(users, eq(goalActivities.userId, users.id))
+      .where(eq(goalActivities.goalId, goalId))
+      .orderBy(desc(goalActivities.createdAt));
     
     return results.map(r => ({
       ...r.activity,

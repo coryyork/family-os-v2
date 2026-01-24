@@ -40,6 +40,7 @@ interface GoalActivity {
   userId: string;
   action: string;
   details?: string;
+  changes?: string;
   createdAt: Date | null;
   user: User;
 }
@@ -206,6 +207,7 @@ export default function GoalActivityFeed({ goalId }: GoalActivityFeedProps) {
   };
 
   // Combine activities and comments into a single timeline
+  // goal_created activity is always pinned to the top
   const timeline = [
     ...activities.map((activity) => ({
       ...activity,
@@ -219,9 +221,16 @@ export default function GoalActivityFeed({ goalId }: GoalActivityFeedProps) {
       authorInfo: getCommentAuthorInfo(comment),
     })),
   ].sort((a, b) => {
+    // goal_created activity always comes first (pinned at top)
+    const aIsCreated = a.type === 'activity' && (a as any).action === 'goal_created';
+    const bIsCreated = b.type === 'activity' && (b as any).action === 'goal_created';
+    if (aIsCreated && !bIsCreated) return -1;
+    if (bIsCreated && !aIsCreated) return 1;
+    
+    // Then sort by date (newest first)
     const aTime = a.timestamp ? new Date(a.timestamp).getTime() : 0;
     const bTime = b.timestamp ? new Date(b.timestamp).getTime() : 0;
-    return bTime - aTime; // Most recent first
+    return bTime - aTime;
   });
 
 
@@ -299,8 +308,11 @@ export default function GoalActivityFeed({ goalId }: GoalActivityFeedProps) {
   // Get activity icon
   const getActivityIcon = (action: string) => {
     switch (action) {
+      case 'goal_created':
       case 'created':
         return <Target className="h-4 w-4 text-green-500" />;
+      case 'title_changed':
+      case 'description_changed':
       case 'updated':
         return <Edit className="h-4 w-4 text-blue-500" />;
       case 'status_changed':
@@ -309,22 +321,109 @@ export default function GoalActivityFeed({ goalId }: GoalActivityFeedProps) {
         return <UserPlus className="h-4 w-4 text-purple-500" />;
       case 'due_date_changed':
         return <Calendar className="h-4 w-4 text-indigo-500" />;
+      case 'milestone_completed':
       case 'completed':
         return <CheckCircle className="h-4 w-4 text-green-500" />;
+      case 'milestone_added':
+        return <Target className="h-4 w-4 text-cyan-500" />;
+      case 'milestone_removed':
+        return <Circle className="h-4 w-4 text-red-500" />;
+      case 'milestone_updated':
+      case 'milestone_reopened':
+        return <RotateCcw className="h-4 w-4 text-amber-500" />;
+      case 'todo_linked':
+        return <CheckCircle className="h-4 w-4 text-blue-500" />;
+      case 'todo_unlinked':
+        return <Circle className="h-4 w-4 text-gray-500" />;
+      case 'issue_linked':
+        return <Flag className="h-4 w-4 text-purple-500" />;
+      case 'issue_unlinked':
+        return <Circle className="h-4 w-4 text-gray-500" />;
       default:
         return <History className="h-4 w-4 text-gray-500" />;
     }
   };
 
+  // Parse changes JSON safely
+  const parseChanges = (changes: string | undefined) => {
+    if (!changes) return null;
+    try {
+      return JSON.parse(changes);
+    } catch {
+      return null;
+    }
+  };
+
   // Format activity message
   const formatActivityMessage = (activity: GoalActivity) => {
+    const changes = parseChanges(activity.changes);
+    
     switch (activity.action) {
+      case 'goal_created':
+        return 'created this goal';
       case 'created':
         return 'created this goal';
+      case 'title_changed':
+        if (changes?.from && changes?.to) {
+          return `changed title from "${changes.from}" to "${changes.to}"`;
+        }
+        return 'updated the title';
+      case 'description_changed':
+        return 'updated the description';
+      case 'status_changed':
+        if (changes?.from && changes?.to) {
+          const fromLabel = changes.from?.replace('_', ' ');
+          const toLabel = changes.to?.replace('_', ' ');
+          return `changed status from "${fromLabel}" to "${toLabel}"`;
+        }
+        return 'changed the status';
+      case 'milestone_added':
+        if (changes?.title) {
+          return `added milestone "${changes.title}"`;
+        }
+        return 'added a milestone';
+      case 'milestone_completed':
+        if (changes?.title) {
+          return `completed milestone "${changes.title}"`;
+        }
+        return 'completed a milestone';
+      case 'milestone_reopened':
+        if (changes?.title) {
+          return `reopened milestone "${changes.title}"`;
+        }
+        return 'reopened a milestone';
+      case 'milestone_updated':
+        if (changes?.from && changes?.to) {
+          return `updated milestone from "${changes.from}" to "${changes.to}"`;
+        }
+        return 'updated a milestone';
+      case 'milestone_removed':
+        if (changes?.title) {
+          return `removed milestone "${changes.title}"`;
+        }
+        return 'removed a milestone';
+      case 'todo_linked':
+        if (changes?.title) {
+          return `linked todo "${changes.title}"`;
+        }
+        return 'linked a todo';
+      case 'todo_unlinked':
+        if (changes?.title) {
+          return `unlinked todo "${changes.title}"`;
+        }
+        return 'unlinked a todo';
+      case 'issue_linked':
+        if (changes?.title) {
+          return `linked issue "${changes.title}"`;
+        }
+        return 'linked an issue';
+      case 'issue_unlinked':
+        if (changes?.title) {
+          return `unlinked issue "${changes.title}"`;
+        }
+        return 'unlinked an issue';
       case 'updated':
         return `updated ${activity.details || 'this goal'}`;
-      case 'status_changed':
-        return `changed status to ${activity.details || 'unknown'}`;
       case 'assigned':
         return `assigned this goal to ${activity.details || 'someone'}`;
       case 'due_date_changed':

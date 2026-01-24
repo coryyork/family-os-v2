@@ -381,6 +381,16 @@ export const issueActivities = pgTable("issue_activities", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+// Goal Activities table for tracking goal changes
+export const goalActivities = pgTable("goal_activities", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  goalId: varchar("goal_id").references(() => goals.id, { onDelete: "cascade" }).notNull(),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  action: text("action").notNull(), // 'goal_created', 'title_changed', 'description_changed', 'status_changed', 'milestone_added', 'milestone_completed', 'milestone_removed', 'milestone_updated', 'todo_linked', 'todo_unlinked', 'issue_linked', 'issue_unlinked'
+  changes: text("changes"), // JSON string of what changed (e.g., {"title": {"from": "Old Title", "to": "New Title"}})
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 // Issue Comments table
 export const issueComments = pgTable("issue_comments", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -971,6 +981,18 @@ export const goalsRelations = relations(goals, ({ one, many }) => ({
   milestones: many(goalMilestones),
   files: many(goalFiles),
   updates: many(goalUpdates),
+  activities: many(goalActivities),
+}));
+
+export const goalActivitiesRelations = relations(goalActivities, ({ one }) => ({
+  goal: one(goals, {
+    fields: [goalActivities.goalId],
+    references: [goals.id],
+  }),
+  user: one(users, {
+    fields: [goalActivities.userId],
+    references: [users.id],
+  }),
 }));
 
 export const goalUpdatesRelations = relations(goalUpdates, ({ one }) => ({
@@ -1469,6 +1491,14 @@ export type Headline = typeof headlines.$inferSelect;
 export type InsertHeadline = z.infer<typeof insertHeadlineSchema>;
 export type IssueActivity = typeof issueActivities.$inferSelect;
 export type InsertIssueActivity = z.infer<typeof insertIssueActivitySchema>;
+
+export const insertGoalActivitySchema = createInsertSchema(goalActivities).omit({
+  id: true,
+  createdAt: true,
+});
+export type GoalActivity = typeof goalActivities.$inferSelect;
+export type InsertGoalActivity = z.infer<typeof insertGoalActivitySchema>;
+
 export type IssueComment = typeof issueComments.$inferSelect;
 export type InsertIssueComment = z.infer<typeof insertIssueCommentSchema>;
 
