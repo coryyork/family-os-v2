@@ -108,8 +108,7 @@ import {
   type AccountNote, type InsertAccountNote, accountNotes,
   type AccountCustomStatus, type InsertAccountCustomStatus, accountCustomStatuses,
   type IntercomConnection, type InsertIntercomConnection, intercomConnections,
-  type IntercomFieldMapping, type InsertIntercomFieldMapping, intercomFieldMappings,
-  type UserStock, type InsertUserStock, userStocks
+  type IntercomFieldMapping, type InsertIntercomFieldMapping, intercomFieldMappings
 } from "@shared/schema";
 import { db, pool } from "./db";
 import { eq, and, or, desc, count, isNull, isNotNull, inArray, ne, sql, lt, gt, asc, gte, lte, ilike } from "drizzle-orm";
@@ -614,12 +613,6 @@ export interface IStorage {
   updatePipefyFieldMapping(id: string, updates: Partial<PipefyFieldMapping>): Promise<PipefyFieldMapping>;
   deletePipefyFieldMapping(id: string): Promise<void>;
   deletePipefyFieldMappingsByConnection(connectionId: string): Promise<void>;
-
-  // User Stock methods (Stock Tracking Widget)
-  getUserStocks(userId: string): Promise<UserStock[]>;
-  createUserStock(data: InsertUserStock): Promise<UserStock>;
-  updateUserStock(id: string, userId: string, updates: Partial<UserStock>): Promise<UserStock>;
-  deleteUserStock(id: string, userId: string): Promise<void>;
 
   // Intercom Connection methods
   createIntercomConnection(connection: InsertIntercomConnection): Promise<IntercomConnection>;
@@ -8746,38 +8739,6 @@ export class DatabaseStorage implements IStorage {
     await db
       .delete(pipefyFieldMappings)
       .where(eq(pipefyFieldMappings.connectionId, connectionId));
-  }
-
-  // User Stock methods (Stock Tracking Widget)
-  async getUserStocks(userId: string): Promise<UserStock[]> {
-    return await db
-      .select()
-      .from(userStocks)
-      .where(eq(userStocks.userId, userId))
-      .orderBy(desc(userStocks.createdAt));
-  }
-
-  async createUserStock(data: InsertUserStock): Promise<UserStock> {
-    const [result] = await db
-      .insert(userStocks)
-      .values(data)
-      .returning();
-    return result;
-  }
-
-  async updateUserStock(id: string, userId: string, updates: Partial<UserStock>): Promise<UserStock> {
-    const [result] = await db
-      .update(userStocks)
-      .set(updates)
-      .where(and(eq(userStocks.id, id), eq(userStocks.userId, userId)))
-      .returning();
-    return result;
-  }
-
-  async deleteUserStock(id: string, userId: string): Promise<void> {
-    await db
-      .delete(userStocks)
-      .where(and(eq(userStocks.id, id), eq(userStocks.userId, userId)));
   }
 
   // Intercom Connection methods

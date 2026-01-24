@@ -45,7 +45,6 @@ import MyAssignedIssues from "./critical-issues";
 import WorldAtWork from "./world-at-work";
 import WritingPad from "./writing-pad";
 import OnlinePresenceWidget from "./online-presence-widget";
-import StockTrackingWidget from "./stock-tracking-widget";
 import { useDashboardOptional } from "@/contexts/dashboard-context";
 
 function useIsMobile() {
@@ -100,7 +99,6 @@ const DEFAULT_WIDGETS: WidgetConfig[] = [
   { id: "scorecard", name: "Scorecard Metrics", visible: true, colSpan: 4, order: 12 },
   { id: "world-at-work", name: "World at Work", visible: false, colSpan: 2, order: 13 },
   { id: "writing-pad", name: "Writing Pad", visible: false, colSpan: 2, order: 14 },
-  { id: "stock-tracking", name: "My Stocks", visible: false, colSpan: 2, order: 15 },
 ];
 
 const DEFAULT_MOBILE_WIDGETS: MobileWidgetConfig[] = [
@@ -119,7 +117,6 @@ const DEFAULT_MOBILE_WIDGETS: MobileWidgetConfig[] = [
   { id: "scorecard", name: "Scorecard Metrics", visible: true, order: 12 },
   { id: "world-at-work", name: "World at Work", visible: false, order: 13 },
   { id: "writing-pad", name: "Writing Pad", visible: false, order: 14 },
-  { id: "stock-tracking", name: "My Stocks", visible: false, order: 15 },
 ];
 
 interface LegacyWidgetConfig {
@@ -258,8 +255,6 @@ const WidgetComponent = ({ widgetId, teamId = "ALL" }: { widgetId: string; teamI
       return <WritingPad />;
     case "online-presence":
       return <OnlinePresenceWidget />;
-    case "stock-tracking":
-      return <StockTrackingWidget />;
     default:
       return null;
   }
