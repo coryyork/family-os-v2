@@ -10937,6 +10937,136 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
     }
   });
 
+  // ==================== USER STOCKS (STOCK TRACKING WIDGET) ====================
+  
+  // Get user's stocks
+  app.get("/api/user/stocks", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const stocks = await storage.getUserStocks(userId);
+      res.json(stocks);
+    } catch (error) {
+      console.error('Error fetching user stocks:', error);
+      next(error);
+    }
+  });
+
+  // Add a new stock
+  app.post("/api/user/stocks", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const { symbol, quantity, purchasePrice } = req.body;
+
+      if (!symbol || typeof symbol !== 'string') {
+        return res.status(400).json({ error: "Stock symbol is required" });
+      }
+      if (!quantity || typeof quantity !== 'number' || quantity <= 0) {
+        return res.status(400).json({ error: "Quantity must be a positive number" });
+      }
+
+      const stock = await storage.createUserStock({
+        userId,
+        symbol: symbol.toUpperCase().trim(),
+        quantity,
+        purchasePrice: purchasePrice || null,
+      });
+
+      res.status(201).json(stock);
+    } catch (error) {
+      console.error('Error creating user stock:', error);
+      next(error);
+    }
+  });
+
+  // Update a stock
+  app.patch("/api/user/stocks/:stockId", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const { stockId } = req.params;
+      const { quantity, purchasePrice } = req.body;
+
+      const updates: any = {};
+      if (typeof quantity === 'number' && quantity > 0) {
+        updates.quantity = quantity;
+      }
+      if (purchasePrice !== undefined) {
+        updates.purchasePrice = purchasePrice;
+      }
+
+      const stock = await storage.updateUserStock(stockId, updates);
+      res.json(stock);
+    } catch (error) {
+      console.error('Error updating user stock:', error);
+      next(error);
+    }
+  });
+
+  // Delete a stock
+  app.delete("/api/user/stocks/:stockId", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const { stockId } = req.params;
+      
+      await storage.deleteUserStock(stockId, userId);
+      res.sendStatus(204);
+    } catch (error) {
+      console.error('Error deleting user stock:', error);
+      next(error);
+    }
+  });
+
+  // Fetch live stock quotes using Finnhub API
+  app.post("/api/stocks/quotes", requireAuth, async (req, res, next) => {
+    try {
+      const { symbols } = req.body;
+      
+      if (!symbols || !Array.isArray(symbols) || symbols.length === 0) {
+        return res.status(400).json({ error: "Symbols array is required" });
+      }
+
+      const apiKey = process.env.FINNHUB_API_KEY;
+      if (!apiKey) {
+        return res.status(503).json({ 
+          error: "Stock API not configured", 
+          message: "Please add your Finnhub API key to enable live stock quotes" 
+        });
+      }
+
+      // Fetch quotes for each symbol in parallel
+      const quotePromises = symbols.map(async (symbol: string) => {
+        try {
+          const response = await fetch(
+            `https://finnhub.io/api/v1/quote?symbol=${symbol.toUpperCase()}&token=${apiKey}`
+          );
+          const data = await response.json();
+          
+          if (data.error) {
+            return { symbol, error: data.error };
+          }
+
+          return {
+            symbol: symbol.toUpperCase(),
+            currentPrice: data.c, // Current price
+            change: data.d, // Change
+            changePercent: data.dp, // Percent change
+            high: data.h, // High price of the day
+            low: data.l, // Low price of the day
+            open: data.o, // Open price of the day
+            previousClose: data.pc, // Previous close price
+          };
+        } catch (err) {
+          return { symbol, error: "Failed to fetch quote" };
+        }
+      });
+
+      const quotes = await Promise.all(quotePromises);
+      res.json(quotes);
+    } catch (error) {
+      console.error('Error fetching stock quotes:', error);
+      next(error);
+    }
+  });
+
   // Serve profile photos
   app.get("/objects/:objectPath(*)", async (req, res, next) => {
     try {
