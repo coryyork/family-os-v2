@@ -22980,12 +22980,16 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
       
       const results = await response.json();
       
-      // Filter to only US stocks (common exchanges)
-      const filtered = (results.result || []).filter((item: any) => 
-        ['NYSE', 'NASDAQ', 'AMEX', 'BATS'].some(ex => 
-          item.displaySymbol?.includes('.') === false
-        )
-      ).slice(0, 20);
+      // Filter to US and Canadian stocks
+      const canadianSuffixes = ['.TO', '.V']; // Toronto Stock Exchange, TSX Venture
+      
+      const filtered = (results.result || []).filter((item: any) => {
+        const symbol = item.displaySymbol || item.symbol || '';
+        // Include US stocks (no suffix) or Canadian stocks (.TO or .V suffix)
+        const isUS = !symbol.includes('.');
+        const isCanadian = canadianSuffixes.some(suffix => symbol.endsWith(suffix));
+        return isUS || isCanadian;
+      }).slice(0, 20);
       
       res.json({ results: filtered });
     } catch (error) {
