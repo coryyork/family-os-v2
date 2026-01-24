@@ -22925,50 +22925,83 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
       const { symbol } = req.params;
       const upperSymbol = symbol.toUpperCase();
       const isCanadian = upperSymbol.includes('.TO') || upperSymbol.includes('.V');
+      const isCrypto = upperSymbol.startsWith('CRYPTO:');
       
-      if (isCanadian) {
-        // Use Twelve Data for Canadian stocks
-        const twelveDataKey = process.env.TWELVE_DATA_API_KEY;
-        if (!twelveDataKey) {
-          return res.status(503).json({ error: "Twelve Data API key not configured for Canadian stocks" });
+      if (isCanadian || isCrypto) {
+        // Use Alpha Vantage for Canadian stocks and crypto
+        const alphaVantageKey = process.env.ALPHA_VANTAGE_API_KEY;
+        if (!alphaVantageKey) {
+          return res.status(503).json({ error: "Alpha Vantage API key not configured" });
         }
         
-        // Twelve Data needs plain symbol + exchange parameter
-        const isTSXV = upperSymbol.endsWith('.V');
-        const exchange = isTSXV ? 'TSXV' : 'TSX';
-        const plainSymbol = upperSymbol.replace('.TO', '').replace('.V', '');
+        let apiUrl: string;
+        let assetType: string;
         
-        const response = await fetch(
-          `https://api.twelvedata.com/quote?symbol=${plainSymbol}&exchange=${exchange}&apikey=${twelveDataKey}`
-        );
+        if (isCrypto) {
+          // Crypto format: CRYPTO:BTC -> get BTC quote
+          const cryptoSymbol = upperSymbol.replace('CRYPTO:', '');
+          apiUrl = `https://www.alphavantage.co/query?function=CURRENCY_EXCHANGE_RATE&from_currency=${cryptoSymbol}&to_currency=USD&apikey=${alphaVantageKey}`;
+          assetType = 'crypto';
+        } else {
+          // Canadian stock format: SHOP.TO or SHL.V
+          apiUrl = `https://www.alphavantage.co/query?function=GLOBAL_QUOTE&symbol=${upperSymbol}&apikey=${alphaVantageKey}`;
+          assetType = 'canadian';
+        }
+        
+        const response = await fetch(apiUrl);
         
         if (!response.ok) {
-          return res.status(response.status).json({ error: "Failed to fetch Canadian stock quote" });
+          return res.status(response.status).json({ error: `Failed to fetch ${assetType} quote` });
         }
         
         const data = await response.json();
-        console.log('[TwelveData] Quote response for', plainSymbol, exchange, ':', JSON.stringify(data));
+        console.log('[AlphaVantage] Quote response for', upperSymbol, ':', JSON.stringify(data));
         
-        if (data.status === 'error' || data.code) {
-          return res.status(400).json({ error: data.message || "Failed to fetch quote" });
+        if (data['Error Message'] || data['Note'] || data['Information']) {
+          return res.status(400).json({ error: data['Error Message'] || data['Note'] || data['Information'] || "API limit reached" });
         }
         
-        // Map Twelve Data response to match Finnhub format
-        res.json({
-          c: parseFloat(data.close) || 0,      // Current price
-          h: parseFloat(data.high) || 0,       // High
-          l: parseFloat(data.low) || 0,        // Low
-          o: parseFloat(data.open) || 0,       // Open
-          pc: parseFloat(data.previous_close) || 0, // Previous close
-          d: parseFloat(data.change) || 0,     // Change
-          dp: parseFloat(data.percent_change) || 0, // Percent change
-          t: data.datetime ? new Date(data.datetime).getTime() / 1000 : Math.floor(Date.now() / 1000), // Timestamp
-          profile: {
-            name: data.name || symbol,
-            exchange: data.exchange || 'TSX',
-            currency: data.currency || 'CAD'
+        if (isCrypto) {
+          const rate = data['Realtime Currency Exchange Rate'];
+          if (!rate) {
+            return res.status(400).json({ error: "Unable to fetch crypto quote" });
           }
-        });
+          res.json({
+            c: parseFloat(rate['5. Exchange Rate']) || 0,
+            h: 0, l: 0, o: 0, pc: 0, d: 0, dp: 0,
+            t: Math.floor(Date.now() / 1000),
+            profile: {
+              name: rate['2. From_Currency Name'] || upperSymbol,
+              exchange: 'Crypto',
+              currency: 'USD'
+            }
+          });
+        } else {
+          const quote = data['Global Quote'];
+          if (!quote || Object.keys(quote).length === 0) {
+            return res.status(400).json({ error: "Unable to fetch Canadian stock quote" });
+          }
+          const price = parseFloat(quote['05. price']) || 0;
+          const prevClose = parseFloat(quote['08. previous close']) || 0;
+          const change = parseFloat(quote['09. change']) || 0;
+          const changePercent = parseFloat(quote['10. change percent']?.replace('%', '')) || 0;
+          
+          res.json({
+            c: price,
+            h: parseFloat(quote['03. high']) || 0,
+            l: parseFloat(quote['04. low']) || 0,
+            o: parseFloat(quote['02. open']) || 0,
+            pc: prevClose,
+            d: change,
+            dp: changePercent,
+            t: Math.floor(Date.now() / 1000),
+            profile: {
+              name: quote['01. symbol'] || upperSymbol,
+              exchange: upperSymbol.includes('.V') ? 'TSXV' : 'TSX',
+              currency: 'CAD'
+            }
+          });
+        }
       } else {
         // Use Finnhub for US stocks
         const finnhubApiKey = process.env.FINNHUB_API_KEY;
@@ -23005,12 +23038,12 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
     }
   });
 
-  // Search stocks - combines Finnhub (US) and Twelve Data (Canadian)
+  // Search stocks - Finnhub for US, Alpha Vantage for Canadian, plus crypto
   app.get("/api/stock-market/search", requireAuth, async (req, res, next) => {
     try {
       const { q } = req.query;
       const finnhubApiKey = process.env.FINNHUB_API_KEY;
-      const twelveDataKey = process.env.TWELVE_DATA_API_KEY;
+      const alphaVantageKey = process.env.ALPHA_VANTAGE_API_KEY;
       
       if (!finnhubApiKey) {
         return res.status(503).json({ error: "Finnhub API key not configured" });
@@ -23020,11 +23053,33 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
         return res.status(400).json({ error: "Query parameter 'q' is required" });
       }
       
-      // Fetch from both APIs in parallel
-      const [finnhubResponse, twelveDataResponse] = await Promise.all([
+      const query = q.toLowerCase();
+      
+      // Popular cryptocurrencies to show when searching
+      const cryptoList = [
+        { symbol: 'CRYPTO:BTC', displaySymbol: 'BTC', description: 'Bitcoin', type: 'Crypto', exchange: 'Crypto' },
+        { symbol: 'CRYPTO:ETH', displaySymbol: 'ETH', description: 'Ethereum', type: 'Crypto', exchange: 'Crypto' },
+        { symbol: 'CRYPTO:SOL', displaySymbol: 'SOL', description: 'Solana', type: 'Crypto', exchange: 'Crypto' },
+        { symbol: 'CRYPTO:XRP', displaySymbol: 'XRP', description: 'Ripple', type: 'Crypto', exchange: 'Crypto' },
+        { symbol: 'CRYPTO:DOGE', displaySymbol: 'DOGE', description: 'Dogecoin', type: 'Crypto', exchange: 'Crypto' },
+        { symbol: 'CRYPTO:ADA', displaySymbol: 'ADA', description: 'Cardano', type: 'Crypto', exchange: 'Crypto' },
+        { symbol: 'CRYPTO:AVAX', displaySymbol: 'AVAX', description: 'Avalanche', type: 'Crypto', exchange: 'Crypto' },
+        { symbol: 'CRYPTO:DOT', displaySymbol: 'DOT', description: 'Polkadot', type: 'Crypto', exchange: 'Crypto' },
+        { symbol: 'CRYPTO:MATIC', displaySymbol: 'MATIC', description: 'Polygon', type: 'Crypto', exchange: 'Crypto' },
+        { symbol: 'CRYPTO:LINK', displaySymbol: 'LINK', description: 'Chainlink', type: 'Crypto', exchange: 'Crypto' },
+      ];
+      
+      // Filter crypto by search query
+      const matchingCrypto = cryptoList.filter(c => 
+        c.displaySymbol.toLowerCase().includes(query) || 
+        c.description.toLowerCase().includes(query)
+      ).slice(0, 3);
+      
+      // Fetch US stocks from Finnhub and Canadian from Alpha Vantage in parallel
+      const [finnhubResponse, alphaVantageResponse] = await Promise.all([
         fetch(`https://finnhub.io/api/v1/search?q=${encodeURIComponent(q)}&token=${finnhubApiKey}`),
-        twelveDataKey 
-          ? fetch(`https://api.twelvedata.com/symbol_search?symbol=${encodeURIComponent(q)}&apikey=${twelveDataKey}`)
+        alphaVantageKey 
+          ? fetch(`https://www.alphavantage.co/query?function=SYMBOL_SEARCH&keywords=${encodeURIComponent(q)}&apikey=${alphaVantageKey}`)
           : Promise.resolve(null)
       ]);
       
@@ -23037,39 +23092,43 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
         usStocks = (results.result || []).filter((item: any) => {
           const symbol = item.displaySymbol || item.symbol || '';
           return !symbol.includes('.');
-        }).slice(0, 15);
-      } else if (!twelveDataKey) {
-        // If Finnhub fails and we have no Twelve Data fallback, return error
+        }).slice(0, 12);
+      } else {
         return res.status(finnhubResponse.status).json({ error: "Failed to search stocks" });
       }
       
-      // Process Twelve Data results (Canadian stocks)
-      if (twelveDataResponse && twelveDataResponse.ok) {
-        const results = await twelveDataResponse.json();
-        if (results.data && Array.isArray(results.data)) {
-          canadianStocks = results.data
+      // Process Alpha Vantage results (Canadian stocks)
+      if (alphaVantageResponse && alphaVantageResponse.ok) {
+        const results = await alphaVantageResponse.json();
+        if (results.bestMatches && Array.isArray(results.bestMatches)) {
+          canadianStocks = results.bestMatches
             .filter((item: any) => {
-              const exchange = item.exchange || '';
-              return exchange === 'TSX' || exchange === 'TSXV';
+              const region = item['4. region'] || '';
+              return region === 'Canada' || region.includes('Toronto');
             })
             .map((item: any) => {
-              // Add exchange suffix for proper routing (.TO for TSX, .V for TSXV)
-              const suffix = item.exchange === 'TSXV' ? '.V' : '.TO';
-              const symbolWithSuffix = item.symbol.includes('.') ? item.symbol : `${item.symbol}${suffix}`;
+              let symbol = item['1. symbol'] || '';
+              // Ensure Canadian stocks have .TO suffix for proper routing
+              if (!symbol.includes('.TO') && !symbol.includes('.V') && !symbol.includes('.TRT')) {
+                symbol = `${symbol}.TO`;
+              }
+              // Normalize .TRT to .TO
+              symbol = symbol.replace('.TRT', '.TO');
+              const isVenture = symbol.includes('.V');
               return {
-                symbol: symbolWithSuffix,
-                displaySymbol: symbolWithSuffix,
-                description: item.instrument_name || item.symbol,
-                type: item.instrument_type || 'Stock',
-                exchange: item.exchange
+                symbol: symbol,
+                displaySymbol: symbol,
+                description: item['2. name'] || symbol,
+                type: item['3. type'] || 'Stock',
+                exchange: isVenture ? 'TSXV' : 'TSX'
               };
             })
             .slice(0, 5);
         }
       }
       
-      // Combine results: US stocks first, then Canadian
-      const combined = [...usStocks, ...canadianStocks].slice(0, 20);
+      // Combine results: crypto first, then US stocks, then Canadian
+      const combined = [...matchingCrypto, ...usStocks, ...canadianStocks].slice(0, 20);
       
       res.json({ results: combined });
     } catch (error) {
