@@ -23107,12 +23107,13 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
               return region === 'Canada' || region.includes('Toronto');
             })
             .map((item: any) => {
-              let symbol = item['1. symbol'] || '';
+              let symbol = (item['1. symbol'] || '').toUpperCase();
               // Normalize Canadian symbols - Alpha Vantage returns formats like:
               // SHL.TRV.TO, SHL.TRT.TO -> should become SHL.TO
               // Handle XXX.YYY.TO or XXX.YYY.V patterns by stripping middle suffix
-              const toMatch = symbol.match(/^([A-Z]+)\.[A-Z]+\.TO$/);
-              const vMatch = symbol.match(/^([A-Z]+)\.[A-Z]+\.V$/);
+              const toMatch = symbol.match(/^([A-Z0-9]+)\.[A-Z]+\.TO$/);
+              const vMatch = symbol.match(/^([A-Z0-9]+)\.[A-Z]+\.V$/);
+              console.log('[Search] Normalizing symbol:', item['1. symbol'], '-> toMatch:', toMatch, 'vMatch:', vMatch);
               if (toMatch) {
                 symbol = `${toMatch[1]}.TO`;
               } else if (vMatch) {
@@ -23121,6 +23122,7 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
                 // No exchange suffix - add .TO for TSX
                 symbol = `${symbol}.TO`;
               }
+              console.log('[Search] Final symbol:', symbol);
               const isVenture = symbol.endsWith('.V');
               return {
                 symbol: symbol,
