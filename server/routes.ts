@@ -22947,6 +22947,7 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
         }
         
         const data = await response.json();
+        console.log('[TwelveData] Quote response for', plainSymbol, exchange, ':', JSON.stringify(data));
         
         if (data.status === 'error' || data.code) {
           return res.status(400).json({ error: data.message || "Failed to fetch quote" });
