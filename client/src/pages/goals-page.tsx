@@ -1889,10 +1889,10 @@ export default function GoalsPage() {
                   {!collapsedCompanySection && (
                     <div className="px-5 py-2">
                       {/* Table Header */}
-                      <div className="grid grid-cols-6 sm:grid-cols-12 gap-1 sm:gap-2 py-2 text-xs font-medium text-muted-foreground border-b mb-1">
+                      <div className="grid grid-cols-7 sm:grid-cols-12 gap-1 sm:gap-2 py-2 text-xs font-medium text-muted-foreground border-b mb-1">
                         <div className="col-span-1 text-center">#</div>
                         <div className="col-span-2 sm:col-span-2">Title</div>
-                        <div className="col-span-1 hidden sm:block">Status</div>
+                        <div className="col-span-1">Status</div>
                         <div className="col-span-1">Milestones</div>
                         <div className="col-span-1 hidden sm:block">Owner</div>
                         <div className="col-span-1 sm:col-span-5 hidden sm:block">Latest Update</div>
@@ -1911,7 +1911,7 @@ export default function GoalsPage() {
                             <div key={goal.id} data-testid={`company-goal-container-${goal.id}`}>
                               {/* Goal Row */}
                               <div 
-                                className="grid grid-cols-6 sm:grid-cols-12 gap-1 sm:gap-2 py-3 items-center hover:bg-muted/20 transition-colors cursor-pointer group"
+                                className="grid grid-cols-7 sm:grid-cols-12 gap-1 sm:gap-2 py-3 items-center hover:bg-muted/20 transition-colors cursor-pointer group"
                                 data-testid={`goal-row-${goal.id}`}
                               >
                                 {/* Priority Badge + Expand Toggle */}
@@ -1973,8 +1973,8 @@ export default function GoalsPage() {
                                   )}
                                 </div>
                                 
-                                {/* Inline Status Selector - hidden on mobile */}
-                                <div className="col-span-1 hidden sm:block" onClick={(e) => e.stopPropagation()}>
+                                {/* Inline Status Selector - visible on all devices */}
+                                <div className="col-span-1" onClick={(e) => e.stopPropagation()}>
                                   {(() => {
                                     const currentStatus = statusOptions.find(s => s.value === (goal.status || 'on_track'));
                                     return (
@@ -2282,10 +2282,10 @@ export default function GoalsPage() {
                       <div className="px-5 py-2">
                         {/* Table Header */}
                         {group.goals.length > 0 && (
-                          <div className="grid grid-cols-6 sm:grid-cols-12 gap-1 sm:gap-2 py-2 text-xs font-medium text-muted-foreground border-b mb-1">
+                          <div className="grid grid-cols-7 sm:grid-cols-12 gap-1 sm:gap-2 py-2 text-xs font-medium text-muted-foreground border-b mb-1">
                             <div className="col-span-1"></div>
-                            <div className="col-span-3">Title</div>
-                            <div className="col-span-1 hidden sm:block sm:col-span-2">Status</div>
+                            <div className="col-span-2 sm:col-span-3">Title</div>
+                            <div className="col-span-1 sm:col-span-2">Status</div>
                             <div className="col-span-1 sm:col-span-2">Milestones</div>
                             <div className="col-span-1 sm:col-span-2 hidden sm:block">Latest Update</div>
                             <div className="col-span-1 sm:col-span-2 text-right">Due by</div>
@@ -2327,7 +2327,7 @@ export default function GoalsPage() {
                                       <div data-testid={`goal-container-${goal.id}`}>
                                         {/* Goal Row */}
                                         <div 
-                                          className="grid grid-cols-6 sm:grid-cols-12 gap-1 sm:gap-2 py-3 items-center hover:bg-muted/20 transition-colors cursor-pointer group"
+                                          className="grid grid-cols-7 sm:grid-cols-12 gap-1 sm:gap-2 py-3 items-center hover:bg-muted/20 transition-colors cursor-pointer group"
                                           data-testid={`goal-row-${goal.id}`}
                                         >
                                           {/* Priority Badge + Expand Toggle */}
@@ -2361,7 +2361,7 @@ export default function GoalsPage() {
                                     
                                           {/* Title */}
                                           <div 
-                                            className="col-span-3"
+                                            className="col-span-2 sm:col-span-3"
                                             onClick={() => setLocation(`/goals/${goal.id}`)}
                                           >
                                             <span className={`text-xs sm:text-sm group-hover:text-cyan-600 transition-colors line-clamp-2
@@ -2371,35 +2371,43 @@ export default function GoalsPage() {
                                             </span>
                                           </div>
                                     
-                                          {/* Inline Status Selector - hidden on mobile */}
-                                          <div className="col-span-2 hidden sm:block" onClick={(e) => e.stopPropagation()}>
-                                            <Select
-                                              value={goal.status || 'on_track'}
-                                              onValueChange={(value) => updateGoalStatusMutation.mutate({ goalId: goal.id, status: value })}
-                                            >
-                                              <SelectTrigger 
-                                                className={`h-7 w-full text-xs font-medium border-0 ${
-                                                  goal.status === 'completed' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400' :
-                                                  goal.status === 'off_track' ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400' :
-                                                  goal.status === 'failed' ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400' :
-                                                  goal.status === 'cancelled' ? 'bg-slate-100 text-slate-700 dark:bg-slate-900/30 dark:text-slate-400' :
-                                                  'bg-cyan-100 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400'
-                                                }`}
-                                                data-testid={`status-select-${goal.id}`}
-                                              >
-                                                <SelectValue />
-                                              </SelectTrigger>
-                                              <SelectContent>
-                                                {statusOptions.map(status => (
-                                                  <SelectItem key={status.value} value={status.value}>
-                                                    <div className="flex items-center gap-2">
-                                                      <div className={`w-2 h-2 rounded-full ${status.color}`} />
-                                                      <span>{status.label}</span>
+                                          {/* Inline Status Selector - visible on all devices */}
+                                          <div className="col-span-1 sm:col-span-2" onClick={(e) => e.stopPropagation()}>
+                                            {(() => {
+                                              const currentStatus = statusOptions.find(s => s.value === (goal.status || 'on_track'));
+                                              return (
+                                                <Select
+                                                  value={goal.status || 'on_track'}
+                                                  onValueChange={(value) => updateGoalStatusMutation.mutate({ goalId: goal.id, status: value })}
+                                                >
+                                                  <SelectTrigger 
+                                                    className={`h-6 sm:h-7 w-full text-xs font-medium border-0 px-1 sm:px-2 ${
+                                                      goal.status === 'completed' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400' :
+                                                      goal.status === 'off_track' ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400' :
+                                                      goal.status === 'failed' ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400' :
+                                                      goal.status === 'cancelled' ? 'bg-slate-100 text-slate-700 dark:bg-slate-900/30 dark:text-slate-400' :
+                                                      'bg-cyan-100 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400'
+                                                    }`}
+                                                    data-testid={`status-select-${goal.id}`}
+                                                  >
+                                                    <div className="flex items-center gap-1 truncate">
+                                                      <div className={`w-2 h-2 rounded-full flex-shrink-0 ${currentStatus?.color || 'bg-cyan-500'}`} />
+                                                      <span className="hidden sm:inline truncate">{currentStatus?.label}</span>
                                                     </div>
-                                                  </SelectItem>
-                                                ))}
-                                              </SelectContent>
-                                            </Select>
+                                                  </SelectTrigger>
+                                                  <SelectContent>
+                                                    {statusOptions.map(status => (
+                                                      <SelectItem key={status.value} value={status.value}>
+                                                        <div className="flex items-center gap-2">
+                                                          <div className={`w-2 h-2 rounded-full ${status.color}`} />
+                                                          <span>{status.label}</span>
+                                                        </div>
+                                                      </SelectItem>
+                                                    ))}
+                                                  </SelectContent>
+                                                </Select>
+                                              );
+                                            })()}
                                           </div>
                                     
                                           {/* Milestone Progress */}
