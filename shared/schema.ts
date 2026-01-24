@@ -4478,3 +4478,106 @@ export const insertIntercomFieldMappingSchema = createInsertSchema(intercomField
 
 export type IntercomFieldMapping = typeof intercomFieldMappings.$inferSelect;
 export type InsertIntercomFieldMapping = z.infer<typeof insertIntercomFieldMappingSchema>;
+
+// ============================================
+// Stock Market Game Tables
+// ============================================
+
+export const stockTransactionTypeEnum = pgEnum("stock_transaction_type", ["buy", "sell"]);
+
+// Portfolio for each user in the stock game
+export const stockPortfolios = pgTable("stock_portfolios", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+  companyId: varchar("company_id").references(() => companies.id, { onDelete: "cascade" }).notNull(),
+  teamId: varchar("team_id").references(() => teams.id, { onDelete: "cascade" }),
+  cashBalance: real("cash_balance").default(25000).notNull(), // Starting with $25,000
+  totalValue: real("total_value").default(25000).notNull(), // Cash + holdings value
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Stock holdings in user portfolios
+export const stockHoldings = pgTable("stock_holdings", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  portfolioId: varchar("portfolio_id").references(() => stockPortfolios.id, { onDelete: "cascade" }).notNull(),
+  symbol: text("symbol").notNull(), // Stock ticker symbol (e.g., AAPL)
+  companyName: text("company_name"), // Company name
+  quantity: integer("quantity").notNull(),
+  averageCost: real("average_cost").notNull(), // Average cost basis per share
+  currentPrice: real("current_price"), // Last known price
+  lastPriceUpdate: timestamp("last_price_update"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Transaction history for audit trail
+export const stockTransactions = pgTable("stock_transactions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  portfolioId: varchar("portfolio_id").references(() => stockPortfolios.id, { onDelete: "cascade" }).notNull(),
+  symbol: text("symbol").notNull(),
+  companyName: text("company_name"),
+  transactionType: stockTransactionTypeEnum("transaction_type").notNull(),
+  quantity: integer("quantity").notNull(),
+  pricePerShare: real("price_per_share").notNull(),
+  totalAmount: real("total_amount").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Relations
+export const stockPortfoliosRelations = relations(stockPortfolios, ({ one, many }) => ({
+  user: one(users, {
+    fields: [stockPortfolios.userId],
+    references: [users.id],
+  }),
+  company: one(companies, {
+    fields: [stockPortfolios.companyId],
+    references: [companies.id],
+  }),
+  team: one(teams, {
+    fields: [stockPortfolios.teamId],
+    references: [teams.id],
+  }),
+  holdings: many(stockHoldings),
+  transactions: many(stockTransactions),
+}));
+
+export const stockHoldingsRelations = relations(stockHoldings, ({ one }) => ({
+  portfolio: one(stockPortfolios, {
+    fields: [stockHoldings.portfolioId],
+    references: [stockPortfolios.id],
+  }),
+}));
+
+export const stockTransactionsRelations = relations(stockTransactions, ({ one }) => ({
+  portfolio: one(stockPortfolios, {
+    fields: [stockTransactions.portfolioId],
+    references: [stockPortfolios.id],
+  }),
+}));
+
+// Insert schemas
+export const insertStockPortfolioSchema = createInsertSchema(stockPortfolios).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const insertStockHoldingSchema = createInsertSchema(stockHoldings).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const insertStockTransactionSchema = createInsertSchema(stockTransactions).omit({
+  id: true,
+  createdAt: true,
+});
+
+// Types
+export type StockPortfolio = typeof stockPortfolios.$inferSelect;
+export type InsertStockPortfolio = z.infer<typeof insertStockPortfolioSchema>;
+export type StockHolding = typeof stockHoldings.$inferSelect;
+export type InsertStockHolding = z.infer<typeof insertStockHoldingSchema>;
+export type StockTransaction = typeof stockTransactions.$inferSelect;
+export type InsertStockTransaction = z.infer<typeof insertStockTransactionSchema>;
