@@ -1,8 +1,11 @@
 import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
+import { useTeam } from "@/contexts/team-context";
 import { apiRequest } from "@/lib/queryClient";
 import { SEOHead } from "@/components/seo-head";
+import Sidebar from "@/components/layout/sidebar";
+import Header from "@/components/layout/header";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -72,6 +75,7 @@ export default function StockMarketPage() {
   const { user } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const { selectedTeamId, teams, handleTeamChange } = useTeam();
   
   const [searchQuery, setSearchQuery] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
@@ -217,20 +221,36 @@ export default function StockMarketPage() {
         description="Trade real stocks with virtual money. Start with $25,000 and compete with your team to build the biggest portfolio in this stock market simulation game."
         keywords="stock market game, virtual trading, stock simulation, team competition, investment game"
       />
-      <div className="container mx-auto p-4 md:p-6 max-w-7xl">
-        <div className="flex items-center justify-between mb-6">
-          <div className="flex items-center gap-3">
-            <BarChart3 className="h-8 w-8 text-primary" />
-          <div>
-            <h1 className="text-2xl md:text-3xl font-bold">Stock Market Player</h1>
-            <p className="text-muted-foreground">Trade stocks with virtual money and compete on the leaderboard</p>
-          </div>
-        </div>
-        <Button variant="outline" size="sm" onClick={() => refetchPortfolio()}>
-          <RefreshCw className="h-4 w-4 mr-2" />
-          Refresh
-        </Button>
-      </div>
+      <div className="flex h-screen overflow-hidden bg-background">
+        <Sidebar 
+          user={user} 
+          teams={teams || []} 
+          selectedTeamId={selectedTeamId} 
+          onTeamChange={handleTeamChange}
+        />
+        
+        <div className="flex-1 flex flex-col overflow-hidden">
+          <Header 
+            teams={teams || []}
+            selectedTeamId={selectedTeamId}
+            onTeamChange={handleTeamChange}
+          />
+          
+          <main className="flex-1 overflow-y-auto p-4 md:p-6">
+            <div className="max-w-7xl mx-auto">
+              <div className="flex items-center justify-between mb-6">
+                <div className="flex items-center gap-3">
+                  <BarChart3 className="h-8 w-8 text-primary" />
+                  <div>
+                    <h1 className="text-2xl md:text-3xl font-bold">Stock Market Player</h1>
+                    <p className="text-muted-foreground">Trade stocks with virtual money and compete on the leaderboard</p>
+                  </div>
+                </div>
+                <Button variant="outline" size="sm" onClick={() => refetchPortfolio()}>
+                  <RefreshCw className="h-4 w-4 mr-2" />
+                  Refresh
+                </Button>
+              </div>
 
       {portfolioLoading ? (
         <div className="flex items-center justify-center h-64">
@@ -663,6 +683,9 @@ export default function StockMarketPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+            </div>
+          </main>
+        </div>
       </div>
     </>
   );
