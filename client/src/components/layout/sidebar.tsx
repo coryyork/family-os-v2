@@ -104,7 +104,8 @@ const getNavigation = (overdueTodosCount: number = 0, openIssuesCount: number = 
     href: "/games", 
     count: null,
     children: [
-      { name: "World at Work", icon: Globe, href: "/war-game" }
+      { name: "World at Work", icon: Globe, href: "/war-game" },
+      { name: "Stock Market Player", icon: TrendingUp, href: "/games/stock-market" }
     ]
   },
 ];

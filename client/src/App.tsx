@@ -73,6 +73,7 @@ import WeeklyPlanningPage from "@/pages/weekly-planning-page";
 import PreloadedYearPage from "@/pages/preloaded-year-page";
 import WarGamePage from "@/pages/war-game-page";
 import GamesPage from "@/pages/games-page";
+import StockMarketPage from "@/pages/stock-market-page";
 import TeamTalkPage from "@/pages/team-talk-page";
 import AccountsPage from "@/pages/accounts-page";
 import MyAccountsPage from "@/pages/my-accounts-page";
@@ -132,6 +133,7 @@ function Router() {
         <ProtectedRoute path="/settings/ai" component={AISettingsPage} />
         <ProtectedRoute path="/trophy-case" component={TrophyCasePage} />
         <ProtectedRoute path="/games" component={GamesPage} />
+        <ProtectedRoute path="/games/stock-market" component={StockMarketPage} />
         <ProtectedRoute path="/war-game" component={WarGamePage} />
         <ProtectedRoute path="/team-talk" component={TeamTalkPage} />
         <ProtectedRoute path="/accounts/my" component={MyAccountsPage} />

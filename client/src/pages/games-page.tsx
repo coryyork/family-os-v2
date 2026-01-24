@@ -1,7 +1,7 @@
 import { useAuth } from "@/hooks/use-auth";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Link } from "wouter";
-import { Globe, Gamepad2 } from "lucide-react";
+import { Globe, Gamepad2, BarChart3 } from "lucide-react";
 
 export default function GamesPage() {
   const { user } = useAuth();
@@ -13,6 +13,13 @@ export default function GamesPage() {
       icon: Globe,
       href: "/war-game",
       color: "bg-blue-500"
+    },
+    {
+      name: "Stock Market Player",
+      description: "Start with $25,000 virtual cash and trade real stocks. Compete with your team to see who can build the biggest portfolio!",
+      icon: BarChart3,
+      href: "/games/stock-market",
+      color: "bg-green-500"
     }
   ];
 
