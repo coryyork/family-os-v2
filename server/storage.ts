@@ -108,7 +108,11 @@ import {
   type AccountNote, type InsertAccountNote, accountNotes,
   type AccountCustomStatus, type InsertAccountCustomStatus, accountCustomStatuses,
   type IntercomConnection, type InsertIntercomConnection, intercomConnections,
-  type IntercomFieldMapping, type InsertIntercomFieldMapping, intercomFieldMappings
+  type IntercomFieldMapping, type InsertIntercomFieldMapping, intercomFieldMappings,
+  stockPortfolios, stockHoldings, stockTransactions,
+  type StockPortfolio, type InsertStockPortfolio,
+  type StockHolding, type InsertStockHolding,
+  type StockTransaction, type InsertStockTransaction
 } from "@shared/schema";
 import { db, pool } from "./db";
 import { eq, and, or, desc, count, isNull, isNotNull, inArray, ne, sql, lt, gt, asc, gte, lte, ilike } from "drizzle-orm";
@@ -315,6 +319,20 @@ export interface IStorage {
   getIssueActivities(issueId: string): Promise<(IssueActivity & { user: User })[]>;
   createGoalActivity(activity: InsertGoalActivity): Promise<GoalActivity>;
   getGoalActivities(goalId: string): Promise<(GoalActivity & { user: User })[]>;
+  
+  // Stock Market Game methods
+  getOrCreateStockPortfolio(userId: string, companyId: string, teamId?: string): Promise<StockPortfolio>;
+  getStockPortfolio(userId: string, companyId: string): Promise<StockPortfolio | undefined>;
+  getStockPortfolioWithHoldings(userId: string, companyId: string): Promise<any>;
+  updateStockPortfolio(portfolioId: string, updates: Partial<StockPortfolio>): Promise<StockPortfolio>;
+  getStockHolding(portfolioId: string, symbol: string): Promise<StockHolding | undefined>;
+  createStockHolding(holding: InsertStockHolding): Promise<StockHolding>;
+  updateStockHolding(holdingId: string, updates: Partial<StockHolding>): Promise<StockHolding>;
+  deleteStockHolding(holdingId: string): Promise<void>;
+  createStockTransaction(transaction: InsertStockTransaction): Promise<StockTransaction>;
+  getStockTransactions(portfolioId: string, limit?: number): Promise<StockTransaction[]>;
+  getStockLeaderboard(companyId: string): Promise<any[]>;
+  updateAllHoldingPrices(portfolioId: string, prices: Record<string, number>): Promise<void>;
   
   // Issue comment methods
   createIssueComment(comment: InsertIssueComment): Promise<IssueComment>;
@@ -14063,6 +14081,182 @@ export class DatabaseStorage implements IStorage {
       created.push(s);
     }
     return created;
+  }
+
+  // ============================================
+  // Stock Market Game Methods
+  // ============================================
+
+  async getOrCreateStockPortfolio(userId: string, companyId: string, teamId?: string): Promise<StockPortfolio> {
+    // Try to get existing portfolio
+    const [existing] = await db.select()
+      .from(stockPortfolios)
+      .where(and(
+        eq(stockPortfolios.userId, userId),
+        eq(stockPortfolios.companyId, companyId)
+      ))
+      .limit(1);
+    
+    if (existing) {
+      return existing;
+    }
+    
+    // Create new portfolio with $25,000 starting balance
+    const [portfolio] = await db.insert(stockPortfolios)
+      .values({
+        userId,
+        companyId,
+        teamId: teamId || null,
+        cashBalance: 25000,
+        totalValue: 25000,
+      })
+      .returning();
+    
+    return portfolio;
+  }
+
+  async getStockPortfolio(userId: string, companyId: string): Promise<StockPortfolio | undefined> {
+    const [portfolio] = await db.select()
+      .from(stockPortfolios)
+      .where(and(
+        eq(stockPortfolios.userId, userId),
+        eq(stockPortfolios.companyId, companyId)
+      ))
+      .limit(1);
+    
+    return portfolio;
+  }
+
+  async getStockPortfolioWithHoldings(userId: string, companyId: string): Promise<any> {
+    const portfolio = await this.getOrCreateStockPortfolio(userId, companyId);
+    
+    const holdings = await db.select()
+      .from(stockHoldings)
+      .where(eq(stockHoldings.portfolioId, portfolio.id));
+    
+    return { ...portfolio, holdings };
+  }
+
+  async updateStockPortfolio(portfolioId: string, updates: Partial<StockPortfolio>): Promise<StockPortfolio> {
+    const [updated] = await db.update(stockPortfolios)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(stockPortfolios.id, portfolioId))
+      .returning();
+    
+    return updated;
+  }
+
+  async getStockHolding(portfolioId: string, symbol: string): Promise<StockHolding | undefined> {
+    const [holding] = await db.select()
+      .from(stockHoldings)
+      .where(and(
+        eq(stockHoldings.portfolioId, portfolioId),
+        eq(stockHoldings.symbol, symbol.toUpperCase())
+      ))
+      .limit(1);
+    
+    return holding;
+  }
+
+  async createStockHolding(holding: InsertStockHolding): Promise<StockHolding> {
+    const [created] = await db.insert(stockHoldings)
+      .values({
+        ...holding,
+        symbol: holding.symbol.toUpperCase(),
+      })
+      .returning();
+    
+    return created;
+  }
+
+  async updateStockHolding(holdingId: string, updates: Partial<StockHolding>): Promise<StockHolding> {
+    const [updated] = await db.update(stockHoldings)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(stockHoldings.id, holdingId))
+      .returning();
+    
+    return updated;
+  }
+
+  async deleteStockHolding(holdingId: string): Promise<void> {
+    await db.delete(stockHoldings)
+      .where(eq(stockHoldings.id, holdingId));
+  }
+
+  async createStockTransaction(transaction: InsertStockTransaction): Promise<StockTransaction> {
+    const [created] = await db.insert(stockTransactions)
+      .values({
+        ...transaction,
+        symbol: transaction.symbol.toUpperCase(),
+      })
+      .returning();
+    
+    return created;
+  }
+
+  async getStockTransactions(portfolioId: string, limit: number = 50): Promise<StockTransaction[]> {
+    return db.select()
+      .from(stockTransactions)
+      .where(eq(stockTransactions.portfolioId, portfolioId))
+      .orderBy(desc(stockTransactions.createdAt))
+      .limit(limit);
+  }
+
+  async getStockLeaderboard(companyId: string): Promise<any[]> {
+    const portfolios = await db.select({
+      id: stockPortfolios.id,
+      userId: stockPortfolios.userId,
+      cashBalance: stockPortfolios.cashBalance,
+      totalValue: stockPortfolios.totalValue,
+      teamId: stockPortfolios.teamId,
+      updatedAt: stockPortfolios.updatedAt,
+      userName: users.name,
+      userPhoto: users.profilePhotoPath,
+    })
+      .from(stockPortfolios)
+      .innerJoin(users, eq(stockPortfolios.userId, users.id))
+      .where(eq(stockPortfolios.companyId, companyId))
+      .orderBy(desc(stockPortfolios.totalValue));
+    
+    return portfolios;
+  }
+
+  async updateAllHoldingPrices(portfolioId: string, prices: Record<string, number>): Promise<void> {
+    const holdings = await db.select()
+      .from(stockHoldings)
+      .where(eq(stockHoldings.portfolioId, portfolioId));
+    
+    let totalHoldingsValue = 0;
+    
+    for (const holding of holdings) {
+      const newPrice = prices[holding.symbol];
+      if (newPrice !== undefined) {
+        await db.update(stockHoldings)
+          .set({ 
+            currentPrice: newPrice, 
+            lastPriceUpdate: new Date(),
+            updatedAt: new Date()
+          })
+          .where(eq(stockHoldings.id, holding.id));
+        totalHoldingsValue += newPrice * holding.quantity;
+      } else {
+        totalHoldingsValue += (holding.currentPrice || holding.averageCost) * holding.quantity;
+      }
+    }
+
+    // Update portfolio total value
+    const [portfolio] = await db.select()
+      .from(stockPortfolios)
+      .where(eq(stockPortfolios.id, portfolioId));
+    
+    if (portfolio) {
+      await db.update(stockPortfolios)
+        .set({ 
+          totalValue: portfolio.cashBalance + totalHoldingsValue,
+          updatedAt: new Date()
+        })
+        .where(eq(stockPortfolios.id, portfolioId));
+    }
   }
 }
 
