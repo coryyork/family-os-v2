@@ -23109,20 +23109,30 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
             .map((item: any) => {
               let symbol = (item['1. symbol'] || '').toUpperCase();
               // Normalize Canadian symbols - Alpha Vantage returns formats like:
-              // SHL.TRV.TO, SHL.TRT.TO -> should become SHL.TO
-              // Handle XXX.YYY.TO or XXX.YYY.V patterns by stripping middle suffix
-              const toMatch = symbol.match(/^([A-Z0-9]+)\.[A-Z]+\.TO$/);
-              const vMatch = symbol.match(/^([A-Z0-9]+)\.[A-Z]+\.V$/);
-              console.log('[Search] Normalizing symbol:', item['1. symbol'], '-> toMatch:', toMatch, 'vMatch:', vMatch);
-              if (toMatch) {
-                symbol = `${toMatch[1]}.TO`;
-              } else if (vMatch) {
-                symbol = `${vMatch[1]}.V`;
-              } else if (!symbol.includes('.TO') && !symbol.includes('.V')) {
-                // No exchange suffix - add .TO for TSX
-                symbol = `${symbol}.TO`;
+              // SHL.TRV, SHLD.TRT -> should become SHL.TO, SHLD.TO
+              // Also handles: SHL.TRV.TO -> SHL.TO, XXX.YYY.V -> XXX.V
+              
+              // First, extract the base symbol (everything before the first dot)
+              const parts = symbol.split('.');
+              const baseSymbol = parts[0];
+              
+              // Check if it ends with .TO or .V already
+              const endsWithTO = symbol.endsWith('.TO');
+              const endsWithV = symbol.endsWith('.V');
+              
+              // If there are multiple dots (like SHL.TRV or SHL.TRV.TO), use just the base
+              if (parts.length >= 2) {
+                if (endsWithV) {
+                  symbol = `${baseSymbol}.V`;
+                } else {
+                  symbol = `${baseSymbol}.TO`;
+                }
+              } else if (!endsWithTO && !endsWithV) {
+                // Single part symbol - add .TO
+                symbol = `${baseSymbol}.TO`;
               }
-              console.log('[Search] Final symbol:', symbol);
+              
+              console.log('[Search] Normalized:', item['1. symbol'], '->', symbol);
               const isVenture = symbol.endsWith('.V');
               return {
                 symbol: symbol,
