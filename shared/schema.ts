@@ -4478,3 +4478,29 @@ export const insertIntercomFieldMappingSchema = createInsertSchema(intercomField
 
 export type IntercomFieldMapping = typeof intercomFieldMappings.$inferSelect;
 export type InsertIntercomFieldMapping = z.infer<typeof insertIntercomFieldMappingSchema>;
+
+// ==================== USER STOCKS (STOCK TRACKING WIDGET) ====================
+
+export const userStocks = pgTable("user_stocks", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+  symbol: text("symbol").notNull(), // Stock ticker symbol (e.g., "AAPL", "GOOGL")
+  quantity: real("quantity").notNull(), // Number of shares owned
+  purchasePrice: real("purchase_price"), // Optional purchase price per share
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const userStocksRelations = relations(userStocks, ({ one }) => ({
+  user: one(users, {
+    fields: [userStocks.userId],
+    references: [users.id],
+  }),
+}));
+
+export const insertUserStockSchema = createInsertSchema(userStocks).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type UserStock = typeof userStocks.$inferSelect;
+export type InsertUserStock = z.infer<typeof insertUserStockSchema>;
