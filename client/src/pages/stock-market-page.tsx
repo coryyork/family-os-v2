@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
 import { apiRequest } from "@/lib/queryClient";
+import { SEOHead } from "@/components/seo-head";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -85,11 +86,13 @@ export default function StockMarketPage() {
     queryKey: ["/api/stock-market/leaderboard"],
   });
 
-  const { data: searchResults, isLoading: searchLoading } = useQuery({
+  const { data: searchResults, isLoading: searchLoading } = useQuery<{ results: any[] }>({
     queryKey: ["/api/stock-market/search", searchQuery],
     queryFn: async () => {
-      if (!searchQuery || searchQuery.length < 1) return { results: [] };
-      const res = await fetch(`/api/stock-market/search?q=${encodeURIComponent(searchQuery)}`);
+      const res = await fetch(`/api/stock-market/search?q=${encodeURIComponent(searchQuery)}`, {
+        credentials: "include"
+      });
+      if (!res.ok) throw new Error("Search failed");
       return res.json();
     },
     enabled: searchQuery.length >= 1,
@@ -98,13 +101,22 @@ export default function StockMarketPage() {
   const { data: stockQuote, isLoading: quoteLoading, refetch: refetchQuote } = useQuery<StockQuote>({
     queryKey: ["/api/stock-market/quote", selectedSymbol],
     queryFn: async () => {
-      if (!selectedSymbol) return null;
-      const res = await fetch(`/api/stock-market/quote/${selectedSymbol}`);
+      const res = await fetch(`/api/stock-market/quote/${selectedSymbol}`, {
+        credentials: "include"
+      });
+      if (!res.ok) throw new Error("Quote fetch failed");
       return res.json();
     },
     enabled: !!selectedSymbol,
     refetchInterval: 30000,
   });
+
+  const getUserHolding = (symbol: string) => {
+    return portfolio?.holdings?.find(h => h.symbol === symbol);
+  };
+
+  const canSell = tradeDialog?.type === 'sell' ? 
+    (getUserHolding(tradeDialog.symbol)?.quantity || 0) > 0 : true;
 
   const buyMutation = useMutation({
     mutationFn: async (data: { symbol: string; quantity: number; pricePerShare: number; companyName: string }) => {
@@ -190,10 +202,16 @@ export default function StockMarketPage() {
   const userRank = leaderboard?.findIndex(e => e.userId === user?.id) ?? -1;
 
   return (
-    <div className="container mx-auto p-4 md:p-6 max-w-7xl">
-      <div className="flex items-center justify-between mb-6">
-        <div className="flex items-center gap-3">
-          <BarChart3 className="h-8 w-8 text-primary" />
+    <>
+      <SEOHead
+        title="Stock Market Player - DayZero Games"
+        description="Trade real stocks with virtual money. Start with $25,000 and compete with your team to build the biggest portfolio in this stock market simulation game."
+        keywords="stock market game, virtual trading, stock simulation, team competition, investment game"
+      />
+      <div className="container mx-auto p-4 md:p-6 max-w-7xl">
+        <div className="flex items-center justify-between mb-6">
+          <div className="flex items-center gap-3">
+            <BarChart3 className="h-8 w-8 text-primary" />
           <div>
             <h1 className="text-2xl md:text-3xl font-bold">Stock Market Player</h1>
             <p className="text-muted-foreground">Trade stocks with virtual money and compete on the leaderboard</p>
@@ -636,6 +654,7 @@ export default function StockMarketPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+      </div>
+    </>
   );
 }
