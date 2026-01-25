@@ -23094,13 +23094,36 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
       let usStocks: any[] = [];
       let canadianStocks: any[] = [];
       
-      // Process Finnhub results (US stocks)
+      // Process Finnhub results (US stocks + Canadian stocks)
       if (finnhubResponse.ok) {
         const results = await finnhubResponse.json();
-        usStocks = (results.result || []).filter((item: any) => {
+        const allFinnhubResults = results.result || [];
+        
+        // US stocks: no dot in symbol
+        usStocks = allFinnhubResults.filter((item: any) => {
           const symbol = item.displaySymbol || item.symbol || '';
           return !symbol.includes('.');
-        }).slice(0, 12);
+        }).slice(0, 10);
+        
+        // Canadian stocks from Finnhub: .V (TSX Venture) or .TO (TSX) or .NE (NEO)
+        const finnhubCanadian = allFinnhubResults.filter((item: any) => {
+          const symbol = (item.displaySymbol || item.symbol || '').toUpperCase();
+          return symbol.endsWith('.V') || symbol.endsWith('.TO') || symbol.endsWith('.NE');
+        }).map((item: any) => {
+          const symbol = (item.symbol || '').toUpperCase();
+          const isVenture = symbol.endsWith('.V');
+          const isNeo = symbol.endsWith('.NE');
+          return {
+            symbol: symbol,
+            displaySymbol: item.displaySymbol || symbol,
+            description: item.description || symbol,
+            type: item.type || 'Stock',
+            exchange: isVenture ? 'TSXV' : (isNeo ? 'NEO' : 'TSX')
+          };
+        }).slice(0, 5);
+        
+        // Merge Canadian stocks from Finnhub into canadianStocks
+        canadianStocks = [...finnhubCanadian, ...canadianStocks];
       } else {
         return res.status(finnhubResponse.status).json({ error: "Failed to search stocks" });
       }
