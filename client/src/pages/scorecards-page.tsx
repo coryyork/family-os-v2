@@ -2845,17 +2845,15 @@ export default function ScorecardsPage() {
               </div>
             </div>
 
-            {/* FORMULA BUILDER - FRESH */}
-            <div className="mt-8 p-6 bg-amber-50 dark:bg-amber-950 border-2 border-amber-400 rounded-xl">
-              <h3 className="text-xl font-bold text-amber-800 dark:text-amber-200 mb-4">Formula Builder</h3>
-              
-              <div className="flex items-center gap-4 p-4 bg-white dark:bg-slate-800 rounded-lg border border-amber-300 mb-4">
+            {/* Enable Formula Toggle - Simple Version */}
+            <div className="space-y-4 mt-6 p-4 border rounded-lg bg-muted/50">
+              <div className="flex items-center justify-between">
+                <div>
+                  <Label className="text-base font-semibold">Enable Formula</Label>
+                  <p className="text-sm text-muted-foreground">Calculate this measurable from other metrics</p>
+                </div>
                 <button 
                   type="button"
-                  className={cn(
-                    "relative w-14 h-7 rounded-full cursor-pointer transition-colors duration-200",
-                    newMeasurable.isFormula ? "bg-amber-500" : "bg-gray-300 dark:bg-gray-600"
-                  )}
                   onClick={() => {
                     const newIsFormula = !newMeasurable.isFormula;
                     setNewMeasurable({ 
@@ -2868,22 +2866,27 @@ export default function ScorecardsPage() {
                       setShowFormulaMeasurableSelector(false);
                     }
                   }}
+                  className={cn(
+                    "relative inline-flex h-6 w-11 items-center rounded-full transition-colors",
+                    newMeasurable.isFormula ? "bg-primary" : "bg-gray-300 dark:bg-gray-600"
+                  )}
                 >
-                  <div 
+                  <span 
                     className={cn(
-                      "absolute top-1 w-5 h-5 bg-white rounded-full transition-all duration-200 shadow-md",
-                      newMeasurable.isFormula ? "left-8" : "left-1"
+                      "inline-block h-4 w-4 transform rounded-full bg-white transition-transform",
+                      newMeasurable.isFormula ? "translate-x-6" : "translate-x-1"
                     )}
                   />
                 </button>
-                <div>
-                  <p className="font-semibold text-lg">Enable Formula</p>
-                  <p className="text-sm text-muted-foreground">Create calculated metrics from other measurables</p>
-                </div>
               </div>
+            </div>
+
+            {/* FORMULA BUILDER - Only shows when enabled */}
+            {newMeasurable.isFormula && (
+            <div className="mt-4 p-6 bg-amber-50 dark:bg-amber-950 border-2 border-amber-400 rounded-xl">
+              <h3 className="text-xl font-bold text-amber-800 dark:text-amber-200 mb-4">Formula Builder</h3>
               
-              {newMeasurable.isFormula && (
-                <div className="space-y-4 p-4 bg-amber-100/50 dark:bg-amber-900/20 rounded-lg">
+              <div className="space-y-4 p-4 bg-amber-100/50 dark:bg-amber-900/20 rounded-lg">
                   <div className="flex flex-wrap gap-2">
                     <Button
                       type="button"
@@ -2992,9 +2995,9 @@ export default function ScorecardsPage() {
                       })()}
                     </div>
                   )}
-                </div>
-              )}
+              </div>
             </div>
+            )}
 
             </div>
           </div>
