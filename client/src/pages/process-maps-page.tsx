@@ -16,7 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
-import { Plus, Trash2, ArrowRight, Check } from "lucide-react";
+import { Plus, Trash2, ArrowRight, Check, Eye, Calendar } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { ProcessMap, InsertProcessMap, OrgChartSeat, Team } from "@shared/schema";
 
@@ -83,6 +83,30 @@ export default function ProcessMapsPage() {
     queryKey: ["/api/org-chart/seats"],
     enabled: !!user?.companyId,
   });
+
+  const { data: viewStats = [] } = useQuery<{ processMapId: string; viewCount: number }[]>({
+    queryKey: ["/api/process-maps/view-stats"],
+    enabled: !!user?.companyId,
+  });
+
+  const getViewCount = (processMapId: string) => {
+    const stat = viewStats.find(s => s.processMapId === processMapId);
+    return stat?.viewCount || 0;
+  };
+
+  const formatRelativeDate = (date: Date | string | null) => {
+    if (!date) return 'Never';
+    const d = new Date(date);
+    const now = new Date();
+    const diffMs = now.getTime() - d.getTime();
+    const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+    
+    if (diffDays === 0) return 'Today';
+    if (diffDays === 1) return 'Yesterday';
+    if (diffDays < 7) return `${diffDays} days ago`;
+    if (diffDays < 30) return `${Math.floor(diffDays / 7)} weeks ago`;
+    return d.toLocaleDateString();
+  };
 
   const createProcessMutation = useMutation({
     mutationFn: async (data: InsertProcessMap) => {
@@ -395,8 +419,15 @@ export default function ProcessMapsPage() {
                     </CardHeader>
                     <CardContent>
                       <div className="flex items-center justify-between">
-                        <div className="text-sm text-gray-500 dark:text-gray-400">
-                          Created {new Date(process.createdAt!).toLocaleDateString()}
+                        <div className="flex items-center gap-4 text-sm text-gray-500 dark:text-gray-400">
+                          <div className="flex items-center gap-1">
+                            <Calendar className="h-3.5 w-3.5" />
+                            <span>Updated {formatRelativeDate(process.updatedAt)}</span>
+                          </div>
+                          <div className="flex items-center gap-1">
+                            <Eye className="h-3.5 w-3.5" />
+                            <span>{getViewCount(process.id)} views</span>
+                          </div>
                         </div>
                         <Button
                           variant="outline"
