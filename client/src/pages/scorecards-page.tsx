@@ -3085,8 +3085,12 @@ export default function ScorecardsPage() {
               )}
             </div>
             
-            {/* Action Buttons */}
-            <div className="flex justify-end gap-3 pt-4 pb-6">
+            </div>
+          </div>
+          
+          {/* Fixed Footer with Action Buttons */}
+          <div className="border-t p-4 sm:p-6 shrink-0 bg-background">
+            <div className="flex justify-end gap-3">
               <Button
                 variant="outline"
                 onClick={() => setShowCreateMeasurable(false)}
@@ -3099,7 +3103,6 @@ export default function ScorecardsPage() {
               >
                 {createLineItemMutation.isPending ? "Creating..." : "Create Measurable"}
               </Button>
-            </div>
             </div>
           </div>
         </SheetContent>
