@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
 import { useTeam } from "@/contexts/team-context";
@@ -68,6 +68,17 @@ export default function ProcessMapDetailPage() {
     queryKey: ["/api/org-chart/seats"],
     enabled: !!user?.companyId,
   });
+
+  // Track view when page loads
+  const hasTrackedView = useRef(false);
+  useEffect(() => {
+    if (id && user && !hasTrackedView.current) {
+      hasTrackedView.current = true;
+      apiRequest("POST", `/api/process-maps/${id}/view`).catch(() => {
+        // Silently ignore view tracking errors
+      });
+    }
+  }, [id, user]);
 
   const createStageMutation = useMutation({
     mutationFn: async (data: InsertProcessStage) => {
