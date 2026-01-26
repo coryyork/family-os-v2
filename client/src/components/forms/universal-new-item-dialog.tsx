@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { CalendarIcon, CheckCircle, Clock, AlertCircle, Bug, RefreshCw, Target, Mic, Loader2, ExternalLink } from "lucide-react";
 import { useVoiceInput, type VoiceInputResult } from "@/hooks/use-voice-input";
-import { format } from "date-fns";
+import { format, addDays, nextMonday, setHours, setMinutes } from "date-fns";
 import { z } from "zod";
 import { useLocation } from "wouter";
 
@@ -1311,6 +1311,61 @@ const UniversalNewItemDialog = memo(({
                         </PopoverTrigger>
                         <PopoverContent className="w-auto p-0" align="start">
                           <div className="space-y-3">
+                            {/* Quick date buttons */}
+                            <div className="p-3 border-b space-y-2">
+                              <div className="text-sm font-medium text-muted-foreground">Quick select</div>
+                              <div className="grid grid-cols-2 gap-2">
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => {
+                                    const date = setMinutes(setHours(new Date(), 17), 0);
+                                    field.onChange(date);
+                                    setSelectedTime({ hours: "5", minutes: "00", period: "PM" });
+                                  }}
+                                >
+                                  Today
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => {
+                                    const date = setMinutes(setHours(addDays(new Date(), 1), 17), 0);
+                                    field.onChange(date);
+                                    setSelectedTime({ hours: "5", minutes: "00", period: "PM" });
+                                  }}
+                                >
+                                  Tomorrow
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => {
+                                    const date = setMinutes(setHours(nextMonday(new Date()), 17), 0);
+                                    field.onChange(date);
+                                    setSelectedTime({ hours: "5", minutes: "00", period: "PM" });
+                                  }}
+                                >
+                                  Next Monday
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => {
+                                    const date = setMinutes(setHours(addDays(new Date(), 7), 17), 0);
+                                    field.onChange(date);
+                                    setSelectedTime({ hours: "5", minutes: "00", period: "PM" });
+                                  }}
+                                >
+                                  Next Week
+                                </Button>
+                              </div>
+                            </div>
+                            
                             <Calendar
                               mode="single"
                               selected={field.value || undefined}

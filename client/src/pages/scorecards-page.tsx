@@ -285,6 +285,9 @@ export default function ScorecardsPage() {
   // Daily data state for each scorecard
   const [dailyData, setDailyData] = useState<{[key: string]: string}>({});
   
+  // Track which cells are focused (for showing raw vs formatted values)
+  const [focusedCell, setFocusedCell] = useState<string | null>(null);
+  
   // Track which fields are being edited (dirty) - prevents data loss during refresh
   const [dirtyFields, setDirtyFields] = useState<Record<string, boolean>>({});
   
@@ -606,13 +609,25 @@ export default function ScorecardsPage() {
           style: 'currency', 
           currency: 'USD',
           minimumFractionDigits: 0,
-          maximumFractionDigits: 2
+          maximumFractionDigits: 0
         }).format(numValue);
       case 'percentage':
         return `${numValue.toFixed(1).replace(/\.0$/, '')}%`;
       default:
-        return numValue.toFixed(1).replace(/\.0$/, '');
+        // For regular numbers, add thousands separators
+        return new Intl.NumberFormat('en-US', {
+          minimumFractionDigits: 0,
+          maximumFractionDigits: 2
+        }).format(numValue);
     }
+  };
+
+  // Format display value for input cells (shows formatted when value exists)
+  const formatCellDisplayValue = (value: string | number, unitType: string | null): string => {
+    if (value === '' || value === null || value === undefined) return '';
+    const numValue = typeof value === 'string' ? parseFloat(value) : value;
+    if (isNaN(numValue)) return String(value);
+    return formatMetricValue(numValue, unitType);
   };
 
   // Goal comparison helper - checks if value meets goal based on orientation rule
@@ -1939,7 +1954,9 @@ export default function ScorecardsPage() {
                                       
                                       // Factory pattern: create a handler function with captured values to avoid closure issues
                                       const handleChange = (lineItemId: string, dateKey: string) => (e: React.ChangeEvent<HTMLInputElement>) => {
-                                        const value = e.target.value;
+                                        // Sanitize input: allow only numeric values, decimals, and negative signs
+                                        const rawValue = e.target.value;
+                                        const value = rawValue.replace(/[^0-9.\-]/g, '');
                                         const fieldKey = `${lineItemId}-${dateKey}`;
                                         
                                         // Mark field as dirty
@@ -1965,20 +1982,39 @@ export default function ScorecardsPage() {
                                           <label className="text-xs text-muted-foreground">
                                             {period.displayDate}
                                           </label>
-                                          <Input
-                                            type="text"
-                                            value={currentValue}
-                                            onChange={handleChange(assignment.lineItem.id, period.dateKey)}
-                                            className={cn(
-                                              getInputClass(currentValue, assignment.lineItem.goalValue, assignment.lineItem.orientationRule),
-                                              isCalculated && "bg-muted/50 cursor-not-allowed"
-                                            )}
-                                            placeholder={isCalculated ? "Auto" : "0"}
-                                            disabled={assignment.lineItem.isEditable === false || isCalculated}
-                                            readOnly={assignment.lineItem.isEditable === false || isCalculated}
-                                            title={isFormulaMetric ? "Calculated from formula" : (isCalculated ? "Calculated from daily entries" : undefined)}
-                                            data-testid={`input-mobile-${assignment.lineItem.id}-${period.dateKey}`}
-                                          />
+                                          {(() => {
+                                            const cellKey = `${assignment.lineItem.id}-${period.dateKey}`;
+                                            const isFocused = focusedCell === cellKey;
+                                            const displayValue = isFocused || !currentValue ? currentValue : formatCellDisplayValue(currentValue, assignment.lineItem.unitType);
+                                            
+                                            return isCalculated ? (
+                                              <div 
+                                                className={cn(
+                                                  "text-center text-sm h-9 flex items-center justify-center rounded-md px-2 border",
+                                                  getInputClass(currentValue, assignment.lineItem.goalValue, assignment.lineItem.orientationRule).replace('h-9', ''),
+                                                  "bg-muted/50"
+                                                )}
+                                                title={isFormulaMetric ? "Calculated from formula" : "Calculated from daily entries"}
+                                              >
+                                                {currentValue ? formatCellDisplayValue(currentValue, assignment.lineItem.unitType) : '—'}
+                                              </div>
+                                            ) : (
+                                              <Input
+                                                type="text"
+                                                value={displayValue}
+                                                onChange={handleChange(assignment.lineItem.id, period.dateKey)}
+                                                onFocus={() => setFocusedCell(cellKey)}
+                                                onBlur={() => setFocusedCell(null)}
+                                                className={cn(
+                                                  getInputClass(currentValue, assignment.lineItem.goalValue, assignment.lineItem.orientationRule)
+                                                )}
+                                                placeholder="0"
+                                                disabled={assignment.lineItem.isEditable === false}
+                                                readOnly={assignment.lineItem.isEditable === false}
+                                                data-testid={`input-mobile-${assignment.lineItem.id}-${period.dateKey}`}
+                                              />
+                                            );
+                                          })()}
                                           {isCalculated && currentValue && (
                                             <div className="absolute top-6 right-1 w-2 h-2 bg-blue-500 rounded-full" 
                                                  title={isFormulaMetric ? "Calculated from formula" : "Auto-calculated from daily entries"} />
@@ -2320,7 +2356,9 @@ export default function ScorecardsPage() {
                                       
                                       // Factory pattern: create a handler function with captured values to avoid closure issues
                                       const handleChange = (lineItemId: string, dateKey: string) => (e: React.ChangeEvent<HTMLInputElement>) => {
-                                        const value = e.target.value;
+                                        // Sanitize input: allow only numeric values, decimals, and negative signs
+                                        const rawValue = e.target.value;
+                                        const value = rawValue.replace(/[^0-9.\-]/g, '');
                                         const fieldKey = `${lineItemId}-${dateKey}`;
                                         
                                         // Mark field as dirty
@@ -2344,20 +2382,39 @@ export default function ScorecardsPage() {
                                       
                                       return (
                                         <td key={`${assignment.lineItem.id}-${period.dateKey}`} className="p-2 relative">
-                                          <Input
-                                            type="text"
-                                            value={currentValue}
-                                            onChange={handleChange(assignment.lineItem.id, period.dateKey)}
-                                            className={cn(
-                                              getInputClass(currentValue, assignment.lineItem.goalValue, assignment.lineItem.orientationRule).replace('h-9', 'w-full min-h-[2rem]'),
-                                              isCalculated && "bg-muted/50 cursor-not-allowed"
-                                            )}
-                                            placeholder={isCalculated ? "Auto" : "0"}
-                                            disabled={assignment.lineItem.isEditable === false || isCalculated}
-                                            readOnly={assignment.lineItem.isEditable === false || isCalculated}
-                                            title={isFormulaMetric ? "Calculated from formula" : (isCalculated ? "Calculated from daily entries" : undefined)}
-                                            data-testid={`input-${assignment.lineItem.id}-${period.dateKey}`}
-                                          />
+                                          {(() => {
+                                            const cellKey = `${assignment.lineItem.id}-${period.dateKey}`;
+                                            const isFocused = focusedCell === cellKey;
+                                            const displayValue = isFocused || !currentValue ? currentValue : formatCellDisplayValue(currentValue, assignment.lineItem.unitType);
+                                            
+                                            return isCalculated ? (
+                                              <div 
+                                                className={cn(
+                                                  "text-center text-sm min-h-[2rem] flex items-center justify-center rounded-md px-2",
+                                                  getInputClass(currentValue, assignment.lineItem.goalValue, assignment.lineItem.orientationRule).replace('h-9', ''),
+                                                  "bg-muted/50"
+                                                )}
+                                                title={isFormulaMetric ? "Calculated from formula" : "Calculated from daily entries"}
+                                              >
+                                                {currentValue ? formatCellDisplayValue(currentValue, assignment.lineItem.unitType) : '—'}
+                                              </div>
+                                            ) : (
+                                              <Input
+                                                type="text"
+                                                value={displayValue}
+                                                onChange={handleChange(assignment.lineItem.id, period.dateKey)}
+                                                onFocus={() => setFocusedCell(cellKey)}
+                                                onBlur={() => setFocusedCell(null)}
+                                                className={cn(
+                                                  getInputClass(currentValue, assignment.lineItem.goalValue, assignment.lineItem.orientationRule).replace('h-9', 'w-full min-h-[2rem]')
+                                                )}
+                                                placeholder="0"
+                                                disabled={assignment.lineItem.isEditable === false}
+                                                readOnly={assignment.lineItem.isEditable === false}
+                                                data-testid={`input-${assignment.lineItem.id}-${period.dateKey}`}
+                                              />
+                                            );
+                                          })()}
                                           {isCalculated && currentValue && (
                                             <div className="absolute -top-1 -right-1 w-2 h-2 bg-blue-500 rounded-full" 
                                                  title={isFormulaMetric ? "Calculated from formula" : "Auto-calculated from daily entries"} />
