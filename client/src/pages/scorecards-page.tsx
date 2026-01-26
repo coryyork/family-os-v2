@@ -2771,6 +2771,7 @@ export default function ScorecardsPage() {
             {/* Goal Section */}
             <div className="space-y-4">
               <h3 className="text-lg font-semibold">Goal</h3>
+              <p className="text-red-600 font-bold text-xl bg-red-100 p-2 rounded">TEST: Code is updated - scroll down for Enable Formula</p>
               
               {/* Unit */}
               <div>
