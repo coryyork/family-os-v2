@@ -2335,6 +2335,14 @@ export const processMapTeams = pgTable("process_map_teams", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+// Track process map views
+export const processMapViews = pgTable("process_map_views", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  processMapId: varchar("process_map_id").references(() => processMaps.id, { onDelete: "cascade" }).notNull(),
+  userId: varchar("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+  viewedAt: timestamp("viewed_at").defaultNow().notNull(),
+});
+
 export const processStages = pgTable("process_stages", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   processMapId: varchar("process_map_id").references(() => processMaps.id, { onDelete: "cascade" }).notNull(),
@@ -2367,6 +2375,18 @@ export const processMapsRelations = relations(processMaps, ({ one, many }) => ({
   }),
   stages: many(processStages),
   processMapTeams: many(processMapTeams),
+  views: many(processMapViews),
+}));
+
+export const processMapViewsRelations = relations(processMapViews, ({ one }) => ({
+  processMap: one(processMaps, {
+    fields: [processMapViews.processMapId],
+    references: [processMaps.id],
+  }),
+  user: one(users, {
+    fields: [processMapViews.userId],
+    references: [users.id],
+  }),
 }));
 
 export const processMapTeamsRelations = relations(processMapTeams, ({ one }) => ({
@@ -2453,6 +2473,8 @@ export type ProcessStage = typeof processStages.$inferSelect;
 export type InsertProcessStage = z.infer<typeof insertProcessStageSchema>;
 export type ProcessMapTeam = typeof processMapTeams.$inferSelect;
 export type InsertProcessMapTeam = typeof processMapTeams.$inferInsert;
+export type ProcessMapView = typeof processMapViews.$inferSelect;
+export type InsertProcessMapView = typeof processMapViews.$inferInsert;
 
 // Rooms schemas and types
 export const insertRoomSchema = createInsertSchema(rooms).omit({
