@@ -25,7 +25,7 @@ import { useTeam } from "@/contexts/team-context";
 import { cn } from "@/lib/utils";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
-import MeasurablePickerDialog from "@/components/measurable-picker-dialog";
+import { MeasurablePickerDialog } from "@/components/measurable-picker-dialog";
 import {
   DndContext,
   closestCenter,

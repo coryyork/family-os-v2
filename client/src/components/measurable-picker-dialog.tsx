@@ -23,7 +23,7 @@ interface MeasurablePickerDialogProps {
   title?: string;
 }
 
-export default function MeasurablePickerDialog({
+export function MeasurablePickerDialog({
   open,
   onOpenChange,
   onSelect,

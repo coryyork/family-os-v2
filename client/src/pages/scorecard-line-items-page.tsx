@@ -22,7 +22,7 @@ import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
-import MeasurablePickerDialog from "@/components/measurable-picker-dialog";
+import { MeasurablePickerDialog } from "@/components/measurable-picker-dialog";
 import { cn } from "@/lib/utils";
 
 // Formula token types for building formulas
