@@ -2843,152 +2843,80 @@ export default function ScorecardsPage() {
                 </Select>
               </div>
             </div>
-            
-            {/* Formula Builder Section */}
-            <div className="space-y-4 border-t border-orange-500 pt-6 mt-6 bg-orange-100 dark:bg-orange-900 p-4 rounded-lg">
-              <h3 className="text-lg font-semibold text-orange-700 dark:text-orange-300">Formula Builder</h3>
-              <div className="flex items-center justify-between bg-white dark:bg-slate-800 p-4 rounded-lg border border-orange-300">
-                <div className="flex items-center gap-3">
-                  <button 
-                    type="button"
+
+            {/* FORMULA BUILDER - FRESH */}
+            <div className="mt-8 p-6 bg-amber-50 dark:bg-amber-950 border-2 border-amber-400 rounded-xl">
+              <h3 className="text-xl font-bold text-amber-800 dark:text-amber-200 mb-4">Formula Builder</h3>
+              
+              <div className="flex items-center gap-4 p-4 bg-white dark:bg-slate-800 rounded-lg border border-amber-300 mb-4">
+                <button 
+                  type="button"
+                  className={cn(
+                    "relative w-14 h-7 rounded-full cursor-pointer transition-colors duration-200",
+                    newMeasurable.isFormula ? "bg-amber-500" : "bg-gray-300 dark:bg-gray-600"
+                  )}
+                  onClick={() => {
+                    const newIsFormula = !newMeasurable.isFormula;
+                    setNewMeasurable({ 
+                      ...newMeasurable, 
+                      isFormula: newIsFormula,
+                      formula: newIsFormula ? newMeasurable.formula : []
+                    });
+                    if (!newIsFormula) {
+                      setShowFormulaNumberInput(false);
+                      setShowFormulaMeasurableSelector(false);
+                    }
+                  }}
+                >
+                  <div 
                     className={cn(
-                      "relative w-12 h-6 rounded-full cursor-pointer transition-colors",
-                      newMeasurable.isFormula ? "bg-orange-500" : "bg-gray-300 dark:bg-gray-600"
+                      "absolute top-1 w-5 h-5 bg-white rounded-full transition-all duration-200 shadow-md",
+                      newMeasurable.isFormula ? "left-8" : "left-1"
                     )}
-                    onClick={() => {
-                      const newIsFormula = !newMeasurable.isFormula;
-                      setNewMeasurable({ 
-                        ...newMeasurable, 
-                        isFormula: newIsFormula,
-                        formula: newIsFormula ? newMeasurable.formula : []
-                      });
-                      if (!newIsFormula) {
-                        setShowFormulaNumberInput(false);
-                        setShowFormulaMeasurableSelector(false);
-                      }
-                    }}
-                  >
-                    <div 
-                      className={cn(
-                        "absolute top-1 w-4 h-4 bg-white rounded-full transition-all shadow",
-                        newMeasurable.isFormula ? "left-7" : "left-1"
-                      )}
-                    />
-                  </button>
-                  <div>
-                    <p className="font-medium">Enable Formula Builder</p>
-                    <p className="text-sm text-muted-foreground">Build a custom formula with other Measurables</p>
-                  </div>
+                  />
+                </button>
+                <div>
+                  <p className="font-semibold text-lg">Enable Formula</p>
+                  <p className="text-sm text-muted-foreground">Create calculated metrics from other measurables</p>
                 </div>
               </div>
               
               {newMeasurable.isFormula && (
-                <div className="space-y-4 bg-orange-50 dark:bg-orange-950/20 rounded-lg p-4">
-                  {/* Formula Buttons */}
+                <div className="space-y-4 p-4 bg-amber-100/50 dark:bg-amber-900/20 rounded-lg">
                   <div className="flex flex-wrap gap-2">
                     <Button
                       type="button"
                       variant="outline"
                       size="sm"
-                      className="border-orange-200 hover:bg-orange-100 dark:border-orange-800"
+                      className="border-amber-300 hover:bg-amber-100"
                       onClick={() => setShowFormulaMeasurableSelector(true)}
                     >
-                      Measurable
+                      + Measurable
                     </Button>
                     <Button
                       type="button"
                       variant="outline"
                       size="sm"
-                      className="border-orange-200 hover:bg-orange-100 dark:border-orange-800"
+                      className="border-amber-300 hover:bg-amber-100"
                       onClick={() => setShowFormulaNumberInput(true)}
                     >
-                      Number
+                      + Number
                     </Button>
-                    <div className="w-px h-6 bg-border self-center" />
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="w-9 border-orange-200 hover:bg-orange-100 dark:border-orange-800"
-                      onClick={() => addFormulaToken({ type: 'operator', value: '+' })}
-                    >
-                      +
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="w-9 border-orange-200 hover:bg-orange-100 dark:border-orange-800"
-                      onClick={() => addFormulaToken({ type: 'operator', value: '-' })}
-                    >
-                      -
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="w-9 border-orange-200 hover:bg-orange-100 dark:border-orange-800"
-                      onClick={() => addFormulaToken({ type: 'operator', value: '*' })}
-                    >
-                      ×
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="w-9 border-orange-200 hover:bg-orange-100 dark:border-orange-800"
-                      onClick={() => addFormulaToken({ type: 'operator', value: '/' })}
-                    >
-                      ÷
-                    </Button>
-                    <div className="w-px h-6 bg-border self-center" />
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="w-9 border-orange-200 hover:bg-orange-100 dark:border-orange-800"
-                      onClick={() => addFormulaToken({ type: 'parenthesis', value: '(' })}
-                    >
-                      (
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="w-9 border-orange-200 hover:bg-orange-100 dark:border-orange-800"
-                      onClick={() => addFormulaToken({ type: 'parenthesis', value: ')' })}
-                    >
-                      )
-                    </Button>
+                    <div className="w-px h-6 bg-amber-300 self-center mx-1" />
+                    <Button type="button" variant="outline" size="sm" className="w-10 border-amber-300 hover:bg-amber-100" onClick={() => addFormulaToken({ type: 'operator', value: '+' })}>+</Button>
+                    <Button type="button" variant="outline" size="sm" className="w-10 border-amber-300 hover:bg-amber-100" onClick={() => addFormulaToken({ type: 'operator', value: '-' })}>−</Button>
+                    <Button type="button" variant="outline" size="sm" className="w-10 border-amber-300 hover:bg-amber-100" onClick={() => addFormulaToken({ type: 'operator', value: '*' })}>×</Button>
+                    <Button type="button" variant="outline" size="sm" className="w-10 border-amber-300 hover:bg-amber-100" onClick={() => addFormulaToken({ type: 'operator', value: '/' })}>÷</Button>
+                    <div className="w-px h-6 bg-amber-300 self-center mx-1" />
+                    <Button type="button" variant="outline" size="sm" className="w-10 border-amber-300 hover:bg-amber-100" onClick={() => addFormulaToken({ type: 'parenthesis', value: '(' })}>(</Button>
+                    <Button type="button" variant="outline" size="sm" className="w-10 border-amber-300 hover:bg-amber-100" onClick={() => addFormulaToken({ type: 'parenthesis', value: ')' })}>)</Button>
+                    <div className="w-px h-6 bg-amber-300 self-center mx-1" />
+                    <Button type="button" variant="outline" size="sm" className="w-10 border-amber-300 hover:bg-amber-100" onClick={removeLastFormulaToken} disabled={newMeasurable.formula.length === 0}>⌫</Button>
+                    <Button type="button" variant="outline" size="sm" className="border-amber-300 hover:bg-amber-100" onClick={clearFormula} disabled={newMeasurable.formula.length === 0}>Clear</Button>
                   </div>
                   
-                  {/* Control buttons row */}
-                  <div className="flex gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="w-9 border-orange-200 hover:bg-orange-100 dark:border-orange-800"
-                      onClick={removeLastFormulaToken}
-                      disabled={newMeasurable.formula.length === 0}
-                    >
-                      ⌫
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="border-orange-200 hover:bg-orange-100 dark:border-orange-800"
-                      onClick={clearFormula}
-                      disabled={newMeasurable.formula.length === 0}
-                    >
-                      C
-                    </Button>
-                  </div>
-                  
-                  {/* Number input dialog inline */}
                   {showFormulaNumberInput && (
-                    <div className="flex gap-2 items-center p-3 bg-white dark:bg-background rounded border">
+                    <div className="flex gap-2 items-center p-3 bg-white dark:bg-background rounded border border-amber-300">
                       <Input
                         type="number"
                         placeholder="Enter number"
@@ -3006,7 +2934,6 @@ export default function ScorecardsPage() {
                     </div>
                   )}
                   
-                  {/* Measurable Picker Dialog */}
                   <MeasurablePickerDialog
                     open={showFormulaMeasurableSelector}
                     onOpenChange={setShowFormulaMeasurableSelector}
@@ -3017,65 +2944,48 @@ export default function ScorecardsPage() {
                     title="All Measurables"
                   />
                   
-                  {/* Formula Display Area */}
-                  <div className="min-h-[80px] bg-white dark:bg-background rounded-lg border p-3">
+                  <div className="min-h-[60px] bg-white dark:bg-background rounded-lg border-2 border-amber-300 p-4">
                     {newMeasurable.formula.length > 0 ? (
                       <div className="flex flex-wrap gap-2 items-center">
                         {newMeasurable.formula.map((token, index) => {
                           if (token.type === 'measurable') {
                             return (
-                              <Badge 
-                                key={index} 
-                                className="bg-orange-500 hover:bg-orange-600 text-white px-3 py-1"
-                              >
+                              <Badge key={index} className="bg-amber-500 hover:bg-amber-600 text-white px-3 py-1.5 text-sm">
                                 {token.title}
                               </Badge>
                             );
                           } else if (token.type === 'number') {
                             return (
-                              <Badge 
-                                key={index} 
-                                variant="secondary"
-                                className="px-3 py-1"
-                              >
+                              <Badge key={index} variant="secondary" className="px-3 py-1.5 text-sm">
                                 {token.value}
                               </Badge>
                             );
                           } else if (token.type === 'operator') {
                             const displayOp = token.value === '*' ? '×' : token.value === '/' ? '÷' : token.value;
-                            return (
-                              <span key={index} className="text-lg font-medium px-1">
-                                {displayOp}
-                              </span>
-                            );
+                            return <span key={index} className="text-xl font-bold px-2">{displayOp}</span>;
                           } else {
-                            return (
-                              <span key={index} className="text-lg font-medium">
-                                {token.value}
-                              </span>
-                            );
+                            return <span key={index} className="text-xl font-bold">{token.value}</span>;
                           }
                         })}
                       </div>
                     ) : (
-                      <p className="text-muted-foreground text-sm">Click buttons above to build your formula</p>
+                      <p className="text-muted-foreground text-center">Click buttons above to build your formula</p>
                     )}
                   </div>
                   
-                  {/* Validation Status */}
                   {newMeasurable.formula.length > 0 && (
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 p-2 rounded bg-white dark:bg-background">
                       {(() => {
                         const validation = validateFormula(newMeasurable.formula);
                         return validation.isValid ? (
                           <>
-                            <CheckCircle className="h-4 w-4 text-green-600" />
-                            <span className="text-sm text-green-600">{validation.message}</span>
+                            <CheckCircle className="h-5 w-5 text-green-600" />
+                            <span className="text-sm font-medium text-green-600">{validation.message}</span>
                           </>
                         ) : (
                           <>
-                            <X className="h-4 w-4 text-destructive" />
-                            <span className="text-sm text-destructive">{validation.message}</span>
+                            <X className="h-5 w-5 text-red-600" />
+                            <span className="text-sm font-medium text-red-600">{validation.message}</span>
                           </>
                         );
                       })()}
@@ -3084,7 +2994,7 @@ export default function ScorecardsPage() {
                 </div>
               )}
             </div>
-            
+
             </div>
           </div>
           
