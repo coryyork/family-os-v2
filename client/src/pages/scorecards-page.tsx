@@ -2844,8 +2844,9 @@ export default function ScorecardsPage() {
             </div>
             
             {/* Formula Builder Section */}
-            <div className="space-y-4 border-t pt-6 mt-6">
-              <div className="flex items-center justify-between bg-slate-50 dark:bg-slate-900 p-4 rounded-lg border">
+            <div className="space-y-4 border-t border-orange-500 pt-6 mt-6 bg-orange-100 dark:bg-orange-900 p-4 rounded-lg">
+              <h3 className="text-lg font-semibold text-orange-700 dark:text-orange-300">Formula Builder</h3>
+              <div className="flex items-center justify-between bg-white dark:bg-slate-800 p-4 rounded-lg border border-orange-300">
                 <div className="flex items-center gap-3">
                   <button 
                     type="button"
