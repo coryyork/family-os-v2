@@ -22,6 +22,7 @@ import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
+import MeasurablePickerDialog from "@/components/measurable-picker-dialog";
 import { cn } from "@/lib/utils";
 
 // Formula token types for building formulas
@@ -96,6 +97,10 @@ export default function ScorecardLineItemsPage() {
 
   // Check if user is admin
   const isAdmin = user?.role === 'company_admin';
+  
+  // State for measurable picker dialogs
+  const [showMeasurablePickerCreate, setShowMeasurablePickerCreate] = useState(false);
+  const [showMeasurablePickerEdit, setShowMeasurablePickerEdit] = useState(false);
   
   // Filter by user state (for admins only)
   const [filterByUserId, setFilterByUserId] = useState<string>("all");
@@ -952,38 +957,28 @@ export default function ScorecardLineItemsPage() {
                         <div className="space-y-4">
                           {/* Formula Builder Buttons */}
                           <div className="flex flex-wrap gap-2">
-                            <Popover>
-                              <PopoverTrigger asChild>
-                                <Button variant="outline" size="sm" data-testid="button-add-measurable">
-                                  Measurable
-                                </Button>
-                              </PopoverTrigger>
-                              <PopoverContent className="w-80 p-0" align="start">
-                                <Command>
-                                  <CommandInput placeholder="Search measurables..." />
-                                  <CommandList>
-                                    <CommandEmpty>No measurables found.</CommandEmpty>
-                                    <CommandGroup>
-                                      {lineItems
-                                        .filter(item => item.id !== editingItem?.id && item.periodInterval === formData.periodInterval)
-                                        .map(item => (
-                                          <CommandItem
-                                            key={item.id}
-                                            onSelect={() => {
-                                              setFormData({
-                                                ...formData,
-                                                formula: [...formData.formula, { type: 'metric', id: item.id, title: item.title }]
-                                              });
-                                            }}
-                                          >
-                                            {item.title}
-                                          </CommandItem>
-                                        ))}
-                                    </CommandGroup>
-                                  </CommandList>
-                                </Command>
-                              </PopoverContent>
-                            </Popover>
+                            <Button 
+                              variant="outline" 
+                              size="sm" 
+                              data-testid="button-add-measurable"
+                              onClick={() => setShowMeasurablePickerCreate(true)}
+                            >
+                              Measurable
+                            </Button>
+                            <MeasurablePickerDialog
+                              open={showMeasurablePickerCreate}
+                              onOpenChange={setShowMeasurablePickerCreate}
+                              onSelect={(item) => {
+                                setFormData({
+                                  ...formData,
+                                  formula: [...formData.formula, { type: 'metric', id: item.id, title: item.title }]
+                                });
+                              }}
+                              selectedIds={formData.formula
+                                .filter((t): t is FormulaToken & { type: 'metric' } => t.type === 'metric')
+                                .map(t => t.id)}
+                              title="All Measurables"
+                            />
                             <Popover>
                               <PopoverTrigger asChild>
                                 <Button variant="outline" size="sm" data-testid="button-add-number">
@@ -1400,38 +1395,28 @@ export default function ScorecardLineItemsPage() {
                         <div className="space-y-4">
                           {/* Formula Builder Buttons */}
                           <div className="flex flex-wrap gap-2">
-                            <Popover>
-                              <PopoverTrigger asChild>
-                                <Button variant="outline" size="sm" data-testid="button-edit-add-measurable">
-                                  Measurable
-                                </Button>
-                              </PopoverTrigger>
-                              <PopoverContent className="w-80 p-0" align="start">
-                                <Command>
-                                  <CommandInput placeholder="Search measurables..." />
-                                  <CommandList>
-                                    <CommandEmpty>No measurables found.</CommandEmpty>
-                                    <CommandGroup>
-                                      {lineItems
-                                        .filter(item => item.id !== editingItem?.id && item.periodInterval === editFormData.periodInterval)
-                                        .map(item => (
-                                          <CommandItem
-                                            key={item.id}
-                                            onSelect={() => {
-                                              setEditFormData({
-                                                ...editFormData,
-                                                formula: [...editFormData.formula, { type: 'metric', id: item.id, title: item.title }]
-                                              });
-                                            }}
-                                          >
-                                            {item.title}
-                                          </CommandItem>
-                                        ))}
-                                    </CommandGroup>
-                                  </CommandList>
-                                </Command>
-                              </PopoverContent>
-                            </Popover>
+                            <Button 
+                              variant="outline" 
+                              size="sm" 
+                              data-testid="button-edit-add-measurable"
+                              onClick={() => setShowMeasurablePickerEdit(true)}
+                            >
+                              Measurable
+                            </Button>
+                            <MeasurablePickerDialog
+                              open={showMeasurablePickerEdit}
+                              onOpenChange={setShowMeasurablePickerEdit}
+                              onSelect={(item) => {
+                                setEditFormData({
+                                  ...editFormData,
+                                  formula: [...editFormData.formula, { type: 'metric', id: item.id, title: item.title }]
+                                });
+                              }}
+                              selectedIds={editFormData.formula
+                                .filter((t): t is FormulaToken & { type: 'metric' } => t.type === 'metric')
+                                .map(t => t.id)}
+                              title="All Measurables"
+                            />
                             <Popover>
                               <PopoverTrigger asChild>
                                 <Button variant="outline" size="sm" data-testid="button-edit-add-number">

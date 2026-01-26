@@ -25,6 +25,7 @@ import { useTeam } from "@/contexts/team-context";
 import { cn } from "@/lib/utils";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
+import MeasurablePickerDialog from "@/components/measurable-picker-dialog";
 import {
   DndContext,
   closestCenter,
@@ -3005,32 +3006,16 @@ export default function ScorecardsPage() {
                     </div>
                   )}
                   
-                  {/* Measurable selector inline */}
-                  {showFormulaMeasurableSelector && (
-                    <div className="p-3 bg-white dark:bg-background rounded border max-h-48 overflow-y-auto">
-                      <div className="space-y-1">
-                        {filteredLineItems.length > 0 ? (
-                          filteredLineItems.map((item) => (
-                            <div
-                              key={item.id}
-                              className="p-2 rounded hover:bg-muted cursor-pointer text-sm"
-                              onClick={() => handleAddFormulaMeasurable(item)}
-                            >
-                              <span className="font-medium">{item.title}</span>
-                              {item.description && (
-                                <span className="text-muted-foreground ml-2">- {item.description}</span>
-                              )}
-                            </div>
-                          ))
-                        ) : (
-                          <p className="text-sm text-muted-foreground py-2">No measurables available with matching period</p>
-                        )}
-                      </div>
-                      <div className="mt-2 pt-2 border-t">
-                        <Button size="sm" variant="ghost" onClick={() => setShowFormulaMeasurableSelector(false)}>Cancel</Button>
-                      </div>
-                    </div>
-                  )}
+                  {/* Measurable Picker Dialog */}
+                  <MeasurablePickerDialog
+                    open={showFormulaMeasurableSelector}
+                    onOpenChange={setShowFormulaMeasurableSelector}
+                    onSelect={(item) => handleAddFormulaMeasurable(item)}
+                    selectedIds={newMeasurable.formula
+                      .filter((t): t is FormulaToken & { type: 'measurable' } => t.type === 'measurable')
+                      .map(t => t.id)}
+                    title="All Measurables"
+                  />
                   
                   {/* Formula Display Area */}
                   <div className="min-h-[80px] bg-white dark:bg-background rounded-lg border p-3">

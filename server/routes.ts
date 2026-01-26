@@ -11737,6 +11737,21 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
     }
   });
 
+  // Get ALL scorecard line items for formula builder (any authenticated user)
+  // This endpoint returns all company measurables for building calculated formulas
+  app.get("/api/company/formula-measurables", requireAuth, async (req, res, next) => {
+    try {
+      const companyId = req.user!.companyId;
+      
+      // Get all company line items - formula builder needs access to all measurables
+      const allLineItems = await storage.getCompanyScorecardLineItemsWithLatestEntries(companyId);
+      
+      res.json(allLineItems);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Get ALL scorecard line items for company admins (no team filtering)
   // This allows admins to see all line items regardless of team membership or privacy
   app.get("/api/company/all-scorecard-line-items", requireAuth, async (req, res, next) => {
