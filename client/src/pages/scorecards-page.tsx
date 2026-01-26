@@ -2844,13 +2844,14 @@ export default function ScorecardsPage() {
             </div>
             
             {/* Formula Builder Section */}
-            <div className="space-y-4 border-t pt-6">
-              <div className="flex items-center justify-between">
+            <div className="space-y-4 border-t pt-6 mt-6">
+              <div className="flex items-center justify-between bg-slate-50 dark:bg-slate-900 p-4 rounded-lg border">
                 <div className="flex items-center gap-3">
-                  <div 
+                  <button 
+                    type="button"
                     className={cn(
                       "relative w-12 h-6 rounded-full cursor-pointer transition-colors",
-                      newMeasurable.isFormula ? "bg-orange-500" : "bg-muted"
+                      newMeasurable.isFormula ? "bg-orange-500" : "bg-gray-300 dark:bg-gray-600"
                     )}
                     onClick={() => {
                       const newIsFormula = !newMeasurable.isFormula;
@@ -2871,7 +2872,7 @@ export default function ScorecardsPage() {
                         newMeasurable.isFormula ? "left-7" : "left-1"
                       )}
                     />
-                  </div>
+                  </button>
                   <div>
                     <p className="font-medium">Enable Formula Builder</p>
                     <p className="text-sm text-muted-foreground">Build a custom formula with other Measurables</p>
