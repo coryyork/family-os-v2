@@ -36,6 +36,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogD
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from "@/components/ui/tooltip";
 import { Calendar as CalendarComponent } from "@/components/ui/calendar";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { format, differenceInDays } from "date-fns";
@@ -2056,12 +2057,21 @@ export default function GoalsPage() {
                                     const daysSinceUpdate = differenceInDays(new Date(), new Date(latestUpdate.createdAt));
                                     const isOverdue = daysSinceUpdate >= 7;
                                     return (
-                                      <div className={`text-xs ${isOverdue ? 'text-red-600 dark:text-red-400' : 'text-muted-foreground'}`}>
-                                        <p className="line-clamp-2">{latestUpdate.content}</p>
-                                        <span className={`text-[10px] ${isOverdue ? 'text-red-500 font-medium' : 'opacity-70'}`}>
-                                          {isOverdue ? `⚠ ${daysSinceUpdate} days ago` : `${daysSinceUpdate}d ago`}
-                                        </span>
-                                      </div>
+                                      <TooltipProvider>
+                                        <Tooltip>
+                                          <TooltipTrigger asChild>
+                                            <div className={`text-xs cursor-pointer ${isOverdue ? 'text-red-600 dark:text-red-400' : 'text-muted-foreground'}`}>
+                                              <p className="line-clamp-2">{latestUpdate.content}</p>
+                                              <span className={`text-[10px] ${isOverdue ? 'text-red-500 font-medium' : 'opacity-70'}`}>
+                                                {isOverdue ? `⚠ ${daysSinceUpdate} days ago` : `${daysSinceUpdate}d ago`}
+                                              </span>
+                                            </div>
+                                          </TooltipTrigger>
+                                          <TooltipContent side="bottom" className="max-w-xs">
+                                            <p className="text-sm whitespace-pre-wrap">{latestUpdate.content}</p>
+                                          </TooltipContent>
+                                        </Tooltip>
+                                      </TooltipProvider>
                                     );
                                   })()}
                                 </div>
@@ -2446,15 +2456,24 @@ export default function GoalsPage() {
                                               const isRecent = diffDays <= 7;
                                               
                                               return (
-                                                <div className="flex flex-col gap-0.5">
-                                                  <span className={`text-xs truncate max-w-[120px] ${isRecent ? 'text-foreground' : 'text-muted-foreground'}`}>
-                                                    {latestUpdate.content?.substring(0, 40) || 'Update'}
-                                                    {latestUpdate.content?.length > 40 ? '...' : ''}
-                                                  </span>
-                                                  <span className="text-[10px] text-muted-foreground">
-                                                    {format(updateDate, 'MMM d')}
-                                                  </span>
-                                                </div>
+                                                <TooltipProvider>
+                                                  <Tooltip>
+                                                    <TooltipTrigger asChild>
+                                                      <div className="flex flex-col gap-0.5 cursor-pointer">
+                                                        <span className={`text-xs truncate max-w-[120px] ${isRecent ? 'text-foreground' : 'text-muted-foreground'}`}>
+                                                          {latestUpdate.content?.substring(0, 40) || 'Update'}
+                                                          {latestUpdate.content?.length > 40 ? '...' : ''}
+                                                        </span>
+                                                        <span className="text-[10px] text-muted-foreground">
+                                                          {format(updateDate, 'MMM d')}
+                                                        </span>
+                                                      </div>
+                                                    </TooltipTrigger>
+                                                    <TooltipContent side="bottom" className="max-w-xs">
+                                                      <p className="text-sm whitespace-pre-wrap">{latestUpdate.content}</p>
+                                                    </TooltipContent>
+                                                  </Tooltip>
+                                                </TooltipProvider>
                                               );
                                             })()}
                                           </div>
