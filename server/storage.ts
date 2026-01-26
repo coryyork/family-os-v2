@@ -6,7 +6,7 @@ import {
   orgChartSeats, orgChartRoles, orgChartSeatAssignments, aiKnowledgeItems, aiKnowledgeItemTeams, aiKnowledgeItemVersions, aiKnowledgeItemComments, aiKnowledgeFiles, aiKnowledgeItemViews, aiSettings, aiConversations, googleCalendarConnections, pipefyConnections,
   inboundEmailEvents, meetingTypes, meetings, meetingSessions, meetingAttendees, meetingAgendas, meetingAgendaSections, meetingAttendeeFeedback,
   visionMaps, visionAnnuals, visionAnnualGoalSlots, visionQuarterlies, visionQuarterlyGoalSlots, dailyPulseReports,
-  processMaps, processStages, processMapTeams, walletPassRegistrations,
+  processMaps, processStages, processMapTeams, processMapViews, walletPassRegistrations,
   activityRingChallenges, activityRingChallengeDays, activityRingTrophies,
   todoTemplates, todoTemplateAssignments, todoIceIdeas, todoAiResearchQueries, todoVotingOptions, todoVotes, publicVotes,
   quizzes, quizQuestions, quizResponses, quizTemplates,
@@ -804,6 +804,9 @@ export interface IStorage {
   createProcessMapTeamAssociation(processMapId: string, teamId: string): Promise<void>;
   deleteProcessMapTeamAssociation(processMapId: string, teamId: string): Promise<void>;
   updateProcessMapTeams(processMapId: string, teamIds: string[], companyId: string): Promise<void>;
+  recordProcessMapView(processMapId: string, userId: string): Promise<void>;
+  getProcessMapViewStats(companyId: string): Promise<{ processMapId: string; viewCount: number }[]>;
+  getProcessMapViews(processMapId: string): Promise<{ id: string; userId: string; viewedAt: Date; user?: { id: string; name: string } }[]>;
   
   // Apple Wallet Pass Registration methods
   getWalletPassRegistration(deviceLibraryIdentifier: string, passTypeIdentifier: string, serialNumber: string): Promise<WalletPassRegistration | undefined>;
@@ -11352,6 +11355,48 @@ export class DatabaseStorage implements IStorage {
         .insert(processMapTeams)
         .values(teamIds.map(teamId => ({ processMapId, teamId })));
     }
+  }
+
+  async recordProcessMapView(processMapId: string, userId: string): Promise<void> {
+    await db.insert(processMapViews).values({
+      processMapId,
+      userId,
+    });
+  }
+
+  async getProcessMapViewStats(companyId: string): Promise<{ processMapId: string; viewCount: number }[]> {
+    const stats = await db
+      .select({
+        processMapId: processMapViews.processMapId,
+        viewCount: sql<number>`count(*)::int`,
+      })
+      .from(processMapViews)
+      .innerJoin(processMaps, eq(processMapViews.processMapId, processMaps.id))
+      .where(eq(processMaps.companyId, companyId))
+      .groupBy(processMapViews.processMapId);
+    
+    return stats;
+  }
+
+  async getProcessMapViews(processMapId: string): Promise<{ id: string; userId: string; viewedAt: Date; user?: { id: string; name: string } }[]> {
+    const views = await db
+      .select({
+        id: processMapViews.id,
+        userId: processMapViews.userId,
+        viewedAt: processMapViews.viewedAt,
+        userName: users.displayName,
+      })
+      .from(processMapViews)
+      .leftJoin(users, eq(processMapViews.userId, users.id))
+      .where(eq(processMapViews.processMapId, processMapId))
+      .orderBy(desc(processMapViews.viewedAt));
+    
+    return views.map(v => ({
+      id: v.id,
+      userId: v.userId,
+      viewedAt: v.viewedAt,
+      user: v.userName ? { id: v.userId, name: v.userName } : undefined,
+    }));
   }
 
   // Apple Wallet Pass Registration methods

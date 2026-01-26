@@ -14968,6 +14968,56 @@ Keep the tone professional but conversational. Be specific about which metrics y
     }
   });
 
+  // Record a view for a process map
+  app.post("/api/process-maps/:id/view", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const userId = req.user!.id;
+      const companyId = req.user!.companyId;
+      
+      // Verify the process map exists and belongs to the company
+      const processMap = await storage.getProcessMapById(id, companyId);
+      if (!processMap) {
+        return res.status(404).json({ message: "Process map not found" });
+      }
+      
+      await storage.recordProcessMapView(id, userId);
+      res.json({ success: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Get view statistics for process maps
+  app.get("/api/process-maps/view-stats", requireAuth, async (req, res, next) => {
+    try {
+      const companyId = req.user!.companyId;
+      const stats = await storage.getProcessMapViewStats(companyId);
+      res.json(stats);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Get view history for a specific process map
+  app.get("/api/process-maps/:id/views", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const companyId = req.user!.companyId;
+      
+      // Verify the process map exists and belongs to the company
+      const processMap = await storage.getProcessMapById(id, companyId);
+      if (!processMap) {
+        return res.status(404).json({ message: "Process map not found" });
+      }
+      
+      const views = await storage.getProcessMapViews(id);
+      res.json(views);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Create process map
   app.post("/api/process-maps", requireAuth, async (req, res, next) => {
     try {
