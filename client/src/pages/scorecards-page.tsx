@@ -2622,14 +2622,14 @@ export default function ScorecardsPage() {
       
       {/* Create Measurable Sheet */}
       <Sheet open={showCreateMeasurable} onOpenChange={setShowCreateMeasurable}>
-        <SheetContent side="right" className="w-full sm:w-[540px] sm:max-w-[90vw] p-0 flex flex-col h-full max-h-screen overflow-hidden">
+        <SheetContent side="right" className="w-full sm:w-[540px] sm:max-w-[90vw] p-0 flex flex-col h-[100dvh]">
           <div className="p-4 sm:p-6 border-b shrink-0">
             <SheetHeader>
               <SheetTitle>Create Measurable</SheetTitle>
             </SheetHeader>
           </div>
           
-          <div className="flex-1 overflow-y-auto px-4 sm:px-6">
+          <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6">
             <div className="space-y-6 py-6">
             
             {/* Title */}
