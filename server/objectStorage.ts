@@ -281,7 +281,26 @@ export class ObjectStorageService {
 
   // Gets a signed download URL for an object entity.
   async getSignedDownloadURL(objectPath: string, ttlSec: number = 3600): Promise<string> {
-    const { bucketName, objectName } = parseObjectPath(objectPath);
+    // Convert /objects/... path to full bucket path (similar to getObjectEntityFile)
+    let fullPath = objectPath;
+    if (objectPath.startsWith("/objects/")) {
+      const parts = objectPath.slice(1).split("/");
+      if (parts.length >= 2) {
+        const entityId = parts.slice(1).join("/");
+        let entityDir = this.getPrivateObjectDir();
+        if (!entityDir) {
+          throw new Error(
+            "Object storage not configured. PRIVATE_OBJECT_DIR environment variable is required to access objects."
+          );
+        }
+        if (!entityDir.endsWith("/")) {
+          entityDir = `${entityDir}/`;
+        }
+        fullPath = `${entityDir}${entityId}`;
+      }
+    }
+    
+    const { bucketName, objectName } = parseObjectPath(fullPath);
     return signObjectURL({
       bucketName,
       objectName,
