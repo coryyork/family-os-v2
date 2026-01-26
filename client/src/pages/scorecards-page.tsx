@@ -2631,6 +2631,12 @@ export default function ScorecardsPage() {
           
           <div className="flex-1 overflow-y-auto px-4 sm:px-6">
             <div className="space-y-6 py-6">
+            
+            {/* DEBUG: This should always show */}
+            <div className="p-3 bg-red-500 text-white rounded font-bold">
+              DEBUG: Scroll down to see Formula Builder (amber section)
+            </div>
+            
             {/* Title */}
             <div>
               <Label htmlFor="measurable-title">Title</Label>
