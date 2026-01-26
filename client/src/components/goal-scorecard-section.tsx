@@ -18,6 +18,7 @@ import { apiRequest } from "@/lib/queryClient";
 import { useAuth } from "@/hooks/use-auth";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
+import { MeasurablePickerDialog } from "@/components/measurable-picker-dialog";
 
 interface GoalScorecardSectionProps {
   goalId: string;
@@ -53,7 +54,13 @@ export default function GoalScorecardSection({ goalId, teamId }: GoalScorecardSe
     unit: "number",
     orientation: "greater_than_or_equal",
     goalValue: "0",
+    isFormula: false,
+    formula: [] as Array<{ type: 'measurable' | 'operator' | 'number' | 'parenthesis'; value: string; measurableId?: string; measurableTitle?: string }>,
   });
+  
+  const [showFormulaNumberInput, setShowFormulaNumberInput] = useState(false);
+  const [showFormulaMeasurableSelector, setShowFormulaMeasurableSelector] = useState(false);
+  const [formulaNumberValue, setFormulaNumberValue] = useState("");
 
   const periodOptions = [
     { value: "daily", label: "Daily" },
@@ -524,7 +531,36 @@ export default function GoalScorecardSection({ goalId, teamId }: GoalScorecardSe
       orientationRule: newMeasurable.orientation,
       goalValue: newMeasurable.goalValue,
       isActive: true,
+      isFormula: newMeasurable.isFormula,
+      formula: newMeasurable.isFormula ? newMeasurable.formula : null,
     });
+  };
+  
+  const addFormulaToken = (token: { type: 'measurable' | 'operator' | 'number' | 'parenthesis'; value: string; measurableId?: string; measurableTitle?: string }) => {
+    setNewMeasurable({ ...newMeasurable, formula: [...newMeasurable.formula, token] });
+  };
+  
+  const removeLastToken = () => {
+    setNewMeasurable({ ...newMeasurable, formula: newMeasurable.formula.slice(0, -1) });
+  };
+  
+  const validateFormula = (formula: typeof newMeasurable.formula) => {
+    if (formula.length === 0) return { isValid: false, message: "Formula is empty" };
+    let openParens = 0;
+    for (let i = 0; i < formula.length; i++) {
+      const token = formula[i];
+      if (token.type === 'parenthesis') {
+        if (token.value === '(') openParens++;
+        else openParens--;
+        if (openParens < 0) return { isValid: false, message: "Unbalanced parentheses" };
+      }
+    }
+    if (openParens !== 0) return { isValid: false, message: "Unbalanced parentheses" };
+    const lastToken = formula[formula.length - 1];
+    if (lastToken.type === 'operator') return { isValid: false, message: "Formula cannot end with an operator" };
+    const firstToken = formula[0];
+    if (firstToken.type === 'operator' && firstToken.value !== '-') return { isValid: false, message: "Formula cannot start with an operator" };
+    return { isValid: true, message: "Valid formula" };
   };
 
   const filteredLineItems = userLineItems.filter((item) => {
@@ -892,6 +928,168 @@ export default function GoalScorecardSection({ goalId, teamId }: GoalScorecardSe
               </Select>
             </div>
 
+            {/* Formula Builder Section */}
+            <div className="space-y-4 border-t border-orange-500 pt-6 mt-6 bg-orange-100 dark:bg-orange-900 p-4 rounded-lg">
+              <h3 className="text-lg font-semibold text-orange-700 dark:text-orange-300">Formula Builder</h3>
+              <div className="flex items-center justify-between bg-white dark:bg-slate-800 p-4 rounded-lg border border-orange-300">
+                <div className="flex items-center gap-3">
+                  <button 
+                    type="button"
+                    className={cn(
+                      "relative w-12 h-6 rounded-full cursor-pointer transition-colors",
+                      newMeasurable.isFormula ? "bg-orange-500" : "bg-gray-300 dark:bg-gray-600"
+                    )}
+                    onClick={() => {
+                      const newIsFormula = !newMeasurable.isFormula;
+                      setNewMeasurable({ 
+                        ...newMeasurable, 
+                        isFormula: newIsFormula,
+                        formula: newIsFormula ? newMeasurable.formula : []
+                      });
+                      if (!newIsFormula) {
+                        setShowFormulaNumberInput(false);
+                        setShowFormulaMeasurableSelector(false);
+                      }
+                    }}
+                  >
+                    <div 
+                      className={cn(
+                        "absolute top-1 w-4 h-4 bg-white rounded-full transition-all shadow",
+                        newMeasurable.isFormula ? "left-7" : "left-1"
+                      )}
+                    />
+                  </button>
+                  <div>
+                    <p className="font-medium">Enable Formula Builder</p>
+                    <p className="text-sm text-muted-foreground">Build a custom formula with other Measurables</p>
+                  </div>
+                </div>
+              </div>
+              
+              {newMeasurable.isFormula && (
+                <div className="space-y-4 bg-orange-50 dark:bg-orange-950/20 rounded-lg p-4">
+                  {/* Formula Buttons */}
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="border-orange-200 hover:bg-orange-100 dark:border-orange-800"
+                      onClick={() => setShowFormulaMeasurableSelector(true)}
+                    >
+                      Measurable
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="border-orange-200 hover:bg-orange-100 dark:border-orange-800"
+                      onClick={() => setShowFormulaNumberInput(true)}
+                    >
+                      Number
+                    </Button>
+                    <div className="w-px h-6 bg-border self-center" />
+                    <Button type="button" variant="outline" size="sm" className="w-9 border-orange-200 hover:bg-orange-100 dark:border-orange-800" onClick={() => addFormulaToken({ type: 'operator', value: '+' })}>+</Button>
+                    <Button type="button" variant="outline" size="sm" className="w-9 border-orange-200 hover:bg-orange-100 dark:border-orange-800" onClick={() => addFormulaToken({ type: 'operator', value: '-' })}>-</Button>
+                    <Button type="button" variant="outline" size="sm" className="w-9 border-orange-200 hover:bg-orange-100 dark:border-orange-800" onClick={() => addFormulaToken({ type: 'operator', value: '*' })}>×</Button>
+                    <Button type="button" variant="outline" size="sm" className="w-9 border-orange-200 hover:bg-orange-100 dark:border-orange-800" onClick={() => addFormulaToken({ type: 'operator', value: '/' })}>÷</Button>
+                    <div className="w-px h-6 bg-border self-center" />
+                    <Button type="button" variant="outline" size="sm" className="w-9 border-orange-200 hover:bg-orange-100 dark:border-orange-800" onClick={() => addFormulaToken({ type: 'parenthesis', value: '(' })}>(</Button>
+                    <Button type="button" variant="outline" size="sm" className="w-9 border-orange-200 hover:bg-orange-100 dark:border-orange-800" onClick={() => addFormulaToken({ type: 'parenthesis', value: ')' })}>)</Button>
+                    <div className="w-px h-6 bg-border self-center" />
+                    <Button type="button" variant="outline" size="sm" className="border-orange-200 hover:bg-orange-100 dark:border-orange-800" onClick={removeLastToken} disabled={newMeasurable.formula.length === 0}>
+                      <X className="h-4 w-4 mr-1" /> Undo
+                    </Button>
+                  </div>
+                  
+                  {/* Number Input Popover */}
+                  {showFormulaNumberInput && (
+                    <div className="flex items-center gap-2 p-3 bg-white dark:bg-slate-800 rounded-lg border border-orange-300">
+                      <Input
+                        type="number"
+                        placeholder="Enter number..."
+                        value={formulaNumberValue}
+                        onChange={(e) => setFormulaNumberValue(e.target.value)}
+                        className="w-32"
+                        autoFocus
+                      />
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => {
+                          if (formulaNumberValue.trim()) {
+                            addFormulaToken({ type: 'number', value: formulaNumberValue.trim() });
+                            setFormulaNumberValue("");
+                            setShowFormulaNumberInput(false);
+                          }
+                        }}
+                      >
+                        Add
+                      </Button>
+                      <Button type="button" variant="ghost" size="sm" onClick={() => { setShowFormulaNumberInput(false); setFormulaNumberValue(""); }}>
+                        Cancel
+                      </Button>
+                    </div>
+                  )}
+                  
+                  {/* Formula Display */}
+                  <div className="min-h-[60px] p-4 bg-white dark:bg-slate-800 rounded-lg border-2 border-dashed border-orange-300 flex flex-wrap items-center gap-2">
+                    {newMeasurable.formula.length > 0 ? (
+                      newMeasurable.formula.map((token, index) => {
+                        if (token.type === 'measurable') {
+                          return (
+                            <Badge key={index} variant="secondary" className="bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-300 px-3 py-1">
+                              {token.measurableTitle || token.value}
+                            </Badge>
+                          );
+                        } else if (token.type === 'number') {
+                          return (
+                            <Badge key={index} variant="secondary" className="bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300 px-3 py-1">
+                              {token.value}
+                            </Badge>
+                          );
+                        } else if (token.type === 'parenthesis') {
+                          return (
+                            <span key={index} className="text-xl font-bold text-orange-600">
+                              {token.value}
+                            </span>
+                          );
+                        } else {
+                          return (
+                            <span key={index} className="text-lg font-medium">
+                              {token.value}
+                            </span>
+                          );
+                        }
+                      })
+                    ) : (
+                      <p className="text-muted-foreground text-sm">Click buttons above to build your formula</p>
+                    )}
+                  </div>
+                  
+                  {/* Validation Status */}
+                  {newMeasurable.formula.length > 0 && (
+                    <div className="flex items-center gap-2">
+                      {(() => {
+                        const validation = validateFormula(newMeasurable.formula);
+                        return validation.isValid ? (
+                          <>
+                            <CheckCircle className="h-4 w-4 text-green-600" />
+                            <span className="text-sm text-green-600">{validation.message}</span>
+                          </>
+                        ) : (
+                          <>
+                            <X className="h-4 w-4 text-destructive" />
+                            <span className="text-sm text-destructive">{validation.message}</span>
+                          </>
+                        );
+                      })()}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
             <div className="flex justify-end gap-2 pt-4">
               <Button
                 variant="outline"
@@ -911,6 +1109,21 @@ export default function GoalScorecardSection({ goalId, teamId }: GoalScorecardSe
           </div>
         </SheetContent>
       </Sheet>
+      
+      {/* Measurable Picker Dialog for Formula Builder */}
+      <MeasurablePickerDialog
+        open={showFormulaMeasurableSelector}
+        onOpenChange={setShowFormulaMeasurableSelector}
+        onSelect={(item) => {
+          addFormulaToken({
+            type: 'measurable',
+            value: item.id,
+            measurableId: item.id,
+            measurableTitle: item.title,
+          });
+        }}
+        selectedIds={newMeasurable.formula.filter(t => t.type === 'measurable').map(t => t.measurableId || '')}
+      />
 
       <Sheet open={showAddExisting} onOpenChange={setShowAddExisting}>
         <SheetContent side="right" className="w-full sm:w-[540px] sm:max-w-[90vw] overflow-y-auto p-4 sm:p-6">
