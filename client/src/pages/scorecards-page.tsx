@@ -2844,15 +2844,16 @@ export default function ScorecardsPage() {
                 </Select>
               </div>
               
-              {/* Enable Formula Toggle */}
-              <div className="pt-4 mt-4 border-t">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <Label className="text-base font-medium">Enable Formula</Label>
-                    <p className="text-sm text-muted-foreground">Calculate this measurable from other metrics</p>
+              {/* Enable Formula Toggle - v2 */}
+              <div data-testid="enable-formula-section" className="pt-5 mt-5 border-t-2 border-dashed border-blue-300 dark:border-blue-700 bg-blue-50/50 dark:bg-blue-950/30 rounded-lg p-4 -mx-2">
+                <div className="flex items-center justify-between gap-4">
+                  <div className="flex-1">
+                    <Label className="text-base font-semibold text-blue-900 dark:text-blue-100">Enable Formula</Label>
+                    <p className="text-sm text-blue-700 dark:text-blue-300 mt-1">Calculate this measurable from other metrics</p>
                   </div>
                   <button 
                     type="button"
+                    data-testid="formula-toggle-btn"
                     onClick={() => {
                       const newIsFormula = !newMeasurable.isFormula;
                       setNewMeasurable({ 
@@ -2866,14 +2867,14 @@ export default function ScorecardsPage() {
                       }
                     }}
                     className={cn(
-                      "relative inline-flex h-6 w-11 items-center rounded-full transition-colors",
-                      newMeasurable.isFormula ? "bg-primary" : "bg-gray-300 dark:bg-gray-600"
+                      "relative inline-flex h-7 w-14 items-center rounded-full transition-colors shadow-sm",
+                      newMeasurable.isFormula ? "bg-blue-600" : "bg-gray-300 dark:bg-gray-600"
                     )}
                   >
                     <span 
                       className={cn(
-                        "inline-block h-4 w-4 transform rounded-full bg-white transition-transform",
-                        newMeasurable.isFormula ? "translate-x-6" : "translate-x-1"
+                        "inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform",
+                        newMeasurable.isFormula ? "translate-x-8" : "translate-x-1"
                       )}
                     />
                   </button>
