@@ -2999,7 +2999,7 @@ export default function ScorecardsPage() {
                 )}
               </div>
             </div>
-
+            </div>
           </div>
           
           {/* Fixed Footer with Action Buttons */}
