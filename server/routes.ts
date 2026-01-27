@@ -12087,7 +12087,7 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
     }
   });
 
-  // Safe formula token schema
+  // Safe formula token schema - supports both "metric" and "measurable" types for backwards compatibility
   const formulaTokenSchema = z.discriminatedUnion("type", [
     z.object({
       type: z.literal("metric"),
@@ -12095,8 +12095,13 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
       title: z.string()
     }),
     z.object({
+      type: z.literal("measurable"),
+      id: z.string().uuid(),
+      title: z.string()
+    }),
+    z.object({
       type: z.literal("number"),
-      value: z.number()
+      value: z.union([z.number(), z.string().transform(v => parseFloat(v))])
     }),
     z.object({
       type: z.literal("operator"),
@@ -12121,7 +12126,7 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
     for (const token of tokens) {
       if (token.type === 'number') {
         output.push(token.value);
-      } else if (token.type === 'metric') {
+      } else if (token.type === 'metric' || token.type === 'measurable') {
         const value = metricValues[token.id];
         if (value === undefined || value === null || isNaN(value)) {
           return null; // Missing metric value
@@ -12206,8 +12211,8 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
     }
     const formula = parseResult.data;
 
-    // Collect all metric IDs from the formula
-    const metricIds = formula.filter(t => t.type === 'metric').map(t => (t as any).id);
+    // Collect all metric IDs from the formula (supports both 'metric' and 'measurable' types)
+    const metricIds = formula.filter(t => t.type === 'metric' || t.type === 'measurable').map(t => (t as any).id);
     
     // Create metric values map
     const metricValues: Record<string, number> = {};
