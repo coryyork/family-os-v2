@@ -8,8 +8,6 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ArrowLeft, Plus, Trash2, Target, TrendingUp, Calendar, Hash, Percent, DollarSign, Clock, CheckCircle, ListPlus, Library, Lock, Users } from "lucide-react";
 import { Scorecard, ScorecardLineItem, ScorecardLineItemAssignment, ScorecardEntry } from "@shared/schema";
 import { apiRequest } from "@/lib/queryClient";
@@ -19,6 +17,7 @@ import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
 import { useTeam } from "@/contexts/team-context";
 import { format, subDays, startOfDay, endOfDay } from "date-fns";
+import { AllMeasurablesModal } from "@/components/all-measurables-modal";
 
 export default function ScorecardEditPage() {
   const { id: scorecardId } = useParams();
@@ -28,10 +27,8 @@ export default function ScorecardEditPage() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   
-  const [selectedLineItems, setSelectedLineItems] = useState<string[]>([]);
   const [showAddLineItems, setShowAddLineItems] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [activeTab, setActiveTab] = useState("existing");
+  const [showAllMeasurablesModal, setShowAllMeasurablesModal] = useState(false);
   
   // Daily data state
   const [dailyData, setDailyData] = useState<{[key: string]: string}>({});
@@ -74,12 +71,6 @@ export default function ScorecardEditPage() {
   const { data: scorecard, isLoading: scorecardLoading } = useQuery<Scorecard>({
     queryKey: [`/api/scorecards/${scorecardId}`],
     enabled: !!scorecardId,
-  });
-
-  // Fetch all accessible line items from the company (respects visibility setting)
-  const { data: availableLineItems, isLoading: lineItemsLoading } = useQuery<(ScorecardLineItem & { teamName?: string })[]>({
-    queryKey: ['/api/company/accessible-scorecard-line-items'],
-    enabled: !!user?.id,
   });
 
   // Fetch current assignments
@@ -132,14 +123,13 @@ export default function ScorecardEditPage() {
     },
   });
 
-  // Add existing line items to scorecard
+  // Add existing line items to scorecard (used by modal)
   const addLineItemsMutation = useMutation({
     mutationFn: (lineItemIds: string[]) => 
       apiRequest("POST", `/api/scorecards/${scorecardId}/assignments`, { lineItemIds }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [`/api/scorecards/${scorecardId}/assignments`] });
-      setSelectedLineItems([]);
-      setShowAddLineItems(false);
+      queryClient.invalidateQueries({ queryKey: ['/api/company/accessible-scorecard-line-items'] });
       toast({ title: "Measurables added successfully" });
     },
     onError: () => {
@@ -203,38 +193,6 @@ export default function ScorecardEditPage() {
       case "Yes/No": return <CheckCircle className="h-4 w-4" />;
       case "Total": return <TrendingUp className="h-4 w-4" />;
       default: return <Target className="h-4 w-4" />;
-    }
-  };
-
-  // Filter line items by: search query, not already assigned, and matching period
-  const filteredLineItems = availableLineItems?.filter(item => {
-    const titleMatch = !searchQuery || (item.title && item.title.toLowerCase().includes(searchQuery.toLowerCase()));
-    const notAssigned = !assignments?.some(a => a.lineItemId === item.id);
-    const periodMatch = item.periodInterval === scorecard?.period;
-    return titleMatch && notAssigned && periodMatch;
-  });
-  
-  // Group filtered line items by team for better organization
-  const groupedLineItems = filteredLineItems?.reduce((groups, item) => {
-    const teamName = (item as any).teamName || 'No Team';
-    if (!groups[teamName]) {
-      groups[teamName] = [];
-    }
-    groups[teamName].push(item);
-    return groups;
-  }, {} as Record<string, typeof filteredLineItems>);
-
-  const toggleLineItemSelection = (itemId: string) => {
-    setSelectedLineItems(prev => 
-      prev.includes(itemId) 
-        ? prev.filter(id => id !== itemId)
-        : [...prev, itemId]
-    );
-  };
-
-  const handleAddSelectedItems = () => {
-    if (selectedLineItems.length > 0) {
-      addLineItemsMutation.mutate(selectedLineItems);
     }
   };
 
@@ -322,13 +280,23 @@ export default function ScorecardEditPage() {
             <Card>
               <CardHeader className="flex flex-row items-center justify-between">
                 <CardTitle>Current Measurables</CardTitle>
-                <Button 
-                  onClick={() => setShowAddLineItems(!showAddLineItems)}
-                  data-testid="button-add-measurables"
-                >
-                  <Plus className="h-4 w-4 mr-2" />
-                  Add Measurables
-                </Button>
+                <div className="flex gap-2">
+                  <Button 
+                    variant="outline"
+                    onClick={() => setShowAddLineItems(!showAddLineItems)}
+                    data-testid="button-create-measurable"
+                  >
+                    <ListPlus className="h-4 w-4 mr-2" />
+                    Create New
+                  </Button>
+                  <Button 
+                    onClick={() => setShowAllMeasurablesModal(true)}
+                    data-testid="button-add-existing-measurables"
+                  >
+                    <Library className="h-4 w-4 mr-2" />
+                    Add Existing
+                  </Button>
+                </div>
               </CardHeader>
               <CardContent>
                 {assignments && assignments.length > 0 ? (
@@ -482,129 +450,13 @@ export default function ScorecardEditPage() {
               </Card>
             )}
 
-            {/* Add Line Items Panel */}
+            {/* Create New Line Item Panel */}
             {showAddLineItems && (
               <Card>
                 <CardHeader>
-                  <CardTitle>Add Measurables to Scorecard</CardTitle>
+                  <CardTitle>Create New Measurable</CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <Tabs value={activeTab} onValueChange={setActiveTab}>
-                    <TabsList className="grid w-full grid-cols-2">
-                      <TabsTrigger value="existing">
-                        <Library className="h-4 w-4 mr-2" />
-                        Select Existing
-                      </TabsTrigger>
-                      <TabsTrigger value="new">
-                        <ListPlus className="h-4 w-4 mr-2" />
-                        Create New
-                      </TabsTrigger>
-                    </TabsList>
-                    
-                    <TabsContent value="existing" className="space-y-4">
-                      <div className="space-y-2">
-                        <Input
-                          placeholder="Search existing measurables..."
-                          value={searchQuery}
-                          onChange={(e) => setSearchQuery(e.target.value)}
-                        />
-                        <p className="text-xs text-muted-foreground">
-                          Showing {scorecard.period} measurables from all accessible teams
-                        </p>
-                      </div>
-                      
-                      {groupedLineItems && Object.keys(groupedLineItems).length > 0 ? (
-                        <div className="space-y-4 max-h-96 overflow-y-auto">
-                          {Object.entries(groupedLineItems).map(([teamName, items]) => (
-                            <div key={teamName} className="space-y-2">
-                              <div className="flex items-center space-x-2 text-sm font-medium text-muted-foreground">
-                                <Users className="h-4 w-4" />
-                                <span>{teamName}</span>
-                                <Badge variant="secondary" className="text-xs">
-                                  {items?.length || 0}
-                                </Badge>
-                              </div>
-                              {items?.map((item) => (
-                                <div 
-                                  key={item.id}
-                                  className={`flex items-center space-x-3 p-3 rounded-lg border cursor-pointer transition-colors ml-4 ${
-                                    selectedLineItems.includes(item.id) 
-                                      ? "bg-primary/10 border-primary" 
-                                      : "hover:bg-muted/50"
-                                  }`}
-                                  onClick={() => toggleLineItemSelection(item.id)}
-                                >
-                                  <Checkbox
-                                    checked={selectedLineItems.includes(item.id)}
-                                    onCheckedChange={() => toggleLineItemSelection(item.id)}
-                                    onClick={(e) => e.stopPropagation()}
-                                  />
-                                  <div className="flex-1">
-                                    <div className="flex items-center space-x-2">
-                                      {getUnitIcon(item.unitType || 'number')}
-                                      <span className="font-medium">{item.title}</span>
-                                      {item.visibility === 'confidential' && (
-                                        <Lock className="h-3 w-3 text-muted-foreground" title="Confidential - team members only" />
-                                      )}
-                                    </div>
-                                    {item.description && (
-                                      <p className="text-sm text-muted-foreground mt-1">
-                                        {item.description}
-                                      </p>
-                                    )}
-                                    <div className="flex items-center space-x-3 mt-1">
-                                      <Badge variant="outline" className="text-xs">
-                                        {item.unitType}
-                                      </Badge>
-                                      {item.goalValue && (
-                                        <span className="text-xs text-muted-foreground">
-                                          Goal: {item.goalValue}
-                                        </span>
-                                      )}
-                                    </div>
-                                  </div>
-                                </div>
-                              ))}
-                            </div>
-                          ))}
-                        </div>
-                      ) : (
-                        <div className="text-center py-6">
-                          <p className="text-muted-foreground">
-                            {searchQuery 
-                              ? "No measurables found matching your search" 
-                              : `No ${scorecard.period} measurables available. Try creating a new one.`}
-                          </p>
-                        </div>
-                      )}
-                      
-                      {selectedLineItems.length > 0 && (
-                        <div className="flex justify-between items-center pt-4 border-t">
-                          <span className="text-sm text-muted-foreground">
-                            {selectedLineItems.length} measurable{selectedLineItems.length !== 1 ? "s" : ""} selected
-                          </span>
-                          <div className="space-x-2">
-                            <Button
-                              variant="outline"
-                              onClick={() => {
-                                setSelectedLineItems([]);
-                                setShowAddLineItems(false);
-                              }}
-                            >
-                              Cancel
-                            </Button>
-                            <Button
-                              onClick={handleAddSelectedItems}
-                              disabled={selectedLineItems.length === 0 || addLineItemsMutation.isPending}
-                            >
-                              {addLineItemsMutation.isPending ? "Adding..." : "Add Selected"}
-                            </Button>
-                          </div>
-                        </div>
-                      )}
-                    </TabsContent>
-                    
-                    <TabsContent value="new" className="space-y-4">
                       <div className="space-y-4">
                         <div>
                           <Label htmlFor="name">Name *</Label>
@@ -731,14 +583,28 @@ export default function ScorecardEditPage() {
                           </Button>
                         </div>
                       </div>
-                    </TabsContent>
-                  </Tabs>
                 </CardContent>
               </Card>
             )}
           </div>
         </main>
       </div>
+
+      {/* All Measurables Modal */}
+      <AllMeasurablesModal
+        open={showAllMeasurablesModal}
+        onOpenChange={setShowAllMeasurablesModal}
+        onAdd={(lineItemIds) => {
+          addLineItemsMutation.mutate(lineItemIds, {
+            onSuccess: () => {
+              setShowAllMeasurablesModal(false);
+            },
+          });
+        }}
+        isAdding={addLineItemsMutation.isPending}
+        excludeIds={assignments?.map((a) => a.lineItemId) || []}
+        periodFilter={scorecard?.period}
+      />
     </div>
   );
 }
