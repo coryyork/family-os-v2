@@ -2972,8 +2972,9 @@ export default function ScorecardsPage() {
                             })}
                             <Input
                               type="text"
-                              placeholder="Type here..."
-                              className="flex-1 min-w-[100px] border-none shadow-none focus-visible:ring-0 bg-transparent text-base"
+                              placeholder="+ - × ÷ ( ) or number..."
+                              className="flex-1 min-w-[150px] border border-dashed border-amber-400 shadow-none focus-visible:ring-1 focus-visible:ring-amber-500 bg-amber-50/50 dark:bg-amber-900/20 text-base rounded px-2"
+                              autoFocus
                               onKeyDown={(e) => {
                                 if (e.key === 'Backspace' && e.currentTarget.value === '' && newMeasurable.formula.length > 0) {
                                   removeLastFormulaToken();
@@ -3004,8 +3005,9 @@ export default function ScorecardsPage() {
                         ) : (
                           <Input
                             type="text"
-                            placeholder="Type formula here or use buttons above..."
-                            className="border-none shadow-none focus-visible:ring-0 bg-transparent text-base text-center"
+                            placeholder="Click here to type formula (+ - × ÷ numbers) or use buttons above..."
+                            className="border border-dashed border-amber-400 shadow-none focus-visible:ring-1 focus-visible:ring-amber-500 bg-amber-50/50 dark:bg-amber-900/20 text-base text-center rounded"
+                            autoFocus
                             onKeyDown={(e) => {
                               if (e.key === '+' || e.key === '-') {
                                 e.preventDefault();
