@@ -2634,7 +2634,7 @@ export default function ScorecardsPage() {
             
             {/* Title */}
             <div>
-              <Label htmlFor="measurable-title">Title (UPDATED V2)</Label>
+              <Label htmlFor="measurable-title">Title</Label>
               <Input
                 id="measurable-title"
                 value={newMeasurable.name}
@@ -2771,7 +2771,6 @@ export default function ScorecardsPage() {
             {/* Goal Section */}
             <div className="space-y-4">
               <h3 className="text-lg font-semibold">Goal</h3>
-              <p className="text-red-600 font-bold text-xl bg-red-100 p-2 rounded">TEST: Code is updated - scroll down for Enable Formula</p>
               
               {/* Unit */}
               <div>
@@ -2844,41 +2843,41 @@ export default function ScorecardsPage() {
                   </SelectContent>
                 </Select>
               </div>
-            </div>
-
-            {/* Enable Formula Toggle - Simple Version */}
-            <div className="space-y-4 mt-6 p-4 border rounded-lg bg-muted/50">
-              <div className="flex items-center justify-between">
-                <div>
-                  <Label className="text-base font-semibold">Enable Formula</Label>
-                  <p className="text-sm text-muted-foreground">Calculate this measurable from other metrics</p>
-                </div>
-                <button 
-                  type="button"
-                  onClick={() => {
-                    const newIsFormula = !newMeasurable.isFormula;
-                    setNewMeasurable({ 
-                      ...newMeasurable, 
-                      isFormula: newIsFormula,
-                      formula: newIsFormula ? newMeasurable.formula : []
-                    });
-                    if (!newIsFormula) {
-                      setShowFormulaNumberInput(false);
-                      setShowFormulaMeasurableSelector(false);
-                    }
-                  }}
-                  className={cn(
-                    "relative inline-flex h-6 w-11 items-center rounded-full transition-colors",
-                    newMeasurable.isFormula ? "bg-primary" : "bg-gray-300 dark:bg-gray-600"
-                  )}
-                >
-                  <span 
+              
+              {/* Enable Formula Toggle */}
+              <div className="pt-4 mt-4 border-t">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <Label className="text-base font-medium">Enable Formula</Label>
+                    <p className="text-sm text-muted-foreground">Calculate this measurable from other metrics</p>
+                  </div>
+                  <button 
+                    type="button"
+                    onClick={() => {
+                      const newIsFormula = !newMeasurable.isFormula;
+                      setNewMeasurable({ 
+                        ...newMeasurable, 
+                        isFormula: newIsFormula,
+                        formula: newIsFormula ? newMeasurable.formula : []
+                      });
+                      if (!newIsFormula) {
+                        setShowFormulaNumberInput(false);
+                        setShowFormulaMeasurableSelector(false);
+                      }
+                    }}
                     className={cn(
-                      "inline-block h-4 w-4 transform rounded-full bg-white transition-transform",
-                      newMeasurable.isFormula ? "translate-x-6" : "translate-x-1"
+                      "relative inline-flex h-6 w-11 items-center rounded-full transition-colors",
+                      newMeasurable.isFormula ? "bg-primary" : "bg-gray-300 dark:bg-gray-600"
                     )}
-                  />
-                </button>
+                  >
+                    <span 
+                      className={cn(
+                        "inline-block h-4 w-4 transform rounded-full bg-white transition-transform",
+                        newMeasurable.isFormula ? "translate-x-6" : "translate-x-1"
+                      )}
+                    />
+                  </button>
+                </div>
               </div>
             </div>
 
