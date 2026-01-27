@@ -3081,89 +3081,23 @@ export default function ScorecardsPage() {
         </SheetContent>
       </Sheet>
       
-      {/* Add Existing Measurables Sheet */}
-      <Sheet open={showAddExisting} onOpenChange={setShowAddExisting}>
-        <SheetContent side="right" className="w-full sm:w-[540px] sm:max-w-[90vw] overflow-y-auto p-4 sm:p-6">
-          <SheetHeader>
-            <SheetTitle>Select Existing Measurables</SheetTitle>
-            <SheetDescription>
-              Choose measurables to add to {selectedScorecard?.name}
-            </SheetDescription>
-          </SheetHeader>
-          
-          <div className="space-y-4 py-6">
-            <Input
-              placeholder="Search measurables..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
-            
-            <ScrollArea className="h-[400px] border rounded-lg p-4">
-              <div className="space-y-2">
-                {filteredLineItems.length > 0 ? (
-                  filteredLineItems.map((item) => (
-                    <div
-                      key={item.id}
-                      className="flex items-start space-x-3 p-3 rounded-lg hover:bg-muted cursor-pointer"
-                      onClick={() => {
-                        if (selectedLineItems.includes(item.id)) {
-                          setSelectedLineItems(selectedLineItems.filter(id => id !== item.id));
-                        } else {
-                          setSelectedLineItems([...selectedLineItems, item.id]);
-                        }
-                      }}
-                    >
-                      <Checkbox
-                        checked={selectedLineItems.includes(item.id)}
-                        onCheckedChange={() => {}}
-                      />
-                      <div className="flex-1">
-                        <p className="font-medium">{item.title}</p>
-                        {item.description && (
-                          <p className="text-sm text-muted-foreground">{item.description}</p>
-                        )}
-                        <div className="flex gap-2 mt-1">
-                          <Badge variant="secondary" className="text-xs">
-                            {item.unitType}
-                          </Badge>
-                          <Badge variant="secondary" className="text-xs">
-                            Goal: {item.goalValue}
-                          </Badge>
-                        </div>
-                      </div>
-                    </div>
-                  ))
-                ) : (
-                  <p className="text-center text-muted-foreground py-8">
-                    {userLineItems.length === 0 
-                      ? "No measurables found. Create some in the Line Items Manager."
-                      : `No ${selectedScorecard?.period} measurables found. Only measurables with matching periods can be added to this scorecard.`
-                    }
-                  </p>
-                )}
-              </div>
-            </ScrollArea>
-            
-            <div className="flex justify-end gap-3">
-              <Button
-                variant="outline"
-                onClick={() => {
-                  setShowAddExisting(false);
-                  setSelectedLineItems([]);
-                }}
-              >
-                Cancel
-              </Button>
-              <Button
-                onClick={handleAddExistingMeasurables}
-                disabled={selectedLineItems.length === 0 || addLineItemsToScorecardMutation.isPending}
-              >
-                {addLineItemsToScorecardMutation.isPending ? "Adding..." : `Add ${selectedLineItems.length} Measurable${selectedLineItems.length !== 1 ? 's' : ''}`}
-              </Button>
-            </div>
-          </div>
-        </SheetContent>
-      </Sheet>
+      {/* Add Existing Measurables Dialog */}
+      <MeasurablePickerDialog
+        open={showAddExisting}
+        onOpenChange={setShowAddExisting}
+        onSelect={() => {}}
+        onMultiSelect={(items) => {
+          if (selectedScorecard && items.length > 0) {
+            addLineItemsToScorecardMutation.mutate({
+              scorecardId: selectedScorecard.id,
+              lineItemIds: items.map(item => item.id),
+            });
+          }
+        }}
+        multiSelect={true}
+        title="All Measurables"
+        scorecardName={selectedScorecard?.name}
+      />
       
       {/* Change Owner Dialog */}
       <Dialog open={showChangeOwner} onOpenChange={setShowChangeOwner}>

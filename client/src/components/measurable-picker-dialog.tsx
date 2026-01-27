@@ -19,20 +19,27 @@ interface MeasurablePickerDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSelect: (item: ScorecardLineItem & { owner?: { id: string; name: string; email: string } }) => void;
+  onMultiSelect?: (items: (ScorecardLineItem & { owner?: { id: string; name: string; email: string } })[]) => void;
   selectedIds?: string[];
   title?: string;
+  multiSelect?: boolean;
+  scorecardName?: string;
 }
 
 export function MeasurablePickerDialog({
   open,
   onOpenChange,
   onSelect,
+  onMultiSelect,
   selectedIds = [],
-  title = "All Measurables"
+  title = "All Measurables",
+  multiSelect = false,
+  scorecardName
 }: MeasurablePickerDialogProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [filterByOwner, setFilterByOwner] = useState<string>("all");
   const [currentPage, setCurrentPage] = useState(1);
+  const [internalSelectedIds, setInternalSelectedIds] = useState<string[]>([]);
   const itemsPerPage = 25;
 
   const { data: allMeasurables = [], isLoading } = useQuery<MeasurableWithOwner[]>({
@@ -69,11 +76,40 @@ export function MeasurablePickerDialog({
     currentPage * itemsPerPage
   );
 
-  const handleSelect = (item: ScorecardLineItem & { owner?: { id: string; name: string; email: string } }) => {
+  const handleSingleSelect = (item: MeasurableWithOwner) => {
     onSelect(item);
     onOpenChange(false);
     setSearchQuery("");
     setCurrentPage(1);
+  };
+
+  const handleMultiSelectToggle = (item: MeasurableWithOwner) => {
+    setInternalSelectedIds(prev => {
+      if (prev.includes(item.id)) {
+        return prev.filter(id => id !== item.id);
+      } else {
+        return [...prev, item.id];
+      }
+    });
+  };
+
+  const handleAddSelected = () => {
+    if (onMultiSelect) {
+      const selectedItems = allMeasurables.filter(item => internalSelectedIds.includes(item.id));
+      onMultiSelect(selectedItems);
+    }
+    onOpenChange(false);
+    setSearchQuery("");
+    setCurrentPage(1);
+    setInternalSelectedIds([]);
+  };
+
+  const handleClose = () => {
+    onOpenChange(false);
+    setSearchQuery("");
+    setCurrentPage(1);
+    setInternalSelectedIds([]);
+    setFilterByOwner("all");
   };
 
   const getInitials = (name: string) => {
@@ -85,13 +121,17 @@ export function MeasurablePickerDialog({
       .substring(0, 2);
   };
 
+  const effectiveSelectedIds = multiSelect ? internalSelectedIds : selectedIds;
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleClose}>
       <DialogContent className="max-w-4xl max-h-[85vh] flex flex-col">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <p className="text-sm text-muted-foreground">
-            All the Measurables in your company
+            {scorecardName 
+              ? `All the Measurables in your company` 
+              : "All the Measurables in your company"}
           </p>
         </DialogHeader>
 
@@ -144,7 +184,7 @@ export function MeasurablePickerDialog({
               </div>
             ) : (
               paginatedMeasurables.map((item) => {
-                const isSelected = selectedIds.includes(item.id);
+                const isSelected = effectiveSelectedIds.includes(item.id);
                 return (
                   <div
                     key={item.id}
@@ -152,7 +192,7 @@ export function MeasurablePickerDialog({
                       "grid grid-cols-12 gap-4 px-4 py-3 items-center border-b cursor-pointer transition-colors",
                       isSelected ? "bg-orange-50 dark:bg-orange-900/20" : "hover:bg-muted/50"
                     )}
-                    onClick={() => handleSelect(item)}
+                    onClick={() => multiSelect ? handleMultiSelectToggle(item) : handleSingleSelect(item)}
                   >
                     <div className="col-span-1">
                       <div className={cn(
@@ -239,12 +279,21 @@ export function MeasurablePickerDialog({
           </div>
 
           <div className="flex gap-2">
-            <Button variant="outline" onClick={() => onOpenChange(false)}>
+            <Button variant="outline" onClick={handleClose}>
               Cancel
             </Button>
-            <Button disabled className="opacity-50">
-              Add
-            </Button>
+            {multiSelect ? (
+              <Button 
+                onClick={handleAddSelected}
+                disabled={internalSelectedIds.length === 0}
+              >
+                Add {internalSelectedIds.length > 0 ? internalSelectedIds.length : ''} Measurable{internalSelectedIds.length !== 1 ? 's' : ''}
+              </Button>
+            ) : (
+              <Button disabled className="opacity-50">
+                Add
+              </Button>
+            )}
           </div>
         </div>
       </DialogContent>
