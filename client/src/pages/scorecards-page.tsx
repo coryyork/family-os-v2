@@ -2634,7 +2634,7 @@ export default function ScorecardsPage() {
             
             {/* Title */}
             <div>
-              <Label htmlFor="measurable-title">Title</Label>
+              <Label htmlFor="measurable-title">Title (UPDATED V2)</Label>
               <Input
                 id="measurable-title"
                 value={newMeasurable.name}
