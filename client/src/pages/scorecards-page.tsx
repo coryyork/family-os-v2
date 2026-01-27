@@ -25,7 +25,7 @@ import { useTeam } from "@/contexts/team-context";
 import { cn } from "@/lib/utils";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
-import { MeasurablePickerDialog } from "@/components/measurable-picker-dialog";
+import { AllMeasurablesModal } from "@/components/all-measurables-modal";
 import {
   DndContext,
   closestCenter,
@@ -3082,21 +3082,19 @@ export default function ScorecardsPage() {
       </Sheet>
       
       {/* Add Existing Measurables Dialog */}
-      <MeasurablePickerDialog
+      <AllMeasurablesModal
         open={showAddExisting}
         onOpenChange={setShowAddExisting}
-        onSelect={() => {}}
-        onMultiSelect={(items) => {
-          if (selectedScorecard && items.length > 0) {
+        onAdd={(lineItemIds) => {
+          if (selectedScorecard && lineItemIds.length > 0) {
             addLineItemsToScorecardMutation.mutate({
               scorecardId: selectedScorecard.id,
-              lineItemIds: items.map(item => item.id),
+              lineItemIds: lineItemIds,
             });
           }
         }}
-        multiSelect={true}
-        title="All Measurables"
-        scorecardName={selectedScorecard?.name}
+        isAdding={addLineItemsToScorecardMutation.isPending}
+        periodFilter={selectedScorecard?.period}
       />
       
       {/* Change Owner Dialog */}
