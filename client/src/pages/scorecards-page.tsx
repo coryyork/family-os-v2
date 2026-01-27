@@ -2970,9 +2970,66 @@ export default function ScorecardsPage() {
                                 return <span key={index} className="text-xl font-bold">{token.value}</span>;
                               }
                             })}
+                            <Input
+                              type="text"
+                              placeholder="Type here..."
+                              className="flex-1 min-w-[100px] border-none shadow-none focus-visible:ring-0 bg-transparent text-base"
+                              onKeyDown={(e) => {
+                                if (e.key === 'Backspace' && e.currentTarget.value === '' && newMeasurable.formula.length > 0) {
+                                  removeLastFormulaToken();
+                                } else if (e.key === '+' || e.key === '-') {
+                                  e.preventDefault();
+                                  addFormulaToken({ type: 'operator', value: e.key });
+                                } else if (e.key === '*') {
+                                  e.preventDefault();
+                                  addFormulaToken({ type: 'operator', value: '*' });
+                                } else if (e.key === '/') {
+                                  e.preventDefault();
+                                  addFormulaToken({ type: 'operator', value: '/' });
+                                } else if (e.key === '(' || e.key === ')') {
+                                  e.preventDefault();
+                                  addFormulaToken({ type: 'parenthesis', value: e.key });
+                                } else if (e.key === 'Enter' && e.currentTarget.value.trim()) {
+                                  e.preventDefault();
+                                  const val = e.currentTarget.value.trim();
+                                  const num = parseFloat(val);
+                                  if (!isNaN(num)) {
+                                    addFormulaToken({ type: 'number', value: num.toString() });
+                                    e.currentTarget.value = '';
+                                  }
+                                }
+                              }}
+                            />
                           </div>
                         ) : (
-                          <p className="text-muted-foreground text-center">Click buttons above to build your formula</p>
+                          <Input
+                            type="text"
+                            placeholder="Type formula here or use buttons above..."
+                            className="border-none shadow-none focus-visible:ring-0 bg-transparent text-base text-center"
+                            onKeyDown={(e) => {
+                              if (e.key === '+' || e.key === '-') {
+                                e.preventDefault();
+                                addFormulaToken({ type: 'operator', value: e.key });
+                              } else if (e.key === '*') {
+                                e.preventDefault();
+                                addFormulaToken({ type: 'operator', value: '*' });
+                              } else if (e.key === '/') {
+                                e.preventDefault();
+                                addFormulaToken({ type: 'operator', value: '/' });
+                              } else if (e.key === '(' || e.key === ')') {
+                                e.preventDefault();
+                                addFormulaToken({ type: 'parenthesis', value: e.key });
+                              } else if (e.key === 'Enter' && e.currentTarget.value.trim()) {
+                                e.preventDefault();
+                                const val = e.currentTarget.value.trim();
+                                const num = parseFloat(val);
+                                if (!isNaN(num)) {
+                                  addFormulaToken({ type: 'number', value: num.toString() });
+                                  e.currentTarget.value = '';
+                                }
+                              }
+                            }}
+                          />
                         )}
                       </div>
                       
