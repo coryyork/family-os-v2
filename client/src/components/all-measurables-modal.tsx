@@ -176,7 +176,7 @@ export function AllMeasurablesModal({
     <Dialog open={open} onOpenChange={handleClose}>
       <DialogContent className="max-w-4xl max-h-[85vh] flex flex-col p-0">
         <DialogHeader className="px-6 pt-6 pb-4">
-          <DialogTitle className="text-xl font-semibold">Select Existing Measurables (TABLE VIEW)</DialogTitle>
+          <DialogTitle className="text-xl font-semibold">Select Existing Measurables </DialogTitle>
           <DialogDescription>Choose from the table below - this is the NEW table format modal</DialogDescription>
         </DialogHeader>
 
