@@ -313,6 +313,7 @@ export interface IStorage {
   getIssue(id: string): Promise<Issue | undefined>;
   createIssue(issue: InsertIssue): Promise<Issue>;
   updateIssue(id: string, updates: Partial<Issue>): Promise<Issue>;
+  deleteIssue(id: string): Promise<void>;
   
   // Issue activity methods
   createIssueActivity(activity: InsertIssueActivity): Promise<IssueActivity>;
@@ -4344,6 +4345,20 @@ export class DatabaseStorage implements IStorage {
       .where(eq(issues.id, id))
       .returning();
     return issue;
+  }
+
+  async deleteIssue(id: string): Promise<void> {
+    // Delete related records first (activities, comments, files, recordings, updates, goal links)
+    await db.delete(issueActivities).where(eq(issueActivities.issueId, id));
+    await db.delete(issueComments).where(eq(issueComments.issueId, id));
+    await db.delete(issueFiles).where(eq(issueFiles.issueId, id));
+    await db.delete(issueRecordings).where(eq(issueRecordings.issueId, id));
+    await db.delete(issueUpdates).where(eq(issueUpdates.issueId, id));
+    await db.delete(goalIssues).where(eq(goalIssues.issueId, id));
+    // Set issueId to null for any linked todos (don't delete them)
+    await db.update(todos).set({ issueId: null }).where(eq(todos.issueId, id));
+    // Delete the issue itself
+    await db.delete(issues).where(eq(issues.id, id));
   }
 
   async delegateIssue(issueId: string, toTeamId: string, fromTeamId: string): Promise<Issue> {

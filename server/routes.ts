@@ -10454,6 +10454,26 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
     }
   });
 
+  // Delete issue
+  app.delete("/api/issues/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      
+      // Get the issue to verify it exists
+      const issue = await storage.getIssue(id);
+      if (!issue) {
+        return res.status(404).json({ message: "Issue not found" });
+      }
+      
+      // Delete the issue
+      await storage.deleteIssue(id);
+      
+      res.json({ success: true, message: "Issue deleted successfully" });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Delegate issue to another team
   app.post("/api/issues/:id/delegate", requireAuth, async (req, res, next) => {
     try {

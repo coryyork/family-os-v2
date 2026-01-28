@@ -24,7 +24,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuSubContent, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
@@ -48,6 +48,7 @@ import {
   Download,
   FileText,
   MoreVertical,
+  MoreHorizontal,
   Paperclip,
   Trash2,
   Upload,
@@ -63,7 +64,16 @@ import {
   Maximize2,
   ChevronDown,
   ChevronUp,
-  Video
+  ChevronRight,
+  Video,
+  Mountain,
+  ListTodo,
+  Megaphone,
+  Send,
+  GitMerge,
+  Timer,
+  Archive,
+  Link2
 } from "lucide-react";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
@@ -1112,6 +1122,76 @@ export default function IssueDetailsPage() {
     },
   });
 
+  // Archive issue mutation
+  const archiveIssueMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest("PATCH", `/api/issues/${issueId}`, { archived: true });
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/issues", issueId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", issue?.teamId, "issues"] });
+      toast({
+        title: "Issue archived",
+        description: "This issue has been archived",
+      });
+      setLocation(`/teams/${issue?.teamId}/issues`);
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to archive issue",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Update issue type mutation (short-term / long-term)
+  const updateIssueTypeMutation = useMutation({
+    mutationFn: async ({ issueType }: { issueType: string }) => {
+      const res = await apiRequest("PATCH", `/api/issues/${issueId}`, { issueType });
+      return await res.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/issues", issueId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", issue?.teamId, "issues"] });
+      toast({
+        title: "Issue type updated",
+        description: `Issue is now ${data.issueType === 'long_term' ? 'Long-Term' : 'Short-Term'}`,
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to update issue type",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Delete issue mutation
+  const deleteIssueMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest("DELETE", `/api/issues/${issueId}`);
+      return res;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", issue?.teamId, "issues"] });
+      toast({
+        title: "Issue deleted",
+        description: "This issue has been permanently deleted",
+      });
+      setLocation(`/teams/${issue?.teamId}/issues`);
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to delete issue",
+        variant: "destructive",
+      });
+    },
+  });
+
   // Update issue title mutation
   const updateIssueTitleMutation = useMutation({
     mutationFn: async ({ title }: { title: string }) => {
@@ -1488,6 +1568,148 @@ export default function IssueDetailsPage() {
                     entityId={issueId!}
                     entityTitle={issue.title}
                   />
+                  
+                  {/* Options Dropdown Menu */}
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="outline" size="sm" data-testid="button-issue-options">
+                        <MoreHorizontal className="h-4 w-4" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-56">
+                      {/* Create Linked Items Section */}
+                      <DropdownMenuItem 
+                        onClick={() => {
+                          setLocation(`/teams/${issue.teamId}/goals?createFrom=issue&issueId=${issueId}&issueTitle=${encodeURIComponent(issue.title)}`);
+                        }}
+                        data-testid="menu-create-linked-rock"
+                      >
+                        <Mountain className="h-4 w-4 mr-2" />
+                        Create linked Rock
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => setShowCreateTodo(true)} data-testid="menu-create-linked-todo">
+                        <ListTodo className="h-4 w-4 mr-2" />
+                        Create linked To-Do
+                      </DropdownMenuItem>
+                      <DropdownMenuItem 
+                        onClick={() => {
+                          setLocation(`/teams/${issue.teamId}/issues?createFrom=${issueId}`);
+                        }}
+                        data-testid="menu-create-linked-issue"
+                      >
+                        <Bug className="h-4 w-4 mr-2" />
+                        Create linked Issue
+                      </DropdownMenuItem>
+                      <DropdownMenuItem 
+                        onClick={() => {
+                          setLocation(`/teams/${issue.teamId}/headlines?createFrom=issue&issueId=${issueId}`);
+                        }}
+                        data-testid="menu-create-linked-headline"
+                      >
+                        <Megaphone className="h-4 w-4 mr-2" />
+                        Create linked Headline
+                      </DropdownMenuItem>
+                      
+                      <DropdownMenuSeparator />
+                      
+                      {/* Send to Another Team Submenu */}
+                      <DropdownMenuSub>
+                        <DropdownMenuSubTrigger data-testid="menu-send-to-team">
+                          <Send className="h-4 w-4 mr-2" />
+                          Send to Another Team
+                        </DropdownMenuSubTrigger>
+                        <DropdownMenuSubContent>
+                          {teams?.filter(t => t.id !== issue.teamId).map((team) => (
+                            <DropdownMenuItem 
+                              key={team.id}
+                              onClick={() => updateIssueTeamMutation.mutate({ teamId: team.id })}
+                              data-testid={`menu-send-to-team-${team.id}`}
+                            >
+                              <Users className="h-4 w-4 mr-2" />
+                              {team.name}
+                            </DropdownMenuItem>
+                          ))}
+                          {(!teams || teams.filter(t => t.id !== issue.teamId).length === 0) && (
+                            <DropdownMenuItem disabled>
+                              No other teams available
+                            </DropdownMenuItem>
+                          )}
+                        </DropdownMenuSubContent>
+                      </DropdownMenuSub>
+                      
+                      <DropdownMenuItem 
+                        onClick={() => setLocation(`/teams/${issue.teamId}/issues?merge=${issueId}`)}
+                        data-testid="menu-merge-issue"
+                      >
+                        <GitMerge className="h-4 w-4 mr-2" />
+                        Merge into Another Issue
+                      </DropdownMenuItem>
+                      
+                      <DropdownMenuItem 
+                        onClick={() => {
+                          const newType = issue.issueType === 'long_term' ? 'short_term' : 'long_term';
+                          updateIssueTypeMutation.mutate({ issueType: newType });
+                        }}
+                        data-testid="menu-toggle-long-term"
+                      >
+                        <Timer className="h-4 w-4 mr-2" />
+                        {issue.issueType === 'long_term' ? 'Make Short-Term Issue' : 'Make Long-Term Issue'}
+                      </DropdownMenuItem>
+                      
+                      <DropdownMenuSeparator />
+                      
+                      <DropdownMenuItem 
+                        onClick={() => archiveIssueMutation.mutate()}
+                        data-testid="menu-archive-issue"
+                      >
+                        <Archive className="h-4 w-4 mr-2" />
+                        Archive
+                      </DropdownMenuItem>
+                      
+                      <DropdownMenuItem 
+                        onClick={() => {
+                          navigator.clipboard.writeText(window.location.href);
+                          toast({ title: "Link copied", description: "Issue link copied to clipboard" });
+                        }}
+                        data-testid="menu-copy-link"
+                      >
+                        <Link2 className="h-4 w-4 mr-2" />
+                        Copy Link
+                      </DropdownMenuItem>
+                      
+                      <DropdownMenuSeparator />
+                      
+                      <AlertDialog>
+                        <AlertDialogTrigger asChild>
+                          <DropdownMenuItem 
+                            onSelect={(e) => e.preventDefault()}
+                            className="text-red-600 focus:text-red-600"
+                            data-testid="menu-delete-issue"
+                          >
+                            <Trash2 className="h-4 w-4 mr-2" />
+                            Delete
+                          </DropdownMenuItem>
+                        </AlertDialogTrigger>
+                        <AlertDialogContent>
+                          <AlertDialogHeader>
+                            <AlertDialogTitle>Delete Issue</AlertDialogTitle>
+                            <AlertDialogDescription>
+                              Are you sure you want to permanently delete this issue? This action cannot be undone.
+                            </AlertDialogDescription>
+                          </AlertDialogHeader>
+                          <AlertDialogFooter>
+                            <AlertDialogCancel>Cancel</AlertDialogCancel>
+                            <AlertDialogAction 
+                              onClick={() => deleteIssueMutation.mutate()}
+                              className="bg-red-600 hover:bg-red-700"
+                            >
+                              Delete
+                            </AlertDialogAction>
+                          </AlertDialogFooter>
+                        </AlertDialogContent>
+                      </AlertDialog>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 </div>
               </div>
 
