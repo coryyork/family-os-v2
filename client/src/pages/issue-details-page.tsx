@@ -2674,7 +2674,7 @@ export default function IssueDetailsPage() {
                             data-testid="button-select-date"
                           >
                             {field.value ? (
-                              format(field.value, "PPP")
+                              `${format(field.value, "PPP")} at ${selectedTime.hours}:${selectedTime.minutes} ${selectedTime.period}`
                             ) : (
                               <span>Pick a date</span>
                             )}
@@ -2682,77 +2682,98 @@ export default function IssueDetailsPage() {
                           </Button>
                         </FormControl>
                       </PopoverTrigger>
-                      <PopoverContent className="w-auto p-0 bg-white dark:bg-gray-900" align="start">
+                      <PopoverContent className="w-auto p-3 bg-white dark:bg-gray-900" align="start">
                         <Calendar
                           mode="single"
                           selected={field.value || undefined}
                           onSelect={(date) => {
                             field.onChange(date);
-                            setIsDatePickerOpen(false);
                           }}
                           disabled={(date) =>
                             date < new Date(new Date().setHours(0, 0, 0, 0))
                           }
                           initialFocus
-                          className="rounded-md border shadow-lg"
+                          className="rounded-md border-0"
                           data-testid="calendar-due-date"
                         />
+                        <div className="flex items-center gap-2 border-t pt-3 mt-2">
+                          <Label className="text-sm">Time:</Label>
+                          <Select 
+                            value={selectedTime.hours} 
+                            onValueChange={(value) => setSelectedTime(prev => ({ ...prev, hours: value }))}
+                          >
+                            <SelectTrigger className="w-16" data-testid="select-time-hours">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {Array.from({ length: 12 }, (_, i) => i + 1).map(hour => (
+                                <SelectItem key={hour} value={hour.toString()}>
+                                  {hour}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                          <span>:</span>
+                          <Select 
+                            value={selectedTime.minutes} 
+                            onValueChange={(value) => setSelectedTime(prev => ({ ...prev, minutes: value }))}
+                          >
+                            <SelectTrigger className="w-16" data-testid="select-time-minutes">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {["00", "15", "30", "45"].map(minute => (
+                                <SelectItem key={minute} value={minute}>
+                                  {minute}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                          <Select 
+                            value={selectedTime.period} 
+                            onValueChange={(value) => setSelectedTime(prev => ({ ...prev, period: value as "AM" | "PM" }))}
+                          >
+                            <SelectTrigger className="w-16" data-testid="select-time-period">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="AM">AM</SelectItem>
+                              <SelectItem value="PM">PM</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div className="flex gap-2 border-t pt-3 mt-2">
+                          <Button
+                            type="button"
+                            size="sm"
+                            onClick={() => {
+                              setIsDatePickerOpen(false);
+                            }}
+                            disabled={!field.value}
+                            className="flex-1"
+                          >
+                            Done
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                              field.onChange(null);
+                              setSelectedTime({ hours: "17", minutes: "00", period: "PM" });
+                              setIsDatePickerOpen(false);
+                            }}
+                            className="flex-1"
+                          >
+                            Clear
+                          </Button>
+                        </div>
                       </PopoverContent>
                     </Popover>
                     <FormMessage />
                   </FormItem>
                 )}
               />
-
-              {selectedDate && (
-                <div className="space-y-2">
-                  <Label>Due Time</Label>
-                  <div className="flex gap-2">
-                    <Select 
-                      value={selectedTime.hours} 
-                      onValueChange={(value) => setSelectedTime(prev => ({ ...prev, hours: value }))}
-                    >
-                      <SelectTrigger className="w-24" data-testid="select-time-hours">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {Array.from({ length: 12 }, (_, i) => i + 1).map(hour => (
-                          <SelectItem key={hour} value={hour.toString()}>
-                            {hour}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <Select 
-                      value={selectedTime.minutes} 
-                      onValueChange={(value) => setSelectedTime(prev => ({ ...prev, minutes: value }))}
-                    >
-                      <SelectTrigger className="w-24" data-testid="select-time-minutes">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {["00", "15", "30", "45"].map(minute => (
-                          <SelectItem key={minute} value={minute}>
-                            {minute}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <Select 
-                      value={selectedTime.period} 
-                      onValueChange={(value) => setSelectedTime(prev => ({ ...prev, period: value as "AM" | "PM" }))}
-                    >
-                      <SelectTrigger className="w-20" data-testid="select-time-period">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="AM">AM</SelectItem>
-                        <SelectItem value="PM">PM</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-              )}
 
               <div className="flex gap-2 pt-2">
                 <Button 
