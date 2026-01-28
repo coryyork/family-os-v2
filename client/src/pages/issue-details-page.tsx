@@ -663,9 +663,9 @@ export default function IssueDetailsPage() {
   // Image lightbox state
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
 
-  // Fetch user's teams for sidebar
+  // Fetch all visible teams in the space (for sending issue to other teams)
   const { data: teams } = useQuery<Team[]>({
-    queryKey: ["/api/teams"],
+    queryKey: ["/api/teams/visible"],
   });
 
   // Fetch issue details
