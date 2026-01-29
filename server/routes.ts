@@ -12835,13 +12835,16 @@ Keep the tone professional but conversational. Be specific about which metrics y
       }
 
       // Save file metadata to database
+      // Store objectPath WITHOUT the /objects prefix since the frontend adds it when downloading
+      // e.g., store "/uploads/uuid" not "/objects/uploads/uuid"
+      const storedPath = objectPath.startsWith("/objects") ? objectPath.slice("/objects".length) : objectPath;
       const fileData = {
         goalId,
         fileName: fileName,
         originalFileName: fileName,
         fileSize: parseInt(fileSize),
         mimeType,
-        objectPath,
+        objectPath: storedPath,
         uploadedBy: userId,
       };
 
