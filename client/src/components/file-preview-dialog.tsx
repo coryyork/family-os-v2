@@ -27,18 +27,16 @@ export function FilePreviewDialog({
 }: FilePreviewDialogProps) {
   const [imageError, setImageError] = useState(false);
 
-  if (!file) return null;
-
   // Normalize the file URL - some paths already have /objects prefix, some don't
-  const objectPath = file.objectPath || "";
+  const objectPath = file?.objectPath || "";
   const fileUrl = objectPath.startsWith("/objects") ? objectPath : `/objects${objectPath}`;
-  const displayName = file.originalFileName || file.fileName;
-  const mimeType = file.mimeType || "";
+  const displayName = file?.originalFileName || file?.fileName || "";
+  const mimeType = file?.mimeType || "";
   const isImage = mimeType.startsWith("image/");
   const isPdf = mimeType === "application/pdf";
-  const isPreviewable = isImage || isPdf;
 
   const handleDownload = () => {
+    if (!file) return;
     const link = document.createElement("a");
     link.href = fileUrl;
     link.download = displayName;
@@ -63,15 +61,16 @@ export function FilePreviewDialog({
     return <File className="h-16 w-16 text-gray-400" />;
   };
 
+  // Always render Dialog so it can control open/close state properly
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open && !!file} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-4xl max-h-[90vh] p-0 overflow-hidden">
         <DialogHeader className="p-4 border-b flex flex-row items-center justify-between">
           <div className="flex-1 min-w-0 pr-4">
             <DialogTitle className="truncate text-sm font-medium">
               {displayName}
             </DialogTitle>
-            {file.fileSize && (
+            {file?.fileSize && (
               <p className="text-xs text-muted-foreground mt-1">
                 {formatFileSize(file.fileSize)}
               </p>
