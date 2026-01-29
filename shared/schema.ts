@@ -2354,6 +2354,7 @@ export const processStages = pgTable("process_stages", {
   touchpoints: text("touchpoints").array(), // Array of touchpoint strings
   emotions: text("emotions").array(), // Array of emotion strings
   painPoints: text("pain_points").array(), // Array of pain point strings
+  attachments: jsonb("attachments").default([]), // Array of {id, fileName, fileType, fileSize, storagePath, uploadedAt}
   stageOrder: integer("stage_order").notNull().default(0), // For ordering stages left-to-right
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
