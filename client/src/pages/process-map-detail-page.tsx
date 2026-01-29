@@ -68,9 +68,7 @@ export default function ProcessMapDetailPage() {
   const [emotions, setEmotions] = useState<string>("");
   const [painPoints, setPainPoints] = useState<string>("");
   const [selectedTeamIds, setSelectedTeamIds] = useState<string[]>([]);
-  const [pendingAttachments, setPendingAttachments] = useState<StageAttachment[]>([]);
   const [isUploading, setIsUploading] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const { data: processMap, isLoading } = useQuery<ProcessMapWithStages>({
     queryKey: ["/api/process-maps", id],
@@ -245,7 +243,6 @@ export default function ProcessMapDetailPage() {
     setTouchpoints("");
     setEmotions("");
     setPainPoints("");
-    setPendingAttachments([]);
   };
 
   const handleFileUpload = async (file: File, stageId: string) => {
@@ -256,7 +253,7 @@ export default function ProcessMapDetailPage() {
         fileType: file.type,
         fileSize: file.size,
       });
-      const { uploadURL, attachmentId, storagePath } = uploadUrlResponse;
+      const { uploadURL, attachmentId } = uploadUrlResponse;
 
       await fetch(uploadURL, {
         method: "PUT",
@@ -264,12 +261,13 @@ export default function ProcessMapDetailPage() {
         headers: { "Content-Type": file.type },
       });
 
+      // Pass the full GCS URL so backend can normalize it to /objects/... path
       await apiRequest("POST", `/api/process-stages/${stageId}/attachments`, {
         attachmentId,
         fileName: file.name,
         fileType: file.type,
         fileSize: file.size,
-        objectPath: uploadURL,
+        objectPath: uploadURL.split('?')[0], // Remove query params from signed URL
       });
 
       queryClient.invalidateQueries({ queryKey: ["/api/process-maps", id] });
