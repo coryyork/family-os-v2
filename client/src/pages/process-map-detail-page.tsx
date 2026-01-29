@@ -922,42 +922,9 @@ export default function ProcessMapDetailPage() {
                   </Select>
                 </div>
               </div>
-              <div className="space-y-2">
-                <Label htmlFor="touchpoints">Touchpoints (Optional)</Label>
-                <Input
-                  id="touchpoints"
-                  placeholder="e.g., Email, Phone Call, Meeting (comma-separated)"
-                  value={touchpoints}
-                  onChange={(e) => setTouchpoints(e.target.value)}
-                  data-testid="input-touchpoints"
-                />
-                <p className="text-xs text-gray-500 dark:text-gray-400">Separate multiple touchpoints with commas</p>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="emotions">Emotions (Optional)</Label>
-                <Input
-                  id="emotions"
-                  placeholder="e.g., Excited, Anxious, Hopeful (comma-separated)"
-                  value={emotions}
-                  onChange={(e) => setEmotions(e.target.value)}
-                  data-testid="input-emotions"
-                />
-                <p className="text-xs text-gray-500 dark:text-gray-400">Separate multiple emotions with commas</p>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="pain-points">Pain Points (Optional)</Label>
-                <Input
-                  id="pain-points"
-                  placeholder="e.g., Unclear pricing, Long wait time (comma-separated)"
-                  value={painPoints}
-                  onChange={(e) => setPainPoints(e.target.value)}
-                  data-testid="input-pain-points"
-                />
-                <p className="text-xs text-gray-500 dark:text-gray-400">Separate multiple pain points with commas</p>
-              </div>
 
               {/* Attachments Section - Available for both new and edit modes */}
-              <div className="space-y-2 pt-4 border-t">
+              <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <Label className="flex items-center gap-2">
                     <Paperclip className="h-4 w-4" />
@@ -1074,6 +1041,40 @@ export default function ProcessMapDetailPage() {
                   (!editingStageId && pendingFiles.length === 0)) && (
                   <p className="text-sm text-gray-400 italic">No files attached</p>
                 )}
+              </div>
+
+              <div className="space-y-2 pt-4 border-t">
+                <Label htmlFor="touchpoints">Touchpoints (Optional)</Label>
+                <Input
+                  id="touchpoints"
+                  placeholder="e.g., Email, Phone Call, Meeting (comma-separated)"
+                  value={touchpoints}
+                  onChange={(e) => setTouchpoints(e.target.value)}
+                  data-testid="input-touchpoints"
+                />
+                <p className="text-xs text-gray-500 dark:text-gray-400">Separate multiple touchpoints with commas</p>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="emotions">Emotions (Optional)</Label>
+                <Input
+                  id="emotions"
+                  placeholder="e.g., Excited, Anxious, Hopeful (comma-separated)"
+                  value={emotions}
+                  onChange={(e) => setEmotions(e.target.value)}
+                  data-testid="input-emotions"
+                />
+                <p className="text-xs text-gray-500 dark:text-gray-400">Separate multiple emotions with commas</p>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="pain-points">Pain Points (Optional)</Label>
+                <Input
+                  id="pain-points"
+                  placeholder="e.g., Unclear pricing, Long wait time (comma-separated)"
+                  value={painPoints}
+                  onChange={(e) => setPainPoints(e.target.value)}
+                  data-testid="input-pain-points"
+                />
+                <p className="text-xs text-gray-500 dark:text-gray-400">Separate multiple pain points with commas</p>
               </div>
             </div>
           </ScrollArea>
