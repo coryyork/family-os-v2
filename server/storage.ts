@@ -799,6 +799,7 @@ export interface IStorage {
   updateProcessMap(id: string, updates: Partial<ProcessMap>, companyId: string): Promise<ProcessMap>;
   deleteProcessMap(id: string, companyId: string): Promise<void>;
   getProcessStages(processMapId: string, companyId: string): Promise<any[]>;
+  getProcessStage(id: string, companyId: string): Promise<ProcessStage | undefined>;
   createProcessStage(data: InsertProcessStage): Promise<ProcessStage>;
   updateProcessStage(id: string, updates: Partial<ProcessStage>, companyId: string): Promise<ProcessStage>;
   deleteProcessStage(id: string, companyId: string): Promise<void>;
@@ -11275,6 +11276,19 @@ export class DatabaseStorage implements IStorage {
       seat: s.seat,
       assignedUser: s.assignedUser
     }));
+  }
+
+  async getProcessStage(id: string, companyId: string): Promise<ProcessStage | undefined> {
+    const [result] = await db
+      .select({ stage: processStages })
+      .from(processStages)
+      .innerJoin(processMaps, eq(processStages.processMapId, processMaps.id))
+      .where(and(
+        eq(processStages.id, id),
+        eq(processMaps.companyId, companyId)
+      ));
+    
+    return result?.stage;
   }
 
   async createProcessStage(data: InsertProcessStage): Promise<ProcessStage> {

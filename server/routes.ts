@@ -15251,6 +15251,137 @@ Keep the tone professional but conversational. Be specific about which metrics y
     }
   });
 
+  // Get upload URL for process stage attachment
+  app.post("/api/process-stages/:id/attachments/upload-url", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const { fileName, fileType, fileSize } = req.body;
+      const companyId = req.user!.companyId;
+
+      // Validate the stage exists and belongs to user's company
+      const stage = await storage.getProcessStage(id, companyId);
+      if (!stage) {
+        return res.status(404).json({ error: "Process stage not found" });
+      }
+
+      // Generate unique storage path
+      const attachmentId = randomUUID();
+      const safeFileName = fileName.replace(/[^a-zA-Z0-9.-]/g, '_');
+      const storagePath = `process-stages/${id}/${attachmentId}/${safeFileName}`;
+
+      // Get upload URL from object storage
+      const objectStorage = new ObjectStorageService();
+      const uploadURL = await objectStorage.getObjectEntityUploadURL();
+
+      res.json({
+        uploadURL,
+        attachmentId,
+        storagePath,
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Add attachment metadata to process stage
+  app.post("/api/process-stages/:id/attachments", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const { attachmentId, fileName, fileType, fileSize, objectPath } = req.body;
+      const companyId = req.user!.companyId;
+
+      // Validate the stage exists
+      const stage = await storage.getProcessStage(id, companyId);
+      if (!stage) {
+        return res.status(404).json({ error: "Process stage not found" });
+      }
+
+      // Normalize the object path
+      const objectStorage = new ObjectStorageService();
+      const normalizedPath = objectStorage.normalizeObjectEntityPath(objectPath);
+
+      // Add attachment to the stage's attachments array
+      const attachments = (stage.attachments as any[] || []);
+      const newAttachment = {
+        id: attachmentId,
+        fileName,
+        fileType,
+        fileSize,
+        storagePath: normalizedPath,
+        uploadedAt: new Date().toISOString(),
+      };
+      attachments.push(newAttachment);
+
+      const updatedStage = await storage.updateProcessStage(id, { attachments }, companyId);
+      res.json(updatedStage);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Delete attachment from process stage
+  app.delete("/api/process-stages/:id/attachments/:attachmentId", requireAuth, async (req, res, next) => {
+    try {
+      const { id, attachmentId } = req.params;
+      const companyId = req.user!.companyId;
+
+      // Validate the stage exists
+      const stage = await storage.getProcessStage(id, companyId);
+      if (!stage) {
+        return res.status(404).json({ error: "Process stage not found" });
+      }
+
+      // Remove attachment from the array
+      const attachments = (stage.attachments as any[] || []);
+      const attachmentToDelete = attachments.find((a: any) => a.id === attachmentId);
+      
+      if (attachmentToDelete) {
+        // Delete the file from object storage
+        try {
+          const objectStorage = new ObjectStorageService();
+          await objectStorage.deleteObjectEntity(attachmentToDelete.storagePath);
+        } catch (err) {
+          console.error("Failed to delete attachment from storage:", err);
+        }
+      }
+
+      const updatedAttachments = attachments.filter((a: any) => a.id !== attachmentId);
+      const updatedStage = await storage.updateProcessStage(id, { attachments: updatedAttachments }, companyId);
+      res.json(updatedStage);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Get download URL for process stage attachment
+  app.get("/api/process-stages/:id/attachments/:attachmentId/download-url", requireAuth, async (req, res, next) => {
+    try {
+      const { id, attachmentId } = req.params;
+      const companyId = req.user!.companyId;
+
+      // Validate the stage exists
+      const stage = await storage.getProcessStage(id, companyId);
+      if (!stage) {
+        return res.status(404).json({ error: "Process stage not found" });
+      }
+
+      // Find the attachment
+      const attachments = (stage.attachments as any[] || []);
+      const attachment = attachments.find((a: any) => a.id === attachmentId);
+      
+      if (!attachment) {
+        return res.status(404).json({ error: "Attachment not found" });
+      }
+
+      // Get signed download URL
+      const objectStorage = new ObjectStorageService();
+      const downloadURL = await objectStorage.getSignedDownloadURL(attachment.storagePath, 3600);
+      res.json({ downloadURL, fileName: attachment.fileName });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // ========================================
   // AI Assistant API Routes
   // ========================================
