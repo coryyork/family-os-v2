@@ -69,6 +69,7 @@ export default function ProcessMapDetailPage() {
   const [painPoints, setPainPoints] = useState<string>("");
   const [selectedTeamIds, setSelectedTeamIds] = useState<string[]>([]);
   const [isUploading, setIsUploading] = useState(false);
+  const [pendingFiles, setPendingFiles] = useState<File[]>([]);
 
   const { data: processMap, isLoading } = useQuery<ProcessMapWithStages>({
     queryKey: ["/api/process-maps", id],
@@ -95,13 +96,26 @@ export default function ProcessMapDetailPage() {
     mutationFn: async (data: InsertProcessStage) => {
       return apiRequest("POST", "/api/process-stages", data);
     },
-    onSuccess: () => {
+    onSuccess: async (newStage: ProcessStage) => {
+      // Upload any pending files to the newly created stage
+      if (pendingFiles.length > 0) {
+        for (const file of pendingFiles) {
+          try {
+            await uploadFileToStage(file, newStage.id);
+          } catch (error) {
+            console.error("Failed to upload file:", error);
+          }
+        }
+      }
+      
       queryClient.invalidateQueries({ queryKey: ["/api/process-maps", id] });
       setIsAddStageDialogOpen(false);
       resetStageForm();
       toast({
         title: "Success",
-        description: "Stage added successfully",
+        description: pendingFiles.length > 0 
+          ? `Stage added with ${pendingFiles.length} file(s)` 
+          : "Stage added successfully",
       });
     },
     onError: () => {
@@ -243,33 +257,38 @@ export default function ProcessMapDetailPage() {
     setTouchpoints("");
     setEmotions("");
     setPainPoints("");
+    setPendingFiles([]);
+  };
+
+  // Core upload function without UI state management
+  const uploadFileToStage = async (file: File, stageId: string) => {
+    const uploadUrlResponse = await apiRequest("POST", `/api/process-stages/${stageId}/attachments/upload-url`, {
+      fileName: file.name,
+      fileType: file.type,
+      fileSize: file.size,
+    });
+    const { uploadURL, attachmentId } = uploadUrlResponse;
+
+    await fetch(uploadURL, {
+      method: "PUT",
+      body: file,
+      headers: { "Content-Type": file.type },
+    });
+
+    // Pass the full GCS URL so backend can normalize it to /objects/... path
+    await apiRequest("POST", `/api/process-stages/${stageId}/attachments`, {
+      attachmentId,
+      fileName: file.name,
+      fileType: file.type,
+      fileSize: file.size,
+      objectPath: uploadURL.split('?')[0], // Remove query params from signed URL
+    });
   };
 
   const handleFileUpload = async (file: File, stageId: string) => {
     setIsUploading(true);
     try {
-      const uploadUrlResponse = await apiRequest("POST", `/api/process-stages/${stageId}/attachments/upload-url`, {
-        fileName: file.name,
-        fileType: file.type,
-        fileSize: file.size,
-      });
-      const { uploadURL, attachmentId } = uploadUrlResponse;
-
-      await fetch(uploadURL, {
-        method: "PUT",
-        body: file,
-        headers: { "Content-Type": file.type },
-      });
-
-      // Pass the full GCS URL so backend can normalize it to /objects/... path
-      await apiRequest("POST", `/api/process-stages/${stageId}/attachments`, {
-        attachmentId,
-        fileName: file.name,
-        fileType: file.type,
-        fileSize: file.size,
-        objectPath: uploadURL.split('?')[0], // Remove query params from signed URL
-      });
-
+      await uploadFileToStage(file, stageId);
       queryClient.invalidateQueries({ queryKey: ["/api/process-maps", id] });
       toast({
         title: "Success",
@@ -285,6 +304,14 @@ export default function ProcessMapDetailPage() {
     } finally {
       setIsUploading(false);
     }
+  };
+
+  const handleAddPendingFile = (file: File) => {
+    setPendingFiles(prev => [...prev, file]);
+  };
+
+  const handleRemovePendingFile = (index: number) => {
+    setPendingFiles(prev => prev.filter((_, i) => i !== index));
   };
 
   const handleDeleteAttachment = async (stageId: string, attachmentId: string) => {
@@ -929,91 +956,125 @@ export default function ProcessMapDetailPage() {
                 <p className="text-xs text-gray-500 dark:text-gray-400">Separate multiple pain points with commas</p>
               </div>
 
-              {/* Attachments Section - Only shown when editing an existing stage */}
-              {editingStageId && (
-                <div className="space-y-2 pt-4 border-t">
-                  <div className="flex items-center justify-between">
-                    <Label className="flex items-center gap-2">
-                      <Paperclip className="h-4 w-4" />
-                      Attachments
-                    </Label>
-                    <label className="cursor-pointer">
-                      <input
-                        type="file"
-                        className="hidden"
-                        onChange={(e) => {
-                          const file = e.target.files?.[0];
-                          if (file && editingStageId) {
+              {/* Attachments Section - Available for both new and edit modes */}
+              <div className="space-y-2 pt-4 border-t">
+                <div className="flex items-center justify-between">
+                  <Label className="flex items-center gap-2">
+                    <Paperclip className="h-4 w-4" />
+                    Attachments
+                  </Label>
+                  <label className="cursor-pointer">
+                    <input
+                      type="file"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) {
+                          if (editingStageId) {
+                            // For existing stages, upload immediately
                             handleFileUpload(file, editingStageId);
-                            e.target.value = '';
+                          } else {
+                            // For new stages, add to pending list
+                            handleAddPendingFile(file);
                           }
-                        }}
-                        disabled={isUploading}
-                      />
-                      <span className="text-sm text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1 cursor-pointer">
-                        {isUploading ? (
-                          <>
-                            <Loader2 className="h-4 w-4 animate-spin" />
-                            Uploading...
-                          </>
-                        ) : (
-                          <>
-                            <Upload className="h-4 w-4" />
-                            Upload File
-                          </>
-                        )}
-                      </span>
-                    </label>
-                  </div>
-                  {(() => {
-                    const currentStage = processMap?.stages.find(s => s.id === editingStageId);
-                    const attachments = (currentStage?.attachments as StageAttachment[] || []);
-                    return attachments.length > 0 ? (
-                      <div className="space-y-2">
-                        {attachments.map((attachment) => (
-                          <div 
-                            key={attachment.id} 
-                            className="flex items-center gap-2 text-sm bg-gray-100 dark:bg-gray-800 rounded p-2"
-                          >
-                            <FileIcon className="h-4 w-4 text-gray-500 flex-shrink-0" />
-                            <span className="flex-1 truncate text-gray-700 dark:text-gray-300" title={attachment.fileName}>
-                              {attachment.fileName}
-                            </span>
-                            <span className="text-xs text-gray-400">
-                              {formatFileSize(attachment.fileSize)}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => handleDownloadAttachment(editingStageId, attachment)}
-                              className="text-blue-600 dark:text-blue-400 hover:text-blue-800 p-1"
-                              title="Download"
-                            >
-                              <Download className="h-4 w-4" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteAttachment(editingStageId, attachment.id)}
-                              className="text-gray-400 hover:text-red-600 dark:hover:text-red-400 p-1"
-                              title="Delete"
-                            >
-                              <X className="h-4 w-4" />
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <p className="text-sm text-gray-400 italic">No files attached yet</p>
-                    );
-                  })()}
+                          e.target.value = '';
+                        }
+                      }}
+                      disabled={isUploading}
+                    />
+                    <span className="text-sm text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1 cursor-pointer">
+                      {isUploading ? (
+                        <>
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          Uploading...
+                        </>
+                      ) : (
+                        <>
+                          <Upload className="h-4 w-4" />
+                          Add File
+                        </>
+                      )}
+                    </span>
+                  </label>
                 </div>
-              )}
 
-              {!editingStageId && (
-                <p className="text-xs text-gray-500 dark:text-gray-400 pt-4 border-t">
-                  <Paperclip className="h-3 w-3 inline mr-1" />
-                  You can add file attachments after creating the stage.
-                </p>
-              )}
+                {/* Show existing attachments for edit mode */}
+                {editingStageId && (() => {
+                  const currentStage = processMap?.stages.find(s => s.id === editingStageId);
+                  const attachments = (currentStage?.attachments as StageAttachment[] || []);
+                  return attachments.length > 0 ? (
+                    <div className="space-y-2">
+                      {attachments.map((attachment) => (
+                        <div 
+                          key={attachment.id} 
+                          className="flex items-center gap-2 text-sm bg-gray-100 dark:bg-gray-800 rounded p-2"
+                        >
+                          <FileIcon className="h-4 w-4 text-gray-500 flex-shrink-0" />
+                          <span className="flex-1 truncate text-gray-700 dark:text-gray-300" title={attachment.fileName}>
+                            {attachment.fileName}
+                          </span>
+                          <span className="text-xs text-gray-400">
+                            {formatFileSize(attachment.fileSize)}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadAttachment(editingStageId, attachment)}
+                            className="text-blue-600 dark:text-blue-400 hover:text-blue-800 p-1"
+                            title="Download"
+                          >
+                            <Download className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteAttachment(editingStageId, attachment.id)}
+                            className="text-gray-400 hover:text-red-600 dark:hover:text-red-400 p-1"
+                            title="Delete"
+                          >
+                            <X className="h-4 w-4" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  ) : null;
+                })()}
+
+                {/* Show pending files for new stage creation */}
+                {!editingStageId && pendingFiles.length > 0 && (
+                  <div className="space-y-2">
+                    {pendingFiles.map((file, index) => (
+                      <div 
+                        key={index} 
+                        className="flex items-center gap-2 text-sm bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded p-2"
+                      >
+                        <FileIcon className="h-4 w-4 text-blue-500 flex-shrink-0" />
+                        <span className="flex-1 truncate text-gray-700 dark:text-gray-300" title={file.name}>
+                          {file.name}
+                        </span>
+                        <span className="text-xs text-gray-400">
+                          {formatFileSize(file.size)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleRemovePendingFile(index)}
+                          className="text-gray-400 hover:text-red-600 dark:hover:text-red-400 p-1"
+                          title="Remove"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      </div>
+                    ))}
+                    <p className="text-xs text-blue-600 dark:text-blue-400">
+                      Files will be uploaded when the stage is created
+                    </p>
+                  </div>
+                )}
+
+                {/* Show empty state */}
+                {((editingStageId && (processMap?.stages.find(s => s.id === editingStageId)?.attachments as StageAttachment[] || []).length === 0) || 
+                  (!editingStageId && pendingFiles.length === 0)) && (
+                  <p className="text-sm text-gray-400 italic">No files attached</p>
+                )}
+              </div>
             </div>
           </ScrollArea>
           <DialogFooter>
