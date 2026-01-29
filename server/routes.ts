@@ -12799,12 +12799,40 @@ Keep the tone professional but conversational. Be specific about which metrics y
 
       const objectStorageService = new ObjectStorageService();
       
-      // Set ACL policy for the file - private and owned by the user
-      const objectPath = await objectStorageService.trySetObjectEntityAclPolicy(fileUrl, {
-        owner: userId,
-        visibility: "private",
-        aclRules: [], // Only owner can access
-      });
+      // Normalize the file URL to get the canonical object path
+      const objectPath = objectStorageService.normalizeObjectEntityPath(fileUrl);
+      
+      // Verify the objectPath is in the expected format (/objects/...)
+      // This ensures the file was properly uploaded to the private storage directory
+      if (!objectPath.startsWith("/objects/")) {
+        console.error("File path not normalized correctly. Input:", fileUrl, "Output:", objectPath);
+        return res.status(400).json({ 
+          error: "File upload failed. The storage path is invalid.",
+          details: "Object storage may not be configured correctly. Please contact support."
+        });
+      }
+
+      // Explicitly verify the file exists in object storage before saving metadata
+      // Use the normalized objectPath for both verification and ACL setting
+      try {
+        // First verify the file exists
+        await objectStorageService.getObjectEntityFile(objectPath);
+        
+        // Set ACL policy using the normalized path (which starts with /objects/)
+        // trySetObjectEntityAclPolicy includes ownership protection to prevent ACL overwrites
+        await objectStorageService.trySetObjectEntityAclPolicy(objectPath, {
+          owner: userId,
+          visibility: "private",
+          aclRules: [], // Only owner can access
+        });
+      } catch (verifyError) {
+        // File doesn't exist in storage or ACL failed - don't save metadata
+        console.error("File verification failed - file may not have been uploaded:", verifyError);
+        return res.status(400).json({ 
+          error: "File upload verification failed. Please try uploading again.",
+          details: "The file was not found in storage. This may happen if the upload was interrupted."
+        });
+      }
 
       // Save file metadata to database
       const fileData = {
