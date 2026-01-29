@@ -305,6 +305,10 @@ export default function AccountabilityChartPage() {
 
   // Helper function to get assigned user for a seat
   const getAssignedUser = (seat: SeatWithDetails) => {
+    // First check the assignedUsers array (new format), then fall back to assignedUserId (legacy)
+    if (seat.assignedUsers && seat.assignedUsers.length > 0) {
+      return seat.assignedUsers[0];
+    }
     return companyUsers?.find(user => user.id === seat.assignedUserId);
   };
 
