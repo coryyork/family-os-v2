@@ -80,6 +80,7 @@ import { cn } from "@/lib/utils";
 import IssueActivityFeed from "@/components/issue-activity-feed";
 import { ObjectUploader } from "@/components/ObjectUploader";
 import { FollowButton } from "@/components/follow-button";
+import { FilePreviewDialog } from "@/components/file-preview-dialog";
 import { IssueRecorder } from "@/components/issue-recorder";
 import { IssueUpdates } from "@/components/IssueUpdates";
 
@@ -672,6 +673,15 @@ export default function IssueDetailsPage() {
   
   // Image lightbox state
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
+  
+  // File preview dialog state (for PDFs and other non-image files)
+  const [previewFile, setPreviewFile] = useState<{
+    fileName: string;
+    originalFileName?: string;
+    objectPath: string;
+    mimeType?: string;
+    fileSize?: number;
+  } | null>(null);
 
   // Fetch all visible teams in the space (for sending issue to other teams)
   const { data: teams } = useQuery<Team[]>({
@@ -2581,8 +2591,22 @@ export default function IssueDetailsPage() {
                         return (
                           <div 
                             key={file.id} 
-                            className="p-4 bg-gray-50 dark:bg-gray-800/50 rounded-lg border border-gray-200 dark:border-gray-700"
+                            className="p-4 bg-gray-50 dark:bg-gray-800/50 rounded-lg border border-gray-200 dark:border-gray-700 cursor-pointer hover:border-gray-300 dark:hover:border-gray-600 transition-colors"
                             data-testid={`file-item-${file.id}`}
+                            onClick={() => {
+                              if (isImage) {
+                                setLightboxImage(fileUrl);
+                              } else if (file.mimeType === 'application/pdf' || !isVideo) {
+                                // Use FilePreviewDialog for PDFs and other non-video files
+                                setPreviewFile({
+                                  fileName: 'originalFileName' in file ? file.originalFileName : file.fileName,
+                                  originalFileName: 'originalFileName' in file ? file.originalFileName : undefined,
+                                  objectPath: objectPath.startsWith("/objects") ? objectPath.slice("/objects".length) : objectPath,
+                                  mimeType: file.mimeType || undefined,
+                                  fileSize: 'fileSize' in file ? file.fileSize || undefined : undefined,
+                                });
+                              }
+                            }}
                           >
                             {isVideo && (
                               <div className="mb-3 rounded-lg overflow-hidden bg-black aspect-video">
@@ -2599,7 +2623,10 @@ export default function IssueDetailsPage() {
                             {isImage && (
                               <div 
                                 className="mb-3 rounded-lg overflow-hidden aspect-video bg-gray-100 dark:bg-gray-900 cursor-pointer group relative"
-                                onClick={() => setLightboxImage(fileUrl)}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setLightboxImage(fileUrl);
+                                }}
                                 data-testid={`image-preview-${file.id}`}
                               >
                                 <img 
@@ -2631,7 +2658,15 @@ export default function IssueDetailsPage() {
                                 <Button
                                   variant="ghost"
                                   size="sm"
-                                  onClick={() => window.open(fileUrl, '_blank')}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    const link = document.createElement("a");
+                                    link.href = fileUrl;
+                                    link.download = 'originalFileName' in file ? file.originalFileName : file.fileName;
+                                    document.body.appendChild(link);
+                                    link.click();
+                                    document.body.removeChild(link);
+                                  }}
                                   data-testid={`button-download-${file.id}`}
                                 >
                                   <Download className="h-4 w-4" />
@@ -3049,6 +3084,13 @@ export default function IssueDetailsPage() {
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* File Preview Dialog for PDFs and other files */}
+      <FilePreviewDialog
+        open={!!previewFile}
+        onOpenChange={(open) => !open && setPreviewFile(null)}
+        file={previewFile}
+      />
     </div>
   );
 }

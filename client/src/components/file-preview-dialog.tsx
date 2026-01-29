@@ -29,7 +29,9 @@ export function FilePreviewDialog({
 
   if (!file) return null;
 
-  const fileUrl = `/objects${file.objectPath}`;
+  // Normalize the file URL - some paths already have /objects prefix, some don't
+  const objectPath = file.objectPath || "";
+  const fileUrl = objectPath.startsWith("/objects") ? objectPath : `/objects${objectPath}`;
   const displayName = file.originalFileName || file.fileName;
   const mimeType = file.mimeType || "";
   const isImage = mimeType.startsWith("image/");

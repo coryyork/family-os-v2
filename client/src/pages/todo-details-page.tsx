@@ -51,6 +51,7 @@ import { useToast } from "@/hooks/use-toast";
 import UniversalNewItemDialog from "@/components/forms/universal-new-item-dialog";
 import { TemplateLibraryDialog, AppliedTemplatesPanel } from "@/components/todo-templates";
 import { FollowButton } from "@/components/follow-button";
+import { FilePreviewDialog } from "@/components/file-preview-dialog";
 
 // Isolated Todo Title Component - Shows edit button when clicked, then edit mode when edit button is clicked
 const IsolatedTodoTitle = memo(({ 
@@ -204,6 +205,7 @@ const IsolatedTodoTitle = memo(({
 const TodoFileAttachments = memo(({ todoId, userId }: { todoId: string; userId: string }) => {
   const [isUploading, setIsUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
+  const [previewFile, setPreviewFile] = useState<any>(null);
   const queryClient = useQueryClient();
   const { toast } = useToast();
   
@@ -367,8 +369,18 @@ const TodoFileAttachments = memo(({ todoId, userId }: { todoId: string; userId: 
           {files.map((file) => (
             <div
               key={file.id}
-              className="flex items-center justify-between p-3 border rounded-lg hover:bg-muted/30 transition-colors"
+              className="flex items-center justify-between p-3 border rounded-lg hover:bg-muted/30 transition-colors cursor-pointer"
               data-testid={`file-item-${file.id}`}
+              onClick={() => {
+                const objectPath = file.objectPath || "";
+                setPreviewFile({
+                  fileName: file.originalFileName || file.fileName,
+                  originalFileName: file.originalFileName,
+                  objectPath: objectPath.startsWith("/objects") ? objectPath.slice("/objects".length) : objectPath,
+                  mimeType: file.mimeType,
+                  fileSize: file.fileSize,
+                });
+              }}
             >
               <div className="flex items-center gap-3 flex-1">
                 <span className="text-2xl">{getFileIcon(file.mimeType)}</span>
@@ -385,30 +397,16 @@ const TodoFileAttachments = memo(({ todoId, userId }: { todoId: string; userId: 
                 <Button
                   variant="ghost"
                   size="sm"
-                  onClick={async () => {
-                    try {
-                      // Generate signed download URL
-                      const response = await fetch(`/api/todos/${todoId}/files/${file.id}/download`);
-                      
-                      if (!response.ok) {
-                        const errorData = await response.json();
-                        throw new Error(errorData.error || errorData.message || 'Failed to generate download URL');
-                      }
-                      
-                      const data = await response.json();
-                      
-                      if (!data.downloadUrl) {
-                        throw new Error('No download URL received');
-                      }
-                      
-                      window.open(data.downloadUrl, '_blank');
-                    } catch (error: any) {
-                      toast({
-                        title: "Failed to download file",
-                        description: error.message || "Please try again",
-                        variant: "destructive",
-                      });
-                    }
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    const objectPath = file.objectPath || "";
+                    const fileUrl = objectPath.startsWith("/objects") ? objectPath : `/objects${objectPath}`;
+                    const link = document.createElement("a");
+                    link.href = fileUrl;
+                    link.download = file.originalFileName || file.fileName;
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
                   }}
                   data-testid={`button-download-${file.id}`}
                 >
@@ -418,7 +416,10 @@ const TodoFileAttachments = memo(({ todoId, userId }: { todoId: string; userId: 
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={() => deleteFileMutation.mutate(file.id)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      deleteFileMutation.mutate(file.id);
+                    }}
                     disabled={deleteFileMutation.isPending}
                     data-testid={`button-delete-${file.id}`}
                   >
@@ -436,6 +437,13 @@ const TodoFileAttachments = memo(({ todoId, userId }: { todoId: string; userId: 
           <p className="text-sm text-muted-foreground mt-1">Upload files to share with your team</p>
         </div>
       )}
+      
+      {/* File Preview Dialog */}
+      <FilePreviewDialog
+        open={!!previewFile}
+        onOpenChange={(open) => !open && setPreviewFile(null)}
+        file={previewFile}
+      />
     </div>
   );
 });

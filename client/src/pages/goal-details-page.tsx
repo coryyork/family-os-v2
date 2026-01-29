@@ -69,6 +69,7 @@ import { GoalUpdates } from "@/components/GoalUpdates";
 import { useUIInteraction, useEditingGuard } from "@/contexts/ui-interaction-context";
 import { useTeam } from "@/contexts/team-context";
 import { FollowButton } from "@/components/follow-button";
+import { FilePreviewDialog } from "@/components/file-preview-dialog";
 
 // Utility function to format time duration  
 const formatTimeDuration = (seconds: number): string => {
@@ -891,6 +892,9 @@ export default function GoalDetailsPage() {
   
   // File upload state
   const [isUploadingFile, setIsUploadingFile] = useState(false);
+  
+  // File preview state
+  const [previewFile, setPreviewFile] = useState<GoalFile | null>(null);
   
   // AI Analysis state
   const [showAiAnalysis, setShowAiAnalysis] = useState(false);
@@ -3541,8 +3545,9 @@ export default function GoalDetailsPage() {
                           {goalFiles.map((file) => (
                             <div 
                               key={file.id} 
-                              className="flex items-center gap-3 p-3 bg-gray-50 dark:bg-gray-800/50 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700/50 transition-colors group"
+                              className="flex items-center gap-3 p-3 bg-gray-50 dark:bg-gray-800/50 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700/50 transition-colors group cursor-pointer"
                               data-testid={`goal-file-${file.id}`}
+                              onClick={() => setPreviewFile(file)}
                             >
                               <div className="flex items-center gap-3 flex-1">
                                 <FileText className="h-4 w-4 shrink-0 text-blue-500" />
@@ -3574,7 +3579,17 @@ export default function GoalDetailsPage() {
                                   variant="ghost"
                                   size="sm"
                                   className="h-6 w-6 p-0"
-                                  onClick={() => window.open(`/objects${file.objectPath}`, '_blank')}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    const objectPath = file.objectPath || "";
+                                    const fileUrl = objectPath.startsWith("/objects") ? objectPath : `/objects${objectPath}`;
+                                    const link = document.createElement("a");
+                                    link.href = fileUrl;
+                                    link.download = file.fileName;
+                                    document.body.appendChild(link);
+                                    link.click();
+                                    document.body.removeChild(link);
+                                  }}
                                   data-testid={`button-download-file-${file.id}`}
                                 >
                                   <Download className="h-3 w-3" />
@@ -3675,6 +3690,13 @@ export default function GoalDetailsPage() {
           </div>
         </main>
       </div>
+      
+      {/* File Preview Dialog */}
+      <FilePreviewDialog
+        open={!!previewFile}
+        onOpenChange={(open) => !open && setPreviewFile(null)}
+        file={previewFile}
+      />
     </div>
   );
 }
