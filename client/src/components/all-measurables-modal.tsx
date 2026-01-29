@@ -106,7 +106,7 @@ export function AllMeasurablesModal({
   const [currentPage, setCurrentPage] = useState(1);
 
   const { data: lineItems = [], isLoading } = useQuery<LineItemWithOwner[]>({
-    queryKey: ['/api/company/accessible-scorecard-line-items'],
+    queryKey: ['/api/company/formula-measurables'],
     enabled: open,
   });
 
