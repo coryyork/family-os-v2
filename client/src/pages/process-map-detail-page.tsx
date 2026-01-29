@@ -17,9 +17,18 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Checkbox } from "@/components/ui/checkbox";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useToast } from "@/hooks/use-toast";
-import { Plus, Trash2, ArrowLeft, User, ChevronLeft, ChevronRight, Edit, Check } from "lucide-react";
+import { Plus, Trash2, ArrowLeft, User, ChevronLeft, ChevronRight, Edit, Check, Upload, Paperclip, Download, X, Loader2, FileIcon } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { ProcessStage, InsertProcessStage, OrgChartSeat, Team } from "@shared/schema";
+
+interface StageAttachment {
+  id: string;
+  fileName: string;
+  fileType: string;
+  fileSize: number;
+  storagePath: string;
+  uploadedAt: string;
+}
 
 interface ProcessMapWithStages {
   id: string;
@@ -35,6 +44,7 @@ interface ProcessMapWithStages {
   stages: Array<ProcessStage & {
     seat: OrgChartSeat | null;
     assignedUser: { id: string; name: string; email: string } | null;
+    attachments?: StageAttachment[];
   }>;
 }
 
@@ -58,6 +68,9 @@ export default function ProcessMapDetailPage() {
   const [emotions, setEmotions] = useState<string>("");
   const [painPoints, setPainPoints] = useState<string>("");
   const [selectedTeamIds, setSelectedTeamIds] = useState<string[]>([]);
+  const [pendingAttachments, setPendingAttachments] = useState<StageAttachment[]>([]);
+  const [isUploading, setIsUploading] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const { data: processMap, isLoading } = useQuery<ProcessMapWithStages>({
     queryKey: ["/api/process-maps", id],
@@ -232,6 +245,92 @@ export default function ProcessMapDetailPage() {
     setTouchpoints("");
     setEmotions("");
     setPainPoints("");
+    setPendingAttachments([]);
+  };
+
+  const handleFileUpload = async (file: File, stageId: string) => {
+    setIsUploading(true);
+    try {
+      const uploadUrlResponse = await apiRequest("POST", `/api/process-stages/${stageId}/attachments/upload-url`, {
+        fileName: file.name,
+        fileType: file.type,
+        fileSize: file.size,
+      });
+      const { uploadURL, attachmentId, storagePath } = uploadUrlResponse;
+
+      await fetch(uploadURL, {
+        method: "PUT",
+        body: file,
+        headers: { "Content-Type": file.type },
+      });
+
+      await apiRequest("POST", `/api/process-stages/${stageId}/attachments`, {
+        attachmentId,
+        fileName: file.name,
+        fileType: file.type,
+        fileSize: file.size,
+        objectPath: uploadURL,
+      });
+
+      queryClient.invalidateQueries({ queryKey: ["/api/process-maps", id] });
+      toast({
+        title: "Success",
+        description: "File uploaded successfully",
+      });
+    } catch (error) {
+      console.error("Upload failed:", error);
+      toast({
+        title: "Error",
+        description: "Failed to upload file",
+        variant: "destructive",
+      });
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
+  const handleDeleteAttachment = async (stageId: string, attachmentId: string) => {
+    try {
+      await apiRequest("DELETE", `/api/process-stages/${stageId}/attachments/${attachmentId}`);
+      queryClient.invalidateQueries({ queryKey: ["/api/process-maps", id] });
+      toast({
+        title: "Success",
+        description: "Attachment deleted",
+      });
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: "Failed to delete attachment",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleDownloadAttachment = async (stageId: string, attachment: StageAttachment) => {
+    try {
+      const response = await apiRequest("GET", `/api/process-stages/${stageId}/attachments/${attachment.id}/download-url`);
+      const { downloadURL, fileName } = response;
+      
+      const link = document.createElement('a');
+      link.href = downloadURL;
+      link.download = fileName;
+      link.target = '_blank';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: "Failed to download file",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const formatFileSize = (bytes: number): string => {
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+    return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
   };
 
   const handleAddStage = () => {
@@ -639,6 +738,74 @@ export default function ProcessMapDetailPage() {
                                 </button>
                               </div>
                             )}
+
+                            {/* Attachments Section */}
+                            <div className="mt-3 pt-3 border-t border-gray-200 dark:border-gray-700">
+                              <div className="flex items-center justify-between mb-2">
+                                <span className="text-xs font-medium text-gray-700 dark:text-gray-300 flex items-center gap-1">
+                                  <Paperclip className="h-3 w-3" />
+                                  Attachments
+                                </span>
+                                <label className="cursor-pointer">
+                                  <input
+                                    type="file"
+                                    className="hidden"
+                                    onChange={(e) => {
+                                      const file = e.target.files?.[0];
+                                      if (file) {
+                                        handleFileUpload(file, stage.id);
+                                        e.target.value = '';
+                                      }
+                                    }}
+                                    disabled={isUploading}
+                                  />
+                                  <span className="text-xs text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1">
+                                    {isUploading ? (
+                                      <>
+                                        <Loader2 className="h-3 w-3 animate-spin" />
+                                        Uploading...
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Upload className="h-3 w-3" />
+                                        Add file
+                                      </>
+                                    )}
+                                  </span>
+                                </label>
+                              </div>
+                              {(stage.attachments as StageAttachment[] || []).length > 0 ? (
+                                <div className="space-y-1">
+                                  {(stage.attachments as StageAttachment[] || []).map((attachment) => (
+                                    <div 
+                                      key={attachment.id} 
+                                      className="flex items-center gap-2 text-xs bg-gray-100 dark:bg-gray-800 rounded p-2"
+                                    >
+                                      <FileIcon className="h-3 w-3 text-gray-500 flex-shrink-0" />
+                                      <span className="flex-1 truncate text-gray-700 dark:text-gray-300" title={attachment.fileName}>
+                                        {attachment.fileName}
+                                      </span>
+                                      <button
+                                        onClick={() => handleDownloadAttachment(stage.id, attachment)}
+                                        className="text-blue-600 dark:text-blue-400 hover:text-blue-800"
+                                        title="Download"
+                                      >
+                                        <Download className="h-3 w-3" />
+                                      </button>
+                                      <button
+                                        onClick={() => handleDeleteAttachment(stage.id, attachment.id)}
+                                        className="text-gray-400 hover:text-red-600 dark:hover:text-red-400"
+                                        title="Delete"
+                                      >
+                                        <X className="h-3 w-3" />
+                                      </button>
+                                    </div>
+                                  ))}
+                                </div>
+                              ) : (
+                                <p className="text-xs text-gray-400 italic">No attachments</p>
+                              )}
+                            </div>
                           </CardContent>
                         </Card>
 
