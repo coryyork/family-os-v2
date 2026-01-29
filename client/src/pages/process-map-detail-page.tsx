@@ -928,6 +928,92 @@ export default function ProcessMapDetailPage() {
                 />
                 <p className="text-xs text-gray-500 dark:text-gray-400">Separate multiple pain points with commas</p>
               </div>
+
+              {/* Attachments Section - Only shown when editing an existing stage */}
+              {editingStageId && (
+                <div className="space-y-2 pt-4 border-t">
+                  <div className="flex items-center justify-between">
+                    <Label className="flex items-center gap-2">
+                      <Paperclip className="h-4 w-4" />
+                      Attachments
+                    </Label>
+                    <label className="cursor-pointer">
+                      <input
+                        type="file"
+                        className="hidden"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file && editingStageId) {
+                            handleFileUpload(file, editingStageId);
+                            e.target.value = '';
+                          }
+                        }}
+                        disabled={isUploading}
+                      />
+                      <span className="text-sm text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1 cursor-pointer">
+                        {isUploading ? (
+                          <>
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                            Uploading...
+                          </>
+                        ) : (
+                          <>
+                            <Upload className="h-4 w-4" />
+                            Upload File
+                          </>
+                        )}
+                      </span>
+                    </label>
+                  </div>
+                  {(() => {
+                    const currentStage = processMap?.stages.find(s => s.id === editingStageId);
+                    const attachments = (currentStage?.attachments as StageAttachment[] || []);
+                    return attachments.length > 0 ? (
+                      <div className="space-y-2">
+                        {attachments.map((attachment) => (
+                          <div 
+                            key={attachment.id} 
+                            className="flex items-center gap-2 text-sm bg-gray-100 dark:bg-gray-800 rounded p-2"
+                          >
+                            <FileIcon className="h-4 w-4 text-gray-500 flex-shrink-0" />
+                            <span className="flex-1 truncate text-gray-700 dark:text-gray-300" title={attachment.fileName}>
+                              {attachment.fileName}
+                            </span>
+                            <span className="text-xs text-gray-400">
+                              {formatFileSize(attachment.fileSize)}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleDownloadAttachment(editingStageId, attachment)}
+                              className="text-blue-600 dark:text-blue-400 hover:text-blue-800 p-1"
+                              title="Download"
+                            >
+                              <Download className="h-4 w-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteAttachment(editingStageId, attachment.id)}
+                              className="text-gray-400 hover:text-red-600 dark:hover:text-red-400 p-1"
+                              title="Delete"
+                            >
+                              <X className="h-4 w-4" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-sm text-gray-400 italic">No files attached yet</p>
+                    );
+                  })()}
+                </div>
+              )}
+
+              {!editingStageId && (
+                <p className="text-xs text-gray-500 dark:text-gray-400 pt-4 border-t">
+                  <Paperclip className="h-3 w-3 inline mr-1" />
+                  You can add file attachments after creating the stage.
+                </p>
+              )}
             </div>
           </ScrollArea>
           <DialogFooter>
