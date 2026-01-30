@@ -143,9 +143,10 @@ export default function MeetingsPage() {
     meeting.status === "completed" || meeting.status === "cancelled"
   );
 
-  // Create meeting mutation
+  // Create meeting mutation - creates and immediately starts the meeting
   const createMeetingMutation = useMutation({
     mutationFn: async ({ title, meetingTypeId }: { title: string; meetingTypeId: string }) => {
+      // Step 1: Create the meeting
       const response = await apiRequest("POST", "/api/meetings", {
         title,
         meetingTypeId,
@@ -157,10 +158,19 @@ export default function MeetingsPage() {
         throw new Error(`Failed to create meeting: ${response.status} - ${errorData}`);
       }
       
-      return response.json();
+      const newMeeting = await response.json();
+      
+      // Step 2: Immediately start the meeting so it's in "in_progress" status
+      const startResponse = await apiRequest("POST", `/api/meetings/${newMeeting.id}/start`);
+      
+      if (!startResponse.ok) {
+        console.warn("Meeting created but failed to auto-start, proceeding anyway");
+      }
+      
+      return newMeeting;
     },
     onSuccess: (newMeeting: any) => {
-      console.log("Meeting created successfully:", newMeeting);
+      console.log("Meeting created and started successfully:", newMeeting);
       console.log("Full meeting ID:", newMeeting.id);
       console.log("Redirecting to:", `/meetings/${newMeeting.id}`);
       toast({
