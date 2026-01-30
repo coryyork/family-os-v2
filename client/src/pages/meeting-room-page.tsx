@@ -767,26 +767,58 @@ export default function MeetingRoomPage() {
           <div className="h-full flex">
             {/* Main Content Area */}
             <div className="flex-1 flex flex-col overflow-hidden xl:mr-0">
-              {/* Meeting Header - Clean design matching reference */}
-              <div className="border-b border-border bg-white dark:bg-gray-950 px-4 py-3">
+              {/* Meeting Header - Matching reference design exactly */}
+              <div className="border-b border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-950 px-4 py-2.5">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-3 min-w-0 flex-1">
                     <Button 
                       variant="ghost" 
                       size="sm"
+                      onClick={() => setIsMobileAgendaOpen(true)}
+                      data-testid="button-menu"
+                      className="shrink-0 h-8 w-8 p-0 md:hidden"
+                    >
+                      <Menu className="h-5 w-5" />
+                    </Button>
+                    <Button 
+                      variant="ghost" 
+                      size="sm"
                       onClick={() => setLocation("/meetings")}
                       data-testid="button-back-nav"
-                      className="shrink-0 h-8 px-2"
+                      className="shrink-0 h-8 w-8 p-0 hidden md:flex"
                     >
-                      <ArrowLeft className="h-4 w-4" />
+                      <Menu className="h-5 w-5" />
                     </Button>
-                    <h1 className="text-base font-semibold text-foreground truncate" data-testid="text-meeting-title">
-                      {meeting.title}
+                    <h1 className="text-sm font-semibold text-foreground truncate" data-testid="text-meeting-title">
+                      {(() => {
+                        // Get current section name from active agenda item
+                        const sectionNames: Record<string, string> = {
+                          "overview": "SEGUE",
+                          "scorecard": "SCORECARD",
+                          "goals": "ROCK REVIEW", 
+                          "headlines": "CUSTOMER / EMPLOYEE HEADLINES",
+                          "todos": "TO-DO LIST",
+                          "issues": "IDS™",
+                          "conclude": "CONCLUDE"
+                        };
+                        const currentSection = activeAgendaItem ? sectionNames[activeAgendaItem] || "SEGUE" : "SEGUE";
+                        return `${currentSection} | ${meeting.title}`;
+                      })()}
                     </h1>
                   </div>
-                  <Badge className={getStatusColor(meeting.status)} data-testid="badge-meeting-status">
-                    {meeting.status?.replace('_', ' ').toUpperCase() || 'UNKNOWN'}
-                  </Badge>
+                  <div className="flex items-center gap-2">
+                    {user && (
+                      <div className="w-8 h-8 rounded-full bg-orange-500 flex items-center justify-center text-white text-sm font-medium">
+                        {user.firstName?.[0] || user.username?.[0] || "U"}
+                      </div>
+                    )}
+                    <Button
+                      size="sm"
+                      className="h-7 px-3 text-xs bg-orange-500 hover:bg-orange-600 text-white"
+                    >
+                      Create
+                    </Button>
+                  </div>
                 </div>
               </div>
 
@@ -902,7 +934,7 @@ export default function MeetingRoomPage() {
                       <CardContent className="p-0 h-full">
                         <div className="flex h-full flex-col md:flex-row">
                           {/* Agenda Sidebar - Hidden on mobile, visible on desktop */}
-                          <div className="hidden md:block w-48 shrink-0 bg-white dark:bg-gray-950">
+                          <div className="hidden md:block shrink-0 bg-white dark:bg-gray-950" style={{ width: '140px' }}>
                             <AgendaSidebar 
                               meeting={meeting} 
                               sectionTimings={sectionTimings}
@@ -1027,11 +1059,11 @@ export default function MeetingRoomPage() {
                                     />
                                   </div>
                                 );
-                              } else if (activeAgendaItem === "overview") {
-                                // SEGUE section - Share Your Good News
+                              } else if (activeAgendaItem === "overview" || !activeAgendaItem) {
+                                // SEGUE section - Share Your Good News (matching reference design)
                                 return (
-                                  <div className="h-full flex flex-col">
-                                    <p className="text-muted-foreground">Share Your Good News</p>
+                                  <div className="h-full flex flex-col p-4">
+                                    <p className="text-sm text-gray-600 dark:text-gray-400">Share Your Good News</p>
                                   </div>
                                 );
                               } else {

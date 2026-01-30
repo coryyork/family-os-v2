@@ -2,26 +2,22 @@ import { useState, useEffect, useCallback, useMemo } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useToast } from "@/hooks/use-toast";
 import { 
   Pause,
   Play,
-  Square,
-  CheckCircle, 
-  Circle, 
-  Clock,
-  SkipForward,
-  X,
   ChevronLeft,
   ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
   Target,
-  Eye,
-  StickyNote
+  ExternalLink,
+  StickyNote,
+  LogOut,
+  X
 } from "lucide-react";
-import { intervalToDuration } from "date-fns";
 import type { Meeting, MeetingSession } from "@shared/schema";
 
 interface SectionTiming {
@@ -47,22 +43,12 @@ interface AgendaSidebarProps {
   isControlLoading?: boolean;
 }
 
-interface SectionTimer {
-  isRunning: boolean;
-  elapsedTime: number;
-}
-
-interface SectionTimers {
-  [sectionId: string]: SectionTimer;
-}
-
 interface AgendaSection {
   id: string;
   name: string;
   plannedDuration: number;
   order: number;
   status: "pending" | "in_progress" | "completed" | "skipped";
-  notes?: string;
 }
 
 interface MeetingAgendaTemplate {
@@ -96,9 +82,7 @@ export function AgendaSidebar({
   isControlLoading = false 
 }: AgendaSidebarProps) {
   const { toast } = useToast();
-  const [sectionTimers, setSectionTimers] = useState<SectionTimers>({});
   const [activeSection, setActiveSection] = useState<string | null>(null);
-  const [sectionNotes, setSectionNotes] = useState<Record<string, string>>({});
 
   // Fetch meeting sessions (agenda items)
   const { data: sessions = [] } = useQuery<MeetingSession[]>({
@@ -130,8 +114,7 @@ export function AgendaSidebar({
         name: section.name.toUpperCase(),
         plannedDuration: section.durationMinutes,
         order: section.sortOrder,
-        status: "pending" as const,
-        notes: section.description || ""
+        status: "pending" as const
       }))
     : hardcodedDefaultAgenda;
 
@@ -142,8 +125,7 @@ export function AgendaSidebar({
         name: session.sectionName.toUpperCase(),
         plannedDuration: session.plannedDuration || 5,
         order: session.sectionOrder,
-        status: session.status as "pending" | "in_progress" | "completed" | "skipped",
-        notes: session.notes || ""
+        status: session.status as "pending" | "in_progress" | "completed" | "skipped"
       })).sort((a, b) => a.order - b.order)
     : defaultAgenda;
 
@@ -227,81 +209,21 @@ export function AgendaSidebar({
     }
   }, [sectionTimings]);
 
-  // Initialize notes from sessions
+  // Track active section from timing data
   useEffect(() => {
-    const notes: Record<string, string> = {};
-    sessions.forEach(session => {
-      if (session.notes) {
-        notes[session.id] = session.notes;
-      }
-    });
-    setSectionNotes(notes);
-  }, [sessions]);
-
-  // Continuously update section timers from server state
-  useEffect(() => {
-    const updateTimers = () => {
-      const timers: SectionTimers = {};
-      
-      sectionTimings.forEach(timing => {
-        const correspondingSection = displaySections.find(section => {
-          const sectionKey = normalizeToKey(section.name);
-          return timing.sectionKey === sectionKey;
-        });
-        
-        if (correspondingSection) {
-          const isRunning = timing.status === 'in_progress';
-          let elapsed = timing.totalMs || 0;
-          if (isRunning && timing.lastStartedAt) {
-            const startTime = new Date(timing.lastStartedAt).getTime();
-            elapsed += Math.max(0, Date.now() - startTime);
-          }
-          
-          timers[correspondingSection.id] = {
-            isRunning,
-            elapsedTime: elapsed
-          };
-          
-          if (isRunning) {
-            setActiveSection(correspondingSection.id);
-          }
-        }
+    const runningSection = sectionTimings.find(t => t.status === "in_progress");
+    if (runningSection) {
+      const correspondingSection = displaySections.find(section => {
+        const sectionKey = normalizeToKey(section.name);
+        return runningSection.sectionKey === sectionKey;
       });
-      
-      setSectionTimers(timers);
-    };
-
-    // Initial update
-    updateTimers();
-
-    // Set up interval for continuous updates when meeting is in progress
-    if (meeting.status === "in_progress") {
-      const interval = setInterval(updateTimers, 1000);
-      return () => clearInterval(interval);
+      if (correspondingSection) {
+        setActiveSection(correspondingSection.id);
+      }
     }
-  }, [displaySections, sectionTimings, normalizeToKey, meeting.status]);
+  }, [sectionTimings, displaySections, normalizeToKey]);
 
-  // Section mutations
-  const startSectionMutation = useMutation({
-    mutationFn: (sectionId: string) => 
-      apiRequest("POST", `/api/sessions/${sectionId}/start`),
-    onSuccess: (_, sectionId) => {
-      setActiveSection(sectionId);
-      queryClient.invalidateQueries({ queryKey: ["/api/meetings", meeting.id, "sessions"] });
-    }
-  });
-
-  const completeSectionMutation = useMutation({
-    mutationFn: (sectionId: string) => 
-      apiRequest("POST", `/api/sessions/${sectionId}/complete`),
-    onSuccess: () => {
-      setActiveSection(null);
-      toast({ title: "Section completed" });
-      queryClient.invalidateQueries({ queryKey: ["/api/meetings", meeting.id, "sessions"] });
-    }
-  });
-
-  // Format time display
+  // Format time display (MM:SS)
   const formatTime = useCallback((ms: number): string => {
     const totalSeconds = Math.floor(ms / 1000);
     const mins = Math.floor(totalSeconds / 60);
@@ -309,15 +231,21 @@ export function AgendaSidebar({
     return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
   }, []);
 
-  // Calculate progress percentage
+  // Calculate progress percentage based on time
   const progressPercent = useMemo(() => {
-    const completed = displaySections.filter(s => s.status === "completed").length;
-    return (completed / displaySections.length) * 100;
-  }, [displaySections]);
+    const totalPlannedMs = totalPlannedDuration * 60 * 1000;
+    return Math.min((elapsedTime / totalPlannedMs) * 100, 100);
+  }, [elapsedTime, totalPlannedDuration]);
 
-  // Find current active section
-  const currentActiveSection = useMemo(() => {
-    return displaySections.find(s => s.status === "in_progress");
+  // Find current active section index
+  const currentActiveSectionData = useMemo(() => {
+    return displaySections.find(s => s.status === "in_progress" || s.id === activeSection);
+  }, [displaySections, activeSection]);
+
+  // Determine which section is the first incomplete one (for visual active state)
+  const firstIncompleteIndex = useMemo(() => {
+    const idx = displaySections.findIndex(s => s.status !== "completed");
+    return idx >= 0 ? idx : 0;
   }, [displaySections]);
 
   // Handle section click
@@ -339,232 +267,137 @@ export function AgendaSidebar({
     }
   }, [onSectionChange, normalizeToKey]);
 
-  // Handle mark complete and next
-  const handleCompleteAndNext = useCallback(async (section: AgendaSection) => {
-    // Only works when we have real sessions - button should be disabled if not
-    if (sessions.length === 0) {
-      return;
-    }
-
-    try {
-      await completeSectionMutation.mutateAsync(section.id);
-      
-      const currentIndex = displaySections.findIndex(s => s.id === section.id);
-      const nextSection = displaySections[currentIndex + 1];
-      
-      if (nextSection) {
-        const sessionData = sessions.find(s => 
-          s.id === nextSection.id || s.sectionOrder === nextSection.order
-        );
-        
-        if (sessionData) {
-          await startSectionMutation.mutateAsync(sessionData.id);
-        }
-        
-        handleSectionClick(nextSection);
-      }
-    } catch (error) {
-      console.error("Failed to complete section:", error);
-      toast({ title: "Failed to complete section", variant: "destructive" });
-    }
-  }, [completeSectionMutation, startSectionMutation, displaySections, sessions, handleSectionClick, toast]);
-
-  // Sidebar content
+  // Sidebar content matching reference design exactly
   const sidebarContent = (
-    <div className="flex flex-col h-full bg-white dark:bg-gray-950">
+    <div className="flex flex-col h-full bg-white dark:bg-gray-950" style={{ width: '140px' }}>
       {/* Total Timer Header */}
-      <div className="p-3 border-b">
-        <div className="flex items-center justify-between mb-2">
-          <span className="text-xs text-muted-foreground font-medium">Total</span>
-          <span className="text-sm font-mono font-bold">{formatTime(elapsedTime)}</span>
+      <div className="p-2 border-b border-gray-200 dark:border-gray-800">
+        <div className="flex items-center gap-1.5 mb-1.5">
+          <span className="text-[10px] text-gray-500 font-medium">Total:</span>
+          <span className="text-[10px] font-mono font-medium">{formatTime(elapsedTime)}</span>
         </div>
         {/* Orange Progress Bar */}
         <Progress 
-          value={Math.min((elapsedTime / (totalPlannedDuration * 60 * 1000)) * 100, 100)} 
+          value={progressPercent} 
           className="h-1 [&>div]:bg-orange-500"
         />
       </div>
 
-      {/* Section Timer with Controls - Only show when in progress */}
-      {meeting.status === "in_progress" && currentActiveSection && (
-        <div className="p-3 border-b">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-lg font-mono font-bold">
-              {formatTime(currentSectionElapsed)}
-            </span>
+      {/* Section Timer with Controls */}
+      {(meeting.status === "in_progress" || meeting.status === "paused") && (
+        <div className="p-2 border-b border-gray-200 dark:border-gray-800">
+          <div className="text-sm font-mono font-bold mb-1.5">
+            {formatTime(currentSectionElapsed)}
           </div>
           {/* Playback Controls */}
-          <div className="flex items-center gap-1">
-            <Button variant="ghost" size="sm" className="h-7 w-7 p-0">
-              <ChevronLeft className="h-4 w-4" />
-            </Button>
-            <Button 
-              variant="ghost" 
-              size="sm" 
-              className="h-7 w-7 p-0"
-              onClick={onPause}
-              disabled={isControlLoading}
-            >
-              <Pause className="h-4 w-4" />
-            </Button>
-            <Button variant="ghost" size="sm" className="h-7 w-7 p-0">
-              <ChevronRight className="h-4 w-4" />
-            </Button>
-            <span className="text-xs text-muted-foreground ml-2">ELAPSED</span>
+          <div className="flex items-center gap-0.5">
+            <button className="p-0.5 hover:bg-gray-100 dark:hover:bg-gray-800 rounded text-gray-600">
+              <ChevronsLeft className="h-3 w-3" />
+            </button>
+            <button className="p-0.5 hover:bg-gray-100 dark:hover:bg-gray-800 rounded text-gray-600">
+              <ChevronLeft className="h-3 w-3" />
+            </button>
+            {meeting.status === "paused" ? (
+              <button 
+                onClick={onResume}
+                disabled={isControlLoading}
+                className="p-0.5 hover:bg-gray-100 dark:hover:bg-gray-800 rounded text-gray-600"
+              >
+                <Play className="h-3 w-3" />
+              </button>
+            ) : (
+              <button 
+                onClick={onPause}
+                disabled={isControlLoading}
+                className="p-0.5 hover:bg-gray-100 dark:hover:bg-gray-800 rounded text-gray-600"
+              >
+                <Pause className="h-3 w-3" />
+              </button>
+            )}
+            <button className="p-0.5 hover:bg-gray-100 dark:hover:bg-gray-800 rounded text-gray-600">
+              <ChevronRight className="h-3 w-3" />
+            </button>
+            <span className="text-[9px] text-gray-400 ml-1 uppercase">Elapsed</span>
           </div>
-        </div>
-      )}
-
-      {/* Paused Controls */}
-      {meeting.status === "paused" && (
-        <div className="p-3 border-b">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-lg font-mono font-bold text-yellow-600">
-              {formatTime(elapsedTime)}
-            </span>
-            <Badge variant="secondary">Paused</Badge>
-          </div>
-          <Button 
-            onClick={onResume}
-            disabled={isControlLoading}
-            size="sm"
-            className="w-full bg-green-600 hover:bg-green-700 text-white"
-          >
-            <Play className="h-4 w-4 mr-2" />
-            Resume
-          </Button>
         </div>
       )}
 
       {/* Start Meeting Button (for scheduled state) */}
       {meeting.status === "scheduled" && onStart && (
-        <div className="p-3 border-b">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs text-muted-foreground">Ready to start</span>
-            <Badge variant="outline">Scheduled</Badge>
-          </div>
+        <div className="p-2 border-b border-gray-200 dark:border-gray-800">
           <Button
             onClick={onStart}
             disabled={isControlLoading}
-            className="w-full bg-green-600 hover:bg-green-700 text-white"
+            size="sm"
+            className="w-full h-7 text-[10px] bg-green-600 hover:bg-green-700 text-white"
           >
-            <Play className="h-4 w-4 mr-2" />
+            <Play className="h-3 w-3 mr-1" />
             Start Meeting
           </Button>
         </div>
       )}
 
-      {/* Agenda Header */}
-      <div className="px-3 py-2 border-b">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-medium">Agenda</span>
-          <span className="text-xs text-muted-foreground">{displaySections.filter(s => s.status === "completed").length}/{displaySections.length}</span>
-        </div>
-        <div className="flex items-center justify-between text-xs text-muted-foreground mt-1">
-          <span>Progress</span>
-          <span>{Math.round(progressPercent)}%</span>
-        </div>
-      </div>
-
       {/* Agenda Items List */}
       <ScrollArea className="flex-1">
         <div className="py-1">
           {displaySections.map((section, index) => {
-            const isActive = section.status === "in_progress";
+            const isActive = section.status === "in_progress" || 
+              (section.id === activeSection) || 
+              (meeting.status === "in_progress" && index === firstIncompleteIndex && !activeSection);
             const isCompleted = section.status === "completed";
-            const isPending = section.status === "pending";
-            const timer = sectionTimers[section.id];
             
             return (
-              <div key={section.id} className="px-2 py-1">
-                {/* Section Row */}
-                <button
-                  onClick={() => handleSectionClick(section)}
-                  className={`w-full text-left py-2 px-2 rounded transition-colors ${
-                    isActive ? 'bg-orange-50 dark:bg-orange-950/20 border-l-2 border-orange-500' : 'hover:bg-muted/50'
-                  } ${isCompleted ? 'opacity-60' : ''}`}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-start gap-2 min-w-0 flex-1">
-                      {isCompleted ? (
-                        <CheckCircle className="h-4 w-4 text-green-600 mt-0.5 shrink-0" />
-                      ) : isActive ? (
-                        <Circle className="h-4 w-4 text-orange-500 fill-orange-500 mt-0.5 shrink-0" />
-                      ) : (
-                        <Circle className="h-4 w-4 text-muted-foreground mt-0.5 shrink-0" />
-                      )}
-                      <div className="min-w-0 flex-1">
-                        <div className={`text-xs font-medium leading-tight ${
-                          isCompleted ? 'text-muted-foreground line-through' : 
-                          isActive ? 'text-orange-600 dark:text-orange-400' : ''
-                        }`}>
-                          {section.name}
-                        </div>
-                        <div className="text-xs text-muted-foreground mt-0.5 flex items-center gap-2">
-                          <span>{section.plannedDuration} min planned</span>
-                          {/* Show elapsed time for active/completed sections */}
-                          {timer && timer.elapsedTime > 0 && (
-                            <span className={`font-mono ${
-                              isActive ? 'text-orange-600 dark:text-orange-400' : ''
-                            }`}>
-                              ({formatTime(timer.elapsedTime)})
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                    <Badge variant={isPending ? "outline" : isActive ? "default" : "secondary"} className="text-xs shrink-0">
-                      {isPending ? "pending" : isActive ? "active" : section.status}
-                    </Badge>
+              <button
+                key={section.id}
+                onClick={() => handleSectionClick(section)}
+                className={`w-full text-left py-1.5 px-2 transition-colors ${
+                  isActive ? 'border-l-2 border-orange-500 bg-orange-50/50 dark:bg-orange-950/20' : 'border-l-2 border-transparent'
+                } ${isCompleted ? 'opacity-50' : ''} hover:bg-gray-50 dark:hover:bg-gray-900`}
+              >
+                <div className="flex items-start justify-between gap-1">
+                  <div className="min-w-0 flex-1">
+                    <span className={`text-[10px] font-medium leading-tight ${
+                      isActive ? 'text-orange-600 dark:text-orange-400' : 
+                      isCompleted ? 'text-gray-400 line-through' : 'text-gray-700 dark:text-gray-300'
+                    }`}>
+                      {index + 1}. {section.name}
+                    </span>
                   </div>
-                </button>
-                
-                {/* Mark Complete Button - only for pending/in_progress */}
-                {(isPending || isActive) && (
-                  <Button
-                    onClick={() => handleCompleteAndNext(section)}
-                    disabled={completeSectionMutation.isPending || sessions.length === 0}
-                    variant="secondary"
-                    size="sm"
-                    className="w-full mt-1 h-7 text-xs bg-gray-900 hover:bg-gray-800 text-white dark:bg-gray-100 dark:hover:bg-gray-200 dark:text-gray-900 disabled:opacity-50"
-                  >
-                    <CheckCircle className="h-3 w-3 mr-1" />
-                    Mark Complete & Next
-                  </Button>
-                )}
-              </div>
+                  <span className="text-[10px] text-gray-400 shrink-0 whitespace-nowrap">
+                    {section.plannedDuration} MIN
+                  </span>
+                </div>
+              </button>
             );
           })}
         </div>
       </ScrollArea>
 
       {/* Bottom Action Buttons */}
-      <div className="p-3 border-t space-y-2">
-        <div className="flex flex-col gap-1">
-          <Button variant="ghost" size="sm" className="justify-start h-8 text-xs">
-            <Target className="h-3 w-3 mr-2" />
-            Tangent
-          </Button>
-          <Button variant="ghost" size="sm" className="justify-start h-8 text-xs">
-            <Eye className="h-3 w-3 mr-2" />
-            View tools
-          </Button>
-          <Button variant="ghost" size="sm" className="justify-start h-8 text-xs">
-            <StickyNote className="h-3 w-3 mr-2" />
-            Show notes
-          </Button>
-        </div>
+      <div className="p-2 border-t border-gray-200 dark:border-gray-800 space-y-1">
+        <button className="w-full flex items-center gap-1.5 py-1 px-1.5 text-[10px] text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-900 rounded transition-colors">
+          <Target className="h-3 w-3" />
+          <span>Tangent</span>
+        </button>
+        <button className="w-full flex items-center gap-1.5 py-1 px-1.5 text-[10px] text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-900 rounded transition-colors">
+          <ExternalLink className="h-3 w-3" />
+          <span>View tools</span>
+        </button>
+        <button className="w-full flex items-center gap-1.5 py-1 px-1.5 text-[10px] text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-900 rounded transition-colors">
+          <StickyNote className="h-3 w-3" />
+          <span>Show notes</span>
+        </button>
         
-        {/* Finish Button */}
+        {/* Red Finish Button */}
         {(meeting.status === "in_progress" || meeting.status === "paused") && onComplete && (
-          <Button
+          <button
             onClick={onComplete}
             disabled={isControlLoading}
-            className="w-full bg-orange-500 hover:bg-orange-600 text-white"
+            className="w-full flex items-center justify-center gap-1.5 py-1.5 px-2 mt-2 text-[10px] font-medium text-white bg-red-500 hover:bg-red-600 rounded transition-colors disabled:opacity-50"
           >
-            <Square className="h-4 w-4 mr-2" />
-            Finish
-          </Button>
+            <LogOut className="h-3 w-3" />
+            <span>Finish</span>
+          </button>
         )}
       </div>
     </div>
@@ -573,7 +406,7 @@ export function AgendaSidebar({
   return (
     <>
       {/* Desktop Sidebar */}
-      <div className={`hidden md:flex flex-col h-full border-r ${className}`}>
+      <div className={`hidden md:flex flex-col h-full border-r border-gray-200 dark:border-gray-800 ${className}`} style={{ width: '140px' }}>
         {sidebarContent}
       </div>
 
@@ -581,17 +414,17 @@ export function AgendaSidebar({
       {isMobileOpen && (
         <div className="md:hidden fixed inset-0 z-50 bg-black/50" onClick={onMobileClose}>
           <div 
-            className="fixed bottom-0 left-0 right-0 max-h-[85vh] bg-card border-t border-border rounded-t-2xl flex flex-col shadow-2xl" 
+            className="fixed bottom-0 left-0 right-0 max-h-[85vh] bg-white dark:bg-gray-950 border-t border-gray-200 dark:border-gray-800 rounded-t-2xl flex flex-col shadow-2xl" 
             onClick={(e) => e.stopPropagation()}
           >
             {/* Drag Handle */}
             <div className="flex justify-center py-2">
-              <div className="w-10 h-1 bg-muted-foreground/30 rounded-full" />
+              <div className="w-10 h-1 bg-gray-300 dark:bg-gray-700 rounded-full" />
             </div>
             
             {/* Mobile Header */}
-            <div className="px-4 pb-3 border-b flex items-center justify-between">
-              <h3 className="font-semibold">Meeting Agenda</h3>
+            <div className="px-4 pb-3 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between">
+              <h3 className="font-semibold text-sm">Meeting Agenda</h3>
               <Button variant="ghost" size="sm" onClick={onMobileClose}>
                 <X className="h-5 w-5" />
               </Button>
