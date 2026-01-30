@@ -40,6 +40,7 @@ import {
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { CombineIssuesDialog } from "@/components/combine-issues-dialog";
 import { useLocation, Link } from "wouter";
 import { cn } from "@/lib/utils";
@@ -430,6 +431,7 @@ function GoalsSection({ goals, stats, teamMembers, teamId }: {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [expandedMilestones, setExpandedMilestones] = useState<Set<string>>(new Set());
+  const [selectedGoal, setSelectedGoal] = useState<GoalWithMilestones | null>(null);
 
   // DEFENSIVE: Ensure stats object has all required properties
   const safeStats = {
@@ -656,11 +658,14 @@ function GoalsSection({ goals, stats, teamMembers, teamId }: {
                                     )}
                                   </div>
                                   
-                                  {/* Title */}
+                                  {/* Title - Clickable */}
                                   <div className="col-span-4">
-                                    <span className={`text-sm ${goal.status === 'completed' ? 'line-through text-muted-foreground' : ''}`}>
+                                    <button
+                                      onClick={() => setSelectedGoal(goal)}
+                                      className={`text-sm text-left hover:text-primary hover:underline transition-colors ${goal.status === 'completed' ? 'line-through text-muted-foreground' : ''}`}
+                                    >
                                       {goal.title}
-                                    </span>
+                                    </button>
                                   </div>
                                   
                                   {/* Inline Status Selector */}
@@ -737,9 +742,12 @@ function GoalsSection({ goals, stats, teamMembers, teamId }: {
                                           )}
                                         </button>
                                       )}
-                                      <span className={`text-sm ${goal.status === 'completed' ? 'line-through text-muted-foreground' : ''}`}>
+                                      <button
+                                        onClick={() => setSelectedGoal(goal)}
+                                        className={`text-sm text-left hover:text-primary hover:underline transition-colors ${goal.status === 'completed' ? 'line-through text-muted-foreground' : ''}`}
+                                      >
                                         {goal.title}
-                                      </span>
+                                      </button>
                                     </div>
                                     <Select
                                       value={goal.status || 'on_track'}
@@ -1000,6 +1008,114 @@ function GoalsSection({ goals, stats, teamMembers, teamId }: {
           </ScrollArea>
         </CardContent>
       </Card>
+
+      {/* Goal Detail Side Panel */}
+      <Sheet open={!!selectedGoal} onOpenChange={(open) => !open && setSelectedGoal(null)}>
+        <SheetContent side="right" className="w-[400px] sm:w-[540px] overflow-y-auto">
+          {selectedGoal && (
+            <>
+              <SheetHeader className="pb-4 border-b">
+                <SheetTitle className="text-xl">{selectedGoal.title}</SheetTitle>
+              </SheetHeader>
+              
+              <div className="py-6 space-y-6">
+                {/* Status */}
+                <div>
+                  <h4 className="text-sm font-medium text-muted-foreground mb-2">Status</h4>
+                  <Badge className={getStatusBadgeStyle(selectedGoal.status || 'on_track')}>
+                    {getStatusLabel(selectedGoal.status || 'on_track')}
+                  </Badge>
+                </div>
+
+                {/* Description */}
+                {selectedGoal.description && (
+                  <div>
+                    <h4 className="text-sm font-medium text-muted-foreground mb-2">Description</h4>
+                    <p className="text-sm">{selectedGoal.description}</p>
+                  </div>
+                )}
+
+                {/* Assignee */}
+                <div>
+                  <h4 className="text-sm font-medium text-muted-foreground mb-2">Assigned To</h4>
+                  {(() => {
+                    const assignee = teamMembers.find(m => m.id === selectedGoal.assigneeId);
+                    return assignee ? (
+                      <div className="flex items-center gap-2">
+                        <Avatar className="h-8 w-8">
+                          <AvatarImage src={`/api/avatar/${assignee.id}`} alt={assignee.name || ''} />
+                          <AvatarFallback className="text-xs">{getUserInitials(assignee.name)}</AvatarFallback>
+                        </Avatar>
+                        <span className="text-sm font-medium">{assignee.name}</span>
+                      </div>
+                    ) : (
+                      <span className="text-sm text-muted-foreground">Unassigned</span>
+                    );
+                  })()}
+                </div>
+
+                {/* Due Date */}
+                {selectedGoal.dueDate && (
+                  <div>
+                    <h4 className="text-sm font-medium text-muted-foreground mb-2">Due Date</h4>
+                    <div className="flex items-center gap-2">
+                      <Calendar className="h-4 w-4 text-muted-foreground" />
+                      <span className={`text-sm ${
+                        new Date(selectedGoal.dueDate) < new Date() ? 'text-orange-500 font-medium' : ''
+                      }`}>
+                        {format(new Date(selectedGoal.dueDate), 'MMMM d, yyyy')}
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                {/* Milestones */}
+                {selectedGoal.milestones && selectedGoal.milestones.length > 0 && (
+                  <div>
+                    <h4 className="text-sm font-medium text-muted-foreground mb-3">
+                      Milestones ({selectedGoal.milestones.filter(m => m.completed).length}/{selectedGoal.milestones.length})
+                    </h4>
+                    <div className="space-y-2">
+                      {selectedGoal.milestones.map((milestone) => {
+                        const owner = teamMembers.find(m => m.id === milestone.assigneeId);
+                        return (
+                          <div 
+                            key={milestone.id} 
+                            className={`p-3 rounded-lg border ${
+                              milestone.completed 
+                                ? 'bg-green-50 dark:bg-green-950/20 border-green-200 dark:border-green-800' 
+                                : 'bg-muted/30 border-muted'
+                            }`}
+                          >
+                            <div className="flex items-start gap-3">
+                              <div className={`w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5 ${
+                                milestone.completed ? 'bg-green-500 text-white' : 'bg-gray-200 dark:bg-gray-700'
+                              }`}>
+                                {milestone.completed && <CheckCircle2 className="h-3 w-3" />}
+                              </div>
+                              <div className="flex-1 min-w-0">
+                                <p className={`text-sm font-medium ${milestone.completed ? 'line-through text-muted-foreground' : ''}`}>
+                                  {milestone.title}
+                                </p>
+                                <div className="flex items-center gap-3 mt-1 text-xs text-muted-foreground">
+                                  {owner && <span>{owner.name}</span>}
+                                  {milestone.dueDate && (
+                                    <span>Due {format(new Date(milestone.dueDate), 'MMM d')}</span>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }
