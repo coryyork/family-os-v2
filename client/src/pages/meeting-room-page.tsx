@@ -767,31 +767,26 @@ export default function MeetingRoomPage() {
           <div className="h-full flex">
             {/* Main Content Area */}
             <div className="flex-1 flex flex-col overflow-hidden xl:mr-0">
-              {/* Meeting Header */}
-              <div className="border-b border-border bg-card px-4 py-2">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              {/* Meeting Header - Clean design matching reference */}
+              <div className="border-b border-border bg-white dark:bg-gray-950 px-4 py-3">
+                <div className="flex items-center justify-between">
                   <div className="flex items-center gap-3 min-w-0 flex-1">
                     <Button 
                       variant="ghost" 
                       size="sm"
                       onClick={() => setLocation("/meetings")}
                       data-testid="button-back-nav"
-                      className="shrink-0 h-8"
+                      className="shrink-0 h-8 px-2"
                     >
-                      <ArrowLeft className="h-4 w-4 mr-1" />
-                      Back
+                      <ArrowLeft className="h-4 w-4" />
                     </Button>
-                    <div className="min-w-0 flex-1">
-                      <h1 className="text-lg sm:text-xl font-bold text-foreground truncate" data-testid="text-meeting-title">
-                        {meeting.title}
-                      </h1>
-                    </div>
+                    <h1 className="text-base font-semibold text-foreground truncate" data-testid="text-meeting-title">
+                      {meeting.title}
+                    </h1>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <Badge className={getStatusColor(meeting.status)} data-testid="badge-meeting-status">
-                      {meeting.status?.replace('_', ' ').toUpperCase() || 'UNKNOWN'}
-                    </Badge>
-                  </div>
+                  <Badge className={getStatusColor(meeting.status)} data-testid="badge-meeting-status">
+                    {meeting.status?.replace('_', ' ').toUpperCase() || 'UNKNOWN'}
+                  </Badge>
                 </div>
               </div>
 
@@ -907,7 +902,7 @@ export default function MeetingRoomPage() {
                       <CardContent className="p-0 h-full">
                         <div className="flex h-full flex-col md:flex-row">
                           {/* Agenda Sidebar - Hidden on mobile, visible on desktop */}
-                          <div className="hidden md:block w-72 md:w-80 xl:w-96 border-r h-full shrink-0 bg-card">
+                          <div className="hidden md:block w-48 shrink-0 bg-white dark:bg-gray-950">
                             <AgendaSidebar 
                               meeting={meeting} 
                               sectionTimings={sectionTimings}
@@ -1030,6 +1025,13 @@ export default function MeetingRoomPage() {
                                       meeting={meeting} 
                                       section={activeAgendaItem as "goals" | "scorecard" | "headlines" | "todos" | "issues"} 
                                     />
+                                  </div>
+                                );
+                              } else if (activeAgendaItem === "overview") {
+                                // SEGUE section - Share Your Good News
+                                return (
+                                  <div className="h-full flex flex-col">
+                                    <p className="text-muted-foreground">Share Your Good News</p>
                                   </div>
                                 );
                               } else {
