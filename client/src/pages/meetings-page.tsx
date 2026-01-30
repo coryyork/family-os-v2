@@ -147,27 +147,28 @@ export default function MeetingsPage() {
   const createMeetingMutation = useMutation({
     mutationFn: async ({ title, meetingTypeId }: { title: string; meetingTypeId: string }) => {
       // Step 1: Create the meeting
+      console.log("[Meeting Create] Starting meeting creation...");
       const response = await apiRequest("POST", "/api/meetings", {
         title,
         meetingTypeId,
         teamId: selectedTeamId,
       });
       
-      if (!response.ok) {
-        const errorData = await response.text();
-        throw new Error(`Failed to create meeting: ${response.status} - ${errorData}`);
-      }
-      
       const newMeeting = await response.json();
+      console.log("[Meeting Create] Meeting created:", newMeeting.id);
       
       // Step 2: Immediately start the meeting so it's in "in_progress" status
-      const startResponse = await apiRequest("POST", `/api/meetings/${newMeeting.id}/start`);
-      
-      if (!startResponse.ok) {
-        console.warn("Meeting created but failed to auto-start, proceeding anyway");
+      console.log("[Meeting Create] Starting meeting...", `/api/meetings/${newMeeting.id}/start`);
+      try {
+        const startResponse = await apiRequest("POST", `/api/meetings/${newMeeting.id}/start`);
+        const startedMeeting = await startResponse.json();
+        console.log("[Meeting Create] Meeting started successfully:", startedMeeting);
+        return startedMeeting; // Return the started meeting with updated status
+      } catch (startError) {
+        console.error("[Meeting Create] Failed to auto-start meeting:", startError);
+        // Return the created meeting even if start fails
+        return newMeeting;
       }
-      
-      return newMeeting;
     },
     onSuccess: (newMeeting: any) => {
       console.log("Meeting created and started successfully:", newMeeting);
