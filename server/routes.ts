@@ -8066,32 +8066,32 @@ export function registerRoutes(app: Express): Server {
       let todosList: Todo[];
       
       if (teamId === "ALL") {
-        // For company admins requesting ALL teams data
-        // Verify the user is a company admin
+        // Check if user is admin for full access or regular user for their own todos
         const userCompanyLink = await storage.getUserCompanyLink(userId, userCompanyId);
         const isCompanyAdmin = userCompanyLink?.role === "company_admin";
         const isSuperAdmin = req.user?.role === "super_admin";
         
-        if (!isCompanyAdmin && !isSuperAdmin) {
-          return res.status(403).json({ message: "Only company admins can view all teams' todos" });
-        }
-        
-        // Get all todos from all teams in the company (excluding personal spaces and private teams)
-        todosList = await db
-          .select({
-            todo: todos
-          })
-          .from(todos)
-          .innerJoin(teams, eq(todos.teamId, teams.id))
-          .where(
-            and(
-              eq(teams.companyId, userCompanyId),
-              eq(teams.isPersonalSpace, false),
-              eq(teams.isPrivate, false)
+        if (isCompanyAdmin || isSuperAdmin) {
+          // Admins can see all todos from all teams in the company (excluding personal spaces and private teams)
+          todosList = await db
+            .select({
+              todo: todos
+            })
+            .from(todos)
+            .innerJoin(teams, eq(todos.teamId, teams.id))
+            .where(
+              and(
+                eq(teams.companyId, userCompanyId),
+                eq(teams.isPersonalSpace, false),
+                eq(teams.isPrivate, false)
+              )
             )
-          )
-          .orderBy(desc(todos.createdAt))
-          .then(results => results.map(r => r.todo));
+            .orderBy(desc(todos.createdAt))
+            .then(results => results.map(r => r.todo));
+        } else {
+          // Regular users see todos from all teams they're a member of
+          todosList = await storage.getUserAssignedTodos(userId, userCompanyId);
+        }
       } else {
         // PRIVACY: Check access for private teams
         const accessCheck = await checkPrivateTeamAccess(userId, teamId, userCompanyId);
