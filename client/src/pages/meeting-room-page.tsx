@@ -934,7 +934,7 @@ export default function MeetingRoomPage() {
                       <CardContent className="p-0 h-full">
                         <div className="flex h-full flex-col md:flex-row">
                           {/* Agenda Sidebar - Hidden on mobile, visible on desktop */}
-                          <div className="hidden md:block shrink-0 bg-white dark:bg-gray-950" style={{ width: '220px' }}>
+                          <div className="hidden md:block shrink-0 bg-white dark:bg-gray-950" style={{ width: '300px' }}>
                             <AgendaSidebar 
                               meeting={meeting} 
                               sectionTimings={sectionTimings}

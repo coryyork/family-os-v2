@@ -277,7 +277,7 @@ export function AgendaSidebar({
 
   // Sidebar content matching reference design exactly
   const sidebarContent = (
-    <div className="flex flex-col h-full bg-white dark:bg-gray-950" style={{ width: '220px' }}>
+    <div className="flex flex-col h-full bg-white dark:bg-gray-950" style={{ width: '300px' }}>
       {/* Total Timer Header */}
       <div className="p-3 border-b border-gray-200 dark:border-gray-800">
         <div className="flex items-center gap-2 mb-2">
@@ -414,7 +414,7 @@ export function AgendaSidebar({
   return (
     <>
       {/* Desktop Sidebar */}
-      <div className={`hidden md:flex flex-col h-full border-r border-gray-200 dark:border-gray-800 ${className}`} style={{ width: '220px' }}>
+      <div className={`hidden md:flex flex-col h-full border-r border-gray-200 dark:border-gray-800 ${className}`} style={{ width: '300px' }}>
         {sidebarContent}
       </div>
 
