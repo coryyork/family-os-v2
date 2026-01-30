@@ -865,6 +865,7 @@ export default function GoalDetailsPage() {
   const goalId = params.goalId || pathname.split('/').pop();
   const searchParams = new URLSearchParams(queryString || '');
   const isTemplateMode = searchParams.get('template') === 'true';
+  const isEmbedded = searchParams.get('embedded') === 'true';
   
   const [isEditingStartDate, setIsEditingStartDate] = useState(false);
   const [isEditingDueDate, setIsEditingDueDate] = useState(false);
@@ -1775,6 +1776,164 @@ export default function GoalDetailsPage() {
             Back to Goals
           </Button>
         </div>
+      </div>
+    );
+  }
+
+  // Embedded mode - simplified layout without sidebar/header
+  if (isEmbedded) {
+    return (
+      <div className="h-full bg-background overflow-y-auto">
+        <main className="p-4">
+          <div className="space-y-4" data-testid="goal-details-embedded">
+            {/* Goal Header Card - Compact for embedded */}
+            <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg p-4 shadow-sm">
+              {/* Goal Title */}
+              <IsolatedGoalTitle 
+                goalId={goalId!}
+                initialTitle={goal?.title || ""}
+                onTitleUpdate={(newTitle) => {
+                  queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
+                }}
+              />
+              
+              {/* Quick Stats Row */}
+              <div className="flex flex-wrap items-center gap-3 mt-3 text-sm">
+                {/* Priority */}
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs text-muted-foreground">Priority:</span>
+                  <Badge variant="outline" className="text-xs capitalize">
+                    {goal?.priority || 'Personal'}
+                  </Badge>
+                </div>
+                
+                {/* Status */}
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs text-muted-foreground">Status:</span>
+                  <Select 
+                    value={goal?.status || 'on_track'}
+                    onValueChange={(value) => updateGoalStatusMutation.mutate(value)}
+                  >
+                    <SelectTrigger className="h-7 w-[120px] text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="on_track">On Track</SelectItem>
+                      <SelectItem value="at_risk">At Risk</SelectItem>
+                      <SelectItem value="off_track">Off Track</SelectItem>
+                      <SelectItem value="completed">Completed</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                
+                {/* Progress */}
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs text-muted-foreground">Progress:</span>
+                  <span className="text-xs font-medium">{goal?.progress || 0}%</span>
+                </div>
+                
+                {/* Due Date */}
+                {goal?.dueDate && (
+                  <div className="flex items-center gap-1.5">
+                    <Calendar className="h-3 w-3 text-muted-foreground" />
+                    <span className="text-xs">{format(new Date(goal.dueDate), 'MMM d, yyyy')}</span>
+                  </div>
+                )}
+              </div>
+              
+              {/* Progress Bar */}
+              <div className="mt-3">
+                <div className="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-2">
+                  <div 
+                    className="bg-orange-500 h-2 rounded-full transition-all duration-300" 
+                    style={{ width: `${goal?.progress || 0}%` }}
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Description Section */}
+            <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg p-4 shadow-sm">
+              <div className="flex items-center gap-2 mb-2">
+                <div className="w-2 h-2 rounded-full bg-orange-500" />
+                <h4 className="text-sm font-semibold">Outcome Goal</h4>
+              </div>
+              <IsolatedGoalDescription
+                goalId={goalId!}
+                initialDescription={goal?.description || ""}
+                onDescriptionUpdate={() => {
+                  queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
+                }}
+              />
+            </div>
+
+            {/* Latest Updates */}
+            <GoalUpdates goalId={goalId!} isTemplateMode={isTemplateMode} />
+
+            {/* Strategies Section */}
+            <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg p-4 shadow-sm">
+              <div className="flex items-center gap-2 mb-3">
+                <div className="w-2 h-2 rounded-full bg-blue-500" />
+                <h4 className="text-sm font-semibold">Strategies</h4>
+              </div>
+              {goal?.strategies && goal.strategies.length > 0 ? (
+                <div className="space-y-2">
+                  {goal.strategies.map((strategy: string, index: number) => (
+                    <div key={index} className="flex items-start gap-2 p-2 bg-muted/30 rounded-md">
+                      <span className="text-xs text-muted-foreground mt-0.5">{index + 1}.</span>
+                      <p className="text-sm">{strategy}</p>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-sm text-muted-foreground">No strategies defined yet.</p>
+              )}
+            </div>
+
+            {/* Milestones Section */}
+            <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg p-4 shadow-sm">
+              <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center gap-2">
+                  <div className="w-2 h-2 rounded-full bg-green-500" />
+                  <h4 className="text-sm font-semibold">Milestones</h4>
+                </div>
+                {milestones && milestones.length > 0 && (
+                  <span className="text-xs text-muted-foreground">
+                    {milestones.filter((m: any) => m.completed).length}/{milestones.length}
+                  </span>
+                )}
+              </div>
+              
+              {milestones && milestones.length > 0 ? (
+                <div className="space-y-2">
+                  {milestones.map((milestone: any) => (
+                    <div 
+                      key={milestone.id}
+                      className={`p-2 rounded-lg border ${
+                        milestone.completed 
+                          ? 'bg-green-50 dark:bg-green-950/20 border-green-200 dark:border-green-800' 
+                          : 'bg-muted/30 border-muted'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2">
+                        <div className={`w-4 h-4 rounded-full flex items-center justify-center flex-shrink-0 ${
+                          milestone.completed ? 'bg-green-500 text-white' : 'bg-gray-200 dark:bg-gray-700'
+                        }`}>
+                          {milestone.completed && <CheckCircle2 className="h-2.5 w-2.5" />}
+                        </div>
+                        <span className={`text-sm ${milestone.completed ? 'line-through text-muted-foreground' : ''}`}>
+                          {milestone.title}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-sm text-muted-foreground">No milestones yet.</p>
+              )}
+            </div>
+          </div>
+        </main>
       </div>
     );
   }
