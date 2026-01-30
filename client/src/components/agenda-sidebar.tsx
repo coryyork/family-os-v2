@@ -248,8 +248,8 @@ export function AgendaSidebar({
     return idx >= 0 ? idx : 0;
   }, [displaySections]);
 
-  // Handle section click
-  const handleSectionClick = useCallback((section: AgendaSection) => {
+  // Handle section click - navigate to section and show toast notification
+  const handleSectionClick = useCallback((section: AgendaSection, index: number) => {
     if (onSectionChange) {
       const viewMap: Record<string, string> = {
         "segue": "overview",
@@ -263,9 +263,17 @@ export function AgendaSidebar({
       
       const key = normalizeToKey(section.name);
       const viewSection = viewMap[key] || viewMap[section.id] || "overview";
-      onSectionChange(viewSection);
+      
+      // Show toast notification when switching sections
+      toast({
+        title: `${section.name}`,
+        description: `Now viewing section ${index + 1} of ${displaySections.length}`,
+        duration: 2000,
+      });
+      
+      onSectionChange(viewSection, true); // true = manual navigation
     }
-  }, [onSectionChange, normalizeToKey]);
+  }, [onSectionChange, normalizeToKey, toast, displaySections.length]);
 
   // Sidebar content matching reference design exactly
   const sidebarContent = (
@@ -349,7 +357,7 @@ export function AgendaSidebar({
             return (
               <button
                 key={section.id}
-                onClick={() => handleSectionClick(section)}
+                onClick={() => handleSectionClick(section, index)}
                 className={`w-full text-left py-1.5 px-2 transition-colors ${
                   isActive ? 'border-l-2 border-orange-500 bg-orange-50/50 dark:bg-orange-950/20' : 'border-l-2 border-transparent'
                 } ${isCompleted ? 'opacity-50' : ''} hover:bg-gray-50 dark:hover:bg-gray-900`}
