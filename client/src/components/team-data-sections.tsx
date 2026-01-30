@@ -41,6 +41,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { CombineIssuesDialog } from "@/components/combine-issues-dialog";
 import { useLocation, Link } from "wouter";
 import { cn } from "@/lib/utils";
@@ -432,6 +433,9 @@ function GoalsSection({ goals, stats, teamMembers, teamId }: {
   const { toast } = useToast();
   const [expandedMilestones, setExpandedMilestones] = useState<Set<string>>(new Set());
   const [selectedGoal, setSelectedGoal] = useState<GoalWithMilestones | null>(null);
+  
+  // Debug: log when selectedGoal changes
+  console.log("GoalsSection render - selectedGoal:", selectedGoal?.title || "null");
 
   // DEFENSIVE: Ensure stats object has all required properties
   const safeStats = {
@@ -661,8 +665,12 @@ function GoalsSection({ goals, stats, teamMembers, teamId }: {
                                   {/* Title - Clickable */}
                                   <div className="col-span-4">
                                     <button
-                                      onClick={() => setSelectedGoal(goal)}
-                                      className={`text-sm text-left hover:text-primary hover:underline transition-colors ${goal.status === 'completed' ? 'line-through text-muted-foreground' : ''}`}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        console.log("Goal clicked:", goal.title, goal.id);
+                                        setSelectedGoal(goal);
+                                      }}
+                                      className={`text-sm text-left hover:text-primary hover:underline transition-colors cursor-pointer ${goal.status === 'completed' ? 'line-through text-muted-foreground' : ''}`}
                                     >
                                       {goal.title}
                                     </button>
@@ -743,8 +751,12 @@ function GoalsSection({ goals, stats, teamMembers, teamId }: {
                                         </button>
                                       )}
                                       <button
-                                        onClick={() => setSelectedGoal(goal)}
-                                        className={`text-sm text-left hover:text-primary hover:underline transition-colors ${goal.status === 'completed' ? 'line-through text-muted-foreground' : ''}`}
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          console.log("Goal clicked (mobile):", goal.title, goal.id);
+                                          setSelectedGoal(goal);
+                                        }}
+                                        className={`text-sm text-left hover:text-primary hover:underline transition-colors cursor-pointer ${goal.status === 'completed' ? 'line-through text-muted-foreground' : ''}`}
                                       >
                                         {goal.title}
                                       </button>
@@ -1010,13 +1022,13 @@ function GoalsSection({ goals, stats, teamMembers, teamId }: {
       </Card>
 
       {/* Goal Detail Side Panel */}
-      <Sheet open={!!selectedGoal} onOpenChange={(open) => !open && setSelectedGoal(null)}>
-        <SheetContent side="right" className="w-[400px] sm:w-[540px] overflow-y-auto">
+      <Dialog open={!!selectedGoal} onOpenChange={(open) => !open && setSelectedGoal(null)}>
+        <DialogContent className="max-w-[540px] max-h-[90vh] overflow-y-auto">
           {selectedGoal && (
             <>
-              <SheetHeader className="pb-4 border-b">
-                <SheetTitle className="text-xl">{selectedGoal.title}</SheetTitle>
-              </SheetHeader>
+              <DialogHeader className="pb-4 border-b">
+                <DialogTitle className="text-xl">{selectedGoal.title}</DialogTitle>
+              </DialogHeader>
               
               <div className="py-6 space-y-6">
                 {/* Status */}
@@ -1114,8 +1126,8 @@ function GoalsSection({ goals, stats, teamMembers, teamId }: {
               </div>
             </>
           )}
-        </SheetContent>
-      </Sheet>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
