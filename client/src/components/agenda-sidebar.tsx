@@ -277,12 +277,12 @@ export function AgendaSidebar({
 
   // Sidebar content matching reference design exactly
   const sidebarContent = (
-    <div className="flex flex-col h-full bg-white dark:bg-gray-950" style={{ width: '140px' }}>
+    <div className="flex flex-col h-full bg-white dark:bg-gray-950" style={{ width: '220px' }}>
       {/* Total Timer Header */}
-      <div className="p-2 border-b border-gray-200 dark:border-gray-800">
-        <div className="flex items-center gap-1.5 mb-1.5">
-          <span className="text-[10px] text-gray-500 font-medium">Total:</span>
-          <span className="text-[10px] font-mono font-medium">{formatTime(elapsedTime)}</span>
+      <div className="p-3 border-b border-gray-200 dark:border-gray-800">
+        <div className="flex items-center gap-2 mb-2">
+          <span className="text-sm text-gray-500 font-medium">Total:</span>
+          <span className="text-sm font-mono font-medium">{formatTime(elapsedTime)}</span>
         </div>
         {/* Orange Progress Bar */}
         <Progress 
@@ -293,53 +293,53 @@ export function AgendaSidebar({
 
       {/* Section Timer with Controls */}
       {(meeting.status === "in_progress" || meeting.status === "paused") && (
-        <div className="p-2 border-b border-gray-200 dark:border-gray-800">
-          <div className="text-sm font-mono font-bold mb-1.5">
+        <div className="p-3 border-b border-gray-200 dark:border-gray-800">
+          <div className="text-lg font-mono font-bold mb-2">
             {formatTime(currentSectionElapsed)}
           </div>
           {/* Playback Controls */}
-          <div className="flex items-center gap-0.5">
-            <button className="p-0.5 hover:bg-gray-100 dark:hover:bg-gray-800 rounded text-gray-600">
-              <ChevronsLeft className="h-3 w-3" />
+          <div className="flex items-center gap-1">
+            <button className="p-1 hover:bg-gray-100 dark:hover:bg-gray-800 rounded text-gray-600">
+              <ChevronsLeft className="h-4 w-4" />
             </button>
-            <button className="p-0.5 hover:bg-gray-100 dark:hover:bg-gray-800 rounded text-gray-600">
-              <ChevronLeft className="h-3 w-3" />
+            <button className="p-1 hover:bg-gray-100 dark:hover:bg-gray-800 rounded text-gray-600">
+              <ChevronLeft className="h-4 w-4" />
             </button>
             {meeting.status === "paused" ? (
               <button 
                 onClick={onResume}
                 disabled={isControlLoading}
-                className="p-0.5 hover:bg-gray-100 dark:hover:bg-gray-800 rounded text-gray-600"
+                className="p-1 hover:bg-gray-100 dark:hover:bg-gray-800 rounded text-gray-600"
               >
-                <Play className="h-3 w-3" />
+                <Play className="h-4 w-4" />
               </button>
             ) : (
               <button 
                 onClick={onPause}
                 disabled={isControlLoading}
-                className="p-0.5 hover:bg-gray-100 dark:hover:bg-gray-800 rounded text-gray-600"
+                className="p-1 hover:bg-gray-100 dark:hover:bg-gray-800 rounded text-gray-600"
               >
-                <Pause className="h-3 w-3" />
+                <Pause className="h-4 w-4" />
               </button>
             )}
-            <button className="p-0.5 hover:bg-gray-100 dark:hover:bg-gray-800 rounded text-gray-600">
-              <ChevronRight className="h-3 w-3" />
+            <button className="p-1 hover:bg-gray-100 dark:hover:bg-gray-800 rounded text-gray-600">
+              <ChevronRight className="h-4 w-4" />
             </button>
-            <span className="text-[9px] text-gray-400 ml-1 uppercase">Elapsed</span>
+            <span className="text-xs text-gray-400 ml-2 uppercase">Elapsed</span>
           </div>
         </div>
       )}
 
       {/* Start Meeting Button (for scheduled state) */}
       {meeting.status === "scheduled" && onStart && (
-        <div className="p-2 border-b border-gray-200 dark:border-gray-800">
+        <div className="p-3 border-b border-gray-200 dark:border-gray-800">
           <Button
             onClick={onStart}
             disabled={isControlLoading}
             size="sm"
-            className="w-full h-7 text-[10px] bg-green-600 hover:bg-green-700 text-white"
+            className="w-full h-9 text-sm bg-green-600 hover:bg-green-700 text-white"
           >
-            <Play className="h-3 w-3 mr-1" />
+            <Play className="h-4 w-4 mr-1.5" />
             Start Meeting
           </Button>
         </div>
@@ -347,7 +347,7 @@ export function AgendaSidebar({
 
       {/* Agenda Items List */}
       <ScrollArea className="flex-1">
-        <div className="py-1">
+        <div className="py-2">
           {displaySections.map((section, index) => {
             const isActive = section.status === "in_progress" || 
               (section.id === activeSection) || 
@@ -358,20 +358,20 @@ export function AgendaSidebar({
               <button
                 key={section.id}
                 onClick={() => handleSectionClick(section, index)}
-                className={`w-full text-left py-1.5 px-2 transition-colors ${
-                  isActive ? 'border-l-2 border-orange-500 bg-orange-50/50 dark:bg-orange-950/20' : 'border-l-2 border-transparent'
+                className={`w-full text-left py-2 px-3 transition-colors ${
+                  isActive ? 'border-l-3 border-orange-500 bg-orange-50/50 dark:bg-orange-950/20' : 'border-l-3 border-transparent'
                 } ${isCompleted ? 'opacity-50' : ''} hover:bg-gray-50 dark:hover:bg-gray-900`}
               >
-                <div className="flex items-start justify-between gap-1">
+                <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0 flex-1">
-                    <span className={`text-[10px] font-medium leading-tight ${
+                    <span className={`text-sm font-medium leading-tight ${
                       isActive ? 'text-orange-600 dark:text-orange-400' : 
                       isCompleted ? 'text-gray-400 line-through' : 'text-gray-700 dark:text-gray-300'
                     }`}>
                       {index + 1}. {section.name}
                     </span>
                   </div>
-                  <span className="text-[10px] text-gray-400 shrink-0 whitespace-nowrap">
+                  <span className="text-xs text-gray-400 shrink-0 whitespace-nowrap">
                     {section.plannedDuration} MIN
                   </span>
                 </div>
@@ -382,17 +382,17 @@ export function AgendaSidebar({
       </ScrollArea>
 
       {/* Bottom Action Buttons */}
-      <div className="p-2 border-t border-gray-200 dark:border-gray-800 space-y-1">
-        <button className="w-full flex items-center gap-1.5 py-1 px-1.5 text-[10px] text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-900 rounded transition-colors">
-          <Target className="h-3 w-3" />
+      <div className="p-3 border-t border-gray-200 dark:border-gray-800 space-y-1.5">
+        <button className="w-full flex items-center gap-2 py-1.5 px-2 text-sm text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-900 rounded transition-colors">
+          <Target className="h-4 w-4" />
           <span>Tangent</span>
         </button>
-        <button className="w-full flex items-center gap-1.5 py-1 px-1.5 text-[10px] text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-900 rounded transition-colors">
-          <ExternalLink className="h-3 w-3" />
+        <button className="w-full flex items-center gap-2 py-1.5 px-2 text-sm text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-900 rounded transition-colors">
+          <ExternalLink className="h-4 w-4" />
           <span>View tools</span>
         </button>
-        <button className="w-full flex items-center gap-1.5 py-1 px-1.5 text-[10px] text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-900 rounded transition-colors">
-          <StickyNote className="h-3 w-3" />
+        <button className="w-full flex items-center gap-2 py-1.5 px-2 text-sm text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-900 rounded transition-colors">
+          <StickyNote className="h-4 w-4" />
           <span>Show notes</span>
         </button>
         
@@ -401,9 +401,9 @@ export function AgendaSidebar({
           <button
             onClick={onComplete}
             disabled={isControlLoading}
-            className="w-full flex items-center justify-center gap-1.5 py-1.5 px-2 mt-2 text-[10px] font-medium text-white bg-red-500 hover:bg-red-600 rounded transition-colors disabled:opacity-50"
+            className="w-full flex items-center justify-center gap-2 py-2 px-3 mt-2 text-sm font-medium text-white bg-red-500 hover:bg-red-600 rounded transition-colors disabled:opacity-50"
           >
-            <LogOut className="h-3 w-3" />
+            <LogOut className="h-4 w-4" />
             <span>Finish</span>
           </button>
         )}
@@ -414,7 +414,7 @@ export function AgendaSidebar({
   return (
     <>
       {/* Desktop Sidebar */}
-      <div className={`hidden md:flex flex-col h-full border-r border-gray-200 dark:border-gray-800 ${className}`} style={{ width: '140px' }}>
+      <div className={`hidden md:flex flex-col h-full border-r border-gray-200 dark:border-gray-800 ${className}`} style={{ width: '220px' }}>
         {sidebarContent}
       </div>
 
