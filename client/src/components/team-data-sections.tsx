@@ -1729,6 +1729,7 @@ function TodosSection({ todos, stats, teamId }: { todos: Todo[]; stats: TeamMeet
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [, setLocation] = useLocation();
+  const [selectedTodo, setSelectedTodo] = useState<Todo | null>(null);
 
   // DEFENSIVE: Add error boundaries and debugging
   console.log("TodosSection rendered with:", { todos: todos?.length, stats, teamId });
@@ -1879,7 +1880,9 @@ function TodosSection({ todos, stats, teamId }: { todos: Todo[]; stats: TeamMeet
   });
 
   return (
-    <div className="space-y-6">
+    <div className="flex gap-4">
+      {/* Main Content Area */}
+      <div className={`space-y-6 transition-all duration-300 ${selectedTodo ? 'flex-1' : 'w-full'}`}>
       {/* Todos Overview */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <Card>
@@ -1986,18 +1989,21 @@ function TodosSection({ todos, stats, teamId }: { todos: Todo[]; stats: TeamMeet
                         )}
                       </div>
 
-                      {/* Todo title - clickable to navigate */}
+                      {/* Todo title - clickable to open side panel */}
                       <div 
                         className="flex-1 min-w-0 cursor-pointer"
-                        onClick={() => setLocation(`/todos/${todo.id}`)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedTodo(todo);
+                        }}
                       >
                         <div className="flex items-center gap-2">
-                          <span className={cn(
-                            "font-medium truncate",
+                          <button className={cn(
+                            "font-medium truncate text-left hover:text-primary hover:underline transition-colors",
                             isCompleted && "line-through text-muted-foreground"
                           )}>
                             {todo.title}
-                          </span>
+                          </button>
                           {todo.priority && (
                             <Badge variant={getPriorityDisplay(todo.priority).variant} className="text-xs flex-shrink-0">
                               {getPriorityDisplay(todo.priority).text}
@@ -2110,6 +2116,47 @@ function TodosSection({ todos, stats, teamId }: { todos: Todo[]; stats: TeamMeet
           </ScrollArea>
         </CardContent>
       </Card>
+      </div>
+
+      {/* Todo Detail Side Panel - Embedded Todo Page */}
+      {selectedTodo && (
+        <div className="w-1/4 min-w-[350px] shrink-0 border-l border-border bg-background flex flex-col h-[calc(100vh-120px)] sticky top-0">
+          {/* Header with close button */}
+          <div className="flex items-center justify-between p-3 border-b bg-muted/30">
+            <div className="flex items-center gap-2">
+              <CheckSquare className="h-4 w-4 text-blue-500" />
+              <span className="text-sm font-medium truncate">{selectedTodo.title}</span>
+            </div>
+            <div className="flex items-center gap-1">
+              <a 
+                href={`/todos/${selectedTodo.id}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="p-1.5 hover:bg-muted rounded-md transition-colors"
+                title="Open in new tab"
+              >
+                <Eye className="h-4 w-4" />
+              </a>
+              <button
+                onClick={() => setSelectedTodo(null)}
+                className="p-1.5 hover:bg-muted rounded-md transition-colors"
+                title="Close panel"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+          
+          {/* Embedded Todo Page via iframe */}
+          <div className="flex-1 overflow-hidden">
+            <iframe 
+              src={`/todos/${selectedTodo.id}?embedded=true`}
+              className="w-full h-full border-0"
+              title={`Todo: ${selectedTodo.title}`}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -2129,6 +2176,7 @@ function IssuesSection({ issues, goals, stats, teamId }: { issues: Issue[]; goal
   const { toast } = useToast();
   const [combineDialogOpen, setCombineDialogOpen] = useState(false);
   const [selectedIssueForCombine, setSelectedIssueForCombine] = useState<Issue | null>(null);
+  const [selectedIssue, setSelectedIssue] = useState<Issue | null>(null);
   
   // Filter state - similar to issues listing page
   const [statusFilter, setStatusFilter] = useState<string>("active");
@@ -2255,7 +2303,9 @@ function IssuesSection({ issues, goals, stats, teamId }: { issues: Issue[]; goal
   };
 
   return (
-    <div className="space-y-6">
+    <div className="flex gap-4">
+      {/* Main Content Area */}
+      <div className={`space-y-6 transition-all duration-300 ${selectedIssue ? 'flex-1' : 'w-full'}`}>
       {/* Issues Overview */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <Card>
@@ -2392,7 +2442,13 @@ function IssuesSection({ issues, goals, stats, teamId }: { issues: Issue[]; goal
                     data-testid={`issue-${issue.id}`}
                   >
                     <div className="flex items-start justify-between mb-3">
-                      <Link href={`/issues/${issue.id}`} className="flex-1 cursor-pointer hover:opacity-80 transition-opacity">
+                      <div 
+                        className="flex-1 cursor-pointer hover:opacity-80 transition-opacity"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedIssue(issue);
+                        }}
+                      >
                         {isCompanyGoalIssue(issue) && (
                           <div className="mb-2">
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-purple-100 text-purple-700 dark:bg-purple-900/50 dark:text-purple-300" title={`Linked to company goal: ${getGoalTitle(issue.goalId || null)}`}>
@@ -2401,13 +2457,13 @@ function IssuesSection({ issues, goals, stats, teamId }: { issues: Issue[]; goal
                             </span>
                           </div>
                         )}
-                        <h4 className="font-medium text-foreground hover:underline">{issue.title}</h4>
+                        <button className="font-medium text-foreground hover:text-primary hover:underline text-left transition-colors">{issue.title}</button>
                         {issue.description && (
                           <p className="text-sm text-muted-foreground line-clamp-2 mt-1">
                             {issue.description}
                           </p>
                         )}
-                      </Link>
+                      </div>
                       <div className="flex items-center gap-2">
                         <Select
                           value={issue.priority || '3'}
@@ -2506,6 +2562,47 @@ function IssuesSection({ issues, goals, stats, teamId }: { issues: Issue[]; goal
         issues={issues}
         teamId={teamId}
       />
+      </div>
+
+      {/* Issue Detail Side Panel - Embedded Issue Page */}
+      {selectedIssue && (
+        <div className="w-1/4 min-w-[350px] shrink-0 border-l border-border bg-background flex flex-col h-[calc(100vh-120px)] sticky top-0">
+          {/* Header with close button */}
+          <div className="flex items-center justify-between p-3 border-b bg-muted/30">
+            <div className="flex items-center gap-2">
+              <AlertCircle className="h-4 w-4 text-red-500" />
+              <span className="text-sm font-medium truncate">{selectedIssue.title}</span>
+            </div>
+            <div className="flex items-center gap-1">
+              <a 
+                href={`/issues/${selectedIssue.id}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="p-1.5 hover:bg-muted rounded-md transition-colors"
+                title="Open in new tab"
+              >
+                <Eye className="h-4 w-4" />
+              </a>
+              <button
+                onClick={() => setSelectedIssue(null)}
+                className="p-1.5 hover:bg-muted rounded-md transition-colors"
+                title="Close panel"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+          
+          {/* Embedded Issue Page via iframe */}
+          <div className="flex-1 overflow-hidden">
+            <iframe 
+              src={`/issues/${selectedIssue.id}?embedded=true`}
+              className="w-full h-full border-0"
+              title={`Issue: ${selectedIssue.title}`}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

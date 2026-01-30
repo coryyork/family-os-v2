@@ -457,7 +457,10 @@ export default function TodoDetailsPage() {
   const { toast } = useToast();
   
   // Manual extraction since useParams() might not be working consistently
-  const todoId = params.id || location.split('/').pop() || '';
+  const [pathname, queryString] = location.split('?');
+  const todoId = params.id || pathname.split('/').pop() || '';
+  const searchParams = new URLSearchParams(queryString || '');
+  const isEmbedded = searchParams.get('embedded') === 'true';
   
   // New Item Dialog state
   const [showNewItemDialog, setShowNewItemDialog] = useState(false);
@@ -1060,6 +1063,97 @@ export default function TodoDetailsPage() {
   }
 
   const priorityDisplay = getPriorityDisplay(todo.priority || "3");
+
+  // Embedded mode - simplified layout without sidebar/header for meeting view
+  if (isEmbedded) {
+    return (
+      <div className="h-full bg-background overflow-y-auto">
+        <main className="p-4">
+          <div className="space-y-4" data-testid="todo-details-embedded">
+            {/* Todo Header Card */}
+            <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg p-4 shadow-sm">
+              <div className="flex items-start gap-3 mb-3">
+                <Checkbox
+                  checked={todo.status === 'completed'}
+                  onCheckedChange={(checked) => {
+                    updateTodoMutation.mutate({
+                      status: checked ? 'completed' : 'in_progress'
+                    });
+                  }}
+                  className="mt-1"
+                />
+                <h2 className={`text-lg font-bold ${todo.status === 'completed' ? 'line-through text-muted-foreground' : ''}`}>
+                  {todo.title}
+                </h2>
+              </div>
+              
+              {/* Quick Stats Row */}
+              <div className="flex flex-wrap items-center gap-3 text-sm">
+                <Badge variant={priorityDisplay.variant}>{priorityDisplay.text}</Badge>
+                <Badge variant="outline" className="capitalize">{todo.status?.replace('_', ' ')}</Badge>
+                {todo.dueDate && (
+                  <div className="flex items-center gap-1 text-muted-foreground">
+                    <Clock className="h-3 w-3" />
+                    <span className="text-xs">{format(new Date(todo.dueDate), 'MMM d, yyyy')}</span>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Description */}
+            {todo.description && (
+              <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg p-4 shadow-sm">
+                <h4 className="text-sm font-semibold mb-2">Description</h4>
+                <p className="text-sm text-muted-foreground whitespace-pre-wrap">
+                  {todo.description}
+                </p>
+              </div>
+            )}
+
+            {/* Checklist Items */}
+            {todo.checklistItems && todo.checklistItems.length > 0 && (
+              <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg p-4 shadow-sm">
+                <h4 className="text-sm font-semibold mb-2">
+                  Checklist ({todo.checklistItems.filter((i: any) => i.completed).length}/{todo.checklistItems.length})
+                </h4>
+                <div className="space-y-2">
+                  {todo.checklistItems.map((item: any, index: number) => (
+                    <div key={index} className="flex items-center gap-2">
+                      <Checkbox checked={item.completed} disabled className="pointer-events-none" />
+                      <span className={`text-sm ${item.completed ? 'line-through text-muted-foreground' : ''}`}>
+                        {item.text}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Linked Goal/Issue */}
+            {(todo.goalId || todo.issueId) && (
+              <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg p-4 shadow-sm">
+                <h4 className="text-sm font-semibold mb-2">Linked Items</h4>
+                <div className="space-y-2">
+                  {todo.goalId && (
+                    <div className="flex items-center gap-2 text-sm">
+                      <Target className="h-4 w-4 text-orange-500" />
+                      <span>Linked to Goal</span>
+                    </div>
+                  )}
+                  {todo.issueId && (
+                    <div className="flex items-center gap-2 text-sm">
+                      <AlertCircle className="h-4 w-4 text-red-500" />
+                      <span>Linked to Issue</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-background">

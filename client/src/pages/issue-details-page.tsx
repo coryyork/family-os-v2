@@ -626,7 +626,10 @@ export default function IssueDetailsPage() {
   const [, setLocation] = useLocation();
   const params = useParams();
   
-  const issueId = params.issueId || location.split('/').pop();
+  const [pathname, queryString] = location.split('?');
+  const issueId = params.issueId || pathname.split('/').pop();
+  const searchParams = new URLSearchParams(queryString || '');
+  const isEmbedded = searchParams.get('embedded') === 'true';
   
   // Edit states
   const [isEditingTitle, setIsEditingTitle] = useState(false);
@@ -1527,6 +1530,79 @@ export default function IssueDetailsPage() {
             </Button>
           </div>
         </div>
+      </div>
+    );
+  }
+
+  // Embedded mode - simplified layout without sidebar/header for meeting view
+  if (isEmbedded) {
+    return (
+      <div className="h-full bg-background overflow-y-auto">
+        <main className="p-4">
+          <div className="space-y-4" data-testid="issue-details-embedded">
+            {/* Issue Header Card */}
+            <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg p-4 shadow-sm">
+              <h2 className="text-lg font-bold mb-2">{issue.title}</h2>
+              
+              {/* Quick Stats Row */}
+              <div className="flex flex-wrap items-center gap-3 text-sm">
+                <Badge variant={issue.status === 'resolved' ? 'default' : issue.status === 'open' ? 'destructive' : 'secondary'}>
+                  {issue.status}
+                </Badge>
+                <Badge variant="outline">Priority {issue.priority || '3'}</Badge>
+                {issue.issueType && (
+                  <Badge variant="outline" className="capitalize">
+                    {issue.issueType.replace('_', ' ')}
+                  </Badge>
+                )}
+              </div>
+            </div>
+
+            {/* Description */}
+            <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg p-4 shadow-sm">
+              <h4 className="text-sm font-semibold mb-2">Description</h4>
+              <p className="text-sm text-muted-foreground">
+                {issue.description || 'No description provided.'}
+              </p>
+            </div>
+
+            {/* IDS Analysis if available */}
+            {(issue.coreIssueStatement || issue.proposedSolution) && (
+              <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg p-4 shadow-sm">
+                <h4 className="text-sm font-semibold mb-3">IDS Analysis</h4>
+                {issue.coreIssueStatement && (
+                  <div className="mb-3">
+                    <span className="text-xs text-muted-foreground">Core Issue:</span>
+                    <p className="text-sm mt-1">{issue.coreIssueStatement}</p>
+                  </div>
+                )}
+                {issue.proposedSolution && (
+                  <div>
+                    <span className="text-xs text-muted-foreground">Proposed Solution:</span>
+                    <p className="text-sm mt-1">{issue.proposedSolution}</p>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Linked Todos */}
+            {issue.todos && issue.todos.length > 0 && (
+              <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg p-4 shadow-sm">
+                <h4 className="text-sm font-semibold mb-2">Linked Todos ({issue.todos.length})</h4>
+                <div className="space-y-2">
+                  {issue.todos.map((todo: any) => (
+                    <div key={todo.id} className="flex items-center gap-2 p-2 bg-muted/30 rounded">
+                      <CheckCircle2 className={`h-4 w-4 ${todo.status === 'completed' ? 'text-green-500' : 'text-muted-foreground'}`} />
+                      <span className={`text-sm ${todo.status === 'completed' ? 'line-through text-muted-foreground' : ''}`}>
+                        {todo.title}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </main>
       </div>
     );
   }
