@@ -35,7 +35,8 @@ import {
   Trash2,
   Archive,
   Building2,
-  Filter
+  Filter,
+  X
 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -1021,116 +1022,221 @@ function GoalsSection({ goals, stats, teamMembers, teamId }: {
 
       {/* Goal Detail Side Panel - Inline */}
       {selectedGoal && (
-        <div className="w-[380px] shrink-0 border-l border-border bg-background h-fit sticky top-0">
-          <div className="p-4">
+        <div className="w-[420px] shrink-0 border-l border-border bg-background overflow-y-auto max-h-[calc(100vh-120px)] sticky top-0">
+          <div className="p-5">
             {/* Header with close button */}
             <div className="flex items-center justify-between pb-4 border-b mb-4">
               <div className="flex items-center gap-2">
-                <Target className="h-5 w-5 text-muted-foreground" />
-                <span className="font-medium">Goal Details</span>
+                <Target className="h-5 w-5 text-orange-500" />
+                <span className="font-semibold">Goal Details</span>
               </div>
               <button
                 onClick={() => setSelectedGoal(null)}
-                className="p-1 hover:bg-muted rounded-md transition-colors"
+                className="p-1.5 hover:bg-muted rounded-md transition-colors"
               >
-                <ChevronRight className="h-5 w-5" />
+                <X className="h-4 w-4" />
               </button>
             </div>
 
             {/* Goal Title */}
-            <h3 className="text-lg font-semibold mb-4">{selectedGoal.title}</h3>
+            <h3 className="text-xl font-bold mb-4">{selectedGoal.title}</h3>
+            
+            {/* Quick Stats Row - Priority, Status, Progress */}
+            <div className="flex flex-wrap items-center gap-3 mb-5 pb-4 border-b">
+              {/* Priority */}
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs text-muted-foreground">Priority:</span>
+                <Badge variant="outline" className="text-xs capitalize">
+                  {selectedGoal.priority || 'Personal'}
+                </Badge>
+              </div>
               
-            <div className="space-y-5">
               {/* Status */}
-              <div>
-                <h4 className="text-sm font-medium text-muted-foreground mb-2">Status</h4>
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs text-muted-foreground">Status:</span>
                 <Badge className={getStatusBadgeStyle(selectedGoal.status || 'on_track')}>
                   {getStatusLabel(selectedGoal.status || 'on_track')}
                 </Badge>
               </div>
+              
+              {/* Progress */}
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs text-muted-foreground">Progress:</span>
+                <span className="text-xs font-medium">{selectedGoal.progress || 0}%</span>
+              </div>
+            </div>
 
-              {/* Description */}
-              {selectedGoal.description && (
-                <div>
-                  <h4 className="text-sm font-medium text-muted-foreground mb-2">Description</h4>
-                  <p className="text-sm">{selectedGoal.description}</p>
-                </div>
-              )}
+            {/* Progress Bar */}
+            <div className="mb-5">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-sm font-medium">Overall Progress</span>
+                <span className="text-sm font-bold text-orange-500">{selectedGoal.progress || 0}%</span>
+              </div>
+              <div className="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-2.5">
+                <div 
+                  className="bg-orange-500 h-2.5 rounded-full transition-all duration-300" 
+                  style={{ width: `${selectedGoal.progress || 0}%` }}
+                />
+              </div>
+            </div>
 
-              {/* Assignee */}
+            {/* Key Info Grid */}
+            <div className="grid grid-cols-2 gap-4 mb-5 pb-4 border-b">
+              {/* Due Date */}
               <div>
-                <h4 className="text-sm font-medium text-muted-foreground mb-2">Assigned To</h4>
+                <span className="text-xs text-muted-foreground block mb-1">Due Date</span>
+                <div className="flex items-center gap-1.5">
+                  <Calendar className="h-3.5 w-3.5 text-muted-foreground" />
+                  <span className={`text-sm font-medium ${
+                    selectedGoal.dueDate && new Date(selectedGoal.dueDate) < new Date() 
+                      ? 'text-orange-500' : ''
+                  }`}>
+                    {selectedGoal.dueDate 
+                      ? format(new Date(selectedGoal.dueDate), 'MMM d, yyyy')
+                      : 'Not set'}
+                  </span>
+                </div>
+              </div>
+              
+              {/* Owner */}
+              <div>
+                <span className="text-xs text-muted-foreground block mb-1">Owner</span>
                 {(() => {
                   const assignee = teamMembers.find(m => m.id === selectedGoal.assigneeId);
                   return assignee ? (
-                    <div className="flex items-center gap-2">
-                      <Avatar className="h-8 w-8">
+                    <div className="flex items-center gap-1.5">
+                      <Avatar className="h-5 w-5">
                         <AvatarImage src={`/api/avatar/${assignee.id}`} alt={assignee.name || ''} />
-                        <AvatarFallback className="text-xs">{getUserInitials(assignee.name)}</AvatarFallback>
+                        <AvatarFallback className="text-[10px]">{getUserInitials(assignee.name)}</AvatarFallback>
                       </Avatar>
-                      <span className="text-sm font-medium">{assignee.name}</span>
+                      <span className="text-sm font-medium truncate">{assignee.name}</span>
                     </div>
                   ) : (
                     <span className="text-sm text-muted-foreground">Unassigned</span>
                   );
                 })()}
               </div>
+            </div>
 
-              {/* Due Date */}
-              {selectedGoal.dueDate && (
-                <div>
-                  <h4 className="text-sm font-medium text-muted-foreground mb-2">Due Date</h4>
-                  <div className="flex items-center gap-2">
-                    <Calendar className="h-4 w-4 text-muted-foreground" />
-                    <span className={`text-sm ${
-                      new Date(selectedGoal.dueDate) < new Date() ? 'text-orange-500 font-medium' : ''
-                    }`}>
-                      {format(new Date(selectedGoal.dueDate), 'MMMM d, yyyy')}
-                    </span>
+            {/* Outcome Goal / Description */}
+            <div className="mb-5 pb-4 border-b">
+              <div className="flex items-center gap-2 mb-2">
+                <div className="w-2 h-2 rounded-full bg-orange-500" />
+                <h4 className="text-sm font-semibold">Outcome Goal</h4>
+              </div>
+              <p className="text-sm text-muted-foreground leading-relaxed">
+                {selectedGoal.description || 'No description provided for this goal.'}
+              </p>
+            </div>
+
+            {/* Strategies Section */}
+            <div className="mb-5 pb-4 border-b">
+              <div className="flex items-center gap-2 mb-3">
+                <div className="w-2 h-2 rounded-full bg-blue-500" />
+                <h4 className="text-sm font-semibold">Strategies</h4>
+              </div>
+              {selectedGoal.strategies && selectedGoal.strategies.length > 0 ? (
+                <div className="space-y-2">
+                  {selectedGoal.strategies.map((strategy, index) => (
+                    <div key={index} className="flex items-start gap-2 p-2 bg-muted/30 rounded-md">
+                      <span className="text-xs text-muted-foreground mt-0.5">{index + 1}.</span>
+                      <p className="text-sm">{strategy}</p>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="text-center py-4 text-muted-foreground">
+                  <p className="text-sm">No strategies defined yet.</p>
+                  <p className="text-xs">Add strategies to outline how you'll achieve your goal.</p>
+                </div>
+              )}
+            </div>
+
+            {/* Milestones Progress */}
+            <div>
+              <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center gap-2">
+                  <div className="w-2 h-2 rounded-full bg-green-500" />
+                  <h4 className="text-sm font-semibold">
+                    Milestones Progress
+                  </h4>
+                </div>
+                {selectedGoal.milestones && selectedGoal.milestones.length > 0 && (
+                  <span className="text-xs text-muted-foreground">
+                    {selectedGoal.milestones.filter(m => m.completed).length}/{selectedGoal.milestones.length} completed
+                  </span>
+                )}
+              </div>
+              
+              {/* Milestone Progress Bar */}
+              {selectedGoal.milestones && selectedGoal.milestones.length > 0 && (
+                <div className="mb-3">
+                  <div className="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-1.5">
+                    <div 
+                      className="bg-green-500 h-1.5 rounded-full transition-all duration-300" 
+                      style={{ 
+                        width: `${(selectedGoal.milestones.filter(m => m.completed).length / selectedGoal.milestones.length) * 100}%` 
+                      }}
+                    />
                   </div>
                 </div>
               )}
-
-              {/* Milestones */}
-              {selectedGoal.milestones && selectedGoal.milestones.length > 0 && (
-                <div>
-                  <h4 className="text-sm font-medium text-muted-foreground mb-3">
-                    Milestones ({selectedGoal.milestones.filter(m => m.completed).length}/{selectedGoal.milestones.length})
-                  </h4>
-                  <div className="space-y-2">
-                    {selectedGoal.milestones.map((milestone) => {
-                      const owner = teamMembers.find(m => m.id === milestone.assigneeId);
-                      return (
-                        <div 
-                          key={milestone.id} 
-                          className={`p-3 rounded-lg border ${
-                            milestone.completed 
-                              ? 'bg-green-50 dark:bg-green-950/20 border-green-200 dark:border-green-800' 
-                              : 'bg-muted/30 border-muted'
-                          }`}
-                        >
-                          <div className="flex items-start gap-3">
-                            <div className={`w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5 ${
-                              milestone.completed ? 'bg-green-500 text-white' : 'bg-gray-200 dark:bg-gray-700'
-                            }`}>
-                              {milestone.completed && <CheckCircle2 className="h-3 w-3" />}
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <p className={`text-sm font-medium ${milestone.completed ? 'line-through text-muted-foreground' : ''}`}>
-                                {milestone.title}
-                              </p>
-                              <div className="flex items-center gap-3 mt-1 text-xs text-muted-foreground">
-                                {owner && <span>{owner.name}</span>}
-                                {milestone.dueDate && (
-                                  <span>Due {format(new Date(milestone.dueDate), 'MMM d')}</span>
+              
+              {selectedGoal.milestones && selectedGoal.milestones.length > 0 ? (
+                <div className="space-y-2">
+                  {selectedGoal.milestones.map((milestone) => {
+                    const owner = teamMembers.find(m => m.id === milestone.assigneeId);
+                    return (
+                      <div 
+                        key={milestone.id} 
+                        className={`p-3 rounded-lg border ${
+                          milestone.completed 
+                            ? 'bg-green-50 dark:bg-green-950/20 border-green-200 dark:border-green-800' 
+                            : 'bg-muted/30 border-muted'
+                        }`}
+                      >
+                        <div className="flex items-start gap-3">
+                          <div className={`w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5 ${
+                            milestone.completed ? 'bg-green-500 text-white' : 'bg-gray-200 dark:bg-gray-700'
+                          }`}>
+                            {milestone.completed && <CheckCircle2 className="h-3 w-3" />}
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <p className={`text-sm font-medium ${milestone.completed ? 'line-through text-muted-foreground' : ''}`}>
+                              {milestone.title}
+                            </p>
+                            <div className="flex items-center justify-between mt-1.5">
+                              <div className="flex items-center gap-2">
+                                {owner && (
+                                  <div className="flex items-center gap-1">
+                                    <Avatar className="h-4 w-4">
+                                      <AvatarImage src={`/api/avatar/${owner.id}`} alt={owner.name || ''} />
+                                      <AvatarFallback className="text-[8px]">{getUserInitials(owner.name)}</AvatarFallback>
+                                    </Avatar>
+                                    <span className="text-xs text-muted-foreground">{owner.name}</span>
+                                  </div>
                                 )}
                               </div>
+                              {milestone.dueDate && (
+                                <span className={`text-xs ${
+                                  !milestone.completed && new Date(milestone.dueDate) < new Date()
+                                    ? 'text-orange-500 font-medium'
+                                    : 'text-muted-foreground'
+                                }`}>
+                                  {format(new Date(milestone.dueDate), 'MMM d, yyyy')}
+                                </span>
+                              )}
                             </div>
                           </div>
                         </div>
-                      );
-                    })}
-                  </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="text-center py-4 text-muted-foreground border rounded-lg">
+                  <p className="text-sm">No milestones yet.</p>
+                  <p className="text-xs">Break down your goal into achievable milestones.</p>
                 </div>
               )}
             </div>
