@@ -1092,7 +1092,6 @@ export default function MeetingRoomPage() {
                   </div>
                 </div>
               </div>
-            </div>
           </main>
       </div>
       
