@@ -17,6 +17,33 @@ interface VoiceTranscript {
   timestamp: string;
 }
 
+interface DailyBriefingData {
+  userName: string;
+  userTimezone: string;
+  date: string;
+  todos: {
+    overdue: Array<{ id: string; title: string; dueDate: string }>;
+    today: Array<{ id: string; title: string; dueDate: string }>;
+    tomorrow: Array<{ id: string; title: string; dueDate: string }>;
+    thisWeek: Array<{ id: string; title: string; dueDate: string }>;
+  };
+  quarterlyGoals: Array<{
+    id: string;
+    title: string;
+    status: string;
+    progress: number;
+    dueDate: string;
+    isStale: boolean;
+    latestStatusUpdate: { status: string; note: string; createdAt: string } | null;
+  }>;
+  staleGoalIds: string[];
+  calendar: {
+    hasIntegration: boolean;
+    events: Array<{ id: string; title: string; start: string; end: string; location?: string }>;
+  };
+  weather: { city: string; temperature: number; condition: string; windSpeed: number } | null;
+}
+
 interface AIContextType {
   // Chat state
   isOpen: boolean;
@@ -34,6 +61,14 @@ interface AIContextType {
   voiceTranscripts: VoiceTranscript[];
   addVoiceTranscript: (transcript: VoiceTranscript) => void;
   clearVoiceTranscripts: () => void;
+  
+  // Daily Briefing
+  needsBriefing: boolean;
+  briefingData: DailyBriefingData | null;
+  isBriefingLoading: boolean;
+  requestDailyBriefing: () => void;
+  dismissBriefing: () => void;
+  markBriefingReceived: () => void;
   
   // Settings
   settings: AISettings | null;
@@ -60,6 +95,12 @@ export function AIProvider({ children }: { children: ReactNode }) {
   const [isOpen, setIsOpen] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
   const [isSending, setIsSending] = useState(false);
+  
+  // Daily Briefing state
+  const [needsBriefing, setNeedsBriefing] = useState(false);
+  const [briefingData, setBriefingData] = useState<DailyBriefingData | null>(null);
+  const [isBriefingLoading, setIsBriefingLoading] = useState(false);
+  const [briefingCheckDone, setBriefingCheckDone] = useState(false);
   
   // Voice state
   const [isVoiceEnabled, setIsVoiceEnabledState] = useState(false);
@@ -120,6 +161,157 @@ export function AIProvider({ children }: { children: ReactNode }) {
       setMessages(conversation.messages as Message[]);
     }
   }, [activeConversation]);
+  
+  // Check if user needs daily briefing on first load
+  useEffect(() => {
+    if (!user || briefingCheckDone) return;
+    
+    const checkBriefingStatus = async () => {
+      try {
+        const res = await fetch('/api/ai/daily-briefing/status', { credentials: 'include' });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.needsBriefing) {
+            setNeedsBriefing(true);
+            // Auto-open the AI chat to show the briefing offer
+            setIsOpen(true);
+          }
+        }
+      } catch (error) {
+        console.error('Error checking briefing status:', error);
+      }
+      setBriefingCheckDone(true);
+    };
+    
+    checkBriefingStatus();
+  }, [user, briefingCheckDone]);
+  
+  // Request daily briefing data
+  const requestDailyBriefing = async () => {
+    setIsBriefingLoading(true);
+    try {
+      const res = await fetch('/api/ai/daily-briefing/data', { credentials: 'include' });
+      if (res.ok) {
+        const data = await res.json();
+        setBriefingData(data);
+        
+        // Format and send as AI message
+        const briefingMessage = formatBriefingMessage(data);
+        
+        // Add the briefing as an assistant message
+        setMessages(prev => [...prev, {
+          role: "assistant",
+          content: briefingMessage,
+          timestamp: new Date().toISOString(),
+        }]);
+        
+        // Mark briefing as received
+        await markBriefingReceived();
+      }
+    } catch (error) {
+      console.error('Error fetching briefing data:', error);
+      toast({
+        title: "Error",
+        description: "Could not load your daily briefing. Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsBriefingLoading(false);
+      setNeedsBriefing(false);
+    }
+  };
+  
+  // Format briefing data into a readable message
+  const formatBriefingMessage = (data: DailyBriefingData): string => {
+    const lines: string[] = [];
+    
+    lines.push(`Good morning, ${data.userName}! Here's your daily briefing for ${data.date}.\n`);
+    
+    // Weather
+    if (data.weather) {
+      lines.push(`Weather in ${data.weather.city}: ${data.weather.temperature}°F, ${data.weather.condition}\n`);
+    }
+    
+    // Overdue todos
+    if (data.todos.overdue.length > 0) {
+      lines.push(`OVERDUE TASKS (${data.todos.overdue.length}):`);
+      data.todos.overdue.forEach(t => lines.push(`  • ${t.title}`));
+      lines.push('');
+    }
+    
+    // Today's todos
+    if (data.todos.today.length > 0) {
+      lines.push(`DUE TODAY (${data.todos.today.length}):`);
+      data.todos.today.forEach(t => lines.push(`  • ${t.title}`));
+      lines.push('');
+    }
+    
+    // Tomorrow's todos
+    if (data.todos.tomorrow.length > 0) {
+      lines.push(`DUE TOMORROW (${data.todos.tomorrow.length}):`);
+      data.todos.tomorrow.forEach(t => lines.push(`  • ${t.title}`));
+      lines.push('');
+    }
+    
+    // This week's todos
+    if (data.todos.thisWeek.length > 0) {
+      lines.push(`COMING UP THIS WEEK (${data.todos.thisWeek.length}):`);
+      data.todos.thisWeek.forEach(t => lines.push(`  • ${t.title}`));
+      lines.push('');
+    }
+    
+    // Calendar events
+    if (data.calendar.hasIntegration && data.calendar.events.length > 0) {
+      lines.push(`TODAY'S CALENDAR (${data.calendar.events.length}):`);
+      data.calendar.events.forEach(e => {
+        const time = new Date(e.start).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+        lines.push(`  • ${time} - ${e.title}`);
+      });
+      lines.push('');
+    } else if (!data.calendar.hasIntegration) {
+      lines.push('Tip: Connect Google Calendar in Settings to see your events here.\n');
+    }
+    
+    // Quarterly goals
+    if (data.quarterlyGoals.length > 0) {
+      lines.push(`QUARTERLY GOALS (${data.quarterlyGoals.length}):`);
+      data.quarterlyGoals.forEach(g => {
+        const progressBar = `${Math.round(g.progress || 0)}%`;
+        const staleWarning = g.isStale ? ' [Needs Update]' : '';
+        lines.push(`  • ${g.title} - ${progressBar}${staleWarning}`);
+        if (g.latestStatusUpdate?.note) {
+          lines.push(`    Last update: "${g.latestStatusUpdate.note}"`);
+        }
+      });
+      lines.push('');
+    }
+    
+    // Prompt for stale goal updates
+    if (data.staleGoalIds.length > 0) {
+      lines.push(`I noticed ${data.staleGoalIds.length} goal(s) haven't been updated recently. Would you like to provide status updates for them?`);
+      lines.push('');
+    }
+    
+    // Closing
+    lines.push("Is there anything you'd like to add to your schedule today? Just let me know!");
+    
+    return lines.join('\n');
+  };
+  
+  // Mark briefing as received
+  const markBriefingReceived = async () => {
+    try {
+      await apiRequest('POST', '/api/ai/daily-briefing/mark-received', {});
+    } catch (error) {
+      console.error('Error marking briefing received:', error);
+    }
+  };
+  
+  // Dismiss briefing without viewing
+  const dismissBriefing = async () => {
+    setNeedsBriefing(false);
+    await markBriefingReceived();
+  };
 
   
   // Send message function
@@ -289,6 +481,12 @@ export function AIProvider({ children }: { children: ReactNode }) {
     voiceTranscripts,
     addVoiceTranscript,
     clearVoiceTranscripts,
+    needsBriefing,
+    briefingData,
+    isBriefingLoading,
+    requestDailyBriefing,
+    dismissBriefing,
+    markBriefingReceived,
     settings: (settings as AISettings) || null,
     updateSettings: async (updates: Partial<AISettings>) => {
       await updateSettingsMutation.mutateAsync(updates);

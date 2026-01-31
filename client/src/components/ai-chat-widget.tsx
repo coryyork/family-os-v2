@@ -23,7 +23,9 @@ import {
   ListTodo,
   CalendarPlus,
   Calendar,
-  GripVertical
+  GripVertical,
+  Sun,
+  Loader2
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -104,6 +106,10 @@ export function AIChatWidget() {
     isLoading,
     isSending,
     settings,
+    needsBriefing,
+    isBriefingLoading,
+    requestDailyBriefing,
+    dismissBriefing,
   } = useAI();
   const { toast } = useToast();
   
@@ -275,11 +281,54 @@ export function AIChatWidget() {
                 </div>
               ) : messages.length === 0 ? (
                 <div className="flex flex-col items-center justify-center h-full py-6 px-4">
-                  <MessageSquare className="h-10 w-10 mb-3 text-muted-foreground/50" />
-                  <p className="text-sm font-medium mb-1">How can I help?</p>
-                  <p className="text-xs text-muted-foreground mb-4">Tap a quick action or type a message</p>
-                  
-                  <PromptBadges onSelectPrompt={sendMessage} disabled={isSending} />
+                  {needsBriefing ? (
+                    <>
+                      <div className="p-3 bg-gradient-to-r from-orange-100 to-yellow-100 dark:from-orange-900/30 dark:to-yellow-900/30 rounded-full mb-3">
+                        <Sun className="h-8 w-8 text-orange-500" />
+                      </div>
+                      <p className="text-sm font-medium mb-1">Good morning!</p>
+                      <p className="text-xs text-muted-foreground mb-4 text-center px-2">
+                        Would you like your daily briefing?
+                      </p>
+                      <div className="flex gap-2 mb-4">
+                        <Button
+                          onClick={requestDailyBriefing}
+                          disabled={isBriefingLoading}
+                          className="bg-gradient-to-r from-orange-500 to-orange-600 hover:from-orange-600 hover:to-orange-700 text-white"
+                        >
+                          {isBriefingLoading ? (
+                            <>
+                              <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                              Loading...
+                            </>
+                          ) : (
+                            <>
+                              <Sun className="h-4 w-4 mr-2" />
+                              Yes, brief me
+                            </>
+                          )}
+                        </Button>
+                        <Button
+                          variant="outline"
+                          onClick={dismissBriefing}
+                          disabled={isBriefingLoading}
+                        >
+                          Not now
+                        </Button>
+                      </div>
+                      <p className="text-xs text-muted-foreground text-center">
+                        Or ask me anything below
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <MessageSquare className="h-10 w-10 mb-3 text-muted-foreground/50" />
+                      <p className="text-sm font-medium mb-1">How can I help?</p>
+                      <p className="text-xs text-muted-foreground mb-4">Tap a quick action or type a message</p>
+                      
+                      <PromptBadges onSelectPrompt={sendMessage} disabled={isSending} />
+                    </>
+                  )}
                 </div>
               ) : (
                 <div className="space-y-4 py-4">
