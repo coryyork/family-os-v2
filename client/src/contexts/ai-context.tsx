@@ -288,12 +288,24 @@ export function AIProvider({ children }: { children: ReactNode }) {
     
     // Prompt for stale goal updates
     if (data.staleGoalIds.length > 0) {
-      lines.push(`I noticed ${data.staleGoalIds.length} goal(s) haven't been updated recently. Would you like to provide status updates for them?`);
+      const staleGoalNames = data.quarterlyGoals
+        .filter(g => g.isStale)
+        .map(g => g.title)
+        .slice(0, 3);
+      lines.push(`I noticed ${data.staleGoalIds.length} goal(s) haven't been updated recently: ${staleGoalNames.join(', ')}${data.staleGoalIds.length > 3 ? '...' : ''}`);
+      lines.push('Would you like to provide a status update for any of them? Just tell me the goal and your update.');
       lines.push('');
     }
     
-    // Closing
-    lines.push("Is there anything you'd like to add to your schedule today? Just let me know!");
+    // Closing with helpful suggestions
+    lines.push('What would you like to do next? I can help you:');
+    lines.push('  • Add a new task to your todo list');
+    if (data.calendar.hasIntegration) {
+      lines.push('  • Schedule a meeting or event on your calendar');
+    }
+    lines.push('  • Update progress on any of your goals');
+    lines.push('  • Create a new goal or issue');
+    lines.push('\nJust let me know what you need!');
     
     return lines.join('\n');
   };

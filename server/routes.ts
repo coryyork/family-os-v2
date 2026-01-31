@@ -16408,6 +16408,13 @@ CROSS-USER QUERIES: You can query ANY team member's todos by using their name:
 - "What are [name]'s todos?" → Use list_todos with assigneeId=[name]
 The list_todos tool accepts names, usernames, or user IDs in the assigneeId parameter.
 
+GOAL STATUS UPDATES: When user wants to add an update/note to a goal:
+- "Update my goal [name] - we finished the first phase" → Use post_goal_status_update with goalTitle and note
+- "Post an update for [goal]: making progress" → Use post_goal_status_update tool
+- During daily briefing, if you've shown stale goals and user provides updates, use post_goal_status_update
+- The tool can find goals by title, so you don't need the exact ID
+- Status options: on_track, off_track, at_risk, completed, blocked
+
 LIMITLESS AI RECORDINGS: If user has connected their Limitless AI pendant, you can search their recordings:
 - "What did I talk about yesterday?" → Use search_limitless_lifelogs tool
 - "Search my recordings for project updates" → Use search_limitless_lifelogs tool

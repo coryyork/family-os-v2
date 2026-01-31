@@ -1125,6 +1125,69 @@ export const aiToolFunctions: ToolFunction[] = [
     }
   },
   
+  {
+    name: "post_goal_status_update",
+    description: "Post a status update/note for a goal. Use this when the user wants to add an update, progress report, or note to a goal. This is especially useful during daily briefings when the AI prompts users to update stale goals.",
+    parameters: {
+      type: "object",
+      properties: {
+        goalId: { type: "string", description: "The ID of the goal to add an update to" },
+        goalTitle: { type: "string", description: "Optional: The title/name of the goal (if goalId is not known, will search by title)" },
+        status: { 
+          type: "string", 
+          enum: ["on_track", "off_track", "at_risk", "completed", "blocked"],
+          description: "The status of the goal: on_track, off_track, at_risk, completed, or blocked" 
+        },
+        note: { type: "string", description: "The update text/note to add to the goal" }
+      },
+      required: ["note"]
+    },
+    execute: async (params, context) => {
+      let goalId = params.goalId;
+      
+      // If no goalId but goalTitle is provided, search for the goal
+      if (!goalId && params.goalTitle) {
+        const userTeams = await storage.getTeamsByUserId(context.userId);
+        for (const team of userTeams) {
+          const teamGoals = await storage.getGoalsByTeam(team.id);
+          const matchingGoal = teamGoals.find((g: any) => 
+            g.title.toLowerCase().includes(params.goalTitle.toLowerCase()) ||
+            params.goalTitle.toLowerCase().includes(g.title.toLowerCase())
+          );
+          if (matchingGoal) {
+            goalId = matchingGoal.id;
+            break;
+          }
+        }
+        
+        if (!goalId) {
+          return { success: false, error: `Could not find a goal matching "${params.goalTitle}"` };
+        }
+      }
+      
+      if (!goalId) {
+        return { success: false, error: "Please provide either a goalId or goalTitle to add an update" };
+      }
+      
+      // Create the goal update
+      const update = await storage.createGoalUpdate({
+        goalId,
+        status: params.status || "on_track",
+        note: params.note,
+        createdById: context.userId
+      });
+      
+      // Also update the goal's updatedAt to mark it as not stale
+      await storage.updateGoal(goalId, { updatedAt: new Date() });
+      
+      return { 
+        success: true, 
+        message: `Status update posted successfully`,
+        update
+      };
+    }
+  },
+  
   // Todos - Read/Write
   {
     name: "list_todos",
