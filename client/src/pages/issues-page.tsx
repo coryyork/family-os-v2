@@ -890,11 +890,11 @@ export default function IssuesPage() {
                         <SelectValue placeholder="Level" />
                       </SelectTrigger>
                       <SelectContent>
+                        <SelectItem value="5">Level 5 (Highest)</SelectItem>
+                        <SelectItem value="4">Level 4</SelectItem>
                         <SelectItem value="3">Level 3</SelectItem>
                         <SelectItem value="2">Level 2</SelectItem>
                         <SelectItem value="1">Level 1 (Lowest)</SelectItem>
-                        <SelectItem value="4">Level 4</SelectItem>
-                        <SelectItem value="5">Level 5 (Highest)</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
@@ -1125,11 +1125,11 @@ export default function IssuesPage() {
                                             </Badge>
                                           </SelectTrigger>
                                           <SelectContent>
-                                            <SelectItem value="1">Level 1 (Lowest)</SelectItem>
-                                            <SelectItem value="2">Level 2</SelectItem>
-                                            <SelectItem value="3">Level 3</SelectItem>
-                                            <SelectItem value="4">Level 4</SelectItem>
                                             <SelectItem value="5">Level 5 (Highest)</SelectItem>
+                                            <SelectItem value="4">Level 4</SelectItem>
+                                            <SelectItem value="3">Level 3</SelectItem>
+                                            <SelectItem value="2">Level 2</SelectItem>
+                                            <SelectItem value="1">Level 1 (Lowest)</SelectItem>
                                           </SelectContent>
                                         </Select>
                                         {issue.createdAt && (
@@ -1279,11 +1279,11 @@ export default function IssuesPage() {
                                     </Badge>
                                   </SelectTrigger>
                                   <SelectContent>
-                                    <SelectItem value="1">Level 1 (Lowest)</SelectItem>
-                                    <SelectItem value="2">Level 2</SelectItem>
-                                    <SelectItem value="3">Level 3</SelectItem>
-                                    <SelectItem value="4">Level 4</SelectItem>
                                     <SelectItem value="5">Level 5 (Highest)</SelectItem>
+                                    <SelectItem value="4">Level 4</SelectItem>
+                                    <SelectItem value="3">Level 3</SelectItem>
+                                    <SelectItem value="2">Level 2</SelectItem>
+                                    <SelectItem value="1">Level 1 (Lowest)</SelectItem>
                                   </SelectContent>
                                 </Select>
                                 {issue.createdAt && (
@@ -1738,11 +1738,11 @@ export default function IssuesPage() {
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        <SelectItem value="1">Level 1 (Lowest)</SelectItem>
-                        <SelectItem value="2">Level 2</SelectItem>
-                        <SelectItem value="3">Level 3</SelectItem>
-                        <SelectItem value="4">Level 4</SelectItem>
                         <SelectItem value="5">Level 5 (Highest)</SelectItem>
+                        <SelectItem value="4">Level 4</SelectItem>
+                        <SelectItem value="3">Level 3</SelectItem>
+                        <SelectItem value="2">Level 2</SelectItem>
+                        <SelectItem value="1">Level 1 (Lowest)</SelectItem>
                       </SelectContent>
                     </Select>
                     <FormMessage />

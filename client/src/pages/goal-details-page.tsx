@@ -835,11 +835,11 @@ const QuickAddIssue = memo(({ goalId, goalTeamId, teamMembers, onIssueCreated }:
               <SelectValue placeholder="Level" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="1">Level 1 (Lowest)</SelectItem>
-              <SelectItem value="2">Level 2</SelectItem>
-              <SelectItem value="3">Level 3</SelectItem>
-              <SelectItem value="4">Level 4</SelectItem>
               <SelectItem value="5">Level 5 (Highest)</SelectItem>
+              <SelectItem value="4">Level 4</SelectItem>
+              <SelectItem value="3">Level 3</SelectItem>
+              <SelectItem value="2">Level 2</SelectItem>
+              <SelectItem value="1">Level 1 (Lowest)</SelectItem>
             </SelectContent>
           </Select>
         </div>
