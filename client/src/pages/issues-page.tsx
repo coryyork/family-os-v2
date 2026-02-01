@@ -1542,7 +1542,7 @@ export default function IssuesPage() {
                     }
                   </p>
                   {(!searchQuery && statusFilter === "all" && priorityFilter === "all") && (
-                    <Button onClick={() => {}} data-testid="button-create-first-issue">
+                    <Button onClick={() => setShowCreateDialog(true)} data-testid="button-create-first-issue">
                       <Plus className="h-4 w-4 mr-2" />
                       Create First Issue
                     </Button>
