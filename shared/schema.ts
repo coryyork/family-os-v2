@@ -81,7 +81,6 @@ export const users = pgTable("users", {
   limitlessLastProcessedAt: timestamp("limitless_last_processed_at"), // Last time Limitless transcripts were processed for this user
   currentCity: text("current_city"), // Inferred city from browser timezone
   currentTimezone: text("current_timezone"), // Current browser timezone (IANA format)
-  lastBriefingDate: date("last_briefing_date"), // Last date user received daily briefing (YYYY-MM-DD)
   createdAt: timestamp("created_at").defaultNow(),
 });
 
