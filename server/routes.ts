@@ -12602,8 +12602,8 @@ Keep the tone professional but conversational. Be specific about which metrics y
               const teamName = team?.name || 'the team';
               
               for (const member of teamMembers) {
-                // Skip the creator and members from other companies
-                if (member.id === creatorId || member.companyId !== creatorCompanyId) {
+                // Skip members from other companies (but include the creator)
+                if (member.companyId !== creatorCompanyId) {
                   continue;
                 }
                 
