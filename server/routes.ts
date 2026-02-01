@@ -12564,23 +12564,108 @@ Keep the tone professional but conversational. Be specific about which metrics y
     try {
       const validatedData = insertHeadlineSchema.parse(req.body);
       const headline = await storage.createHeadline(validatedData, req.user!.id);
+      const creatorId = req.user!.id;
+      const creatorName = req.user!.name || 'Someone';
+      const creatorCompanyId = req.user!.companyId;
       
-      // Create team activity for each team the headline is shared with
-      if (headline.teamIds && headline.teamIds.length > 0) {
-        for (const teamId of headline.teamIds) {
-          await storage.createTeamActivity({
-            teamId,
-            userId: req.user!.id,
-            action: 'created_headline',
-            entityType: 'headline',
-            entityId: headline.id,
-            entityTitle: headline.title,
-            details: headline.description || undefined,
-          });
-        }
-      }
-      
+      // Respond immediately
       res.status(201).json(headline);
+      
+      // Process notifications in the background (truly non-blocking - not awaited)
+      if (headline.teamIds && headline.teamIds.length > 0) {
+        // Wrap all background work in a non-awaited promise
+        (async () => {
+          try {
+            // Import sendEmail once
+            const { sendEmail } = await import("./email").catch(() => ({ sendEmail: null }));
+            
+            // Collect unique team members with their team names
+            const memberTeams = new Map<string, { member: User; teamNames: string[] }>();
+            
+            for (const teamId of headline.teamIds!) {
+              // Create team activity
+              await storage.createTeamActivity({
+                teamId,
+                userId: creatorId,
+                action: 'created_headline',
+                entityType: 'headline',
+                entityId: headline.id,
+                entityTitle: headline.title,
+                details: headline.description || undefined,
+              });
+              
+              // Get team members and team info
+              const [teamMembers, team] = await Promise.all([
+                storage.getTeamMembers(teamId),
+                storage.getTeam(teamId)
+              ]);
+              const teamName = team?.name || 'the team';
+              
+              for (const member of teamMembers) {
+                // Skip the creator and members from other companies
+                if (member.id === creatorId || member.companyId !== creatorCompanyId) {
+                  continue;
+                }
+                
+                // Track which teams this member belongs to
+                if (memberTeams.has(member.id)) {
+                  memberTeams.get(member.id)!.teamNames.push(teamName);
+                } else {
+                  memberTeams.set(member.id, { member, teamNames: [teamName] });
+                }
+              }
+            }
+            
+            // Collect all notification promises to execute in parallel
+            const notificationPromises: Promise<any>[] = [];
+            const emailPromises: Promise<any>[] = [];
+            
+            for (const [memberId, { member, teamNames: memberTeamNames }] of memberTeams) {
+              const teamsLabel = memberTeamNames.length > 1 
+                ? memberTeamNames.slice(0, -1).join(', ') + ' and ' + memberTeamNames[memberTeamNames.length - 1]
+                : memberTeamNames[0];
+              
+              // Queue in-app notification
+              notificationPromises.push(
+                storage.createNotification({
+                  userId: memberId,
+                  type: 'new_headline',
+                  title: 'New Headline',
+                  message: `${creatorName} posted a headline: "${headline.title}"`,
+                  metadata: { headlineId: headline.id, teamNames: memberTeamNames }
+                })
+              );
+              
+              // Queue email notification
+              if (sendEmail && member.username && member.username.includes('@')) {
+                emailPromises.push(
+                  sendEmail({
+                    to: member.username,
+                    subject: `New Headline from ${creatorName}: ${headline.title}`,
+                    html: `
+                      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+                        <h2 style="color: #f97316;">📢 New Headline</h2>
+                        <p><strong>${creatorName}</strong> posted a new headline in <strong>${teamsLabel}</strong>:</p>
+                        <div style="background-color: #f8f9fa; padding: 16px; border-radius: 8px; margin: 16px 0;">
+                          <h3 style="margin: 0 0 8px 0; color: #1f2937;">${headline.title}</h3>
+                          ${headline.description ? `<p style="margin: 0; color: #6b7280;">${headline.description}</p>` : ''}
+                        </div>
+                        <p style="color: #6b7280; font-size: 14px;">Log in to Day Zero to view more details.</p>
+                      </div>
+                    `,
+                    text: `${creatorName} posted a new headline in ${teamsLabel}: "${headline.title}"${headline.description ? ` - ${headline.description}` : ''}`
+                  })
+                );
+              }
+            }
+            
+            // Execute all notifications and emails in parallel
+            await Promise.allSettled([...notificationPromises, ...emailPromises]);
+          } catch (error) {
+            console.error('Error processing headline notifications:', error);
+          }
+        })();
+      }
     } catch (error) {
       next(error);
     }
