@@ -1171,7 +1171,15 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getUsersByCompany(companyId: string): Promise<User[]> {
-    return await db.select().from(users).where(eq(users.companyId, companyId));
+    // Query via user_companies junction table to get ALL users linked to this company
+    // (not just users whose current companyId matches)
+    const result = await db
+      .select({ user: users })
+      .from(userCompanies)
+      .innerJoin(users, eq(userCompanies.userId, users.id))
+      .where(eq(userCompanies.companyId, companyId));
+    
+    return result.map(r => r.user);
   }
 
   async getUsersWithLimitlessApiKey(): Promise<User[]> {
@@ -5683,7 +5691,8 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getCompanyUsers(companyId: string): Promise<Array<{ id: string; name: string; email: string; role?: string; currentCity?: string | null; profilePhotoPath?: string | null; }>> {
-    // Join with user_companies to get the role for each user in this company
+    // Query via user_companies junction table to get ALL users linked to this company
+    // (not just users whose current companyId matches)
     const results = await db
       .select({
         id: users.id,
@@ -5693,12 +5702,9 @@ export class DatabaseStorage implements IStorage {
         currentCity: users.currentCity,
         profilePhotoPath: users.profilePhotoPath,
       })
-      .from(users)
-      .leftJoin(userCompanies, and(
-        eq(userCompanies.userId, users.id),
-        eq(userCompanies.companyId, companyId)
-      ))
-      .where(eq(users.companyId, companyId))
+      .from(userCompanies)
+      .innerJoin(users, eq(userCompanies.userId, users.id))
+      .where(eq(userCompanies.companyId, companyId))
       .orderBy(users.name);
     
     // Filter out users with null/undefined names and provide fallback
