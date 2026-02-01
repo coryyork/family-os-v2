@@ -124,8 +124,28 @@ export default function StockMarketPage() {
     refetchInterval: 30000,
   });
 
+  // Fetch live prices for all holdings
+  const holdingSymbols = portfolio?.holdings?.map(h => h.symbol) || [];
+  const { data: liveQuotes, isLoading: liveQuotesLoading, refetch: refetchLiveQuotes } = useQuery<{ quotes: Record<string, { c: number; d: number; dp: number }> }>({
+    queryKey: ["/api/stock-market/batch-quotes", holdingSymbols.join(",")],
+    queryFn: async () => {
+      const res = await apiRequest("POST", "/api/stock-market/batch-quotes", { symbols: holdingSymbols });
+      if (!res.ok) throw new Error("Batch quote fetch failed");
+      return res.json();
+    },
+    enabled: holdingSymbols.length > 0,
+    refetchInterval: 60000, // Refresh every minute
+    staleTime: 30000,
+  });
+
   const getUserHolding = (symbol: string) => {
     return portfolio?.holdings?.find(h => h.symbol === symbol);
+  };
+
+  // Get live price for a symbol from batch quotes
+  const getLivePrice = (symbol: string): number | null => {
+    const upperSymbol = symbol.toUpperCase();
+    return liveQuotes?.quotes?.[upperSymbol]?.c ?? null;
   };
 
   const canSell = tradeDialog?.type === 'sell' ? 
@@ -196,16 +216,19 @@ export default function StockMarketPage() {
   };
 
   const getGainLoss = (holding: StockHolding) => {
-    const currentPrice = holding.currentPrice || holding.averageCost;
+    // Prefer live price, fallback to stored currentPrice, then averageCost
+    const livePrice = getLivePrice(holding.symbol);
+    const currentPrice = livePrice ?? holding.currentPrice ?? holding.averageCost;
     const totalCost = holding.averageCost * holding.quantity;
     const currentValue = currentPrice * holding.quantity;
     const gainLoss = currentValue - totalCost;
     const gainLossPercent = ((currentPrice - holding.averageCost) / holding.averageCost) * 100;
-    return { gainLoss, gainLossPercent, currentValue };
+    return { gainLoss, gainLossPercent, currentValue, currentPrice };
   };
 
   const holdingsValue = portfolio?.holdings?.reduce((sum, h) => {
-    const price = h.currentPrice || h.averageCost;
+    const livePrice = getLivePrice(h.symbol);
+    const price = livePrice ?? h.currentPrice ?? h.averageCost;
     return sum + price * h.quantity;
   }, 0) || 0;
 
@@ -463,9 +486,20 @@ export default function StockMarketPage() {
 
             <TabsContent value="holdings">
               <Card>
-                <CardHeader>
-                  <CardTitle>Your Holdings</CardTitle>
-                  <CardDescription>Stocks you currently own</CardDescription>
+                <CardHeader className="flex flex-row items-center justify-between">
+                  <div>
+                    <CardTitle>Your Holdings</CardTitle>
+                    <CardDescription>Stocks you currently own</CardDescription>
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => refetchLiveQuotes()}
+                    disabled={liveQuotesLoading}
+                  >
+                    {liveQuotesLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+                    <span className="ml-2">Refresh Prices</span>
+                  </Button>
                 </CardHeader>
                 <CardContent>
                   {!portfolio?.holdings?.length ? (
@@ -475,7 +509,8 @@ export default function StockMarketPage() {
                   ) : (
                     <div className="space-y-3">
                       {portfolio.holdings.map((holding) => {
-                        const { gainLoss, gainLossPercent, currentValue } = getGainLoss(holding);
+                        const { gainLoss, gainLossPercent, currentValue, currentPrice } = getGainLoss(holding);
+                        const hasLivePrice = getLivePrice(holding.symbol) !== null;
                         return (
                           <div key={holding.id} className="flex items-center justify-between p-4 border rounded-lg">
                             <div className="flex items-center gap-4">
@@ -487,6 +522,13 @@ export default function StockMarketPage() {
                             <div className="text-center">
                               <div className="font-medium">{holding.quantity} shares</div>
                               <div className="text-sm text-muted-foreground">@ {formatCurrency(holding.averageCost)}</div>
+                            </div>
+                            <div className="text-center">
+                              <div className="text-sm text-muted-foreground">Current Price</div>
+                              <div className={`font-medium ${hasLivePrice ? '' : 'text-muted-foreground'}`}>
+                                {formatCurrency(currentPrice)}
+                                {!hasLivePrice && liveQuotesLoading && <Loader2 className="h-3 w-3 animate-spin inline ml-1" />}
+                              </div>
                             </div>
                             <div className="text-right">
                               <div className="font-semibold">{formatCurrency(currentValue)}</div>

@@ -23420,6 +23420,98 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
     }
   });
 
+  // Batch fetch stock quotes for multiple symbols (for holdings display)
+  app.post("/api/stock-market/batch-quotes", requireAuth, async (req, res, next) => {
+    try {
+      const { symbols } = req.body;
+      if (!symbols || !Array.isArray(symbols) || symbols.length === 0) {
+        return res.status(400).json({ error: "symbols array is required" });
+      }
+      
+      const finnhubApiKey = process.env.FINNHUB_API_KEY;
+      const alphaVantageKey = process.env.ALPHA_VANTAGE_API_KEY;
+      
+      if (!finnhubApiKey) {
+        return res.status(503).json({ error: "Finnhub API key not configured" });
+      }
+      
+      // Limit to 20 symbols to avoid API abuse
+      const limitedSymbols = symbols.slice(0, 20);
+      
+      const quotes: Record<string, { c: number; d: number; dp: number }> = {};
+      
+      // Fetch quotes in parallel with rate limiting
+      await Promise.all(
+        limitedSymbols.map(async (symbol: string) => {
+          try {
+            const upperSymbol = symbol.toUpperCase();
+            const isCanadian = upperSymbol.includes('.TO') || upperSymbol.includes('.V');
+            const isCrypto = upperSymbol.startsWith('CRYPTO:');
+            
+            if (isCrypto && alphaVantageKey) {
+              const cryptoSymbol = upperSymbol.replace('CRYPTO:', '');
+              const response = await fetch(
+                `https://www.alphavantage.co/query?function=CURRENCY_EXCHANGE_RATE&from_currency=${cryptoSymbol}&to_currency=USD&apikey=${alphaVantageKey}`
+              );
+              if (response.ok) {
+                const data = await response.json();
+                const rate = data['Realtime Currency Exchange Rate'];
+                if (rate) {
+                  quotes[upperSymbol] = {
+                    c: parseFloat(rate['5. Exchange Rate']) || 0,
+                    d: 0,
+                    dp: 0
+                  };
+                }
+              }
+            } else if (isCanadian && alphaVantageKey) {
+              const parts = upperSymbol.split('.');
+              const baseSymbol = parts[0];
+              const normalizedSymbol = upperSymbol.endsWith('.V') ? `${baseSymbol}.V` : `${baseSymbol}.TO`;
+              
+              const response = await fetch(
+                `https://www.alphavantage.co/query?function=GLOBAL_QUOTE&symbol=${normalizedSymbol}&apikey=${alphaVantageKey}`
+              );
+              if (response.ok) {
+                const data = await response.json();
+                const quote = data['Global Quote'];
+                if (quote && Object.keys(quote).length > 0) {
+                  quotes[upperSymbol] = {
+                    c: parseFloat(quote['05. price']) || 0,
+                    d: parseFloat(quote['09. change']) || 0,
+                    dp: parseFloat(quote['10. change percent']?.replace('%', '')) || 0
+                  };
+                }
+              }
+            } else {
+              // US stocks via Finnhub
+              const response = await fetch(
+                `https://finnhub.io/api/v1/quote?symbol=${upperSymbol}&token=${finnhubApiKey}`
+              );
+              if (response.ok) {
+                const data = await response.json();
+                if (data.c !== undefined && data.c > 0) {
+                  quotes[upperSymbol] = {
+                    c: data.c,
+                    d: data.d || 0,
+                    dp: data.dp || 0
+                  };
+                }
+              }
+            }
+          } catch (err) {
+            console.error(`Error fetching quote for ${symbol}:`, err);
+          }
+        })
+      );
+      
+      res.json({ quotes });
+    } catch (error) {
+      console.error("Error fetching batch quotes:", error);
+      next(error);
+    }
+  });
+
   // Search stocks - Finnhub for US, Alpha Vantage for Canadian, plus crypto
   app.get("/api/stock-market/search", requireAuth, async (req, res, next) => {
     try {
