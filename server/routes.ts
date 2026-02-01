@@ -12576,11 +12576,21 @@ Keep the tone professional but conversational. Be specific about which metrics y
         // Wrap all background work in a non-awaited promise
         (async () => {
           try {
-            // Import sendEmail once
+            // Import sendEmail and get base URL
             const { sendEmail } = await import("./email").catch(() => ({ sendEmail: null }));
             
-            // Collect unique team members with their team names
+            // Get base URL for links
+            const baseUrl = process.env.APP_URL 
+              || (process.env.REPLIT_DEPLOYMENT_URL ? `https://${process.env.REPLIT_DEPLOYMENT_URL}` : null)
+              || (process.env.REPLIT_DEV_DOMAIN ? `https://${process.env.REPLIT_DEV_DOMAIN}` : 'http://localhost:5000');
+            
+            // Build avatar URL for creator
+            const avatarUrl = `${baseUrl}/api/avatar/${creatorId}`;
+            const headlineUrl = `${baseUrl}/headlines`;
+            
+            // Collect unique team members and ALL team names
             const memberTeams = new Map<string, { member: User; teamNames: string[] }>();
+            const allTeamNames: string[] = [];
             
             for (const teamId of headline.teamIds!) {
               // Create team activity
@@ -12600,6 +12610,7 @@ Keep the tone professional but conversational. Be specific about which metrics y
                 storage.getTeam(teamId)
               ]);
               const teamName = team?.name || 'the team';
+              allTeamNames.push(teamName);
               
               for (const member of teamMembers) {
                 // Skip members from other companies (but include the creator)
@@ -12616,15 +12627,16 @@ Keep the tone professional but conversational. Be specific about which metrics y
               }
             }
             
+            // Format all teams label for display
+            const allTeamsLabel = allTeamNames.length > 1 
+              ? allTeamNames.slice(0, -1).join(', ') + ' and ' + allTeamNames[allTeamNames.length - 1]
+              : allTeamNames[0];
+            
             // Collect all notification promises to execute in parallel
             const notificationPromises: Promise<any>[] = [];
             const emailPromises: Promise<any>[] = [];
             
             for (const [memberId, { member, teamNames: memberTeamNames }] of memberTeams) {
-              const teamsLabel = memberTeamNames.length > 1 
-                ? memberTeamNames.slice(0, -1).join(', ') + ' and ' + memberTeamNames[memberTeamNames.length - 1]
-                : memberTeamNames[0];
-              
               // Queue in-app notification
               notificationPromises.push(
                 storage.createNotification({
@@ -12645,15 +12657,40 @@ Keep the tone professional but conversational. Be specific about which metrics y
                     html: `
                       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
                         <h2 style="color: #f97316;">📢 New Headline</h2>
-                        <p><strong>${creatorName}</strong> posted a new headline in <strong>${teamsLabel}</strong>:</p>
+                        
+                        <!-- Creator info with avatar -->
+                        <div style="display: flex; align-items: center; margin-bottom: 16px;">
+                          <img src="${avatarUrl}" alt="${creatorName}" style="width: 48px; height: 48px; border-radius: 50%; margin-right: 12px;" />
+                          <div>
+                            <p style="margin: 0; font-weight: bold; color: #1f2937;">${creatorName}</p>
+                            <p style="margin: 0; color: #6b7280; font-size: 14px;">posted a new headline</p>
+                          </div>
+                        </div>
+                        
+                        <!-- Headline content -->
                         <div style="background-color: #f8f9fa; padding: 16px; border-radius: 8px; margin: 16px 0;">
                           <h3 style="margin: 0 0 8px 0; color: #1f2937;">${headline.title}</h3>
                           ${headline.description ? `<p style="margin: 0; color: #6b7280;">${headline.description}</p>` : ''}
                         </div>
-                        <p style="color: #6b7280; font-size: 14px;">Log in to Day Zero to view more details.</p>
+                        
+                        <!-- Shared with teams -->
+                        <p style="color: #6b7280; font-size: 14px; margin: 16px 0;">
+                          <strong>Shared with:</strong> ${allTeamsLabel}
+                        </p>
+                        
+                        <!-- View button -->
+                        <div style="text-align: center; margin: 24px 0;">
+                          <a href="${headlineUrl}" style="display: inline-block; background-color: #f97316; color: white; padding: 12px 24px; border-radius: 8px; text-decoration: none; font-weight: bold;">
+                            View Headline
+                          </a>
+                        </div>
+                        
+                        <p style="color: #9ca3af; font-size: 12px; text-align: center;">
+                          You're receiving this because you're a member of ${allTeamsLabel}.
+                        </p>
                       </div>
                     `,
-                    text: `${creatorName} posted a new headline in ${teamsLabel}: "${headline.title}"${headline.description ? ` - ${headline.description}` : ''}`
+                    text: `${creatorName} posted a new headline: "${headline.title}"${headline.description ? ` - ${headline.description}` : ''}\n\nShared with: ${allTeamsLabel}\n\nView it here: ${headlineUrl}`
                   })
                 );
               }
