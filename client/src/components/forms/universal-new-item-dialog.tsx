@@ -988,28 +988,51 @@ const UniversalNewItemDialog = memo(({
                     {teamsLoading ? (
                       <div className="text-sm text-muted-foreground">Loading teams...</div>
                     ) : (
-                      teams.map((team) => (
-                        <div key={team.id} className="flex items-center space-x-2">
+                      <>
+                        {/* All Teams option */}
+                        <div className="flex items-center space-x-2 pb-1 border-b border-border mb-1">
                           <Checkbox
-                            id={`team-${team.id}`}
-                            checked={selectedTeams.includes(team.id)}
+                            id="team-all"
+                            checked={teams.length > 0 && selectedTeams.length === teams.length}
                             onCheckedChange={(checked) => {
                               if (checked) {
-                                setSelectedTeams([...selectedTeams, team.id]);
+                                setSelectedTeams(teams.map(t => t.id));
                               } else {
-                                setSelectedTeams(selectedTeams.filter(id => id !== team.id));
+                                setSelectedTeams([]);
                               }
                             }}
-                            data-testid={`checkbox-team-${team.id}`}
+                            data-testid="checkbox-team-all"
                           />
                           <label
-                            htmlFor={`team-${team.id}`}
-                            className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
+                            htmlFor="team-all"
+                            className="text-sm font-semibold leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
                           >
-                            {team.name}
+                            All Teams
                           </label>
                         </div>
-                      ))
+                        {teams.map((team) => (
+                          <div key={team.id} className="flex items-center space-x-2">
+                            <Checkbox
+                              id={`team-${team.id}`}
+                              checked={selectedTeams.includes(team.id)}
+                              onCheckedChange={(checked) => {
+                                if (checked) {
+                                  setSelectedTeams([...selectedTeams, team.id]);
+                                } else {
+                                  setSelectedTeams(selectedTeams.filter(id => id !== team.id));
+                                }
+                              }}
+                              data-testid={`checkbox-team-${team.id}`}
+                            />
+                            <label
+                              htmlFor={`team-${team.id}`}
+                              className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
+                            >
+                              {team.name}
+                            </label>
+                          </div>
+                        ))}
+                      </>
                     )}
                   </div>
                   {selectedTeams.length === 0 && (
