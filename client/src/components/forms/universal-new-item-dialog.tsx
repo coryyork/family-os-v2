@@ -246,8 +246,8 @@ const UniversalNewItemDialog = memo(({
 
   // Form setup based on current type
   const getDefaultValues = (): FormDataMap[ItemType] => {
-    // Get default team: use selectedTeamId if provided, otherwise use first available team
-    const defaultTeamId = selectedTeamId || (teams.length > 0 ? teams[0].id : "");
+    // Get default team: use selectedTeamId if it's a valid team (not "ALL"), otherwise use first available team
+    const defaultTeamId = (selectedTeamId && selectedTeamId !== "ALL") ? selectedTeamId : (teams.length > 0 ? teams[0].id : "");
     // Use the time the dialog was opened as default due date
     const defaultDueDate = dialogOpenedAt || new Date();
     
