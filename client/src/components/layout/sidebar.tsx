@@ -63,7 +63,7 @@ interface SidebarProps {
 }
 
 // Section 1: EXECUTE - Daily work and task management
-const getExecuteSection = (overdueTodosCount: number = 0, openIssuesCount: number = 0) => [
+const getExecuteSection = (overdueTodosCount: number = 0, openIssuesCount: number = 0, activeRoomsCount: number = 0, totalPeopleInRooms: number = 0) => [
   { name: "My Day Zero", icon: Gauge, href: "/dashboard", count: null },
   { name: "Goals", icon: Target, href: "/goals", count: null },
   { name: "Todos", icon: CheckSquare, href: "/todos", count: overdueTodosCount > 0 ? overdueTodosCount : null, variant: overdueTodosCount > 0 ? "destructive" as const : "secondary" as const },
@@ -78,6 +78,8 @@ const getExecuteSection = (overdueTodosCount: number = 0, openIssuesCount: numbe
       { name: "My Accounts", icon: Briefcase, href: "/accounts/my" }
     ]
   },
+  { name: "Meetings", icon: Video, href: "/meetings", count: null },
+  { name: "Rooms", icon: Video, href: "/rooms", count: activeRoomsCount > 0 ? `${activeRoomsCount}/${totalPeopleInRooms}` : null, variant: activeRoomsCount > 0 ? "success" as const : "secondary" as const },
   { name: "Daily Pulse", icon: Activity, href: "/daily-pulse", count: null },
   { name: "Calendar", icon: Calendar, href: "/calendar", count: null },
   { name: "Game Plan", icon: Calendar, href: "/weekly-planning", count: null },
@@ -103,9 +105,7 @@ const getStrategizeSection = () => [
 ];
 
 // Section 3: COLLABORATE - Communication and organization
-const getCollaborateSection = (activeRoomsCount: number = 0, totalPeopleInRooms: number = 0) => [
-  { name: "Meetings", icon: Video, href: "/meetings", count: null },
-  { name: "Rooms", icon: Video, href: "/rooms", count: activeRoomsCount > 0 ? `${activeRoomsCount}/${totalPeopleInRooms}` : null, variant: activeRoomsCount > 0 ? "success" as const : "secondary" as const },
+const getCollaborateSection = () => [
   { name: "Recordings", icon: Film, href: "/recordings", count: null },
   { name: "Team Talk", icon: Radio, href: "/team-talk", count: null },
   { name: "Knowledge Base", icon: Brain, href: "/knowledge-base" },
@@ -211,10 +211,12 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange, isC
 
   const executeSection = getExecuteSection(
     (dashboardStats as any)?.overdueTodos || 0,
-    (dashboardStats as any)?.openIssues || 0
+    (dashboardStats as any)?.openIssues || 0,
+    activeRoomsCount,
+    totalPeopleInRooms
   );
   const strategizeSection = getStrategizeSection();
-  const collaborateSection = getCollaborateSection(activeRoomsCount, totalPeopleInRooms);
+  const collaborateSection = getCollaborateSection();
 
   const getUserInitials = (name: string) => {
     return name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
