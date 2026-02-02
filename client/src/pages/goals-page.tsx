@@ -1271,7 +1271,7 @@ export default function GoalsPage() {
         owner: {
           id: member.id,
           name: member.name || `${member.firstName || ''} ${member.lastName || ''}`.trim() || 'Unknown',
-          profilePhoto: member.profilePhoto
+          profilePhoto: member.profilePhotoPath ? `/api/files/${encodeURIComponent(member.profilePhotoPath)}` : null
         },
         goals: []
       };
