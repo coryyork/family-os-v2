@@ -68,6 +68,16 @@ const getExecuteSection = (overdueTodosCount: number = 0, openIssuesCount: numbe
   { name: "Goals", icon: Target, href: "/goals", count: null },
   { name: "Todos", icon: CheckSquare, href: "/todos", count: overdueTodosCount > 0 ? overdueTodosCount : null, variant: overdueTodosCount > 0 ? "destructive" as const : "secondary" as const },
   { name: "Issues", icon: Bug, href: "/issues", count: openIssuesCount > 0 ? openIssuesCount : null, variant: "destructive" as const },
+  { 
+    name: "Accounts", 
+    icon: Building2, 
+    href: "/accounts", 
+    count: null,
+    children: [
+      { name: "Accounts Overview", icon: Building2, href: "/accounts" },
+      { name: "My Accounts", icon: Briefcase, href: "/accounts/my" }
+    ]
+  },
   { name: "Daily Pulse", icon: Activity, href: "/daily-pulse", count: null },
   { name: "Calendar", icon: Calendar, href: "/calendar", count: null },
   { name: "Game Plan", icon: Calendar, href: "/weekly-planning", count: null },
@@ -90,16 +100,6 @@ const getStrategizeSection = () => [
   { name: "Headlines", icon: Newspaper, href: "/headlines", count: null },
   { name: "Preloaded Year", icon: Calendar, href: "/preloaded-year", count: null },
   { name: "Process Mapper", icon: GitBranch, href: "/process-maps", count: null },
-  { 
-    name: "Accounts", 
-    icon: Building2, 
-    href: "/accounts", 
-    count: null,
-    children: [
-      { name: "Accounts Overview", icon: Building2, href: "/accounts" },
-      { name: "My Accounts", icon: Briefcase, href: "/accounts/my" }
-    ]
-  },
 ];
 
 // Section 3: COLLABORATE - Communication and organization
