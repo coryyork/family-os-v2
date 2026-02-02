@@ -116,6 +116,35 @@ export default function AccountabilityChartPage() {
     enabled: activeTab === "drafts",
   });
   
+  // Helper function to build hierarchical structure (defined before useMemo that uses it)
+  const buildHierarchy = (seats: SeatWithDetails[]): SeatWithDetails[] => {
+    const seatMap = new Map<string, SeatWithDetails>();
+    const rootSeats: SeatWithDetails[] = [];
+
+    // First pass: create map and initialize childSeats arrays
+    seats.forEach(seat => {
+      seatMap.set(seat.id, { ...seat, childSeats: [] });
+    });
+
+    // Second pass: build hierarchy
+    seats.forEach(seat => {
+      if (seat.parentSeatId) {
+        const parent = seatMap.get(seat.parentSeatId);
+        const child = seatMap.get(seat.id);
+        if (parent && child) {
+          parent.childSeats!.push(child);
+        }
+      } else {
+        const rootSeat = seatMap.get(seat.id);
+        if (rootSeat) {
+          rootSeats.push(rootSeat);
+        }
+      }
+    });
+
+    return rootSeats;
+  };
+  
   // Build hierarchical seats for collapse initialization (must be before the effect that uses it)
   const hierarchicalSeatsForInit = useMemo(() => orgChart ? buildHierarchy(orgChart) : [], [orgChart]);
   
@@ -363,35 +392,6 @@ export default function AccountabilityChartPage() {
     
     seats.forEach(seat => collectMatchingIds(seat));
     return matchingIds;
-  };
-
-  // Helper function to build hierarchical structure
-  const buildHierarchy = (seats: SeatWithDetails[]): SeatWithDetails[] => {
-    const seatMap = new Map<string, SeatWithDetails>();
-    const rootSeats: SeatWithDetails[] = [];
-
-    // First pass: create map and initialize childSeats arrays
-    seats.forEach(seat => {
-      seatMap.set(seat.id, { ...seat, childSeats: [] });
-    });
-
-    // Second pass: build hierarchy
-    seats.forEach(seat => {
-      if (seat.parentSeatId) {
-        const parent = seatMap.get(seat.parentSeatId);
-        const child = seatMap.get(seat.id);
-        if (parent && child) {
-          parent.childSeats!.push(child);
-        }
-      } else {
-        const rootSeat = seatMap.get(seat.id);
-        if (rootSeat) {
-          rootSeats.push(rootSeat);
-        }
-      }
-    });
-
-    return rootSeats;
   };
 
   // Handle create default seats if none exist
