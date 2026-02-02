@@ -1954,24 +1954,36 @@ export default function GoalsPage() {
                                   )}
                                 </div>
                                 
-                                {/* Title */}
+                                {/* Title with Owner Avatar */}
                                 <div 
-                                  className="col-span-2"
+                                  className="col-span-2 flex items-start gap-2"
                                   onClick={() => setLocation(`/goals/${goal.id}`)}
                                 >
-                                  <span className={`text-sm group-hover:text-cyan-600 transition-colors line-clamp-2
-                                    ${goal.status === 'completed' ? 'line-through text-muted-foreground' : ''}`}
-                                  >
-                                    {goal.title}
-                                  </span>
-                                  {(goal as GoalWithMilestones).parentGoal && (
-                                    <div className="flex items-center gap-1 mt-0.5">
-                                      <Flag className="h-3 w-3 text-blue-500" />
-                                      <span className="text-[10px] text-blue-600 dark:text-blue-400 truncate max-w-[150px]" title={(goal as GoalWithMilestones).parentGoal?.title}>
-                                        {(goal as GoalWithMilestones).parentGoal?.title}
-                                      </span>
-                                    </div>
+                                  {goal.assigneeId && (
+                                    <Avatar className="h-6 w-6 flex-shrink-0 mt-0.5">
+                                      {getAssigneePhotoUrl(goal.assigneeId) && (
+                                        <AvatarImage src={getAssigneePhotoUrl(goal.assigneeId)} alt={getAssigneeName(goal.assigneeId)} />
+                                      )}
+                                      <AvatarFallback className="text-[10px] bg-indigo-100 text-indigo-700 dark:bg-indigo-900 dark:text-indigo-300">
+                                        {getAssigneeName(goal.assigneeId)?.substring(0, 2).toUpperCase() || '?'}
+                                      </AvatarFallback>
+                                    </Avatar>
                                   )}
+                                  <div className="flex-1 min-w-0">
+                                    <span className={`text-sm group-hover:text-cyan-600 transition-colors line-clamp-2
+                                      ${goal.status === 'completed' ? 'line-through text-muted-foreground' : ''}`}
+                                    >
+                                      {goal.title}
+                                    </span>
+                                    {(goal as GoalWithMilestones).parentGoal && (
+                                      <div className="flex items-center gap-1 mt-0.5">
+                                        <Flag className="h-3 w-3 text-blue-500" />
+                                        <span className="text-[10px] text-blue-600 dark:text-blue-400 truncate max-w-[150px]" title={(goal as GoalWithMilestones).parentGoal?.title}>
+                                          {(goal as GoalWithMilestones).parentGoal?.title}
+                                        </span>
+                                      </div>
+                                    )}
+                                  </div>
                                 </div>
                                 
                                 {/* Inline Status Selector - visible on all devices */}
