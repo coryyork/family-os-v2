@@ -2126,10 +2126,10 @@ export default function GoalsPage() {
                                   
                                   {/* Horizontal Timeline */}
                                   <div 
-                                    className="overflow-x-auto pb-2"
-                                    style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-x' }}
+                                    className="overflow-x-auto pb-2 -mx-4 px-4"
+                                    style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-x pan-y', overscrollBehaviorX: 'contain' }}
                                   >
-                                    <div className="flex items-start gap-1 min-w-max">
+                                    <div className="flex items-start gap-1 min-w-max" style={{ touchAction: 'pan-x' }}>
                                       {goal.milestones.slice().sort((a, b) => {
                                         if (!a.dueDate && !b.dueDate) return 0;
                                         if (!a.dueDate) return 1;
@@ -2528,10 +2528,10 @@ export default function GoalsPage() {
                                             
                                             {/* Horizontal Timeline */}
                                             <div 
-                                              className="overflow-x-auto pb-2"
-                                              style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-x' }}
+                                              className="overflow-x-auto pb-2 -mx-4 px-4"
+                                              style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-x pan-y', overscrollBehaviorX: 'contain' }}
                                             >
-                                              <div className="flex items-start gap-1 min-w-max">
+                                              <div className="flex items-start gap-1 min-w-max" style={{ touchAction: 'pan-x' }}>
                                                 {goal.milestones.slice().sort((a, b) => {
                                                   if (!a.dueDate && !b.dueDate) return 0;
                                                   if (!a.dueDate) return 1;
