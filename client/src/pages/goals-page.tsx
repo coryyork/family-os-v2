@@ -125,7 +125,7 @@ function SortableGoalRow({ id, children, isDragDisabled }: SortableGoalRowProps)
   };
 
   return (
-    <div ref={setNodeRef} style={style} className="relative group/row flex items-center">
+    <div ref={setNodeRef} style={{ ...style, touchAction: 'pan-x pan-y' }} className="relative group/row flex items-center">
       {!isDragDisabled && (
         <div
           {...attributes}
@@ -2507,7 +2507,7 @@ export default function GoalsPage() {
                                   
                                         {/* Expanded Milestones - Horizontal Timeline */}
                                         {isGoalExpanded && goal.milestones && goal.milestones.length > 0 && (
-                                          <div className="mt-2 mb-4 mx-2 p-4 bg-muted/30 rounded-lg border" data-testid={`milestones-${goal.id}`}>
+                                          <div className="mt-2 mb-4 mx-2 p-4 bg-muted/30 rounded-lg border" style={{ touchAction: 'pan-x pan-y' }} data-testid={`milestones-${goal.id}`}>
                                             {/* Header */}
                                             <div className="flex items-center justify-between mb-4">
                                               <div className="flex items-center gap-2">
