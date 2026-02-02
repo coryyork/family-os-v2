@@ -115,28 +115,6 @@ function ZeroParticipantTile({
     setIsDragging(true);
   };
 
-  const handleDragMove = (clientX: number, clientY: number) => {
-    if (!dragRef.current) return;
-    const deltaX = clientX - dragRef.current.startX;
-    const deltaY = clientY - dragRef.current.startY;
-    setPosition({
-      x: dragRef.current.initialX + deltaX,
-      y: dragRef.current.initialY + deltaY,
-    });
-  };
-
-  const handleDragEnd = () => {
-    if (dragRef.current) {
-      const deltaX = Math.abs(position.x - dragRef.current.initialX);
-      const deltaY = Math.abs(position.y - dragRef.current.initialY);
-      if (deltaX < 5 && deltaY < 5) {
-        onTogglePanel();
-      }
-    }
-    dragRef.current = null;
-    setIsDragging(false);
-  };
-
   const handleMouseDown = (e: React.MouseEvent) => {
     e.preventDefault();
     handleDragStart(e.clientX, e.clientY);
@@ -149,26 +127,46 @@ function ZeroParticipantTile({
 
   useEffect(() => {
     const handleMouseMove = (e: MouseEvent) => {
-      if (isDragging) {
-        handleDragMove(e.clientX, e.clientY);
-      }
+      if (!dragRef.current) return;
+      const deltaX = e.clientX - dragRef.current.startX;
+      const deltaY = e.clientY - dragRef.current.startY;
+      setPosition({
+        x: dragRef.current.initialX + deltaX,
+        y: dragRef.current.initialY + deltaY,
+      });
     };
 
     const handleMouseUp = () => {
-      if (isDragging) {
-        handleDragEnd();
+      if (dragRef.current) {
+        const deltaX = Math.abs(position.x - dragRef.current.initialX);
+        const deltaY = Math.abs(position.y - dragRef.current.initialY);
+        if (deltaX < 5 && deltaY < 5) {
+          onTogglePanel();
+        }
+        dragRef.current = null;
+        setIsDragging(false);
       }
     };
 
     const handleTouchMove = (e: TouchEvent) => {
-      if (isDragging && e.touches[0]) {
-        handleDragMove(e.touches[0].clientX, e.touches[0].clientY);
-      }
+      if (!dragRef.current || !e.touches[0]) return;
+      const deltaX = e.touches[0].clientX - dragRef.current.startX;
+      const deltaY = e.touches[0].clientY - dragRef.current.startY;
+      setPosition({
+        x: dragRef.current.initialX + deltaX,
+        y: dragRef.current.initialY + deltaY,
+      });
     };
 
     const handleTouchEnd = () => {
-      if (isDragging) {
-        handleDragEnd();
+      if (dragRef.current) {
+        const deltaX = Math.abs(position.x - dragRef.current.initialX);
+        const deltaY = Math.abs(position.y - dragRef.current.initialY);
+        if (deltaX < 5 && deltaY < 5) {
+          onTogglePanel();
+        }
+        dragRef.current = null;
+        setIsDragging(false);
       }
     };
 
@@ -185,7 +183,7 @@ function ZeroParticipantTile({
       window.removeEventListener('touchmove', handleTouchMove);
       window.removeEventListener('touchend', handleTouchEnd);
     };
-  }, [isDragging, position]);
+  }, [isDragging, position, onTogglePanel]);
 
   return (
     <TooltipProvider>
