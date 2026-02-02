@@ -5551,7 +5551,8 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getAllTimeEntries(companyId: string, filters: { userId?: string; startDate?: string; endDate?: string; } = {}, sortBy: string = 'startTime', sortOrder: 'asc' | 'desc' = 'desc'): Promise<(TimeEntry & { user: { name: string; } | null; todo: { title: string; } | null; })[]> {
-    const conditions: any[] = [eq(users.companyId, companyId)];
+    // Filter by the todo's team's companyId to ensure org-level isolation
+    const conditions: any[] = [eq(teams.companyId, companyId)];
     
     if (filters.userId) {
       conditions.push(eq(timeEntries.userId, filters.userId));
@@ -5594,7 +5595,8 @@ export class DatabaseStorage implements IStorage {
       })
       .from(timeEntries)
       .leftJoin(users, eq(timeEntries.userId, users.id))
-      .leftJoin(todos, eq(timeEntries.todoId, todos.id))
+      .innerJoin(todos, eq(timeEntries.todoId, todos.id))
+      .innerJoin(teams, eq(todos.teamId, teams.id))
       .where(whereCondition)
       .orderBy(orderByClause);
     
@@ -5613,7 +5615,8 @@ export class DatabaseStorage implements IStorage {
     topUsers: Array<{ name: string; duration: number; entryCount: number; }>;
     dailyBreakdown: Array<{ date: string; duration: number; entryCount: number; }>;
   }> {
-    let conditions: any[] = [eq(users.companyId, companyId)];
+    // Filter by the todo's team's companyId to ensure org-level isolation
+    let conditions: any[] = [eq(teams.companyId, companyId)];
     
     if (filters.userId) {
       conditions.push(eq(timeEntries.userId, filters.userId));
@@ -5641,6 +5644,8 @@ export class DatabaseStorage implements IStorage {
       })
       .from(timeEntries)
       .leftJoin(users, eq(timeEntries.userId, users.id))
+      .innerJoin(todos, eq(timeEntries.todoId, todos.id))
+      .innerJoin(teams, eq(todos.teamId, teams.id))
       .where(whereCondition);
 
     const totalEntries = entries.length;
