@@ -65,6 +65,7 @@ interface SidebarProps {
 // Section 1: EXECUTE - Daily work and task management
 const getExecuteSection = (overdueTodosCount: number = 0, openIssuesCount: number = 0) => [
   { name: "My Day Zero", icon: Gauge, href: "/dashboard", count: null },
+  { name: "Goals", icon: Target, href: "/goals", count: null },
   { name: "Todos", icon: CheckSquare, href: "/todos", count: overdueTodosCount > 0 ? overdueTodosCount : null, variant: overdueTodosCount > 0 ? "destructive" as const : "secondary" as const },
   { name: "Issues", icon: Bug, href: "/issues", count: openIssuesCount > 0 ? openIssuesCount : null, variant: "destructive" as const },
   { name: "Daily Pulse", icon: Activity, href: "/daily-pulse", count: null },
@@ -84,16 +85,7 @@ const getExecuteSection = (overdueTodosCount: number = 0, openIssuesCount: numbe
 // Section 2: STRATEGIZE - Goals, metrics, and planning
 const getStrategizeSection = () => [
   { name: "Insights", icon: LineChartIcon, href: "/insights", count: null },
-  { 
-    name: "Goals", 
-    icon: Target, 
-    href: "/goals", 
-    count: null,
-    children: [
-      { name: "Goals List", icon: Target, href: "/goals" },
-      { name: "3-Year Vision Map", icon: TrendingUp, href: "/vision-map" }
-    ]
-  },
+  { name: "3-Year Vision Map", icon: TrendingUp, href: "/vision-map", count: null },
   { name: "Scorecards", icon: ClipboardList, href: "/scorecards", count: null },
   { name: "Headlines", icon: Newspaper, href: "/headlines", count: null },
   { name: "Preloaded Year", icon: Calendar, href: "/preloaded-year", count: null },
