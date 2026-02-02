@@ -232,7 +232,9 @@ export default function StockMarketPage() {
     return sum + price * h.quantity;
   }, 0) || 0;
 
-  const totalGainLoss = portfolio ? (portfolio.totalValue - 25000) : 0;
+  // Calculate real-time portfolio value from cash + live holdings value
+  const portfolioValue = portfolio ? (portfolio.cashBalance + holdingsValue) : 25000;
+  const totalGainLoss = portfolioValue - 25000;
   const totalGainLossPercent = ((totalGainLoss / 25000) * 100);
 
   const userRank = leaderboard?.findIndex(e => e.userId === user?.id) ?? -1;
@@ -285,7 +287,7 @@ export default function StockMarketPage() {
             <Card>
               <CardHeader className="pb-2">
                 <CardDescription>Portfolio Value</CardDescription>
-                <CardTitle className="text-2xl">{formatCurrency(portfolio?.totalValue || 25000)}</CardTitle>
+                <CardTitle className="text-2xl">{formatCurrency(portfolioValue)}</CardTitle>
               </CardHeader>
               <CardContent>
                 <div className={`flex items-center text-sm ${totalGainLoss >= 0 ? 'text-green-600' : 'text-red-600'}`}>
