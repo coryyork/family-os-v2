@@ -62,8 +62,27 @@ interface SidebarProps {
   onCollapsedChange?: (collapsed: boolean) => void;
 }
 
-const getNavigation = (overdueTodosCount: number = 0, openIssuesCount: number = 0, activeRoomsCount: number = 0, totalPeopleInRooms: number = 0) => [
+// Section 1: EXECUTE - Daily work and task management
+const getExecuteSection = (overdueTodosCount: number = 0, openIssuesCount: number = 0) => [
   { name: "My Day Zero", icon: Gauge, href: "/dashboard", count: null },
+  { name: "Todos", icon: CheckSquare, href: "/todos", count: overdueTodosCount > 0 ? overdueTodosCount : null, variant: overdueTodosCount > 0 ? "destructive" as const : "secondary" as const },
+  { name: "Issues", icon: Bug, href: "/issues", count: openIssuesCount > 0 ? openIssuesCount : null, variant: "destructive" as const },
+  { name: "Daily Pulse", icon: Activity, href: "/daily-pulse", count: null },
+  { name: "Calendar", icon: Calendar, href: "/calendar", count: null },
+  { name: "Game Plan", icon: Calendar, href: "/weekly-planning", count: null },
+  { 
+    name: "Timesheets", 
+    icon: Clock, 
+    href: "/timesheets",
+    children: [
+      { name: "Timesheets", icon: Clock, href: "/timesheets" },
+      { name: "All Trackers", icon: Users, href: "/timesheets/all-trackers", adminOnly: true }
+    ]
+  },
+];
+
+// Section 2: STRATEGIZE - Goals, metrics, and planning
+const getStrategizeSection = () => [
   { name: "Insights", icon: LineChartIcon, href: "/insights", count: null },
   { 
     name: "Goals", 
@@ -75,8 +94,10 @@ const getNavigation = (overdueTodosCount: number = 0, openIssuesCount: number = 
       { name: "3-Year Vision Map", icon: TrendingUp, href: "/vision-map" }
     ]
   },
-  { name: "Todos", icon: CheckSquare, href: "/todos", count: overdueTodosCount > 0 ? overdueTodosCount : null, variant: overdueTodosCount > 0 ? "destructive" as const : "secondary" as const },
-  { name: "Issues", icon: Bug, href: "/issues", count: openIssuesCount > 0 ? openIssuesCount : null, variant: "destructive" as const },
+  { name: "Scorecards", icon: ClipboardList, href: "/scorecards", count: null },
+  { name: "Headlines", icon: Newspaper, href: "/headlines", count: null },
+  { name: "Preloaded Year", icon: Calendar, href: "/preloaded-year", count: null },
+  { name: "Process Mapper", icon: GitBranch, href: "/process-maps", count: null },
   { 
     name: "Accounts", 
     icon: Building2, 
@@ -87,17 +108,22 @@ const getNavigation = (overdueTodosCount: number = 0, openIssuesCount: number = 
       { name: "My Accounts", icon: Briefcase, href: "/accounts/my" }
     ]
   },
-  { name: "Daily Pulse", icon: Activity, href: "/daily-pulse", count: null },
-  { name: "Scorecards", icon: ClipboardList, href: "/scorecards", count: null },
-  { name: "Headlines", icon: Newspaper, href: "/headlines", count: null },
-  { name: "Calendar", icon: Calendar, href: "/calendar", count: null },
-  { name: "Game Plan", icon: Calendar, href: "/weekly-planning", count: null },
-  { name: "Preloaded Year", icon: Calendar, href: "/preloaded-year", count: null },
+];
+
+// Section 3: COLLABORATE - Communication and organization
+const getCollaborateSection = (activeRoomsCount: number = 0, totalPeopleInRooms: number = 0) => [
   { name: "Meetings", icon: Video, href: "/meetings", count: null },
   { name: "Rooms", icon: Video, href: "/rooms", count: activeRoomsCount > 0 ? `${activeRoomsCount}/${totalPeopleInRooms}` : null, variant: activeRoomsCount > 0 ? "success" as const : "secondary" as const },
   { name: "Recordings", icon: Film, href: "/recordings", count: null },
   { name: "Team Talk", icon: Radio, href: "/team-talk", count: null },
-  { name: "Process Mapper", icon: GitBranch, href: "/process-maps", count: null },
+  { name: "Knowledge Base", icon: Brain, href: "/knowledge-base" },
+  { name: "Teams", icon: Users, href: "/teams" },
+  { name: "Directory", icon: Users, href: "/directory" },
+  { name: "Accountability Chart", icon: Users, href: "/accountability-chart" },
+  { name: "Mission, Vision & Values", icon: Target, href: "/mission-vision-values" },
+  { name: "People Analyzer", icon: Users, href: "/people-analyzer" },
+  { name: "Badges", icon: Award, href: "/badges", adminOnly: true },
+  { name: "Limitless", icon: Headphones, href: "/limitless", requiresLimitless: true },
   { 
     name: "Games", 
     icon: Gamepad2, 
@@ -108,27 +134,6 @@ const getNavigation = (overdueTodosCount: number = 0, openIssuesCount: number = 
       { name: "Stock Market Player", icon: TrendingUp, href: "/games/stock-market" }
     ]
   },
-];
-
-const management = [
-  { name: "Teams", icon: Users, href: "/teams" },
-  { name: "Directory", icon: Users, href: "/directory" },
-  { name: "Accountability Chart", icon: Users, href: "/accountability-chart" },
-  { name: "Mission, Vision & Values", icon: Target, href: "/mission-vision-values" },
-  { name: "People Analyzer", icon: Users, href: "/people-analyzer" },
-  { name: "Badges", icon: Award, href: "/badges", adminOnly: true },
-  { name: "Knowledge Base", icon: Brain, href: "/knowledge-base" },
-  { name: "Limitless", icon: Headphones, href: "/limitless", requiresLimitless: true },
-  { 
-    name: "Timesheets", 
-    icon: Clock, 
-    href: "/timesheets",
-    children: [
-      { name: "Timesheets", icon: Clock, href: "/timesheets" },
-      { name: "All Trackers", icon: Users, href: "/timesheets/all-trackers", adminOnly: true }
-    ]
-  },
-  { name: "Reports", icon: BarChart3, href: "#" },
   { name: "Settings", icon: Settings, href: "/settings" },
 ];
 
@@ -212,12 +217,12 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange, isC
   });
   const isLimitlessConnected = (limitlessSettings as any)?.connected || false;
 
-  const navigation = getNavigation(
+  const executeSection = getExecuteSection(
     (dashboardStats as any)?.overdueTodos || 0,
-    (dashboardStats as any)?.openIssues || 0,
-    activeRoomsCount,
-    totalPeopleInRooms
+    (dashboardStats as any)?.openIssues || 0
   );
+  const strategizeSection = getStrategizeSection();
+  const collaborateSection = getCollaborateSection(activeRoomsCount, totalPeopleInRooms);
 
   const getUserInitials = (name: string) => {
     return name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
@@ -294,7 +299,9 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange, isC
             selectedTeam={selectedTeam}
             selectedTeamId={selectedTeamId}
             onTeamChange={onTeamChange}
-            navigation={navigation}
+            executeSection={executeSection}
+            strategizeSection={strategizeSection}
+            collaborateSection={collaborateSection}
             getUserInitials={getUserInitials}
             handleCompanyChange={handleCompanyChange}
             logoutMutation={logoutMutation}
@@ -335,7 +342,9 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange, isC
                 selectedTeam={selectedTeam}
                 selectedTeamId={selectedTeamId}
                 onTeamChange={onTeamChange}
-                navigation={navigation}
+                executeSection={executeSection}
+                strategizeSection={strategizeSection}
+                collaborateSection={collaborateSection}
                 getUserInitials={getUserInitials}
                 handleCompanyChange={handleCompanyChange}
                 logoutMutation={logoutMutation}
@@ -418,7 +427,9 @@ function SidebarContent({
   selectedTeam,
   selectedTeamId,
   onTeamChange,
-  navigation,
+  executeSection,
+  strategizeSection,
+  collaborateSection,
   getUserInitials,
   handleCompanyChange,
   logoutMutation,
@@ -435,7 +446,9 @@ function SidebarContent({
   selectedTeam: any;
   selectedTeamId: string;
   onTeamChange: (teamId: string) => void;
-  navigation: any[];
+  executeSection: any[];
+  strategizeSection: any[];
+  collaborateSection: any[];
   getUserInitials: (name: string) => string;
   handleCompanyChange: (value: string) => void;
   logoutMutation: any;
@@ -533,8 +546,9 @@ function SidebarContent({
 
       {/* Navigation */}
       <nav className={cn("flex-1", isCollapsed ? "p-2" : "p-3 sm:p-4")}>
-        <div className={cn("space-y-1", isCollapsed && "space-y-2")}>
-          {navigation.map((item) => {
+        {/* Helper to render nav items */}
+        {(() => {
+          const renderNavItem = (item: any) => {
             const Icon = item.icon;
             const isActive = location === item.href;
             const hasChildren = item.children && item.children.length > 0;
@@ -544,6 +558,14 @@ function SidebarContent({
             // Auto-expand Goals menu when on Goals or Vision Map pages
             if (item.name === "Goals" && (location === "/goals" || location === "/vision-map") && !isExpanded) {
               setExpandedMenus(prev => ({ ...prev, [item.name]: true }));
+            }
+
+            // Filter items based on permissions
+            if ('adminOnly' in item && item.adminOnly && user?.role !== 'company_admin' && user?.role !== 'super_admin') {
+              return null;
+            }
+            if ('requiresLimitless' in item && item.requiresLimitless && !isLimitlessConnected) {
+              return null;
             }
 
             return (
@@ -663,40 +685,29 @@ function SidebarContent({
                 )}
               </div>
             );
-          })}
-        </div>
+          };
 
-        <div className="mt-8">
-          <div className="border-t border-border mb-3"></div>
-          <div className={cn("space-y-1", isCollapsed && "space-y-2")}>
-            {management
-              .filter((item) => !('adminOnly' in item && item.adminOnly) || user?.role === 'company_admin')
-              .filter((item) => !('requiresLimitless' in item && item.requiresLimitless) || isLimitlessConnected)
-              .map((item) => {
-                const Icon = item.icon;
-                const isActive = location === item.href;
-                return (
-                  <Link
-                    key={item.name}
-                    href={item.href}
-                    className={cn(
-                      "flex items-center rounded-md transition-colors",
-                      isCollapsed ? "justify-center p-2" : "space-x-3 px-3 py-2",
-                      isActive
-                        ? "bg-primary text-primary-foreground"
-                        : "text-card-foreground hover:bg-accent hover:text-accent-foreground"
-                    )}
-                    data-testid={`nav-${item.name.toLowerCase().replace(' ', '-')}`}
-                    onClick={closeMobileMenu}
-                    title={isCollapsed ? item.name : undefined}
-                  >
-                    <Icon className={cn(isCollapsed ? "w-5 h-5" : "w-4 h-4")} />
-                    {!isCollapsed && <span>{item.name}</span>}
-                  </Link>
-                );
-              })}
-          </div>
-        </div>
+          const renderSection = (title: string, items: any[], showBorder: boolean = false) => (
+            <div className={showBorder ? "mt-4 pt-4 border-t border-border" : ""}>
+              {!isCollapsed && (
+                <div className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-2 px-3">
+                  {title}
+                </div>
+              )}
+              <div className={cn("space-y-1", isCollapsed && "space-y-2")}>
+                {items.map(renderNavItem)}
+              </div>
+            </div>
+          );
+
+          return (
+            <>
+              {renderSection("Execute", executeSection)}
+              {renderSection("Strategize", strategizeSection, true)}
+              {renderSection("Collaborate", collaborateSection, true)}
+            </>
+          );
+        })()}
 
         {/* Super Admin Section - Only for cory@webware.io */}
         {user?.username === "cory@webware.io" && (
