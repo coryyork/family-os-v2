@@ -667,9 +667,11 @@ export default function IssueDetailsPage() {
     proposedSolutionRef.current = proposedSolution;
   }, [proposedSolution]);
   
-  // Todo creation states
-  const [showCreateTodo, setShowCreateTodo] = useState(false);
-  const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
+  // Todo creation states - inline add
+  const [showInlineTodoInput, setShowInlineTodoInput] = useState(false);
+  const [inlineTodoTitle, setInlineTodoTitle] = useState("");
+  const [inlineTodoDueDate, setInlineTodoDueDate] = useState<Date | null>(null);
+  const [isInlineDatePickerOpen, setIsInlineDatePickerOpen] = useState(false);
 
   // File upload state
   const [isUploadingFile, setIsUploadingFile] = useState(false);
@@ -1244,123 +1246,24 @@ export default function IssueDetailsPage() {
     }
   }, [issue?.description, isEditingDescription]);
 
-  // Todo form schema
-  const todoFormSchema = insertTodoSchema.extend({
-    teamId: z.string().min(1, "Team is required"),
-    assigneeId: z.string().min(1, "Assignee is required"),
-    dueDate: z.date().optional().nullable(),
-  });
-
-  type TodoFormData = z.infer<typeof todoFormSchema>;
-
-  // Todo form setup
-  const todoForm = useForm<TodoFormData>({
-    resolver: zodResolver(todoFormSchema),
-    defaultValues: {
-      title: "",
-      description: "",
-      teamId: issue?.teamId || "",
-      assigneeId: user?.id || "",
-      createdBy: user?.id || "",
-      priority: "3",
-      status: "not_started",
-      archived: false,
-      dueDate: null,
-      recurrenceType: "none",
-      recurrenceInterval: 1,
-      recurrenceWeekdaysOnly: false,
-      recurrenceCreationStrategy: "all_at_once",
-      isRecurringInstance: false,
-      issueId: issueId,
-    },
-  });
-
-  // Watch form values for dynamic updates
-  const selectedTeamId = todoForm.watch("teamId");
-  const selectedDate = todoForm.watch("dueDate");
-  const [selectedTime, setSelectedTime] = useState({ hours: "17", minutes: "00", period: "PM" });
-
-  // Fetch team members for selected team
-  const { data: selectedTeamMembers = [] } = useQuery<User[]>({
-    queryKey: ["/api/teams", selectedTeamId, "members"],
-    enabled: !!selectedTeamId && showCreateTodo,
-  });
-
-  // Update assignee when team changes
-  useEffect(() => {
-    if (selectedTeamId && selectedTeamMembers.length > 0) {
-      const currentAssignee = todoForm.getValues("assigneeId");
-      const isCurrentAssigneeInTeam = selectedTeamMembers.some(member => member.id === currentAssignee);
-      
-      if (!isCurrentAssigneeInTeam) {
-        const userInTeam = selectedTeamMembers.find(member => member.id === user?.id);
-        const defaultAssignee = userInTeam ? user!.id : selectedTeamMembers[0]?.id;
-        
-        if (defaultAssignee) {
-          todoForm.setValue("assigneeId", defaultAssignee);
-        }
-      }
-    }
-  }, [selectedTeamId, selectedTeamMembers, user?.id]);
-
-  // Reset form when opening/closing
-  useEffect(() => {
-    if (showCreateTodo) {
-      setIsDatePickerOpen(false);
-      todoForm.reset({
-        title: "",
-        description: "",
-        teamId: issue?.teamId || "",
-        assigneeId: user?.id || "",
-        createdBy: user?.id || "",
-        priority: "3",
-        status: "not_started",
-        archived: false,
-        dueDate: null,
-        recurrenceType: "none",
-        recurrenceInterval: 1,
-        recurrenceWeekdaysOnly: false,
-        recurrenceCreationStrategy: "all_at_once",
-        isRecurringInstance: false,
-        issueId: issueId,
-      });
-    } else {
-      setIsDatePickerOpen(false);
-    }
-  }, [showCreateTodo, issue?.teamId, user?.id, issueId]);
-
-  // Create todo from issue mutation
+  // Create todo from issue mutation (simplified for inline add)
   const createTodoMutation = useMutation({
-    mutationFn: async (todoData: TodoFormData) => {
-      let finalDueDate = null;
-      if (todoData.dueDate) {
-        const [hours24, period] = selectedTime.period === "AM" ? 
-          [selectedTime.hours === "12" ? "0" : selectedTime.hours, ""] :
-          [selectedTime.hours === "12" ? "12" : String(parseInt(selectedTime.hours) + 12), ""];
-        
-        finalDueDate = new Date(todoData.dueDate);
-        finalDueDate.setHours(parseInt(hours24), parseInt(selectedTime.minutes), 0, 0);
-      }
-
-      const payload = {
-        ...todoData,
-        dueDate: finalDueDate?.toISOString() || null,
-      };
-
-      const res = await apiRequest("POST", "/api/todos", payload);
+    mutationFn: async (todoData: any) => {
+      const res = await apiRequest("POST", "/api/todos", todoData);
       return await res.json();
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/issues", issueId, "activities"] });
       queryClient.invalidateQueries({ queryKey: ["/api/issues", issueId, "todos"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "todos"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", issue?.teamId, "todos"] });
       queryClient.invalidateQueries({ queryKey: ["/api/users", user?.id, "todos"] });
-      setShowCreateTodo(false);
-      setIsDatePickerOpen(false);
-      todoForm.reset();
+      setShowInlineTodoInput(false);
+      setInlineTodoTitle("");
+      setInlineTodoDueDate(null);
+      setIsInlineDatePickerOpen(false);
       toast({
         title: "Success",
-        description: "Todo created successfully from this issue",
+        description: "Action item created",
       });
     },
     onError: (error: any) => {
@@ -1371,6 +1274,23 @@ export default function IssueDetailsPage() {
       });
     },
   });
+
+  // Inline todo submission handler
+  const handleInlineTodoSubmit = async () => {
+    if (!inlineTodoTitle.trim() || !issue?.teamId) return;
+    
+    const payload = {
+      title: inlineTodoTitle.trim(),
+      teamId: issue.teamId,
+      assigneeId: user?.id,
+      priority: "3",
+      status: "not_started",
+      linkedIssueId: issueId,
+      dueDate: inlineTodoDueDate ? inlineTodoDueDate.toISOString() : undefined,
+    };
+    
+    createTodoMutation.mutate(payload as any);
+  };
 
   const getLevelBadgeVariant = (priority: string) => {
     switch (priority) {
@@ -1463,16 +1383,6 @@ export default function IssueDetailsPage() {
         });
       });
     }
-  };
-
-  const onTodoSubmit = (data: TodoFormData) => {
-    createTodoMutation.mutate(data);
-  };
-
-  const handleCancelTodo = () => {
-    setShowCreateTodo(false);
-    setIsDatePickerOpen(false);
-    todoForm.reset();
   };
 
   // Local state for immediate visual feedback on solution selection (optimistic UI)
@@ -1673,7 +1583,7 @@ export default function IssueDetailsPage() {
                         <Mountain className="h-4 w-4 mr-2" />
                         Create linked Rock
                       </DropdownMenuItem>
-                      <DropdownMenuItem onClick={() => setShowCreateTodo(true)} data-testid="menu-create-linked-todo">
+                      <DropdownMenuItem onClick={() => setShowInlineTodoInput(true)} data-testid="menu-create-linked-todo">
                         <ListTodo className="h-4 w-4 mr-2" />
                         Create linked To-Do
                       </DropdownMenuItem>
@@ -2510,7 +2420,7 @@ export default function IssueDetailsPage() {
 
             {/* Action Items Section - Always visible, separate from IDS */}
             <Card className="mb-6">
-              <CardHeader className="flex flex-row items-center justify-between">
+              <CardHeader className="flex flex-row items-center justify-between pb-2">
                 <CardTitle className="flex items-center gap-2">
                   <CheckCircle2 className="h-5 w-5 text-green-500" />
                   Action Items
@@ -2520,26 +2430,119 @@ export default function IssueDetailsPage() {
                     </Badge>
                   )}
                 </CardTitle>
-                <Button
-                  onClick={() => setShowCreateTodo(true)}
-                  size="sm"
-                  data-testid="button-create-todo"
-                >
-                  <Plus className="h-4 w-4 mr-2" />
-                  Create Todo
-                </Button>
               </CardHeader>
-              <CardContent>
-                {relatedTodos && relatedTodos.length > 0 ? (
-                  <div className="space-y-3">
+              <CardContent className="space-y-3">
+                {/* Inline Add Todo Input */}
+                {showInlineTodoInput ? (
+                  <div className="flex items-center gap-2 p-3 bg-blue-50 dark:bg-blue-900/20 rounded-lg border border-blue-200 dark:border-blue-800">
+                    <div className="h-5 w-5 rounded-full border-2 border-blue-300 dark:border-blue-600 flex-shrink-0" />
+                    <Input
+                      value={inlineTodoTitle}
+                      onChange={(e) => setInlineTodoTitle(e.target.value)}
+                      placeholder="What needs to be done?"
+                      className="flex-1 border-0 bg-transparent focus-visible:ring-0 p-0 h-auto text-sm"
+                      autoFocus
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && inlineTodoTitle.trim()) {
+                          handleInlineTodoSubmit();
+                        } else if (e.key === 'Escape') {
+                          setShowInlineTodoInput(false);
+                          setInlineTodoTitle("");
+                          setInlineTodoDueDate(null);
+                        }
+                      }}
+                      data-testid="input-inline-todo-title"
+                    />
+                    <Popover open={isInlineDatePickerOpen} onOpenChange={setIsInlineDatePickerOpen}>
+                      <PopoverTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className={cn(
+                            "h-8 px-2 text-xs",
+                            inlineTodoDueDate ? "text-blue-600 dark:text-blue-400" : "text-muted-foreground"
+                          )}
+                        >
+                          <CalendarIcon className="h-4 w-4 mr-1" />
+                          {inlineTodoDueDate ? format(inlineTodoDueDate, 'MMM d') : "Due"}
+                        </Button>
+                      </PopoverTrigger>
+                      <PopoverContent className="w-auto p-0" align="end">
+                        <Calendar
+                          mode="single"
+                          selected={inlineTodoDueDate || undefined}
+                          onSelect={(date) => {
+                            setInlineTodoDueDate(date || null);
+                            setIsInlineDatePickerOpen(false);
+                          }}
+                          disabled={(date) => date < new Date(new Date().setHours(0, 0, 0, 0))}
+                          initialFocus
+                        />
+                        {inlineTodoDueDate && (
+                          <div className="p-2 border-t">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="w-full text-xs"
+                              onClick={() => {
+                                setInlineTodoDueDate(null);
+                                setIsInlineDatePickerOpen(false);
+                              }}
+                            >
+                              Clear date
+                            </Button>
+                          </div>
+                        )}
+                      </PopoverContent>
+                    </Popover>
+                    <Button
+                      size="sm"
+                      onClick={handleInlineTodoSubmit}
+                      disabled={!inlineTodoTitle.trim() || createTodoMutation.isPending}
+                      className="h-8"
+                      data-testid="button-add-inline-todo"
+                    >
+                      {createTodoMutation.isPending ? (
+                        <RefreshCw className="h-4 w-4 animate-spin" />
+                      ) : (
+                        "Add"
+                      )}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        setShowInlineTodoInput(false);
+                        setInlineTodoTitle("");
+                        setInlineTodoDueDate(null);
+                      }}
+                      className="h-8 px-2"
+                    >
+                      <X className="h-4 w-4" />
+                    </Button>
+                  </div>
+                ) : (
+                  <button
+                    onClick={() => setShowInlineTodoInput(true)}
+                    className="w-full flex items-center gap-2 p-3 text-muted-foreground hover:text-foreground hover:bg-muted/50 rounded-lg border border-dashed border-gray-300 dark:border-gray-600 transition-colors"
+                    data-testid="button-create-todo"
+                  >
+                    <Plus className="h-4 w-4" />
+                    <span className="text-sm">Add action item...</span>
+                  </button>
+                )}
+                
+                {/* Todo List */}
+                {relatedTodos && relatedTodos.length > 0 && (
+                  <div className="space-y-2">
                     {relatedTodos.map((todo) => (
                       <div 
                         key={todo.id}
-                        className="flex items-start gap-3 p-4 bg-gray-50 dark:bg-gray-800/50 rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-700/50 transition-colors cursor-pointer"
+                        className="flex items-start gap-3 p-3 bg-gray-50 dark:bg-gray-800/50 rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-700/50 transition-colors cursor-pointer"
                         onClick={() => todo.id && setLocation(`/todos/${todo.id}`)}
                         data-testid={`todo-item-${todo.id}`}
                       >
-                        <div className="flex-shrink-0 mt-1">
+                        <div className="flex-shrink-0 mt-0.5">
                           {todo.status === 'completed' ? (
                             <CheckCircle className="h-5 w-5 text-green-500" />
                           ) : todo.status === 'in_progress' ? (
@@ -2592,12 +2595,6 @@ export default function IssueDetailsPage() {
                         </div>
                       </div>
                     ))}
-                  </div>
-                ) : (
-                  <div className="text-center py-8 text-gray-500 dark:text-gray-400">
-                    <CheckCircle2 className="h-12 w-12 mx-auto mb-3 opacity-30" />
-                    <p className="text-sm">No action items yet</p>
-                    <p className="text-xs mt-1">Create todos to track work on this issue</p>
                   </div>
                 )}
               </CardContent>
@@ -2865,277 +2862,6 @@ export default function IssueDetailsPage() {
         </main>
       </div>
       
-      {/* Create Todo Dialog */}
-      <Dialog open={showCreateTodo} onOpenChange={(open) => !open && setShowCreateTodo(false)}>
-        <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Plus className="h-5 w-5 text-blue-600 dark:text-blue-400" />
-              Create Action Item
-            </DialogTitle>
-          </DialogHeader>
-          <Form {...todoForm}>
-            <form onSubmit={todoForm.handleSubmit(onTodoSubmit)} className="space-y-4">
-              <FormField
-                control={todoForm.control}
-                name="title"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Title</FormLabel>
-                    <FormControl>
-                      <Input {...field} placeholder="What needs to be done?" data-testid="input-todo-title" />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={todoForm.control}
-                name="description"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Description (Optional)</FormLabel>
-                    <FormControl>
-                      <Textarea {...field} value={field.value || ""} placeholder="Add details..." rows={2} data-testid="textarea-todo-description" />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={todoForm.control}
-                name="teamId"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Team</FormLabel>
-                    <Select onValueChange={field.onChange} value={field.value}>
-                      <FormControl>
-                        <SelectTrigger data-testid="select-todo-team">
-                          <SelectValue />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        {teams?.map((team) => (
-                          <SelectItem key={team.id} value={team.id} data-testid={`select-team-${team.id}`}>
-                            {team.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={todoForm.control}
-                name="assigneeId"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Assignee</FormLabel>
-                    <Select onValueChange={field.onChange} value={field.value}>
-                      <FormControl>
-                        <SelectTrigger data-testid="select-todo-assignee">
-                          <SelectValue />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        {selectedTeamMembers.map((member) => (
-                          <SelectItem key={member.id} value={member.id} data-testid={`select-assignee-${member.id}`}>
-                            {member.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={todoForm.control}
-                name="priority"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Priority</FormLabel>
-                    <Select onValueChange={field.onChange} value={field.value || "3"}>
-                      <FormControl>
-                        <SelectTrigger data-testid="select-todo-priority">
-                          <SelectValue />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        <SelectItem value="5" data-testid="select-priority-5">
-                          <Badge variant="destructive" className="font-medium">Level 5 (Highest)</Badge>
-                        </SelectItem>
-                        <SelectItem value="4" data-testid="select-priority-4">
-                          <Badge variant="default" className="font-medium">Level 4</Badge>
-                        </SelectItem>
-                        <SelectItem value="3" data-testid="select-priority-3">
-                          <Badge variant="secondary" className="font-medium">Level 3</Badge>
-                        </SelectItem>
-                        <SelectItem value="2" data-testid="select-priority-2">
-                          <Badge variant="outline" className="font-medium">Level 2</Badge>
-                        </SelectItem>
-                        <SelectItem value="1" data-testid="select-priority-1">
-                          <Badge variant="outline" className="font-medium">Level 1 (Lowest)</Badge>
-                        </SelectItem>
-                      </SelectContent>
-                    </Select>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={todoForm.control}
-                name="dueDate"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Due Date (Optional)</FormLabel>
-                    <Popover open={isDatePickerOpen} onOpenChange={setIsDatePickerOpen}>
-                      <PopoverTrigger asChild>
-                        <FormControl>
-                          <Button
-                            variant="outline"
-                            className={cn(
-                              "w-full pl-3 text-left font-normal",
-                              !field.value && "text-muted-foreground"
-                            )}
-                            data-testid="button-select-date"
-                          >
-                            {field.value ? (
-                              `${format(field.value, "PPP")} at ${selectedTime.hours}:${selectedTime.minutes} ${selectedTime.period}`
-                            ) : (
-                              <span>Pick a date</span>
-                            )}
-                            <CalendarIcon className="ml-auto h-4 w-4 opacity-50" />
-                          </Button>
-                        </FormControl>
-                      </PopoverTrigger>
-                      <PopoverContent className="w-auto p-3 bg-white dark:bg-gray-900" align="start">
-                        <Calendar
-                          mode="single"
-                          selected={field.value || undefined}
-                          onSelect={(date) => {
-                            field.onChange(date);
-                          }}
-                          disabled={(date) =>
-                            date < new Date(new Date().setHours(0, 0, 0, 0))
-                          }
-                          initialFocus
-                          className="rounded-md border-0"
-                          data-testid="calendar-due-date"
-                        />
-                        <div className="flex items-center gap-2 border-t pt-3 mt-2">
-                          <Label className="text-sm">Time:</Label>
-                          <Select 
-                            value={selectedTime.hours} 
-                            onValueChange={(value) => setSelectedTime(prev => ({ ...prev, hours: value }))}
-                          >
-                            <SelectTrigger className="w-16" data-testid="select-time-hours">
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {Array.from({ length: 12 }, (_, i) => i + 1).map(hour => (
-                                <SelectItem key={hour} value={hour.toString()}>
-                                  {hour}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                          <span>:</span>
-                          <Select 
-                            value={selectedTime.minutes} 
-                            onValueChange={(value) => setSelectedTime(prev => ({ ...prev, minutes: value }))}
-                          >
-                            <SelectTrigger className="w-16" data-testid="select-time-minutes">
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {["00", "15", "30", "45"].map(minute => (
-                                <SelectItem key={minute} value={minute}>
-                                  {minute}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                          <Select 
-                            value={selectedTime.period} 
-                            onValueChange={(value) => setSelectedTime(prev => ({ ...prev, period: value as "AM" | "PM" }))}
-                          >
-                            <SelectTrigger className="w-16" data-testid="select-time-period">
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="AM">AM</SelectItem>
-                              <SelectItem value="PM">PM</SelectItem>
-                            </SelectContent>
-                          </Select>
-                        </div>
-                        <div className="flex gap-2 border-t pt-3 mt-2">
-                          <Button
-                            type="button"
-                            size="sm"
-                            onClick={() => {
-                              setIsDatePickerOpen(false);
-                            }}
-                            disabled={!field.value}
-                            className="flex-1"
-                          >
-                            Done
-                          </Button>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            onClick={() => {
-                              field.onChange(null);
-                              setSelectedTime({ hours: "17", minutes: "00", period: "PM" });
-                              setIsDatePickerOpen(false);
-                            }}
-                            className="flex-1"
-                          >
-                            Clear
-                          </Button>
-                        </div>
-                      </PopoverContent>
-                    </Popover>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <div className="flex gap-2 pt-2">
-                <Button 
-                  type="submit" 
-                  disabled={createTodoMutation.isPending}
-                  className="flex-1"
-                  data-testid="button-save-todo"
-                >
-                  {createTodoMutation.isPending ? (
-                    <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
-                  ) : (
-                    <CheckCircle2 className="h-4 w-4 mr-2" />
-                  )}
-                  Create Todo
-                </Button>
-                <Button 
-                  type="button" 
-                  variant="outline" 
-                  onClick={handleCancelTodo}
-                  data-testid="button-cancel-todo"
-                >
-                  Cancel
-                </Button>
-              </div>
-            </form>
-          </Form>
-        </DialogContent>
-      </Dialog>
-
       {/* Image Lightbox Modal */}
       <Dialog open={!!lightboxImage} onOpenChange={(open) => !open && setLightboxImage(null)}>
         <DialogContent className="max-w-[90vw] max-h-[90vh] p-0 bg-black/95 border-0">
