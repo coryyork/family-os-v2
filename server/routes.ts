@@ -10200,12 +10200,18 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
       }
       
       // Prevent receiving team from closing/completing delegated issues
-      if (originalIssue.isDelegated && originalIssue.delegatedToTeamId === originalIssue.teamId) {
-        // This is a received issue (current team is the delegatedToTeamId)
+      // Only users who are members of the ORIGINAL team (delegatedFromTeamId) can close delegated issues
+      if (originalIssue.isDelegated && originalIssue.delegatedFromTeamId) {
         if (validatedUpdates.status && (validatedUpdates.status === 'resolved' || validatedUpdates.status === 'cancelled')) {
-          return res.status(403).json({ 
-            error: "Cannot close a delegated issue. Please send it back to the original team to close it." 
-          });
+          // Check if user is a member of the original team that delegated the issue
+          const originalTeamMembers = await storage.getTeamMembers(originalIssue.delegatedFromTeamId);
+          const isOriginalTeamMember = originalTeamMembers.some(m => m.userId === req.user!.id);
+          
+          if (!isOriginalTeamMember) {
+            return res.status(403).json({ 
+              error: "Cannot close a delegated issue. Please send it back to the original team to close it." 
+            });
+          }
         }
       }
       
