@@ -97,7 +97,6 @@ const getExecuteSection = (overdueTodosCount: number = 0, openIssuesCount: numbe
 const getStrategizeSection = () => [
   { name: "Insights", icon: LineChartIcon, href: "/insights", count: null },
   { name: "3-Year Vision Map", icon: TrendingUp, href: "/vision-map", count: null },
-  { name: "Headlines", icon: Newspaper, href: "/headlines", count: null },
   { name: "Preloaded Year", icon: Calendar, href: "/preloaded-year", count: null },
   { name: "Process Mapper", icon: GitBranch, href: "/process-maps", count: null },
   { name: "Accountability Chart", icon: Users, href: "/accountability-chart" },
@@ -135,6 +134,11 @@ const getCollaborateSection = (activeRoomsCount: number = 0, totalPeopleInRooms:
       { name: "Stock Market Player", icon: TrendingUp, href: "/games/stock-market" }
     ]
   },
+  { name: "Headlines", icon: Newspaper, href: "/headlines", count: null },
+];
+
+// Section 4: SETTINGS - Configuration
+const getSettingsSection = () => [
   { name: "Settings", icon: Settings, href: "/settings" },
 ];
 
@@ -224,6 +228,7 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange, isC
   );
   const collaborateSection = getCollaborateSection(activeRoomsCount, totalPeopleInRooms);
   const strategizeSection = getStrategizeSection();
+  const settingsSection = getSettingsSection();
 
   const getUserInitials = (name: string) => {
     return name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
@@ -303,6 +308,7 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange, isC
             executeSection={executeSection}
             strategizeSection={strategizeSection}
             collaborateSection={collaborateSection}
+            settingsSection={settingsSection}
             getUserInitials={getUserInitials}
             handleCompanyChange={handleCompanyChange}
             logoutMutation={logoutMutation}
@@ -346,6 +352,7 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange, isC
                 executeSection={executeSection}
                 strategizeSection={strategizeSection}
                 collaborateSection={collaborateSection}
+                settingsSection={settingsSection}
                 getUserInitials={getUserInitials}
                 handleCompanyChange={handleCompanyChange}
                 logoutMutation={logoutMutation}
@@ -431,6 +438,7 @@ function SidebarContent({
   executeSection,
   strategizeSection,
   collaborateSection,
+  settingsSection,
   getUserInitials,
   handleCompanyChange,
   logoutMutation,
@@ -450,6 +458,7 @@ function SidebarContent({
   executeSection: any[];
   strategizeSection: any[];
   collaborateSection: any[];
+  settingsSection: any[];
   getUserInitials: (name: string) => string;
   handleCompanyChange: (value: string) => void;
   logoutMutation: any;
@@ -706,6 +715,7 @@ function SidebarContent({
               {renderSection("Execute", executeSection)}
               {renderSection("Collaborate", collaborateSection, true)}
               {renderSection("Strategize", strategizeSection, true)}
+              {renderSection("Settings", settingsSection, true)}
             </>
           );
         })()}
