@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
 import { useTeam } from "@/contexts/team-context";
@@ -116,9 +116,12 @@ export default function AccountabilityChartPage() {
     enabled: activeTab === "drafts",
   });
   
+  // Build hierarchical seats for collapse initialization (must be before the effect that uses it)
+  const hierarchicalSeatsForInit = useMemo(() => orgChart ? buildHierarchy(orgChart) : [], [orgChart]);
+  
   // Initialize all seats as collapsed by default for easier navigation
   useEffect(() => {
-    if (orgChart && orgChart.length > 0) {
+    if (hierarchicalSeatsForInit && hierarchicalSeatsForInit.length > 0) {
       const getAllParentSeatIds = (seats: SeatWithDetails[]): string[] => {
         const ids: string[] = [];
         for (const seat of seats) {
@@ -129,7 +132,7 @@ export default function AccountabilityChartPage() {
         }
         return ids;
       };
-      const allParentIds = getAllParentSeatIds(orgChart);
+      const allParentIds = getAllParentSeatIds(hierarchicalSeatsForInit);
       // Only initialize if not yet done or if we need to add new parent seats
       if (!hasInitializedCollapse) {
         setCollapsedSeats(new Set(allParentIds));
@@ -148,7 +151,7 @@ export default function AccountabilityChartPage() {
         });
       }
     }
-  }, [orgChart]);
+  }, [hierarchicalSeatsForInit, hasInitializedCollapse]);
   
   // Create draft mutation
   const createDraftMutation = useMutation({
@@ -845,11 +848,9 @@ export default function AccountabilityChartPage() {
     );
   }
 
-  const hierarchicalSeats = orgChart ? buildHierarchy(orgChart) : [];
-  
   // Get matching seat IDs for search filtering
   const matchingSeatIds = searchQuery.trim() 
-    ? getMatchingSeatIds(hierarchicalSeats, searchQuery)
+    ? getMatchingSeatIds(hierarchicalSeatsForInit, searchQuery)
     : null;
   
   // Check if we're actively searching
@@ -1036,7 +1037,7 @@ export default function AccountabilityChartPage() {
         
         {activeTab === "primary-chart" && (
         <main className="flex-1 overflow-auto p-6">
-          {hierarchicalSeats.length === 0 ? (
+          {hierarchicalSeatsForInit.length === 0 ? (
             <div className="flex flex-col items-center justify-center min-h-[50vh] text-center">
               <Users className="h-16 w-16 text-muted-foreground mb-4" />
               <h3 className="text-lg font-medium mb-2">No Organization Chart</h3>
@@ -1075,7 +1076,7 @@ export default function AccountabilityChartPage() {
                   Showing {matchingSeatIds.size} matching seat{matchingSeatIds.size === 1 ? '' : 's'}
                 </div>
               )}
-              {hierarchicalSeats.map((seat, index) => renderSeatCard(seat, 0, index === hierarchicalSeats.length - 1))}
+              {hierarchicalSeatsForInit.map((seat, index) => renderSeatCard(seat, 0, index === hierarchicalSeatsForInit.length - 1))}
             </div>
           )}
         </main>
