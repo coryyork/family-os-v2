@@ -79,7 +79,17 @@ const getExecuteSection = (overdueTodosCount: number = 0, openIssuesCount: numbe
     ]
   },
   { name: "Meetings", icon: Video, href: "/meetings", count: null },
-  { name: "Rooms", icon: Video, href: "/rooms", count: activeRoomsCount > 0 ? `${activeRoomsCount}/${totalPeopleInRooms}` : null, variant: activeRoomsCount > 0 ? "success" as const : "secondary" as const },
+  { 
+    name: "Rooms", 
+    icon: Video, 
+    href: "/rooms", 
+    count: activeRoomsCount > 0 ? `${activeRoomsCount}/${totalPeopleInRooms}` : null, 
+    variant: activeRoomsCount > 0 ? "success" as const : "secondary" as const,
+    children: [
+      { name: "Rooms", icon: Video, href: "/rooms" },
+      { name: "Recordings", icon: Film, href: "/recordings" }
+    ]
+  },
   { name: "Daily Pulse", icon: Activity, href: "/daily-pulse", count: null },
   { name: "Scorecards", icon: ClipboardList, href: "/scorecards", count: null },
   { name: "Calendar", icon: Calendar, href: "/calendar", count: null },
@@ -108,7 +118,6 @@ const getStrategizeSection = () => [
 
 // Section 3: COLLABORATE - Communication and organization
 const getCollaborateSection = () => [
-  { name: "Recordings", icon: Film, href: "/recordings", count: null },
   { name: "Team Talk", icon: Radio, href: "/team-talk", count: null },
   { name: "Knowledge Base", icon: Brain, href: "/knowledge-base" },
   { name: "Teams", icon: Users, href: "/teams" },
