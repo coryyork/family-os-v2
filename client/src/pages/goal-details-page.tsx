@@ -1033,6 +1033,13 @@ export default function GoalDetailsPage() {
     staleTime: 5 * 60 * 1000, // 5 minutes
   });
 
+  // Fetch company-level goals to compute next available priority
+  const { data: companyLevelGoals = [] } = useQuery<{ companyPriority?: number | null }[]>({
+    queryKey: ['/api/goals/company-level'],
+    refetchOnWindowFocus: false,
+    staleTime: 2 * 60 * 1000,
+  });
+
   // Active timer query - to show which todo has an active timer
   interface ActiveTimer {
     id: string;
@@ -1603,7 +1610,14 @@ export default function GoalDetailsPage() {
   const updatePriorityMutation = useMutation({
     mutationFn: async (priority: string) => {
       const updates: any = { priority };
-      if (priority !== 'company') {
+      if (priority === 'company') {
+        // Compute the next available companyPriority number
+        const maxPriority = companyLevelGoals.reduce((max, g) => {
+          const p = g.companyPriority ?? 0;
+          return p > max ? p : max;
+        }, 0);
+        updates.companyPriority = maxPriority + 1;
+      } else {
         updates.companyPriority = null;
       }
       return apiRequest('PATCH', `/api/goals/${goalId}`, updates);
@@ -1611,6 +1625,7 @@ export default function GoalDetailsPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
       queryClient.invalidateQueries({ queryKey: ['/api/dashboard/teammates'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/goals/company-level'] });
       toast({ title: "Goal priority updated successfully" });
     },
     onError: () => {

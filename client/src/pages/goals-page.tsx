@@ -921,11 +921,23 @@ export default function GoalsPage() {
   // Update goal priority mutation
   const updateGoalPriorityMutation = useMutation({
     mutationFn: async ({ goalId, priority }: { goalId: string; priority: string }) => {
-      const res = await apiRequest("PATCH", `/api/goals/${goalId}`, { priority });
+      const updates: any = { priority };
+      if (priority === 'company') {
+        // Compute the next available companyPriority number from existing company-level goals
+        const maxPriority = (companyLevelGoals || []).reduce((max, g: any) => {
+          const p = g.companyPriority ?? 0;
+          return p > max ? p : max;
+        }, 0);
+        updates.companyPriority = maxPriority + 1;
+      } else {
+        updates.companyPriority = null;
+      }
+      const res = await apiRequest("PATCH", `/api/goals/${goalId}`, updates);
       return await res.json();
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "goals"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/goals/company-level"] });
       toast({
         title: "Success",
         description: "Goal priority updated successfully",
