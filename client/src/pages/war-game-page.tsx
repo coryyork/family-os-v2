@@ -16,7 +16,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Progress } from "@/components/ui/progress";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { Sword, Shield, Users, Map as MapIcon, Trophy, Swords, Crown, Target, Flag, Globe, ChevronRight, Loader2, Info, Star, Zap, ArrowRightCircle } from "lucide-react";
+import { Sword, Shield, Users, Map as MapIcon, Trophy, Swords, Crown, Target, Flag, Globe, ChevronRight, Loader2, Info, Star, Zap, ArrowRightCircle, Dices } from "lucide-react";
+import DiceBattleAnimation from "@/components/dice-battle-animation";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
@@ -84,6 +85,8 @@ interface BattleResult {
   attackerLosses: number;
   defenderLosses: number;
   attackerWon: boolean;
+  attackerRolls: number[];
+  defenderRolls: number[];
   createdAt: string;
 }
 
@@ -493,6 +496,19 @@ export default function WarGamePage() {
   const [targetTerritoryId, setTargetTerritoryId] = useState<string>("");
   const [countryNameDialogOpen, setCountryNameDialogOpen] = useState(false);
   const [newCountryName, setNewCountryName] = useState("");
+  const [diceBattleOpen, setDiceBattleOpen] = useState(false);
+  const [diceBattleData, setDiceBattleData] = useState<{
+    attackerName: string;
+    defenderName: string;
+    territoryName: string;
+    attackerTroops: number;
+    defenderTroops: number;
+    attackerRolls: number[];
+    defenderRolls: number[];
+    attackerLosses: number;
+    defenderLosses: number;
+    attackerWon: boolean;
+  } | null>(null);
   
   const { data: teams = [] } = useQuery<any[]>({
     queryKey: ["/api/teams"],
@@ -551,8 +567,24 @@ export default function WarGamePage() {
       const res = await apiRequest("POST", "/api/war-game/orders", data);
       return res.json();
     },
-    onSuccess: (data) => {
-      if (data.result?.success) {
+    onSuccess: (data, variables) => {
+      const battleResult = data.result?.battleResult;
+      
+      if (variables.orderType === "attack" && battleResult) {
+        setDiceBattleData({
+          attackerName: user?.name || "You",
+          defenderName: battleResult.defenderName || selectedTerritory?.ownerName || "Undefended",
+          territoryName: selectedTerritory?.name || "Territory",
+          attackerTroops: battleResult.attackerTroops,
+          defenderTroops: battleResult.defenderTroops,
+          attackerRolls: battleResult.attackerRolls || [],
+          defenderRolls: battleResult.defenderRolls || [],
+          attackerLosses: battleResult.attackerLosses,
+          defenderLosses: battleResult.defenderLosses,
+          attackerWon: battleResult.attackerWon,
+        });
+        setDiceBattleOpen(true);
+      } else if (data.result?.success) {
         toast({ title: "Order Executed!", description: data.result.message });
       } else {
         const errorMsg = data.result?.message || "Unknown error";
@@ -674,41 +706,71 @@ export default function WarGamePage() {
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                <Card data-testid="card-troops">
-                  <CardContent className="pt-6">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <p className="text-sm font-medium text-muted-foreground">Troops</p>
-                        <p className="text-3xl font-bold text-blue-600">{playerCountry?.troops || 0}</p>
-                        <p className="text-xs text-muted-foreground mt-1">
-                          +{playerCountry?.troopsEarnedToday || 0} today
-                        </p>
-                      </div>
-                      <Users className="h-10 w-10 text-blue-500/30" />
-                    </div>
-                    {gameConfig && (
-                      <Progress 
-                        value={((playerCountry?.troopsEarnedToday || 0) / gameConfig.dailyCaps.maxTroopsPerDay) * 100} 
-                        className="mt-3 h-2"
-                      />
-                    )}
-                  </CardContent>
-                </Card>
+                <TooltipProvider>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Card data-testid="card-troops" className="cursor-help">
+                        <CardContent className="pt-6">
+                          <div className="flex items-center justify-between">
+                            <div>
+                              <p className="text-sm font-medium text-muted-foreground flex items-center gap-1">
+                                <Shield className="h-3 w-3" />
+                                Troops (Soldiers)
+                              </p>
+                              <p className="text-3xl font-bold text-blue-600">{playerCountry?.troops || 0}</p>
+                              <p className="text-xs text-muted-foreground mt-1">
+                                +{playerCountry?.troopsEarnedToday || 0} earned today
+                              </p>
+                            </div>
+                            <Users className="h-10 w-10 text-blue-500/30" />
+                          </div>
+                          {gameConfig && (
+                            <Progress 
+                              value={((playerCountry?.troopsEarnedToday || 0) / gameConfig.dailyCaps.maxTroopsPerDay) * 100} 
+                              className="mt-3 h-2"
+                            />
+                          )}
+                        </CardContent>
+                      </Card>
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom" className="max-w-xs">
+                      <p className="font-semibold">Troops = Your Soldiers</p>
+                      <p className="text-sm text-muted-foreground">
+                        Troops fight and die in battles. Deploy them to territories or use them to attack enemies. Lost troops are gone forever!
+                      </p>
+                    </TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
 
-                <Card data-testid="card-orders">
-                  <CardContent className="pt-6">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <p className="text-sm font-medium text-muted-foreground">Orders</p>
-                        <p className="text-3xl font-bold text-amber-600">{playerCountry?.orders || 0}</p>
-                        <p className="text-xs text-muted-foreground mt-1">
-                          {playerCountry?.totalOrdersSpent || 0} spent total
-                        </p>
-                      </div>
-                      <Zap className="h-10 w-10 text-amber-500/30" />
-                    </div>
-                  </CardContent>
-                </Card>
+                <TooltipProvider>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Card data-testid="card-orders" className="cursor-help">
+                        <CardContent className="pt-6">
+                          <div className="flex items-center justify-between">
+                            <div>
+                              <p className="text-sm font-medium text-muted-foreground flex items-center gap-1">
+                                <Zap className="h-3 w-3" />
+                                Orders (Action Points)
+                              </p>
+                              <p className="text-3xl font-bold text-amber-600">{playerCountry?.orders || 0}</p>
+                              <p className="text-xs text-muted-foreground mt-1">
+                                {playerCountry?.totalOrdersSpent || 0} used total
+                              </p>
+                            </div>
+                            <Zap className="h-10 w-10 text-amber-500/30" />
+                          </div>
+                        </CardContent>
+                      </Card>
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom" className="max-w-xs">
+                      <p className="font-semibold">Orders = Action Points</p>
+                      <p className="text-sm text-muted-foreground">
+                        Each action (attack, reinforce, transfer) costs 1 Order. Orders are spent to issue commands, not lost in battle.
+                      </p>
+                    </TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
 
                 <Card data-testid="card-territories">
                   <CardContent className="pt-6">
@@ -1123,6 +1185,53 @@ export default function WarGamePage() {
 
                 <TabsContent value="how-to-play">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <Card className="md:col-span-2 bg-gradient-to-r from-blue-500/5 to-amber-500/5">
+                      <CardHeader>
+                        <CardTitle className="flex items-center gap-2">
+                          <Info className="h-5 w-5 text-primary" />
+                          Understanding Your Resources
+                        </CardTitle>
+                      </CardHeader>
+                      <CardContent>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                          <div className="space-y-3">
+                            <div className="flex items-center gap-3">
+                              <div className="w-12 h-12 rounded-full bg-blue-500/20 flex items-center justify-center">
+                                <Shield className="h-6 w-6 text-blue-600" />
+                              </div>
+                              <div>
+                                <h4 className="font-bold text-blue-600">TROOPS (Soldiers)</h4>
+                                <p className="text-sm text-muted-foreground">Your fighting forces</p>
+                              </div>
+                            </div>
+                            <ul className="text-sm space-y-1 ml-15 pl-4 border-l-2 border-blue-500/30">
+                              <li>Used to attack and defend territories</li>
+                              <li>Lost in battle based on dice rolls</li>
+                              <li>Deployed to territories to defend them</li>
+                              <li className="text-red-500 font-medium">⚠️ Lost troops are gone forever!</li>
+                            </ul>
+                          </div>
+                          <div className="space-y-3">
+                            <div className="flex items-center gap-3">
+                              <div className="w-12 h-12 rounded-full bg-amber-500/20 flex items-center justify-center">
+                                <Zap className="h-6 w-6 text-amber-600" />
+                              </div>
+                              <div>
+                                <h4 className="font-bold text-amber-600">ORDERS (Action Points)</h4>
+                                <p className="text-sm text-muted-foreground">Your command currency</p>
+                              </div>
+                            </div>
+                            <ul className="text-sm space-y-1 ml-15 pl-4 border-l-2 border-amber-500/30">
+                              <li>Spent to issue commands (1 per action)</li>
+                              <li>Used for: Attack, Reinforce, Transfer</li>
+                              <li>NOT lost in battle - only spent on actions</li>
+                              <li className="text-green-500 font-medium">✓ Earn more by tracking work time</li>
+                            </ul>
+                          </div>
+                        </div>
+                      </CardContent>
+                    </Card>
+                    
                     <Card>
                       <CardHeader>
                         <CardTitle className="flex items-center gap-2">
@@ -1159,32 +1268,49 @@ export default function WarGamePage() {
                     <Card>
                       <CardHeader>
                         <CardTitle className="flex items-center gap-2">
-                          <Sword className="h-5 w-5 text-red-500" />
-                          Combat Rules
+                          <Dices className="h-5 w-5 text-red-500" />
+                          Dice Battle System
                         </CardTitle>
                       </CardHeader>
                       <CardContent className="space-y-4">
                         <p className="text-muted-foreground">
-                          Battles use Risk-inspired dice mechanics. The more troops you commit, the better your odds!
+                          Battles use Risk-inspired dice combat. Luck plays a role - underdogs can win!
                         </p>
-                        <ul className="space-y-2 text-sm">
-                          <li className="flex items-start gap-2">
-                            <ChevronRight className="h-4 w-4 mt-0.5 text-primary" />
-                            <span>Attackers roll up to 3 dice, defenders roll up to 2</span>
-                          </li>
-                          <li className="flex items-start gap-2">
-                            <ChevronRight className="h-4 w-4 mt-0.5 text-primary" />
-                            <span>Highest dice are compared; ties go to the defender</span>
-                          </li>
-                          <li className="flex items-start gap-2">
-                            <ChevronRight className="h-4 w-4 mt-0.5 text-primary" />
-                            <span>Must leave at least 1 troop behind when attacking</span>
-                          </li>
-                          <li className="flex items-start gap-2">
-                            <ChevronRight className="h-4 w-4 mt-0.5 text-primary" />
-                            <span>Each order costs 1 Order token to execute</span>
-                          </li>
-                        </ul>
+                        
+                        <div className="bg-muted/50 rounded-lg p-4 space-y-3">
+                          <h4 className="font-semibold flex items-center gap-2">
+                            <Sword className="h-4 w-4 text-red-500" />
+                            How Battles Work
+                          </h4>
+                          <ol className="space-y-2 text-sm list-decimal list-inside">
+                            <li>Both sides roll dice (attacker: up to 3, defender: up to 2)</li>
+                            <li>Dice are sorted highest to lowest</li>
+                            <li>Highest attacker die vs highest defender die</li>
+                            <li>If attacker's die is higher → defender loses 1 troop</li>
+                            <li>If tie or lower → attacker loses 1 troop</li>
+                            <li>Repeat for each pair of dice</li>
+                            <li>Continue rounds until one side has no troops</li>
+                          </ol>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-3 text-sm">
+                          <div className="bg-green-500/10 rounded-lg p-3">
+                            <p className="font-medium text-green-700 dark:text-green-400">Attacker Advantage</p>
+                            <p className="text-muted-foreground">Roll up to 3 dice (more chances to win)</p>
+                          </div>
+                          <div className="bg-blue-500/10 rounded-lg p-3">
+                            <p className="font-medium text-blue-700 dark:text-blue-400">Defender Advantage</p>
+                            <p className="text-muted-foreground">Ties favor defender (safety bonus)</p>
+                          </div>
+                        </div>
+
+                        <div className="bg-amber-500/10 rounded-lg p-3 text-sm">
+                          <p className="font-medium text-amber-700 dark:text-amber-400 flex items-center gap-2">
+                            <Info className="h-4 w-4" />
+                            Pro Tip
+                          </p>
+                          <p className="text-muted-foreground">Attack with 3:1 troop advantage to minimize luck factor. Must leave 1 troop behind when attacking.</p>
+                        </div>
                       </CardContent>
                     </Card>
 
@@ -1668,6 +1794,15 @@ export default function WarGamePage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <DiceBattleAnimation
+        isOpen={diceBattleOpen}
+        onClose={() => {
+          setDiceBattleOpen(false);
+          setDiceBattleData(null);
+        }}
+        battleData={diceBattleData}
+      />
     </>
   );
 }
