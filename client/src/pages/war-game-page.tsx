@@ -494,6 +494,7 @@ export default function WarGamePage() {
   const [expandTroops, setExpandTroops] = useState(1);
   const [expandSourceId, setExpandSourceId] = useState<string>("");
   const [targetTerritoryId, setTargetTerritoryId] = useState<string>("");
+  const [attackFromTerritoryId, setAttackFromTerritoryId] = useState<string>("");
   const [countryNameDialogOpen, setCountryNameDialogOpen] = useState(false);
   const [newCountryName, setNewCountryName] = useState("");
   const [diceBattleOpen, setDiceBattleOpen] = useState(false);
