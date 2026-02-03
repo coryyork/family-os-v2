@@ -5786,10 +5786,13 @@ export function registerRoutes(app: Express): Server {
   });
 
   // Get issues from all teams the current user is a member of (filtered by active company)
+  // Supports pagination via ?limit=100&offset=0 query params
   app.get("/api/issues", requireAuth, async (req, res, next) => {
     try {
       const userId = req.user!.id;
       const companyId = req.user!.companyId;
+      const limit = Math.min(parseInt(req.query.limit as string) || 100, 500);
+      const offset = parseInt(req.query.offset as string) || 0;
       
       // Get user's teams - filtered by active company for multi-org isolation
       const userTeams = await storage.getUserTeams(userId, companyId);
@@ -5799,7 +5802,7 @@ export function registerRoutes(app: Express): Server {
         return res.json([]);
       }
 
-      // Get all issues from teams user is a member of (not cancelled)
+      // Get issues from teams user is a member of (not cancelled) with pagination
       const allIssues = await db
         .select()
         .from(issues)
@@ -5811,7 +5814,9 @@ export function registerRoutes(app: Express): Server {
             ne(issues.status, 'cancelled')
           )
         )
-        .orderBy(desc(issues.createdAt));
+        .orderBy(desc(issues.createdAt))
+        .limit(limit)
+        .offset(offset);
 
       res.json(allIssues.map(r => r.issues));
     } catch (error) {
@@ -8056,12 +8061,14 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
-  // Todos
+  // Todos - supports pagination via ?limit=100&offset=0 query params
   app.get("/api/teams/:teamId/todos", requireAuth, async (req, res, next) => {
     try {
       const { teamId } = req.params;
       const userId = req.user!.id;
       const userCompanyId = req.user!.companyId;
+      const limit = Math.min(parseInt(req.query.limit as string) || 100, 500);
+      const offset = parseInt(req.query.offset as string) || 0;
       
       let todosList: Todo[];
       
@@ -8087,6 +8094,8 @@ export function registerRoutes(app: Express): Server {
               )
             )
             .orderBy(desc(todos.createdAt))
+            .limit(limit)
+            .offset(offset)
             .then(results => results.map(r => r.todo));
         } else {
           // Regular users see todos from all teams they're a member of
@@ -9622,12 +9631,14 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
     }
   });
 
-  // Issues
+  // Issues - supports pagination via ?limit=100&offset=0 query params
   app.get("/api/teams/:teamId/issues", requireAuth, async (req, res, next) => {
     try {
       const { teamId } = req.params;
       const userId = req.user!.id;
       const userCompanyId = req.user!.companyId;
+      const limit = Math.min(parseInt(req.query.limit as string) || 100, 500);
+      const offset = parseInt(req.query.offset as string) || 0;
       
       let issuesList: Issue[];
       
@@ -9657,6 +9668,8 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
             )
           )
           .orderBy(desc(issues.createdAt))
+          .limit(limit)
+          .offset(offset)
           .then(results => results.map(r => r.issue));
       } else {
         // PRIVACY: Check access for private teams
