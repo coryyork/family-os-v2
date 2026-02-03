@@ -1285,7 +1285,7 @@ export default function IssueDetailsPage() {
       assigneeId: user?.id,
       priority: "3",
       status: "not_started",
-      linkedIssueId: issueId,
+      issueId: issueId,
       dueDate: inlineTodoDueDate ? inlineTodoDueDate.toISOString() : undefined,
     };
     
