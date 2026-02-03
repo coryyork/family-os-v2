@@ -23850,6 +23850,46 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
     }
   });
 
+  // Update portfolio total value with current prices (server-validated)
+  app.patch("/api/stock-market/portfolio/update-value", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      if (!user.companyId) {
+        return res.status(400).json({ error: "User must belong to a company" });
+      }
+      
+      const { prices } = req.body;
+      if (!prices || typeof prices !== 'object') {
+        return res.status(400).json({ error: "Prices object required" });
+      }
+      
+      const portfolio = await storage.getStockPortfolioWithHoldings(user.id, user.companyId);
+      if (!portfolio) {
+        return res.status(404).json({ error: "Portfolio not found" });
+      }
+      
+      // Update holding prices and compute total value server-side
+      let holdingsValue = 0;
+      for (const holding of portfolio.holdings || []) {
+        const price = prices[holding.symbol];
+        if (typeof price === 'number' && price > 0) {
+          // Update the holding's current price
+          await storage.updateStockHolding(holding.id, { currentPrice: price });
+          holdingsValue += price * holding.quantity;
+        } else {
+          holdingsValue += (holding.currentPrice || holding.averageCost) * holding.quantity;
+        }
+      }
+      
+      const totalValue = portfolio.cashBalance + holdingsValue;
+      await storage.updateStockPortfolio(portfolio.id, { totalValue });
+      res.json({ success: true, totalValue });
+    } catch (error) {
+      console.error("Error updating portfolio value:", error);
+      next(error);
+    }
+  });
+
   // Get transaction history
   app.get("/api/stock-market/transactions", requireAuth, async (req, res, next) => {
     try {

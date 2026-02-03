@@ -185,6 +185,17 @@ export default function StockMarketPage() {
     },
   });
 
+  // Mutation to update portfolio value in database for leaderboard (sends live prices for server-side computation)
+  const updatePortfolioValueMutation = useMutation({
+    mutationFn: async (prices: Record<string, number>) => {
+      const res = await apiRequest("PATCH", "/api/stock-market/portfolio/update-value", { prices });
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/stock-market/leaderboard"] });
+    },
+  });
+
   const handleTrade = () => {
     if (!tradeDialog || !tradeQuantity) return;
     const quantity = parseInt(tradeQuantity);
@@ -236,6 +247,24 @@ export default function StockMarketPage() {
   const portfolioValue = portfolio ? (portfolio.cashBalance + holdingsValue) : 25000;
   const totalGainLoss = portfolioValue - 25000;
   const totalGainLossPercent = ((totalGainLoss / 25000) * 100);
+
+  // Update the portfolio value in database for accurate leaderboard
+  useEffect(() => {
+    if (portfolio && portfolio.holdings?.length > 0 && Math.abs(portfolioValue - portfolio.totalValue) > 0.01) {
+      // Collect live prices to send to server
+      const prices: Record<string, number> = {};
+      for (const holding of portfolio.holdings) {
+        const livePrice = getLivePrice(holding.symbol);
+        if (livePrice && livePrice > 0) {
+          prices[holding.symbol] = livePrice;
+        }
+      }
+      // Only update if we have at least some live prices
+      if (Object.keys(prices).length > 0) {
+        updatePortfolioValueMutation.mutate(prices);
+      }
+    }
+  }, [portfolioValue, portfolio?.totalValue, portfolio?.holdings]);
 
   const userRank = leaderboard?.findIndex(e => e.userId === user?.id) ?? -1;
 
@@ -619,7 +648,9 @@ export default function StockMarketPage() {
                     <div className="space-y-2">
                       {leaderboard.map((entry, index) => {
                         const isCurrentUser = entry.userId === user?.id;
-                        const gainLoss = entry.totalValue - 25000;
+                        // For current user, use live calculated portfolio value instead of stored value
+                        const displayValue = isCurrentUser ? portfolioValue : entry.totalValue;
+                        const gainLoss = displayValue - 25000;
                         const gainLossPercent = (gainLoss / 25000) * 100;
                         
                         return (
@@ -648,7 +679,7 @@ export default function StockMarketPage() {
                               </div>
                             </div>
                             <div className="text-right">
-                              <div className="font-semibold">{formatCurrency(entry.totalValue)}</div>
+                              <div className="font-semibold">{formatCurrency(displayValue)}</div>
                               <div className={`text-sm ${gainLoss >= 0 ? 'text-green-600' : 'text-red-600'}`}>
                                 {gainLoss >= 0 ? '+' : ''}{formatCurrency(gainLoss)} ({formatPercent(gainLossPercent)})
                               </div>
