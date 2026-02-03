@@ -456,8 +456,36 @@ export default function SettingsPage() {
   };
 
   // Fetch Limitless connection status
-  const { data: limitlessStatus } = useQuery<{ connected: boolean; hasApiKey: boolean }>({
+  const { data: limitlessStatus } = useQuery<{ connected: boolean; hasApiKey: boolean; teamId: string | null }>({
     queryKey: ["/api/limitless/settings"],
+  });
+  
+  // Limitless team preference mutation
+  const saveLimitlessTeam = useMutation({
+    mutationFn: async (teamId: string | null) => {
+      const response = await fetch("/api/limitless/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ teamId }),
+      });
+      if (!response.ok) throw new Error("Failed to save team preference");
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/limitless/settings"] });
+      toast({
+        title: "Team Updated",
+        description: "Your Limitless voice commands will now create items in this team.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to save team preference",
+        variant: "destructive",
+      });
+    },
   });
 
   // Organization settings (only for company admins)
@@ -1146,6 +1174,29 @@ export default function SettingsPage() {
                     ) : null}
                     Disconnect
                   </Button>
+                </div>
+                
+                <div className="space-y-2 pt-3 border-t border-slate-700/50">
+                  <Label htmlFor="limitless-team">Default Team for Voice Commands</Label>
+                  <Select
+                    value={limitlessStatus?.teamId || ""}
+                    onValueChange={(value) => saveLimitlessTeam.mutate(value || null)}
+                    disabled={saveLimitlessTeam.isPending}
+                  >
+                    <SelectTrigger id="limitless-team" className="w-full">
+                      <SelectValue placeholder="Select a team..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {teams?.map((team) => (
+                        <SelectItem key={team.id} value={team.id}>
+                          {team.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">
+                    When you say "ZERO" followed by a task or issue, it will be created in this team.
+                  </p>
                 </div>
               </div>
             ) : (
