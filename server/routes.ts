@@ -18906,10 +18906,11 @@ When users ask about roles, responsibilities, who is in charge of something, or 
 
       const user = await storage.getUser(userId);
       
-      // Return only connection status, never the actual API key
+      // Return connection status and team preference, never the actual API key
       res.json({ 
         connected: !!user?.limitlessApiKey,
-        hasApiKey: !!user?.limitlessApiKey
+        hasApiKey: !!user?.limitlessApiKey,
+        teamId: user?.limitlessTeamId || null
       });
     } catch (error) {
       next(error);
@@ -18919,16 +18920,27 @@ When users ask about roles, responsibilities, who is in charge of something, or 
   app.post("/api/limitless/settings", requireAuth, async (req, res, next) => {
     try {
       const userId = req.user!.id;
-      const { apiKey } = req.body;
+      const { apiKey, teamId } = req.body;
 
-      if (!apiKey) {
-        return res.status(400).json({ message: "API key is required" });
+      // Update user's Limitless settings (API key and/or team preference)
+      const updates: Record<string, any> = {};
+      
+      if (apiKey !== undefined) {
+        if (!apiKey) {
+          return res.status(400).json({ message: "API key is required" });
+        }
+        updates.limitlessApiKey = apiKey;
+      }
+      
+      if (teamId !== undefined) {
+        updates.limitlessTeamId = teamId || null;
       }
 
-      // Update user's Limitless API key
-      await storage.updateUser(userId, { limitlessApiKey: apiKey });
+      if (Object.keys(updates).length > 0) {
+        await storage.updateUser(userId, updates);
+      }
 
-      res.json({ success: true, message: "Limitless API key saved successfully", connected: true });
+      res.json({ success: true, message: "Limitless settings saved successfully", connected: true });
     } catch (error) {
       next(error);
     }
@@ -18938,10 +18950,10 @@ When users ask about roles, responsibilities, who is in charge of something, or 
     try {
       const userId = req.user!.id;
 
-      // Remove user's Limitless API key
-      await storage.updateUser(userId, { limitlessApiKey: null });
+      // Remove user's Limitless API key and team preference
+      await storage.updateUser(userId, { limitlessApiKey: null, limitlessTeamId: null });
 
-      res.json({ success: true, message: "Limitless API key removed successfully" });
+      res.json({ success: true, message: "Limitless settings removed successfully" });
     } catch (error) {
       next(error);
     }

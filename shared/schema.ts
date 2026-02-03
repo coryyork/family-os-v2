@@ -79,6 +79,7 @@ export const users = pgTable("users", {
   lastSeen: timestamp("last_seen").defaultNow(),
   limitlessApiKey: text("limitless_api_key"), // Limitless AI pendant API key
   limitlessLastProcessedAt: timestamp("limitless_last_processed_at"), // Last time Limitless transcripts were processed for this user
+  limitlessTeamId: varchar("limitless_team_id").references(() => teams.id, { onDelete: "set null" }), // Default team for Limitless-created todos/issues
   currentCity: text("current_city"), // Inferred city from browser timezone
   currentTimezone: text("current_timezone"), // Current browser timezone (IANA format)
   createdAt: timestamp("created_at").defaultNow(),
