@@ -8,7 +8,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
-import { Circle, Square, Bot, Loader2, Sparkles, Check, X, ChevronRight, AlertTriangle, Lightbulb, ListTodo, MessageSquare, Mic, Brain, Zap, PhoneOff, Maximize, Minimize, User, CalendarIcon } from "lucide-react";
+import { Circle, Square, Bot, Loader2, Sparkles, Check, X, ChevronRight, AlertTriangle, Lightbulb, ListTodo, MessageSquare, Mic, MicOff, Brain, Zap, PhoneOff, Maximize, Minimize, User, CalendarIcon, Volume2 } from "lucide-react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -293,6 +293,8 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [suggestionPanelPosition, setSuggestionPanelPosition] = useState({ x: 0, y: 0 });
   const [isSuggestionDragging, setIsSuggestionDragging] = useState(false);
+  const [isNoiseCancellationEnabled, setIsNoiseCancellationEnabled] = useState(false);
+  const [isTogglingNoiseCancellation, setIsTogglingNoiseCancellation] = useState(false);
   const suggestionDragRef = useRef<{ startX: number; startY: number; initialX: number; initialY: number } | null>(null);
   const mainContainerRef = useRef<HTMLDivElement>(null);
   const { toast } = useToast();
@@ -547,6 +549,9 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
           // Force immediate refresh of room presence data so the rooms page updates
           queryClient.invalidateQueries({ queryKey: ['/api/rooms/presence'] });
           
+          // Reset noise cancellation state on join (it defaults to off)
+          setIsNoiseCancellationEnabled(false);
+          
           // Start/join a live meeting session for Zero AI
           try {
             console.log("🎬 Starting live meeting session for room:", roomId);
@@ -563,8 +568,18 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
           }
         });
         
+        // Listen for input settings updates to sync noise cancellation state
+        callObject.on('input-settings-updated', (event: any) => {
+          console.log("🔊 Input settings updated:", event);
+          const processorType = event?.audio?.processor?.type;
+          setIsNoiseCancellationEnabled(processorType === 'noise-cancellation');
+        });
+
         callObject.on('left-meeting', async () => {
           console.log("👋 Left meeting");
+          
+          // Reset noise cancellation state
+          setIsNoiseCancellationEnabled(false);
           
           // Note: We don't end the session here because other participants may still be in the meeting.
           // The session stays active until explicitly ended (e.g., when recording stops or last participant leaves).
@@ -844,6 +859,59 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
       }
     };
   }, [roomUrl, roomId]);
+
+  const handleToggleNoiseCancellation = async () => {
+    if (!callObjectRef.current || isJoining) {
+      toast({
+        title: "Please wait",
+        description: "Join the call first before toggling noise cancellation",
+      });
+      return;
+    }
+    
+    setIsTogglingNoiseCancellation(true);
+    try {
+      const newState = !isNoiseCancellationEnabled;
+      
+      // Daily.co Krisp noise cancellation API
+      // https://docs.daily.co/reference/daily-js/instance-methods/update-input-settings
+      await callObjectRef.current.updateInputSettings({
+        audio: {
+          processor: {
+            type: newState ? "noise-cancellation" : "none"
+          }
+        }
+      });
+      
+      setIsNoiseCancellationEnabled(newState);
+      toast({
+        title: newState ? "Noise cancellation enabled" : "Noise cancellation disabled",
+        description: newState 
+          ? "Background noise will be filtered from your microphone" 
+          : "Audio processing returned to normal",
+      });
+    } catch (error: any) {
+      console.error("Failed to toggle noise cancellation:", error);
+      
+      // Handle specific error cases
+      const errorMessage = error?.message || error?.type || "Unknown error";
+      if (errorMessage.includes("not-supported") || errorMessage.includes("unsupported")) {
+        toast({
+          title: "Not supported",
+          description: "Noise cancellation is not available in your browser. Try using Chrome, Edge, or Firefox.",
+          variant: "destructive",
+        });
+      } else {
+        toast({
+          title: "Failed to toggle noise cancellation",
+          description: "This feature may require a supported browser (Chrome, Edge, Firefox, Safari)",
+          variant: "destructive",
+        });
+      }
+    } finally {
+      setIsTogglingNoiseCancellation(false);
+    }
+  };
 
   const handleStartRecording = async () => {
     if (!callObjectRef.current) return;
@@ -1489,6 +1557,36 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
             {isStoppingRecording ? "Stopping..." : "Stop Recording"}
           </Button>
         )}
+        
+        {/* Noise Cancellation Toggle */}
+        <TooltipProvider>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                onClick={handleToggleNoiseCancellation}
+                disabled={isTogglingNoiseCancellation || isJoining}
+                variant="outline"
+                size="sm"
+                data-testid="button-noise-cancellation"
+                className={`shadow-lg ${
+                  isNoiseCancellationEnabled 
+                    ? "bg-blue-500 hover:bg-blue-600 text-white border-blue-500" 
+                    : "bg-white hover:bg-gray-100 text-gray-900"
+                }`}
+              >
+                {isTogglingNoiseCancellation ? (
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                ) : (
+                  <Volume2 className="h-4 w-4 mr-2" />
+                )}
+                {isNoiseCancellationEnabled ? "Noise Off" : "Noise Cancel"}
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>
+              <p>{isNoiseCancellationEnabled ? "Disable noise cancellation" : "Enable AI noise cancellation to filter background sounds"}</p>
+            </TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
         
         {/* End Meeting Button */}
         <Button
