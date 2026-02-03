@@ -63,21 +63,14 @@ function findTriggerAndExtractContext(transcript: string): string | null {
 }
 
 async function classifyAndExtractDetails(
-  text: string, 
-  userTeams: Array<{ id: string; name: string }>,
-  userId: string,
-  companyId: string
-): Promise<{ type: 'todo' | 'issue'; title: string; description: string; teamId: string; priority?: string } | null> {
+  text: string
+): Promise<{ type: 'todo' | 'issue'; title: string; description: string; priority?: string } | null> {
   if (!process.env.OPENAI_API_KEY) {
     console.error('❌ OPENAI_API_KEY not configured for Limitless processor');
     return null;
   }
 
   const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
-  
-  const teamContext = userTeams.length > 0 
-    ? userTeams.map(t => `- "${t.name}" (ID: ${t.id})`).join('\n')
-    : 'No teams available';
 
   const systemPrompt = `You are an AI assistant that helps classify spoken commands into actionable items for a team management system.
 
@@ -85,24 +78,18 @@ Analyze the text that follows the trigger word "ZERO" and determine:
 1. Whether this is a TODO (a task to be completed) or an ISSUE (a problem/bug to be tracked and resolved)
 2. Extract a clear, concise title (max 100 characters)
 3. Extract a brief description if additional context is available
-4. Determine which team this should belong to based on context
 
 Guidelines:
 - TODOs are actionable tasks: "remind me to...", "I need to...", "schedule...", "create...", "add...", "send...", "call...", "follow up with..."
 - ISSUEs are problems/bugs: "there's a bug...", "problem with...", "something is broken...", "issue with...", "error in...", "fix the..."
 - If unclear, default to TODO
 - Keep titles action-oriented and specific
-- For team selection, pick the most relevant team based on the content, or use the first team if unclear
-
-Available teams:
-${teamContext}
 
 Respond in JSON format:
 {
   "type": "todo" or "issue",
   "title": "Clear, concise title",
   "description": "Brief description or context",
-  "teamId": "The team ID from the list above",
   "priority": "3" (1=lowest, 5=highest, default to 3 for medium)
 }`;
 
@@ -122,23 +109,11 @@ Respond in JSON format:
     if (!responseText) return null;
 
     const parsed = JSON.parse(responseText);
-    
-    let teamId = parsed.teamId;
-    const validTeamIds = userTeams.map(t => t.id);
-    if (!teamId || !validTeamIds.includes(teamId)) {
-      teamId = userTeams[0]?.id;
-    }
-    
-    if (!teamId) {
-      console.error('❌ No valid team found for user');
-      return null;
-    }
 
     return {
       type: parsed.type === 'issue' ? 'issue' : 'todo',
       title: String(parsed.title || text.substring(0, 100)).substring(0, 100),
       description: String(parsed.description || '').substring(0, 500),
-      teamId,
       priority: String(parsed.priority || '3')
     };
   } catch (error) {
@@ -351,22 +326,23 @@ async function fetchAndProcessUserTranscripts(user: User): Promise<void> {
       console.log(`🎯 Found ZERO trigger in lifelog ${lifelog.id} for user ${user.id}`);
       console.log(`📝 Context: "${contextAfterTrigger}"`);
 
-      const userTeams = await storage.getUserTeams(user.id, user.companyId);
+      // Use the user's configured team, or fall back to their first team
+      let teamId = user.limitlessTeamId;
       
-      if (userTeams.length === 0) {
-        console.error(`❌ No teams found for user ${user.id}`);
-        if (!latestProcessedTime || lifelogStartTime > latestProcessedTime) {
-          latestProcessedTime = lifelogStartTime;
+      if (!teamId) {
+        const userTeams = await storage.getUserTeams(user.id, user.companyId);
+        if (userTeams.length === 0) {
+          console.error(`❌ No teams found for user ${user.id}`);
+          if (!latestProcessedTime || lifelogStartTime > latestProcessedTime) {
+            latestProcessedTime = lifelogStartTime;
+          }
+          continue;
         }
-        continue;
+        teamId = userTeams[0].id;
+        console.log(`ℹ️ No Limitless team configured, using first team: ${userTeams[0].name}`);
       }
 
-      const classification = await classifyAndExtractDetails(
-        contextAfterTrigger,
-        userTeams.map(t => ({ id: t.id, name: t.name })),
-        user.id,
-        user.companyId
-      );
+      const classification = await classifyAndExtractDetails(contextAfterTrigger);
 
       if (!classification) {
         console.error(`❌ Failed to classify text for user ${user.id}`);
@@ -376,7 +352,7 @@ async function fetchAndProcessUserTranscripts(user: User): Promise<void> {
         continue;
       }
 
-      console.log(`🏷️ Classified as ${classification.type}: "${classification.title}"`);
+      console.log(`🏷️ Classified as ${classification.type}: "${classification.title}" → Team: ${teamId}`);
 
       let processedItem: ProcessedItem | null = null;
 
@@ -384,7 +360,7 @@ async function fetchAndProcessUserTranscripts(user: User): Promise<void> {
         processedItem = await createTodoFromTranscript(
           user.id,
           user.companyId,
-          classification.teamId,
+          teamId,
           classification.title,
           classification.description,
           lifelog.id
@@ -393,7 +369,7 @@ async function fetchAndProcessUserTranscripts(user: User): Promise<void> {
         processedItem = await createIssueFromTranscript(
           user.id,
           user.companyId,
-          classification.teamId,
+          teamId,
           classification.title,
           classification.description,
           classification.priority || '3'
