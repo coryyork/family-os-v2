@@ -14,6 +14,37 @@ declare global {
   }
 }
 
+// User cache to reduce database lookups on every request
+// Cache expires after 60 seconds to balance performance with data freshness
+const userCache = new Map<string, { user: SelectUser; expiresAt: number }>();
+const USER_CACHE_TTL_MS = 60 * 1000; // 60 seconds
+
+function getCachedUser(userId: string): SelectUser | null {
+  const cached = userCache.get(userId);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.user;
+  }
+  if (cached) {
+    userCache.delete(userId);
+  }
+  return null;
+}
+
+function setCachedUser(user: SelectUser): void {
+  userCache.set(user.id, {
+    user,
+    expiresAt: Date.now() + USER_CACHE_TTL_MS,
+  });
+}
+
+export function invalidateUserCache(userId: string): void {
+  userCache.delete(userId);
+}
+
+export function clearUserCache(): void {
+  userCache.clear();
+}
+
 declare module "express-session" {
   interface SessionData {
     googleOAuthState?: string;
@@ -75,10 +106,19 @@ export function setupAuth(app: Express) {
   passport.serializeUser((user, done) => done(null, user.id));
   passport.deserializeUser(async (id: string, done) => {
     try {
+      // Check cache first to reduce database load
+      const cachedUser = getCachedUser(id);
+      if (cachedUser) {
+        return done(null, cachedUser);
+      }
+      
       const user = await storage.getUser(id);
       if (!user) {
         return done(null, false);
       }
+      
+      // Cache the user for subsequent requests
+      setCachedUser(user);
       done(null, user);
     } catch (error) {
       done(error, null);
