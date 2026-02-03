@@ -12,7 +12,6 @@ import { UIInteractionProvider } from "@/contexts/ui-interaction-context";
 import { VideoCallProvider } from "@/contexts/video-call-context";
 import { AIChatWidget } from "@/components/ai-chat-widget";
 import { VoiceAssistant } from "@/components/voice-assistant";
-import { FloatingVideoOverlay } from "@/components/floating-video-overlay";
 import { GlobalVideoContainer } from "@/components/global-video-container";
 import { PWAInstallPrompt } from "@/components/pwa-install-prompt";
 import { useAI } from "@/contexts/ai-context";
@@ -155,8 +154,6 @@ function Router() {
       {isVoiceEnabled && <VoiceAssistant />}
       {/* Global Video Container - persistent video call dialog */}
       {user && <GlobalVideoContainer />}
-      {/* Floating Video Overlay - shows when in a call and minimized */}
-      {user && <FloatingVideoOverlay />}
       {/* PWA Install Prompt - show globally when needed */}
       <PWAInstallPrompt />
     </>
