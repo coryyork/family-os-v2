@@ -6,8 +6,18 @@ interface ConnectedUser {
   companyId: string;
 }
 
+interface PendingBroadcast {
+  queryKeys: Set<string>;
+  contexts: Array<{ userId?: string; action?: string; entityType?: string; entityId?: string }>;
+  timeout: NodeJS.Timeout;
+}
+
 class WebSocketBroadcaster {
   private connectedUsers = new Map<string, ConnectedUser>();
+  
+  // Throttling: batch cache invalidation broadcasts per company
+  private pendingBroadcasts = new Map<string, PendingBroadcast>();
+  private readonly BROADCAST_DEBOUNCE_MS = 100; // Batch broadcasts within 100ms
 
   // Register a new WebSocket connection
   addConnection(userId: string, ws: WebSocket, companyId: string) {
@@ -37,21 +47,48 @@ class WebSocketBroadcaster {
     });
   }
 
-  // Broadcast cache invalidation messages (new functionality)
+  // Broadcast cache invalidation messages with throttling/batching
+  // Multiple invalidations within BROADCAST_DEBOUNCE_MS are batched together
   broadcastCacheInvalidation(companyId: string, queryKeys: string[], context?: { 
     userId?: string; 
     action?: string; 
     entityType?: string; 
     entityId?: string;
   }) {
+    const pending = this.pendingBroadcasts.get(companyId);
+    
+    if (pending) {
+      // Add to existing pending broadcast
+      queryKeys.forEach(key => pending.queryKeys.add(key));
+      if (context) pending.contexts.push(context);
+      // Don't reset timeout - let it fire on schedule
+    } else {
+      // Create new pending broadcast
+      const newPending: PendingBroadcast = {
+        queryKeys: new Set(queryKeys),
+        contexts: context ? [context] : [],
+        timeout: setTimeout(() => this.flushBroadcast(companyId), this.BROADCAST_DEBOUNCE_MS)
+      };
+      this.pendingBroadcasts.set(companyId, newPending);
+    }
+  }
+  
+  // Flush pending broadcasts for a company
+  private flushBroadcast(companyId: string) {
+    const pending = this.pendingBroadcasts.get(companyId);
+    if (!pending) return;
+    
+    this.pendingBroadcasts.delete(companyId);
+    
+    const queryKeys = Array.from(pending.queryKeys);
     const message = JSON.stringify({
       type: 'cache_invalidate',
       queryKeys,
       timestamp: new Date().toISOString(),
-      metadata: context || {}
+      metadata: pending.contexts.length === 1 ? pending.contexts[0] : { batched: true, count: pending.contexts.length }
     });
     
-    console.log(`🔄 [CACHE] Broadcasting cache invalidation to company ${companyId}:`, queryKeys);
+    console.log(`🔄 [CACHE] Broadcasting ${queryKeys.length} cache invalidations to company ${companyId}:`, queryKeys);
     
     let messagesSent = 0;
     this.connectedUsers.forEach(({ ws, companyId: userCompanyId }) => {

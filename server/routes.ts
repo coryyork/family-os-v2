@@ -4,7 +4,7 @@ import { createServer, type Server } from "http";
 import { WebSocketServer, WebSocket } from "ws";
 import { webSocketBroadcaster } from "./websocket-broadcaster";
 import multer from 'multer';
-import { setupAuth } from "./auth";
+import { setupAuth, invalidateUserCache } from "./auth";
 import { storage } from "./storage";
 import { db } from "./db";
 import { eq, and, inArray, ne, desc, sql, or, isNull } from "drizzle-orm";
@@ -730,6 +730,7 @@ export function registerRoutes(app: Express): Server {
         companyId,
         role: companyLink?.role as "company_admin" | "team_leader" | "team_member" || "team_member"
       });
+      invalidateUserCache(userId);
       
       // Get updated user data
       const updatedUser = await storage.getUser(userId);
@@ -784,6 +785,7 @@ export function registerRoutes(app: Express): Server {
         companyId: company.id,
         role: "company_admin"
       });
+      invalidateUserCache(userId);
       
       // Get updated user data
       const updatedUser = await storage.getUser(userId);
@@ -6073,6 +6075,7 @@ export function registerRoutes(app: Express): Server {
       
       const updates: Partial<User> = validatedData;
       const updatedUser = await storage.updateUser(userId, updates);
+      invalidateUserCache(userId);
       
       // Return updated preferences
       res.json({
@@ -6104,6 +6107,7 @@ export function registerRoutes(app: Express): Server {
       
       const updates: Partial<User> = validatedData;
       const updatedUser = await storage.updateUser(userId, updates);
+      invalidateUserCache(userId);
       
       // Return updated email settings
       const emailSettings = await storage.getUserEmailSettings(userId);
@@ -6152,6 +6156,7 @@ export function registerRoutes(app: Express): Server {
       }
       
       const updatedUser = await storage.updateUser(userId, { timezone: timezone || null });
+      invalidateUserCache(userId);
       
       res.json({
         timezone: updatedUser.timezone || null,
@@ -10943,6 +10948,7 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
 
       // Update user's profile photo path in database
       await storage.updateUser(userId, { profilePhotoPath: objectPath });
+      invalidateUserCache(userId);
 
       res.json({ profilePhotoPath: objectPath });
     } catch (error) {
@@ -10968,6 +10974,7 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
 
       const userId = req.user!.id;
       await storage.updateUser(userId, { phoneNumber });
+      invalidateUserCache(userId);
 
       res.json({ message: "Phone number updated successfully" });
     } catch (error) {
@@ -16853,6 +16860,7 @@ When users ask about roles, responsibilities, who is in charge of something, or 
             currentCity: city,
             currentTimezone: timezone,
           });
+          invalidateUserCache(userId);
           
           // Log session
           await storage.createUserSession({
@@ -18951,6 +18959,7 @@ When users ask about roles, responsibilities, who is in charge of something, or 
 
       if (Object.keys(updates).length > 0) {
         await storage.updateUser(userId, updates);
+        invalidateUserCache(userId);
       }
 
       res.json({ success: true, message: "Limitless settings saved successfully", connected: true });
@@ -18965,6 +18974,7 @@ When users ask about roles, responsibilities, who is in charge of something, or 
 
       // Remove user's Limitless API key and team preference
       await storage.updateUser(userId, { limitlessApiKey: null, limitlessTeamId: null });
+      invalidateUserCache(userId);
 
       res.json({ success: true, message: "Limitless settings removed successfully" });
     } catch (error) {

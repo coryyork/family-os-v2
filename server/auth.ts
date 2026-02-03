@@ -195,6 +195,7 @@ export function setupAuth(app: Express) {
     try {
       // Update last login and online status
       await storage.updateUserLastLogin(req.user!.id);
+      invalidateUserCache(req.user!.id);
       // Sanitize user object - remove sensitive fields
       const { limitlessApiKey, ...sanitizedUser } = req.user!;
       res.status(200).json(sanitizedUser);
@@ -211,6 +212,7 @@ export function setupAuth(app: Express) {
       if (req.user) {
         // Mark user as offline when they logout
         await storage.updateUserPresence(req.user.id, false);
+        invalidateUserCache(req.user.id);
       }
       req.logout((err) => {
         if (err) return next(err);
@@ -218,6 +220,9 @@ export function setupAuth(app: Express) {
       });
     } catch (error) {
       console.error('Error updating user presence on logout:', error);
+      if (req.user) {
+        invalidateUserCache(req.user.id);
+      }
       req.logout((err) => {
         if (err) return next(err);
         res.sendStatus(200);
@@ -228,7 +233,12 @@ export function setupAuth(app: Express) {
   app.get("/api/user", async (req, res, next) => {
     if (!req.isAuthenticated()) return res.sendStatus(401);
     try {
-      const user = await storage.getUser(req.user!.id);
+      // Try cache first for better performance
+      let user = getCachedUser(req.user!.id);
+      if (!user) {
+        user = await storage.getUser(req.user!.id);
+        if (user) setCachedUser(user);
+      }
       if (!user) return res.sendStatus(404);
       
       // Sanitize user object - remove sensitive fields like API keys
@@ -338,6 +348,7 @@ The DayZero.TEAM Team`;
 
       // Update user's password
       await storage.updateUser(user.id, { password: hashedPassword });
+      invalidateUserCache(user.id);
 
       // Clear the reset token
       await storage.clearPasswordResetToken(user.id);
