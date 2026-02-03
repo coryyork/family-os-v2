@@ -343,6 +343,11 @@ export function VoiceAssistant() {
       // Mobile: 600ms for responsive interruptions while filtering noise
       const INTERRUPT_COOLDOWN = isMobileDevice ? 600 : 500;
       
+      // Minimum sustained speech duration before processing audio (filters brief ambient sounds)
+      const MIN_SPEECH_DURATION_MS = 300;
+      let speechStartTime: number | null = null;
+      let isSustainedSpeech = false;
+      
       // Debug counter for audio processor activity
       let processorCallCount = 0;
       
@@ -375,14 +380,30 @@ export function VoiceAssistant() {
           const rms = Math.sqrt(sumSquares / inputData.length);
           
           // RMS threshold for voice activity detection - higher values = less sensitive to background noise
-          // Desktop: 0.12 allows easier interruption while filtering background noise
-          // Mobile: 0.15 more sensitive for responsive interrupts
-          const RMS_THRESHOLD = isMobileDevice ? 0.15 : 0.12;
+          // Desktop: 0.20 filters background noise while allowing clear speech
+          // Mobile: 0.25 higher threshold to filter ambient sounds
+          const RMS_THRESHOLD = isMobileDevice ? 0.25 : 0.20;
           
-          // If user is speaking (RMS above threshold) AND AI is currently speaking
-          // Immediately stop local playback (don't wait for server)
           const now = Date.now();
-          if (rms > RMS_THRESHOLD && 
+          
+          // Track sustained speech duration to filter brief ambient sounds
+          if (rms > RMS_THRESHOLD) {
+            if (speechStartTime === null) {
+              speechStartTime = now;
+            }
+            // Only consider it sustained speech after MIN_SPEECH_DURATION_MS
+            if (now - speechStartTime >= MIN_SPEECH_DURATION_MS) {
+              isSustainedSpeech = true;
+            }
+          } else {
+            // Reset speech tracking when audio drops below threshold
+            speechStartTime = null;
+            isSustainedSpeech = false;
+          }
+          
+          // If user is speaking (sustained speech) AND AI is currently speaking
+          // Immediately stop local playback (don't wait for server)
+          if (isSustainedSpeech && 
               (isSpeaking || activeAudioSourcesRef.current.length > 0) &&
               (now - lastInterruptTime) > INTERRUPT_COOLDOWN) {
             console.log(`🚫 CLIENT INTERRUPT: User speaking (RMS: ${rms.toFixed(4)}, threshold: ${RMS_THRESHOLD}) - stopping audio locally`);
@@ -394,8 +415,13 @@ export function VoiceAssistant() {
           
           // CRITICAL: Don't send audio while AI is speaking (prevents echo/self-interruption)
           // Only send audio during interruption (when user explicitly speaks over AI)
-          if (isSpeakingRef.current && rms <= RMS_THRESHOLD) {
+          if (isSpeakingRef.current && !isSustainedSpeech) {
             return; // AI is speaking and user is not interrupting - don't send audio
+          }
+          
+          // Only send audio if we have sustained speech (filters brief ambient sounds)
+          if (!isSustainedSpeech && !isSpeakingRef.current) {
+            return; // No sustained speech detected - don't send audio
           }
           
           // Add to buffer queue for batching (helps prevent empty buffer commits on mobile)
