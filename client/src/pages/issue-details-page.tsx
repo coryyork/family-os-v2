@@ -1275,6 +1275,25 @@ export default function IssueDetailsPage() {
     },
   });
 
+  // Update todo mutation for inline editing
+  const updateTodoMutation = useMutation({
+    mutationFn: async ({ todoId, updates }: { todoId: string; updates: Partial<Todo> }) => {
+      const res = await apiRequest("PATCH", `/api/todos/${todoId}`, updates);
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/issues", issueId, "todos"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", issue?.teamId, "todos"] });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to update action item",
+        variant: "destructive",
+      });
+    },
+  });
+
   // Inline todo submission handler
   const handleInlineTodoSubmit = async () => {
     if (!inlineTodoTitle.trim() || !issue?.teamId) return;
@@ -2538,11 +2557,13 @@ export default function IssueDetailsPage() {
                     {relatedTodos.map((todo) => (
                       <div 
                         key={todo.id}
-                        className="flex items-start gap-3 p-3 bg-gray-50 dark:bg-gray-800/50 rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-700/50 transition-colors cursor-pointer"
-                        onClick={() => todo.id && setLocation(`/todos/${todo.id}`)}
+                        className="flex items-start gap-3 p-3 bg-gray-50 dark:bg-gray-800/50 rounded-lg border border-gray-200 dark:border-gray-700"
                         data-testid={`todo-item-${todo.id}`}
                       >
-                        <div className="flex-shrink-0 mt-0.5">
+                        <div 
+                          className="flex-shrink-0 mt-0.5 cursor-pointer"
+                          onClick={() => todo.id && setLocation(`/todos/${todo.id}`)}
+                        >
                           {todo.status === 'completed' ? (
                             <CheckCircle className="h-5 w-5 text-green-500" />
                           ) : todo.status === 'in_progress' ? (
@@ -2555,7 +2576,10 @@ export default function IssueDetailsPage() {
                         </div>
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2 mb-1">
-                            <h4 className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate flex-1">
+                            <h4 
+                              className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate flex-1 cursor-pointer hover:text-blue-600 dark:hover:text-blue-400"
+                              onClick={() => todo.id && setLocation(`/todos/${todo.id}`)}
+                            >
                               {todo.title}
                             </h4>
                             <Badge 
@@ -2565,32 +2589,117 @@ export default function IssueDetailsPage() {
                               {todo.priority || "3"}
                             </Badge>
                           </div>
-                          <div className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+                          <div className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400 flex-wrap">
                             <span className="capitalize">
                               {(todo.status || 'not_started').replace('_', ' ')}
                             </span>
-                            {todo.assignee && (
-                              <>
-                                <span>•</span>
-                                <div className="flex items-center gap-1">
-                                  <Avatar className="h-4 w-4">
-                                    <AvatarImage src={`/api/avatar/${todo.assignee.id}`} alt={todo.assignee.name} />
-                                    <AvatarFallback className="text-xs">
-                                      {getUserInitials(todo.assignee.name)}
-                                    </AvatarFallback>
-                                  </Avatar>
-                                  <span>{todo.assignee.name}</span>
+                            <span>•</span>
+                            {/* Inline Assignee Selector */}
+                            <Popover>
+                              <PopoverTrigger asChild>
+                                <button className="flex items-center gap-1 hover:bg-gray-200 dark:hover:bg-gray-700 rounded px-1 py-0.5 transition-colors">
+                                  {todo.assignee ? (
+                                    <>
+                                      <Avatar className="h-4 w-4">
+                                        <AvatarImage src={`/api/avatar/${todo.assignee.id}`} alt={todo.assignee.name} />
+                                        <AvatarFallback className="text-xs">
+                                          {getUserInitials(todo.assignee.name)}
+                                        </AvatarFallback>
+                                      </Avatar>
+                                      <span>{todo.assignee.name}</span>
+                                    </>
+                                  ) : (
+                                    <span className="text-muted-foreground">Unassigned</span>
+                                  )}
+                                </button>
+                              </PopoverTrigger>
+                              <PopoverContent className="w-48 p-1" align="start">
+                                <div className="space-y-1">
+                                  <button
+                                    className={cn(
+                                      "w-full flex items-center gap-2 px-2 py-1.5 text-sm rounded hover:bg-gray-100 dark:hover:bg-gray-800",
+                                      !todo.assigneeId && "bg-gray-100 dark:bg-gray-800"
+                                    )}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      updateTodoMutation.mutate({ todoId: todo.id, updates: { assigneeId: null } });
+                                    }}
+                                  >
+                                    <UserIcon className="h-4 w-4 text-muted-foreground" />
+                                    <span>Unassigned</span>
+                                  </button>
+                                  {teamMembers?.map((member) => (
+                                    <button
+                                      key={member.id}
+                                      className={cn(
+                                        "w-full flex items-center gap-2 px-2 py-1.5 text-sm rounded hover:bg-gray-100 dark:hover:bg-gray-800",
+                                        todo.assigneeId === member.id && "bg-gray-100 dark:bg-gray-800"
+                                      )}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        updateTodoMutation.mutate({ todoId: todo.id, updates: { assigneeId: member.id } });
+                                      }}
+                                    >
+                                      <Avatar className="h-4 w-4">
+                                        <AvatarImage src={`/api/avatar/${member.id}`} alt={member.name} />
+                                        <AvatarFallback className="text-xs">
+                                          {getUserInitials(member.name)}
+                                        </AvatarFallback>
+                                      </Avatar>
+                                      <span>{member.name}</span>
+                                    </button>
+                                  ))}
                                 </div>
-                              </>
-                            )}
-                            {todo.dueDate && (
-                              <>
-                                <span>•</span>
-                                <span>
-                                  Due {format(new Date(todo.dueDate), 'MMM d, yyyy')}
-                                </span>
-                              </>
-                            )}
+                              </PopoverContent>
+                            </Popover>
+                            <span>•</span>
+                            {/* Inline Due Date Picker */}
+                            <Popover>
+                              <PopoverTrigger asChild>
+                                <button className="flex items-center gap-1 hover:bg-gray-200 dark:hover:bg-gray-700 rounded px-1 py-0.5 transition-colors">
+                                  <CalendarIcon className="h-3 w-3" />
+                                  {todo.dueDate ? (
+                                    <span className={cn(
+                                      new Date(todo.dueDate) < new Date() && todo.status !== 'completed' && "text-red-500"
+                                    )}>
+                                      {format(new Date(todo.dueDate), 'MMM d')}
+                                    </span>
+                                  ) : (
+                                    <span className="text-muted-foreground">No date</span>
+                                  )}
+                                </button>
+                              </PopoverTrigger>
+                              <PopoverContent className="w-auto p-0" align="start">
+                                <Calendar
+                                  mode="single"
+                                  selected={todo.dueDate ? new Date(todo.dueDate) : undefined}
+                                  onSelect={(date) => {
+                                    updateTodoMutation.mutate({ 
+                                      todoId: todo.id, 
+                                      updates: { dueDate: date ? date.toISOString() : null } 
+                                    });
+                                  }}
+                                  initialFocus
+                                />
+                                {todo.dueDate && (
+                                  <div className="p-2 border-t">
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      className="w-full text-xs"
+                                      onClick={() => {
+                                        updateTodoMutation.mutate({ 
+                                          todoId: todo.id, 
+                                          updates: { dueDate: null } 
+                                        });
+                                      }}
+                                    >
+                                      Clear date
+                                    </Button>
+                                  </div>
+                                )}
+                              </PopoverContent>
+                            </Popover>
                           </div>
                         </div>
                       </div>
