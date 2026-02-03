@@ -345,7 +345,10 @@ export function VoiceAssistant() {
       
       // Minimum sustained speech duration before processing audio (filters brief ambient sounds)
       const MIN_SPEECH_DURATION_MS = 300;
+      // Hangover duration - keep streaming audio for this long after speech ends (allows natural pauses)
+      const SPEECH_HANGOVER_MS = 400;
       let speechStartTime: number | null = null;
+      let lastSpeechTime: number | null = null;
       let isSustainedSpeech = false;
       
       // Debug counter for audio processor activity
@@ -391,14 +394,21 @@ export function VoiceAssistant() {
             if (speechStartTime === null) {
               speechStartTime = now;
             }
+            lastSpeechTime = now;
             // Only consider it sustained speech after MIN_SPEECH_DURATION_MS
             if (now - speechStartTime >= MIN_SPEECH_DURATION_MS) {
               isSustainedSpeech = true;
             }
           } else {
-            // Reset speech tracking when audio drops below threshold
-            speechStartTime = null;
-            isSustainedSpeech = false;
+            // Use hangover window - keep streaming for brief pauses during natural speech
+            if (lastSpeechTime !== null && (now - lastSpeechTime) < SPEECH_HANGOVER_MS) {
+              // Still within hangover window, keep sustained speech active
+            } else {
+              // Hangover expired, reset speech tracking
+              speechStartTime = null;
+              lastSpeechTime = null;
+              isSustainedSpeech = false;
+            }
           }
           
           // If user is speaking (sustained speech) AND AI is currently speaking
