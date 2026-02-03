@@ -1431,13 +1431,17 @@ export default function WarGamePage() {
                 t.adjacentTerritoryIds?.includes(selectedTerritory?.id || "") ||
                 selectedTerritory?.adjacentTerritoryIds?.includes(t.id)
               );
+              // Auto-select first if not yet selected or selection is invalid
+              const currentSelection = attackFromTerritoryId && validSourceTerritories.some(t => t.id === attackFromTerritoryId)
+                ? attackFromTerritoryId
+                : validSourceTerritories[0]?.id || "";
               return (
                 <div className="space-y-2">
                   <Label>Attack From</Label>
                   {validSourceTerritories.length > 0 ? (
                     <Select 
-                      value={validSourceTerritories[0]?.id || ""}
-                      onValueChange={(v) => {}}
+                      value={currentSelection}
+                      onValueChange={(v) => setAttackFromTerritoryId(v)}
                     >
                       <SelectTrigger>
                         <SelectValue placeholder="Select source territory" />
@@ -1461,26 +1465,40 @@ export default function WarGamePage() {
               );
             })()}
             
-            <div className="space-y-2">
-              <Label>Troops to Commit</Label>
-              <Input 
-                type="number" 
-                min={1} 
-                max={orderType === "reinforce" ? playerCountry?.troops : 
-                     myTerritories.find(t => t.adjacentTerritoryIds?.includes(selectedTerritory?.id || "") || selectedTerritory?.adjacentTerritoryIds?.includes(t.id))?.defenseStrength || 1}
-                value={troopsCommitted}
-                onChange={(e) => setTroopsCommitted(parseInt(e.target.value) || 0)}
-                onBlur={() => {
-                  const maxVal = orderType === "reinforce" ? (playerCountry?.troops || 1) : 
-                    (myTerritories.find(t => t.adjacentTerritoryIds?.includes(selectedTerritory?.id || "") || selectedTerritory?.adjacentTerritoryIds?.includes(t.id))?.defenseStrength || 1);
-                  setTroopsCommitted(Math.min(Math.max(1, troopsCommitted), maxVal));
-                }}
-              />
-              <p className="text-xs text-muted-foreground">
-                {orderType === "reinforce" && `Available: ${playerCountry?.troops || 0} troops`}
-                {orderType === "attack" && "Remember: you must leave at least 1 troop behind"}
-              </p>
-            </div>
+            {(() => {
+              // Get max troops based on selected source territory for attacks
+              const validSourceTerritories = myTerritories.filter(t => 
+                t.adjacentTerritoryIds?.includes(selectedTerritory?.id || "") ||
+                selectedTerritory?.adjacentTerritoryIds?.includes(t.id)
+              );
+              const selectedSourceId = attackFromTerritoryId && validSourceTerritories.some(t => t.id === attackFromTerritoryId)
+                ? attackFromTerritoryId
+                : validSourceTerritories[0]?.id;
+              const sourceTerritory = myTerritories.find(t => t.id === selectedSourceId);
+              const maxTroops = orderType === "reinforce" 
+                ? (playerCountry?.troops || 1) 
+                : (sourceTerritory?.defenseStrength || 1);
+              
+              return (
+                <div className="space-y-2">
+                  <Label>Troops to Commit</Label>
+                  <Input 
+                    type="number" 
+                    min={1} 
+                    max={maxTroops}
+                    value={troopsCommitted}
+                    onChange={(e) => setTroopsCommitted(parseInt(e.target.value) || 0)}
+                    onBlur={() => {
+                      setTroopsCommitted(Math.min(Math.max(1, troopsCommitted), maxTroops));
+                    }}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    {orderType === "reinforce" && `Available: ${playerCountry?.troops || 0} troops`}
+                    {orderType === "attack" && `Available: ${sourceTerritory?.defenseStrength || 0} troops (must leave 1 behind)`}
+                  </p>
+                </div>
+              );
+            })()}
             
             <div className={`p-3 rounded-lg ${(playerCountry?.orders || 0) < 1 ? 'bg-red-100 dark:bg-red-900/30 border border-red-300 dark:border-red-700' : 'bg-muted'}`}>
               <p className="text-sm">
@@ -1497,9 +1515,16 @@ export default function WarGamePage() {
           <DialogFooter>
             <Button variant="outline" onClick={() => setOrderDialogOpen(false)}>Cancel</Button>
             {(() => {
-              // Check adjacency in both directions for attack source
+              // Use the selected attack source territory, or find first valid one as fallback
+              const validSourceTerritories = myTerritories.filter(t => 
+                t.adjacentTerritoryIds?.includes(selectedTerritory?.id || "") ||
+                selectedTerritory?.adjacentTerritoryIds?.includes(t.id)
+              );
+              const selectedSourceId = attackFromTerritoryId && validSourceTerritories.some(t => t.id === attackFromTerritoryId)
+                ? attackFromTerritoryId
+                : validSourceTerritories[0]?.id;
               const sourceTerritory = orderType === "attack" 
-                ? myTerritories.find(t => t.adjacentTerritoryIds?.includes(selectedTerritory?.id || "") || selectedTerritory?.adjacentTerritoryIds?.includes(t.id))
+                ? myTerritories.find(t => t.id === selectedSourceId)
                 : selectedTerritory;
               const hasNoSourceTerritory = orderType === "attack" && !sourceTerritory;
               
