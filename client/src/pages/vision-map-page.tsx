@@ -64,6 +64,10 @@ export default function VisionMapPage() {
   const [isSaving, setIsSaving] = useState(false);
   const [lastSaved, setLastSaved] = useState<Date | null>(null);
   const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  
+  // Use refs to avoid stale closures in the save mutation
+  const visionMapDetailsRef = useRef<typeof visionMapDetails>(undefined);
+  const activeVisionMapIdRef = useRef<string | undefined>(undefined);
 
   const { data: visionMaps = [], isLoading: isLoadingVisionMaps } = useQuery<VisionMap[]>({
     queryKey: ["/api/vision-maps"],
@@ -85,6 +89,12 @@ export default function VisionMapPage() {
     queryKey: ["/api/vision-maps", activeVisionMapId],
     enabled: !!activeVisionMapId,
   });
+
+  // Keep refs updated to avoid stale closures
+  useEffect(() => {
+    visionMapDetailsRef.current = visionMapDetails;
+    activeVisionMapIdRef.current = activeVisionMapId;
+  }, [visionMapDetails, activeVisionMapId]);
 
   // Load initial data from vision map
   useEffect(() => {
@@ -128,12 +138,16 @@ export default function VisionMapPage() {
   // Save 3-year data mutation
   const save3YearMutation = useMutation({
     mutationFn: async (data: ThreeYearPlanData) => {
-      if (!activeVisionMapId || !visionMapDetails?.annuals) {
+      // Use refs to get current values and avoid stale closures
+      const currentVisionMapId = activeVisionMapIdRef.current;
+      const currentVisionMapDetails = visionMapDetailsRef.current;
+      
+      if (!currentVisionMapId || !currentVisionMapDetails?.annuals) {
         throw new Error("No vision map available");
       }
       
       // Update each annual
-      const updates = visionMapDetails.annuals.map(async (annual) => {
+      const updates = currentVisionMapDetails.annuals.map(async (annual) => {
         const periodKey = annual.label === "today" ? "Today" : annual.label.toUpperCase();
         const periodData = data[periodKey];
         if (!periodData) return;
@@ -151,7 +165,7 @@ export default function VisionMapPage() {
     },
     onSuccess: () => {
       setLastSaved(new Date());
-      queryClient.invalidateQueries({ queryKey: ["/api/vision-maps", activeVisionMapId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/vision-maps", activeVisionMapIdRef.current] });
     },
     onError: (error: any) => {
       toast({
@@ -172,22 +186,27 @@ export default function VisionMapPage() {
     }
     
     saveTimeoutRef.current = setTimeout(() => {
-      if (activeVisionMapId) {
+      // Use ref to check current value, not stale closure
+      if (activeVisionMapIdRef.current) {
         setIsSaving(true);
         save3YearMutation.mutate(data);
       }
     }, 1500); // Save after 1.5 seconds of no typing
-  }, [activeVisionMapId, save3YearMutation]);
+  }, [save3YearMutation]);
 
   // Save start year mutation - updates the year field on annuals
   const saveStartYearMutation = useMutation({
     mutationFn: async (startYear: number) => {
-      if (!activeVisionMapId || !visionMapDetails?.annuals) {
+      // Use refs to get current values and avoid stale closures
+      const currentVisionMapId = activeVisionMapIdRef.current;
+      const currentVisionMapDetails = visionMapDetailsRef.current;
+      
+      if (!currentVisionMapId || !currentVisionMapDetails?.annuals) {
         throw new Error("No vision map available");
       }
       
       // Update each annual's year field based on the start year
-      const updates = visionMapDetails.annuals.map(async (annual, index) => {
+      const updates = currentVisionMapDetails.annuals.map(async (annual, index) => {
         let year: number | null = null;
         if (annual.label === "y1") year = startYear;
         else if (annual.label === "y2") year = startYear + 1;
@@ -201,7 +220,7 @@ export default function VisionMapPage() {
     },
     onSuccess: () => {
       setLastSaved(new Date());
-      queryClient.invalidateQueries({ queryKey: ["/api/vision-maps", activeVisionMapId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/vision-maps", activeVisionMapIdRef.current] });
       toast({
         title: "Saved",
         description: "Vision map start year updated successfully",
