@@ -688,9 +688,9 @@ export default function IssueDetailsPage() {
     fileSize?: number;
   } | null>(null);
 
-  // Fetch all visible teams in the space (for sending issue to other teams)
-  const { data: teams } = useQuery<Team[]>({
-    queryKey: ["/api/teams/visible"],
+  // Fetch all teams in the company (for sending issue to other teams, including ones user may not have access to)
+  const { data: allTeams } = useQuery<Pick<Team, 'id' | 'name' | 'isPrivate'>[]>({
+    queryKey: ["/api/teams/all"],
   });
 
   // Fetch issue details
@@ -1634,7 +1634,7 @@ export default function IssueDetailsPage() {
                           Send to Another Team
                         </DropdownMenuSubTrigger>
                         <DropdownMenuSubContent>
-                          {teams?.filter(t => t.id !== issue.teamId).map((team) => (
+                          {allTeams?.filter(t => t.id !== issue.teamId).map((team) => (
                             <DropdownMenuItem 
                               key={team.id}
                               onClick={() => updateIssueTeamMutation.mutate({ teamId: team.id })}
@@ -1642,9 +1642,10 @@ export default function IssueDetailsPage() {
                             >
                               <Users className="h-4 w-4 mr-2" />
                               {team.name}
+                              {team.isPrivate && <Badge variant="outline" className="ml-2 text-xs">Private</Badge>}
                             </DropdownMenuItem>
                           ))}
-                          {(!teams || teams.filter(t => t.id !== issue.teamId).length === 0) && (
+                          {(!allTeams || allTeams.filter(t => t.id !== issue.teamId).length === 0) && (
                             <DropdownMenuItem disabled>
                               No other teams available
                             </DropdownMenuItem>

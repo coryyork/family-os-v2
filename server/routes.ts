@@ -2276,6 +2276,23 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Get all teams in the company for issue transfer purposes
+  // POLICY: Any authenticated user can transfer issues to any team (including private teams)
+  // This is intentional to allow cross-team issue handoff without requiring membership
+  // Only minimal fields (id, name, isPrivate) are returned to limit exposure
+  // Personal spaces are excluded as they are individual workspaces, not teams
+  app.get("/api/teams/all", requireAuth, async (req, res, next) => {
+    try {
+      if (!req.user!.companyId) {
+        return res.status(400).json({ message: "No company associated with user" });
+      }
+      const teams = await storage.getAllCompanyTeamsForTransfer(req.user!.companyId);
+      res.json(teams);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   app.get("/api/companies/:companyId/users", requireAuth, async (req, res, next) => {
     try {
       const { companyId } = req.params;
