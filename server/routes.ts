@@ -5987,9 +5987,27 @@ export function registerRoutes(app: Express): Server {
       const currentUserId = req.user!.id;
       const companyId = req.user!.activeCompanyId || undefined;
       
-      // Only allow users to see their own assigned todos
-      if (userId !== currentUserId) {
-        return res.status(403).json({ error: "Cannot view other users' assigned todos" });
+      // Allow users to see their own assigned todos
+      if (userId === currentUserId) {
+        const todos = await storage.getUserAssignedTodos(userId, companyId);
+        return res.json(todos);
+      }
+      
+      const user = await storage.getUser(userId);
+      
+      if (!user) {
+        return res.status(404).json({ error: "User not found" });
+      }
+      
+      // Check if user has access (same company)
+      if (user.companyId !== req.user!.companyId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      // SECURITY: Check if users share any teams
+      const shareTeams = await storage.usersShareTeams(currentUserId, userId);
+      if (!shareTeams) {
+        return res.status(403).json({ error: "Access denied - users must share at least one team" });
       }
       
       const todos = await storage.getUserAssignedTodos(userId, companyId);

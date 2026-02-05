@@ -82,9 +82,9 @@ const UserIssuesCount = ({ userId }: { userId: string }) => {
 // UserTodosCount component - displays the count from the actual API with overdue info
 const UserTodosCount = ({ userId }: { userId: string }) => {
   const { data: userTodos } = useQuery({
-    queryKey: ['/api/users', userId, 'todos'],
+    queryKey: ['/api/users', userId, 'assigned-todos'],
     queryFn: async () => {
-      const response = await fetch(`/api/users/${userId}/todos`, { credentials: 'include' });
+      const response = await fetch(`/api/users/${userId}/assigned-todos`, { credentials: 'include' });
       if (!response.ok) return [];
       return response.json();
     },
@@ -117,9 +117,9 @@ const UserTodosCount = ({ userId }: { userId: string }) => {
 // UserOverdueTodos component - always shows overdue todos even when collapsed
 const UserOverdueTodos = ({ userId, onNavigate }: { userId: string; onNavigate: (path: string) => void }) => {
   const { data: userTodos } = useQuery({
-    queryKey: ['/api/users', userId, 'todos'],
+    queryKey: ['/api/users', userId, 'assigned-todos'],
     queryFn: async () => {
-      const response = await fetch(`/api/users/${userId}/todos`, { credentials: 'include' });
+      const response = await fetch(`/api/users/${userId}/assigned-todos`, { credentials: 'include' });
       if (!response.ok) return [];
       return response.json();
     },
@@ -596,9 +596,9 @@ const MiniRings = ({ userId }: { userId: string }) => {
 
   // Fetch todos for this user with explicit queryFn
   const { data: userTodos = [], isLoading: todosLoading } = useQuery<Todo[]>({
-    queryKey: ['/api/users', userId, 'todos'],
+    queryKey: ['/api/users', userId, 'assigned-todos'],
     queryFn: async () => {
-      const response = await fetch(`/api/users/${userId}/todos`, { credentials: 'include' });
+      const response = await fetch(`/api/users/${userId}/assigned-todos`, { credentials: 'include' });
       if (!response.ok) return [];
       return response.json();
     },
