@@ -2022,6 +2022,15 @@ export default function IssueDetailsPage() {
               </div>
             </div>
 
+            {/* Issue Updates Section */}
+            <div className="mb-6">
+              <IssueUpdates
+                issueId={issueId!}
+                isOwner={issue?.assigneeId === user?.id || issue?.reporterId === user?.id}
+                currentUserId={user?.id || ""}
+              />
+            </div>
+
             {/* IDS Workflow Section - Main Feature */}
             <Collapsible open={idsExpanded} onOpenChange={setIdsExpanded}>
               <div className="bg-gradient-to-br from-blue-50 to-indigo-50 dark:from-gray-900 dark:to-gray-800 border-2 border-blue-200 dark:border-blue-800 rounded-xl p-6 shadow-lg">
@@ -2709,15 +2718,6 @@ export default function IssueDetailsPage() {
                 )}
               </CardContent>
             </Card>
-
-            {/* Issue Updates Section */}
-            <div className="mb-6">
-              <IssueUpdates
-                issueId={issueId!}
-                isOwner={issue?.assigneeId === user?.id || issue?.reporterId === user?.id}
-                currentUserId={user?.id || ""}
-              />
-            </div>
 
             {/* Files Section - Full Width for Better Preview */}
             {(() => {

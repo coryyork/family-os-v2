@@ -14195,6 +14195,132 @@ Keep the tone professional but conversational. Be specific about which metrics y
     }
   });
 
+  // 12. POST /api/org-chart/ai/generate-responsibilities - AI generate responsibilities for a seat
+  app.post("/api/org-chart/ai/generate-responsibilities", requireAuth, async (req, res, next) => {
+    try {
+      const { seatName, parentSeatName, companyContext } = req.body;
+      
+      if (!seatName) {
+        return res.status(400).json({ message: "seatName is required" });
+      }
+      
+      if (!process.env.OPENAI_API_KEY) {
+        return res.status(503).json({ error: "AI service not configured" });
+      }
+
+      const completion = await openai.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: [
+          {
+            role: "system",
+            content: "You are an organizational design expert specializing in the EOS (Entrepreneurial Operating System) framework. Generate clear, specific roles and responsibilities for organizational seats. Each responsibility should be actionable and measurable. Return a JSON array of objects with 'title' and 'description' fields. Generate 5-7 responsibilities."
+          },
+          {
+            role: "user",
+            content: `Generate roles and responsibilities for a seat titled "${seatName}"${parentSeatName ? ` that reports to "${parentSeatName}"` : ' (top-level seat)'}${companyContext ? `\n\nCompany context: ${companyContext}` : ''}.\n\nReturn a JSON array like: [{"title": "Role Title", "description": "Brief description of this responsibility"}]`
+          }
+        ],
+        temperature: 0.7,
+        max_tokens: 1000,
+        response_format: { type: "json_object" }
+      });
+
+      const content = completion.choices[0]?.message?.content || '{"responsibilities":[]}';
+      const parsed = JSON.parse(content);
+      const responsibilities = parsed.responsibilities || parsed.roles || parsed;
+      
+      res.json({ responsibilities: Array.isArray(responsibilities) ? responsibilities : [] });
+    } catch (error) {
+      console.error('AI generate responsibilities error:', error);
+      res.status(500).json({ error: "Failed to generate responsibilities" });
+    }
+  });
+
+  // 13. POST /api/org-chart/ai/chat - AI chat for accountability chart management
+  app.post("/api/org-chart/ai/chat", requireAuth, async (req, res, next) => {
+    try {
+      const { message, context } = req.body;
+      const userCompanyId = req.user!.companyId;
+      
+      if (!message) {
+        return res.status(400).json({ message: "message is required" });
+      }
+      
+      if (!process.env.OPENAI_API_KEY) {
+        return res.status(503).json({ error: "AI service not configured" });
+      }
+
+      const orgChart = await storage.getOrgChart(userCompanyId);
+      const companyUsers = await storage.getCompanyUsers(userCompanyId);
+      
+      const orgChartContext = orgChart.map(seat => ({
+        id: seat.id,
+        title: seat.title,
+        parentSeatId: seat.parentSeatId,
+        assignedUsers: (seat as any).assignedUsers?.map((u: any) => u.name) || [],
+        roles: (seat as any).roles?.map((r: any) => ({ title: r.title, description: r.description })) || [],
+      }));
+      
+      const usersContext = companyUsers.map(u => ({ id: u.id, name: u.name }));
+
+      const completion = await openai.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: [
+          {
+            role: "system",
+            content: `You are an AI assistant specialized in helping build accountability charts using the EOS (Entrepreneurial Operating System) framework. You help users add seats, assign roles and responsibilities, and structure their organization.
+
+Current org chart seats: ${JSON.stringify(orgChartContext)}
+Available team members: ${JSON.stringify(usersContext)}
+
+When the user wants to add a seat, guide them through this process step by step:
+1. Ask who the seat should report to (which existing seat is the parent)
+2. Ask who should own/be assigned to the seat
+3. Ask what the seat name should be
+4. Ask about roles and responsibilities, and offer to AI-generate them
+
+Keep your responses concise and conversational. When you have enough information to create a seat, respond with a JSON action block like this:
+ACTION:{"type":"create_seat","title":"Seat Name","parentSeatId":"id-or-null","assignedUserId":"user-id-or-null","roles":[{"title":"Role","description":"Description"}]}
+
+You can also generate responsibilities:
+ACTION:{"type":"generate_responsibilities","seatName":"Name","parentSeatName":"Parent Name"}
+
+Always be helpful, suggest best practices from EOS, and ask clarifying questions when needed.`
+          },
+          ...(context?.previousMessages || []).map((msg: any) => ({
+            role: msg.role as "user" | "assistant",
+            content: msg.content,
+          })),
+          {
+            role: "user" as const,
+            content: message,
+          }
+        ],
+        temperature: 0.7,
+        max_tokens: 800,
+      });
+
+      const reply = completion.choices[0]?.message?.content || "I'm sorry, I couldn't process that request.";
+      
+      let action = null;
+      const actionMatch = reply.match(/ACTION:(\{[\s\S]*?\})/);
+      if (actionMatch) {
+        try {
+          action = JSON.parse(actionMatch[1]);
+        } catch (e) {
+          // Ignore parse errors for action
+        }
+      }
+      
+      const cleanReply = reply.replace(/ACTION:\{[\s\S]*?\}/g, '').trim();
+      
+      res.json({ reply: cleanReply, action });
+    } catch (error) {
+      console.error('Org chart AI chat error:', error);
+      res.status(500).json({ error: "Failed to process AI chat" });
+    }
+  });
+
   // ========================================
   // Accountability Chart Drafts API Routes
   // ========================================
