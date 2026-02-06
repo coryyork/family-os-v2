@@ -6,7 +6,6 @@ import { useLocation } from "wouter";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
 import { DraggableDashboard } from "@/components/dashboard/draggable-dashboard";
-import { PhoneNumberPrompt } from "@/components/phone-number-prompt";
 import { PWAInstallPrompt } from "@/components/pwa-install-prompt";
 import { OnboardingCard, OnboardingWizard } from "@/components/onboarding";
 import { DashboardProvider, useDashboard } from "@/contexts/dashboard-context";
@@ -46,7 +45,6 @@ function CustomizeButton() {
 export default function HomePage() {
   const { user } = useAuth();
   const { selectedTeamId, teams, teamsLoading, handleTeamChange } = useTeam();
-  const [showPhonePrompt, setShowPhonePrompt] = useState(false);
   const [showOnboardingWizard, setShowOnboardingWizard] = useState(false);
   const queryClientInstance = useQueryClient();
   const [location] = useLocation();
@@ -98,17 +96,6 @@ export default function HomePage() {
   }>({
     queryKey: ["/api/dashboard/stats", "ALL"],
   });
-
-  // Show phone number prompt if user doesn't have one
-  useEffect(() => {
-    if (currentUser && !currentUser.phoneNumber) {
-      // Delay showing the prompt to let the UI load first
-      const timer = setTimeout(() => {
-        setShowPhonePrompt(true);
-      }, 1000);
-      return () => clearTimeout(timer);
-    }
-  }, [currentUser]);
 
   // Refresh active timers when visiting My Day Zero page
   useEffect(() => {
@@ -211,12 +198,6 @@ export default function HomePage() {
             <DraggableDashboard teamId="ALL" />
           </main>
         </div>
-
-        {/* Phone Number Prompt */}
-        <PhoneNumberPrompt
-          isOpen={showPhonePrompt}
-          onClose={() => setShowPhonePrompt(false)}
-        />
 
         {/* PWA Install Prompt */}
         <PWAInstallPrompt />
