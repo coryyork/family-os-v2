@@ -23,7 +23,8 @@ import {
   ListTodo,
   CalendarPlus,
   Calendar,
-  GripVertical
+  GripVertical,
+  Network
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -34,6 +35,7 @@ const SUGGESTED_PROMPTS = [
   { icon: CalendarPlus, label: "Event", prompt: "Help me schedule a new event or meeting" },
   { icon: Calendar, label: "Calendar", prompt: "What's on my calendar for today?" },
   { icon: ListTodo, label: "Due today", prompt: "What tasks and items are due today?" },
+  { icon: Network, label: "Org Chart", prompt: "Help me update the accountability chart - add a new seat with roles and responsibilities" },
 ];
 
 function PromptBadges({ onSelectPrompt, disabled }: { onSelectPrompt: (prompt: string) => void; disabled: boolean }) {

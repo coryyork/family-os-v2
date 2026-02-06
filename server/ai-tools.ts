@@ -1941,16 +1941,214 @@ export const aiToolFunctions: ToolFunction[] = [
     }
   },
   
-  // Accountability Chart - Read only
+  // Accountability Chart - Read/Write
   {
     name: "get_org_chart",
-    description: "Get the organizational chart for the company",
+    description: "GET ACCOUNTABILITY CHART - Get the full organizational/accountability chart for the company. Returns all seats with their titles, assigned users, parent seats (reporting relationships), and roles/responsibilities. Use this FIRST when the user wants to view, update, or add to the accountability chart so you can see the current structure.",
     parameters: {
       type: "object",
       properties: {}
     },
     execute: async (params, context) => {
       return await storage.getOrgChartSeatsByCompany(context.companyId);
+    }
+  },
+  {
+    name: "create_org_chart_seat",
+    description: "CREATE A NEW SEAT ON THE ACCOUNTABILITY CHART - Creates a new seat (position) on the org chart. You MUST provide: title (seat name), and optionally parentSeatId (the seat this new seat reports to), assignedUserId (the person filling this seat). IMPORTANT: Always call get_org_chart first to find existing seat IDs for the parentSeatId, and list_company_users to find user IDs for assignedUserId.",
+    parameters: {
+      type: "object",
+      properties: {
+        title: { type: "string", description: "The name/title of the seat (e.g., 'VP of Sales', 'Marketing Manager', 'Head of Engineering')" },
+        parentSeatId: { type: "string", description: "The ID of the parent seat this new seat reports to. Get this from get_org_chart results. If omitted, creates a top-level seat." },
+        assignedUserId: { type: "string", description: "The user ID of the person to assign to this seat. Get this from list_company_users results." }
+      },
+      required: ["title"]
+    },
+    execute: async (params, context) => {
+      if (params.parentSeatId) {
+        const parentSeat = await storage.getOrgChartSeat(params.parentSeatId);
+        if (!parentSeat || parentSeat.companyId !== context.companyId) {
+          return { success: false, error: "Parent seat not found. Please use get_org_chart to find valid seat IDs." };
+        }
+      }
+      const seat = await storage.createOrgChartSeat({
+        title: params.title,
+        parentSeatId: params.parentSeatId || null,
+        assignedUserId: params.assignedUserId || null,
+        companyId: context.companyId,
+      });
+      if (params.assignedUserId) {
+        await storage.addSeatAssignment(seat.id, params.assignedUserId, true);
+      }
+      webSocketBroadcaster.broadcastToCompany(context.companyId, { type: 'org_chart_updated' });
+      const updatedChart = await storage.getOrgChartSeatsByCompany(context.companyId);
+      return { success: true, message: `Seat "${params.title}" created successfully.`, seat, updatedChart };
+    }
+  },
+  {
+    name: "update_org_chart_seat",
+    description: "UPDATE AN EXISTING SEAT ON THE ACCOUNTABILITY CHART - Update the title or reporting relationship (parent seat) of an existing seat. Use get_org_chart first to find the seat ID.",
+    parameters: {
+      type: "object",
+      properties: {
+        seatId: { type: "string", description: "The ID of the seat to update. Get this from get_org_chart results." },
+        title: { type: "string", description: "New title for the seat" },
+        parentSeatId: { type: "string", description: "New parent seat ID to change the reporting relationship. Use null to make it a top-level seat." }
+      },
+      required: ["seatId"]
+    },
+    execute: async (params, context) => {
+      const existingSeat = await storage.getOrgChartSeat(params.seatId);
+      if (!existingSeat || existingSeat.companyId !== context.companyId) {
+        return { success: false, error: "Seat not found. Please use get_org_chart to find valid seat IDs." };
+      }
+      if (params.parentSeatId) {
+        const parentSeat = await storage.getOrgChartSeat(params.parentSeatId);
+        if (!parentSeat || parentSeat.companyId !== context.companyId) {
+          return { success: false, error: "Parent seat not found. Please use get_org_chart to find valid seat IDs." };
+        }
+        if (params.parentSeatId === params.seatId) {
+          return { success: false, error: "A seat cannot report to itself." };
+        }
+      }
+      const updates: any = {};
+      if (params.title) updates.title = params.title;
+      if (params.parentSeatId !== undefined) updates.parentSeatId = params.parentSeatId;
+      const seat = await storage.updateOrgChartSeat(params.seatId, updates);
+      webSocketBroadcaster.broadcastToCompany(context.companyId, { type: 'org_chart_updated' });
+      return { success: true, message: `Seat updated successfully.`, seat };
+    }
+  },
+  {
+    name: "assign_user_to_seat",
+    description: "ASSIGN A USER TO A SEAT ON THE ACCOUNTABILITY CHART - Assigns a person to fill a specific seat. Use get_org_chart to find the seat ID and list_company_users to find the user ID.",
+    parameters: {
+      type: "object",
+      properties: {
+        seatId: { type: "string", description: "The ID of the seat to assign the user to" },
+        userId: { type: "string", description: "The ID of the user to assign to the seat" },
+        isPrimary: { type: "boolean", description: "Whether this is the primary seat holder (default true)" }
+      },
+      required: ["seatId", "userId"]
+    },
+    execute: async (params, context) => {
+      const isPrimary = params.isPrimary !== undefined ? params.isPrimary : true;
+      await storage.addSeatAssignment(params.seatId, params.userId, isPrimary);
+      if (isPrimary) {
+        await storage.updateOrgChartSeat(params.seatId, { assignedUserId: params.userId });
+      }
+      webSocketBroadcaster.broadcastToCompany(context.companyId, { type: 'org_chart_updated' });
+      return { success: true, message: "User assigned to seat successfully." };
+    }
+  },
+  {
+    name: "remove_user_from_seat",
+    description: "REMOVE A USER FROM A SEAT ON THE ACCOUNTABILITY CHART - Unassigns a person from a seat.",
+    parameters: {
+      type: "object",
+      properties: {
+        seatId: { type: "string", description: "The ID of the seat" },
+        userId: { type: "string", description: "The ID of the user to remove from the seat" }
+      },
+      required: ["seatId", "userId"]
+    },
+    execute: async (params, context) => {
+      await storage.removeSeatAssignment(params.seatId, params.userId);
+      const remaining = await storage.getSeatAssignments(params.seatId);
+      if (remaining.length === 0) {
+        await storage.updateOrgChartSeat(params.seatId, { assignedUserId: null });
+      } else {
+        const primaryAssignment = remaining.find((a: any) => a.isPrimary);
+        if (primaryAssignment) {
+          await storage.updateOrgChartSeat(params.seatId, { assignedUserId: primaryAssignment.user.id });
+        } else {
+          await storage.updateOrgChartSeat(params.seatId, { assignedUserId: remaining[0].user.id });
+        }
+      }
+      webSocketBroadcaster.broadcastToCompany(context.companyId, { type: 'org_chart_updated' });
+      return { success: true, message: "User removed from seat successfully." };
+    }
+  },
+  {
+    name: "add_org_chart_role",
+    description: "ADD A ROLE/RESPONSIBILITY TO A SEAT ON THE ACCOUNTABILITY CHART - Adds a role or responsibility to an existing seat. Each seat can have multiple roles. Use get_org_chart first to find the seat ID.",
+    parameters: {
+      type: "object",
+      properties: {
+        seatId: { type: "string", description: "The ID of the seat to add the role to" },
+        title: { type: "string", description: "The title of the role/responsibility (e.g., 'Lead generation', 'Budget management', 'Client relations')" },
+        description: { type: "string", description: "Optional description providing more details about this role/responsibility" }
+      },
+      required: ["seatId", "title"]
+    },
+    execute: async (params, context) => {
+      const role = await storage.createOrgChartRole({
+        seatId: params.seatId,
+        title: params.title,
+        description: params.description || null,
+      });
+      webSocketBroadcaster.broadcastToCompany(context.companyId, { type: 'org_chart_updated' });
+      return { success: true, message: `Role "${params.title}" added to seat successfully.`, role };
+    }
+  },
+  {
+    name: "update_org_chart_role",
+    description: "UPDATE A ROLE/RESPONSIBILITY ON THE ACCOUNTABILITY CHART - Update the title or description of an existing role.",
+    parameters: {
+      type: "object",
+      properties: {
+        roleId: { type: "string", description: "The ID of the role to update" },
+        title: { type: "string", description: "New title for the role" },
+        description: { type: "string", description: "New description for the role" }
+      },
+      required: ["roleId"]
+    },
+    execute: async (params, context) => {
+      const updates: any = {};
+      if (params.title) updates.title = params.title;
+      if (params.description !== undefined) updates.description = params.description;
+      const role = await storage.updateOrgChartRole(params.roleId, updates);
+      webSocketBroadcaster.broadcastToCompany(context.companyId, { type: 'org_chart_updated' });
+      return { success: true, message: "Role updated successfully.", role };
+    }
+  },
+  {
+    name: "delete_org_chart_role",
+    description: "DELETE A ROLE/RESPONSIBILITY FROM A SEAT ON THE ACCOUNTABILITY CHART - Removes a role from a seat.",
+    parameters: {
+      type: "object",
+      properties: {
+        roleId: { type: "string", description: "The ID of the role to delete" }
+      },
+      required: ["roleId"]
+    },
+    execute: async (params, context) => {
+      await storage.deleteOrgChartRole(params.roleId);
+      webSocketBroadcaster.broadcastToCompany(context.companyId, { type: 'org_chart_updated' });
+      return { success: true, message: "Role deleted successfully." };
+    }
+  },
+  {
+    name: "delete_org_chart_seat",
+    description: "DELETE A SEAT FROM THE ACCOUNTABILITY CHART - Removes a seat and all its child seats. Use with caution as this also removes all roles and assignments for the seat and its children.",
+    parameters: {
+      type: "object",
+      properties: {
+        seatId: { type: "string", description: "The ID of the seat to delete" },
+        deleteChildren: { type: "boolean", description: "If true, deletes all child seats too. If false, only deletes this seat (children become orphaned). Default is true." }
+      },
+      required: ["seatId"]
+    },
+    execute: async (params, context) => {
+      const deleteChildren = params.deleteChildren !== false;
+      if (deleteChildren) {
+        await storage.deleteOrgChartSeatWithChildren(params.seatId);
+      } else {
+        await storage.deleteOrgChartSeat(params.seatId);
+      }
+      webSocketBroadcaster.broadcastToCompany(context.companyId, { type: 'org_chart_updated' });
+      return { success: true, message: "Seat deleted successfully." };
     }
   },
   
