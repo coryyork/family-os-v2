@@ -19,8 +19,7 @@ import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
-import { Edit, Plus, Trash2, Users, Eye, Save, X, UserPlus, MoreHorizontal, ZoomIn, ZoomOut, RotateCcw, Move, ChevronDown, ChevronUp, AlertTriangle, GitBranch, Upload, Share2, Copy, FileEdit, Clock, Search, Bot } from "lucide-react";
-import { AccountabilityChartChatbot } from "@/components/accountability-chart-chatbot";
+import { Edit, Plus, Trash2, Users, Eye, Save, X, UserPlus, MoreHorizontal, ZoomIn, ZoomOut, RotateCcw, Move, ChevronDown, ChevronUp, AlertTriangle, GitBranch, Upload, Share2, Copy, FileEdit, Clock, Search } from "lucide-react";
 import UniversalNewItemDialog from "@/components/forms/universal-new-item-dialog";
 import { useLocation } from "wouter";
 import { format } from "date-fns";
@@ -86,9 +85,6 @@ export default function AccountabilityChartPage() {
   // Issue creation state
   const [isCreatingIssue, setIsCreatingIssue] = useState(false);
   const [issueCreationSeat, setIssueCreationSeat] = useState<SeatWithDetails | null>(null);
-  
-  // AI Chatbot state
-  const [isChatbotOpen, setIsChatbotOpen] = useState(false);
   
   // Draft state
   const [isCreateDraftOpen, setIsCreateDraftOpen] = useState(false);
@@ -956,16 +952,6 @@ export default function AccountabilityChartPage() {
                     </>
                   )}
                 </Button>
-                
-                <Button
-                  variant="outline"
-                  onClick={() => setIsChatbotOpen(!isChatbotOpen)}
-                  className={isChatbotOpen ? "bg-blue-50 dark:bg-blue-900/30 border-blue-300 dark:border-blue-700" : ""}
-                  data-testid="button-toggle-ai-chatbot"
-                >
-                  <Bot className="h-4 w-4 mr-2" />
-                  AI Assistant
-                </Button>
               </div>
             )}
             {activeTab === "drafts" && (
@@ -1622,14 +1608,6 @@ export default function AccountabilityChartPage() {
         defaultType="issue"
         selectedTeamId={selectedTeamId}
         defaultAssigneeId={issueCreationSeat?.assignedUserId || undefined}
-      />
-
-      {/* AI Chatbot */}
-      <AccountabilityChartChatbot
-        isOpen={isChatbotOpen}
-        onClose={() => setIsChatbotOpen(false)}
-        orgChart={hierarchicalSeatsForInit}
-        companyUsers={companyUsers || []}
       />
     </div>
   );
