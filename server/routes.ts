@@ -16380,7 +16380,9 @@ Example guided flow for adding a new seat:
 - To add roles/responsibilities to a seat: Use add_org_chart_role with the seatId and the role title/description
 - You can also: update_org_chart_seat (rename or move seats), assign_user_to_seat, remove_user_from_seat, update_org_chart_role, delete_org_chart_role, delete_org_chart_seat
 - When the user mentions someone's name, use list_company_users to find their exact user ID before assigning
-- Always confirm the action taken and briefly describe the updated structure`;
+- Always confirm the action taken and briefly describe the updated structure
+- IMPORTANT: After creating a seat under a parent, remind the user that the new seat appears under the parent seat and they may need to click the expand arrow on the parent seat to see it (seats are collapsed by default in the chart view)
+- IMPORTANT: When the user says just a name like "Sales Operations Analyst", do NOT assume it already exists. ALWAYS call get_org_chart first to verify before claiming a seat exists`;
       
       // Get conversation
       let conversation = conversationId ? await storage.getConversation(conversationId) : null;
