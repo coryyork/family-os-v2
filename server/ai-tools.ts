@@ -1981,7 +1981,7 @@ export const aiToolFunctions: ToolFunction[] = [
       if (params.assignedUserId) {
         await storage.addSeatAssignment(seat.id, params.assignedUserId, true);
       }
-      webSocketBroadcaster.broadcastToCompany(context.companyId, { type: 'org_chart_updated' });
+      await webSocketBroadcaster.broadcastCacheInvalidation(context.companyId, ['/api/org-chart/seats']);
       const updatedChart = await storage.getOrgChartSeatsByCompany(context.companyId);
       return { success: true, message: `Seat "${params.title}" created successfully.`, seat, updatedChart };
     }
@@ -2016,7 +2016,7 @@ export const aiToolFunctions: ToolFunction[] = [
       if (params.title) updates.title = params.title;
       if (params.parentSeatId !== undefined) updates.parentSeatId = params.parentSeatId;
       const seat = await storage.updateOrgChartSeat(params.seatId, updates);
-      webSocketBroadcaster.broadcastToCompany(context.companyId, { type: 'org_chart_updated' });
+      await webSocketBroadcaster.broadcastCacheInvalidation(context.companyId, ['/api/org-chart/seats']);
       return { success: true, message: `Seat updated successfully.`, seat };
     }
   },
@@ -2038,7 +2038,7 @@ export const aiToolFunctions: ToolFunction[] = [
       if (isPrimary) {
         await storage.updateOrgChartSeat(params.seatId, { assignedUserId: params.userId });
       }
-      webSocketBroadcaster.broadcastToCompany(context.companyId, { type: 'org_chart_updated' });
+      await webSocketBroadcaster.broadcastCacheInvalidation(context.companyId, ['/api/org-chart/seats']);
       return { success: true, message: "User assigned to seat successfully." };
     }
   },
@@ -2066,7 +2066,7 @@ export const aiToolFunctions: ToolFunction[] = [
           await storage.updateOrgChartSeat(params.seatId, { assignedUserId: remaining[0].user.id });
         }
       }
-      webSocketBroadcaster.broadcastToCompany(context.companyId, { type: 'org_chart_updated' });
+      await webSocketBroadcaster.broadcastCacheInvalidation(context.companyId, ['/api/org-chart/seats']);
       return { success: true, message: "User removed from seat successfully." };
     }
   },
@@ -2088,7 +2088,7 @@ export const aiToolFunctions: ToolFunction[] = [
         title: params.title,
         description: params.description || null,
       });
-      webSocketBroadcaster.broadcastToCompany(context.companyId, { type: 'org_chart_updated' });
+      await webSocketBroadcaster.broadcastCacheInvalidation(context.companyId, ['/api/org-chart/seats']);
       return { success: true, message: `Role "${params.title}" added to seat successfully.`, role };
     }
   },
@@ -2109,7 +2109,7 @@ export const aiToolFunctions: ToolFunction[] = [
       if (params.title) updates.title = params.title;
       if (params.description !== undefined) updates.description = params.description;
       const role = await storage.updateOrgChartRole(params.roleId, updates);
-      webSocketBroadcaster.broadcastToCompany(context.companyId, { type: 'org_chart_updated' });
+      await webSocketBroadcaster.broadcastCacheInvalidation(context.companyId, ['/api/org-chart/seats']);
       return { success: true, message: "Role updated successfully.", role };
     }
   },
@@ -2125,7 +2125,7 @@ export const aiToolFunctions: ToolFunction[] = [
     },
     execute: async (params, context) => {
       await storage.deleteOrgChartRole(params.roleId);
-      webSocketBroadcaster.broadcastToCompany(context.companyId, { type: 'org_chart_updated' });
+      await webSocketBroadcaster.broadcastCacheInvalidation(context.companyId, ['/api/org-chart/seats']);
       return { success: true, message: "Role deleted successfully." };
     }
   },
@@ -2147,7 +2147,7 @@ export const aiToolFunctions: ToolFunction[] = [
       } else {
         await storage.deleteOrgChartSeat(params.seatId);
       }
-      webSocketBroadcaster.broadcastToCompany(context.companyId, { type: 'org_chart_updated' });
+      await webSocketBroadcaster.broadcastCacheInvalidation(context.companyId, ['/api/org-chart/seats']);
       return { success: true, message: "Seat deleted successfully." };
     }
   },
