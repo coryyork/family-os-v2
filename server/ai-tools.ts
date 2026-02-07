@@ -3641,12 +3641,7 @@ export const aiToolFunctions: ToolFunction[] = [
             startTime: event.start.dateTime || event.start.date,
             endTime: event.end.dateTime || event.end.date,
             isAllDay: !event.start.dateTime,
-            attendees: event.attendees?.map(a => ({
-              email: a.email,
-              name: a.displayName,
-              status: a.responseStatus
-            })) || [],
-            link: event.htmlLink,
+            attendeeCount: event.attendees?.length || 0,
             status: event.status
           },
           message: `Event details for "${event.summary}"`
@@ -3743,8 +3738,7 @@ export const aiToolFunctions: ToolFunction[] = [
             id: event.id,
             title: event.summary,
             startTime: event.start.dateTime || event.start.date,
-            endTime: event.end.dateTime || event.end.date,
-            link: event.htmlLink
+            endTime: event.end.dateTime || event.end.date
           },
           message: `Successfully created "${params.summary}" on your calendar.${params.attendees?.length ? ` Invitations sent to ${params.attendees.length} attendee(s).` : ''}`
         };
@@ -3846,8 +3840,7 @@ export const aiToolFunctions: ToolFunction[] = [
             id: event.id,
             title: event.summary,
             startTime: event.start.dateTime || event.start.date,
-            endTime: event.end.dateTime || event.end.date,
-            link: event.htmlLink
+            endTime: event.end.dateTime || event.end.date
           },
           message: `Successfully updated "${event.summary}".`
         };
