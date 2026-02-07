@@ -3540,9 +3540,21 @@ export const aiToolFunctions: ToolFunction[] = [
       try {
         const userTimezone = context.userTimezone || 'UTC';
         
+        // If endDate is date-only (no time component), advance to start of next day
+        // Google Calendar timeMax is exclusive, so this covers the full day
+        // e.g. "2026-02-09" becomes "2026-02-10T00:00:00" to include all of Feb 9
+        let endDateStr = params.endDate;
+        if (endDateStr && !endDateStr.includes('T')) {
+          const match = endDateStr.match(/^(\d{4})-(\d{2})-(\d{2})/);
+          if (match) {
+            const nextDay = new Date(parseInt(match[1]), parseInt(match[2]) - 1, parseInt(match[3]) + 1);
+            endDateStr = `${nextDay.getFullYear()}-${String(nextDay.getMonth() + 1).padStart(2, '0')}-${String(nextDay.getDate()).padStart(2, '0')}T00:00:00`;
+          }
+        }
+        
         // Parse dates with timezone awareness
         const startDate = parseDateWithTimezone(params.startDate, userTimezone);
-        const endDate = parseDateWithTimezone(params.endDate, userTimezone);
+        const endDate = parseDateWithTimezone(endDateStr, userTimezone);
         
         if (!startDate || !endDate) {
           return {
