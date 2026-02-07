@@ -3571,7 +3571,6 @@ export const aiToolFunctions: ToolFunction[] = [
           params.calendarId
         );
 
-        // Format events for AI consumption with timezone-aware times
         const formattedEvents = events.map(event => {
           const startTime = event.start.dateTime || event.start.date;
           const endTime = event.end.dateTime || event.end.date;
@@ -3579,13 +3578,11 @@ export const aiToolFunctions: ToolFunction[] = [
           return {
             id: event.id,
             title: event.summary,
-            description: event.description || null,
             location: event.location || null,
             startTime: startTime,
             endTime: endTime,
             isAllDay: !event.start.dateTime,
-            attendees: event.attendees?.map(a => a.email) || [],
-            link: event.htmlLink
+            attendeeCount: event.attendees?.length || 0
           };
         });
 

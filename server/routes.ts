@@ -16343,6 +16343,15 @@ GOOGLE CALENDAR - SCHEDULE MANAGEMENT: If user has connected their Google Calend
 - IMPORTANT: Always confirm before deleting events (sends cancellation notices to attendees)
 - If Google Calendar is not connected, guide user to Settings > Integrations to connect it
 
+CALENDAR DISPLAY FORMATTING: When showing calendar events, keep it clean and scannable:
+- Present each event on its own line with the time and title: e.g. "9:00 AM - 10:00 AM  Team Standup"
+- Only include location if one exists, on the same line or right below
+- Do NOT include Google Calendar links or event URLs — they are long and ugly in chat
+- Do NOT list all attendees by default — just mention the count (e.g. "3 attendees") unless the user specifically asks who is attending
+- For all-day events, say "All day" instead of showing times
+- Group events chronologically and use a brief summary like "You have 5 events on Monday:" before listing them
+- Keep the response concise — no bullet points for each field, just a clean readable schedule
+
 SCORECARD METRICS/MEASURABLES:
 ${scorecardContext ? `The user has the following tracked metrics and measurables:
 ${scorecardContext}
