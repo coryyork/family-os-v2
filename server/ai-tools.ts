@@ -1941,13 +1941,22 @@ export const aiToolFunctions: ToolFunction[] = [
   // Directory - Read only
   {
     name: "list_company_users",
-    description: "List all users in the company",
+    description: "List all users in the organization with their contact information. Returns each user's name, email address, phone number (if stored), role, and timezone. Use this when asked about user contact details, email addresses, phone numbers, or when you need to find a specific person in the organization.",
     parameters: {
       type: "object",
       properties: {}
     },
     execute: async (params, context) => {
-      return await storage.getUsersByCompany(context.companyId);
+      const allUsers = await storage.getUsersByCompany(context.companyId);
+      return allUsers.map(u => ({
+        id: u.id,
+        name: u.name,
+        email: u.username,
+        phoneNumber: u.phoneNumber || null,
+        role: u.role,
+        timezone: u.timezone || null,
+        profilePhotoPath: u.profilePhotoPath || null
+      }));
     }
   },
   

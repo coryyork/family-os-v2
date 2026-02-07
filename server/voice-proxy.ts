@@ -430,6 +430,12 @@ GOOGLE CALENDAR:
 - If user hasn't connected Google Calendar, guide them to Settings > Integrations to connect it
 - Use the user's timezone (provided above) when interpreting times like "2pm" or "tomorrow morning"
 
+USER DIRECTORY & CONTACT INFO:
+- "What's Sarah's email?" → Use list_company_users to find Sarah's email address
+- "What's John's phone number?" → Use list_company_users to find John's phone number
+- "Who's in the organization?" → Use list_company_users to list all team members
+- This tool returns name, email, phone number (if stored), role, and timezone for all org members
+
 OTHER TOOLS:
 - Teams, time tracking, milestones, headlines, and more are available
 

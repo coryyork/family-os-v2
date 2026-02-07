@@ -16299,6 +16299,11 @@ CRITICAL TODO CLOSE RULE: When user asks to close, complete, or mark done a todo
 
 CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from list_todos response. NEVER make up or generate IDs. The exact UUID must be copied character-for-character from the list_todos result.
 
+USER DIRECTORY & CONTACT INFO: When asked about a user's email address, phone number, or other contact info, use list_company_users to look up all organization members. This returns each person's name, email, phone number (if stored), role, and timezone. Examples:
+- "What's Sarah's email?" → Use list_company_users, find Sarah, and share her email
+- "What's John's phone number?" → Use list_company_users, find John, and share his phoneNumber (if available)
+- "Who's in the organization?" → Use list_company_users to list everyone
+
 CROSS-USER QUERIES: You can query ANY team member's todos by using their name:
 - "What's on Wisdom's todo list?" → Use list_todos with assigneeId="Wisdom"
 - "Show me Cory's todos today" → Use list_todos with assigneeId="Cory"
