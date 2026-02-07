@@ -54,11 +54,8 @@ export class GmailService {
 
       return messages.filter(Boolean) as GmailMessage[];
     } catch (error: any) {
-      console.error('Error listing emails:', error);
-      if (error.code === 403 || error.message?.includes('insufficient')) {
-        throw new Error('Gmail access not authorized. Please reconnect your Google account in Settings > Integrations to grant email permissions.');
-      }
-      throw new Error('Failed to list emails from Gmail');
+      console.error('Error listing emails:', error?.message || error);
+      throw this.wrapGmailError(error);
     }
   }
 
@@ -138,11 +135,8 @@ export class GmailService {
         labels: response.data.labelIds || []
       };
     } catch (error: any) {
-      console.error('Error fetching email:', error);
-      if (error.code === 403 || error.message?.includes('insufficient')) {
-        throw new Error('Gmail access not authorized. Please reconnect your Google account in Settings > Integrations to grant email permissions.');
-      }
-      throw new Error('Failed to fetch email from Gmail');
+      console.error('Error fetching email:', error?.message || error);
+      throw this.wrapGmailError(error);
     }
   }
 
@@ -185,11 +179,8 @@ export class GmailService {
         threadId: response.data.threadId
       };
     } catch (error: any) {
-      console.error('Error sending email:', error);
-      if (error.code === 403 || error.message?.includes('insufficient')) {
-        throw new Error('Gmail access not authorized. Please reconnect your Google account in Settings > Integrations to grant email permissions.');
-      }
-      throw new Error('Failed to send email via Gmail');
+      console.error('Error sending email:', error?.message || error);
+      throw this.wrapGmailError(error);
     }
   }
 
@@ -209,6 +200,17 @@ export class GmailService {
       console.error('Error marking email as read:', error);
       throw new Error('Failed to mark email as read');
     }
+  }
+  private wrapGmailError(error: any): Error {
+    const origMsg = error?.message || '';
+    const origCode = error?.code;
+    const apiError = error?.response?.data?.error;
+    const details = apiError?.message || '';
+    const reason = apiError?.errors?.[0]?.reason || '';
+    const combined = [origMsg, details, reason].filter(Boolean).join(' | ');
+    const wrapped = new Error(combined || 'Unknown Gmail error') as any;
+    wrapped.code = origCode;
+    return wrapped;
   }
 }
 

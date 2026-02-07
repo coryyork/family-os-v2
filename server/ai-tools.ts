@@ -8,6 +8,28 @@ import { toZonedTime, fromZonedTime } from 'date-fns-tz';
 import { googleCalendarService } from './google-calendar-service';
 import { getTeamGoalAnalytics, getGoalAnalysis, generateTeamGoalAISummary, generateGoalAIAnalysis } from './goal-analytics';
 
+function classifyGmailError(error: any): string {
+  const msg = (error?.message || '').toLowerCase();
+  const code = error?.code;
+
+  if (msg.includes('no google calendar connection')) {
+    return "Google account is not connected. Please go to Settings > Integrations to connect your Google account with Calendar and Gmail permissions.";
+  }
+  if (msg.includes('gmail api has not been used') || msg.includes('accessnotconfigured') || msg.includes('api_disabled') || (msg.includes('gmail') && msg.includes('disabled')) || msg.includes('has not been used in project') || msg.includes('it is disabled')) {
+    return "The Gmail API is not enabled in your Google Cloud Console project. Please enable the Gmail API at console.cloud.google.com, then try again.";
+  }
+  if (msg.includes('invalid_grant') || msg.includes('invalid_credential') || (msg.includes('token') && (msg.includes('expired') || msg.includes('revoked')))) {
+    return "Your Google login session has expired. Please disconnect and reconnect your Google account in Settings > Integrations.";
+  }
+  if (code === 401) {
+    return "Your Google login session has expired. Please disconnect and reconnect your Google account in Settings > Integrations.";
+  }
+  if (code === 403 || msg.includes('insufficient') || msg.includes('scope') || msg.includes('forbidden')) {
+    return "Gmail permissions not granted. Please disconnect and reconnect your Google account in Settings > Integrations to grant email access.";
+  }
+  return `Gmail error: ${error?.message || 'Unknown error'}. You may need to disconnect and reconnect your Google account in Settings > Integrations.`;
+}
+
 // Helper functions for numbered options
 function formatTeamOptions(userTeams: any[]): string {
   return userTeams.map((t, index) => `${index + 1}. ${t.name}`).join('\n');
@@ -3975,14 +3997,8 @@ export const aiToolFunctions: ToolFunction[] = [
             : "No emails found matching your criteria."
         };
       } catch (error: any) {
-        console.error('Error listing emails:', error);
-        if (error.message?.includes('not authorized') || error.message?.includes('reconnect')) {
-          return { success: false, emails: [], message: error.message };
-        }
-        if (error.message?.includes('No Google Calendar connection')) {
-          return { success: false, emails: [], message: "Google account is not connected. Please go to Settings > Integrations to connect your Google account." };
-        }
-        throw new Error('Failed to list emails');
+        console.error('[AI Tool] list_emails error:', error?.message || error);
+        return { success: false, emails: [], message: classifyGmailError(error) };
       }
     }
   },
@@ -4019,11 +4035,8 @@ export const aiToolFunctions: ToolFunction[] = [
           message: `Email from ${email.from}: "${email.subject}"`
         };
       } catch (error: any) {
-        console.error('Error reading email:', error);
-        if (error.message?.includes('not authorized') || error.message?.includes('reconnect')) {
-          return { success: false, message: error.message };
-        }
-        throw new Error('Failed to read email');
+        console.error('[AI Tool] read_email error:', error?.message || error);
+        return { success: false, message: classifyGmailError(error) };
       }
     }
   },
@@ -4058,11 +4071,8 @@ export const aiToolFunctions: ToolFunction[] = [
           message: `Email sent successfully to ${params.to} with subject "${params.subject}".`
         };
       } catch (error: any) {
-        console.error('Error sending email:', error);
-        if (error.message?.includes('not authorized') || error.message?.includes('reconnect')) {
-          return { success: false, message: error.message };
-        }
-        throw new Error('Failed to send email');
+        console.error('[AI Tool] send_email error:', error?.message || error);
+        return { success: false, message: classifyGmailError(error) };
       }
     }
   },
@@ -4102,11 +4112,8 @@ export const aiToolFunctions: ToolFunction[] = [
             : `No emails found matching "${params.query}".`
         };
       } catch (error: any) {
-        console.error('Error searching emails:', error);
-        if (error.message?.includes('not authorized') || error.message?.includes('reconnect')) {
-          return { success: false, emails: [], message: error.message };
-        }
-        throw new Error('Failed to search emails');
+        console.error('[AI Tool] search_emails error:', error?.message || error);
+        return { success: false, emails: [], message: classifyGmailError(error) };
       }
     }
   },
