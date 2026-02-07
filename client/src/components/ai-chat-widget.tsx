@@ -88,10 +88,22 @@ function cleanAIResponse(content: string): string {
     })
     // Remove inline code markers
     .replace(/`([^`]+)`/g, '$1')
+    // Convert markdown links [text](url) to just the text (strip the URL)
+    .replace(/\[([^\]]+)\]\(https?:\/\/[^\)]+\)/g, '$1')
+    // Remove standalone URLs (full lines or inline) - Google Calendar links etc.
+    .replace(/\(https?:\/\/[^\)]+\)/g, '')
+    .replace(/https?:\/\/\S+/g, '')
     // Clean up excessive line breaks
     .replace(/\n{3,}/g, '\n\n')
+    // Clean up lines that are now empty after URL removal
+    .replace(/•\s*\n/g, '')
     // Remove trailing whitespace
     .trim();
+}
+
+function renderMessageContent(content: string): JSX.Element {
+  const cleaned = cleanAIResponse(content);
+  return <>{cleaned}</>;
 }
 
 export function AIChatWidget() {
@@ -313,7 +325,7 @@ export function AIChatWidget() {
                         )}
                       >
                         <p className="text-sm whitespace-pre-wrap break-words overflow-wrap-anywhere" style={{ wordBreak: 'break-word', overflowWrap: 'anywhere' }}>
-                          {msg.role === "assistant" ? cleanAIResponse(msg.content) : msg.content}
+                          {msg.role === "assistant" ? renderMessageContent(msg.content) : msg.content}
                         </p>
                         {msg.timestamp && (
                           <p className="text-xs opacity-50 mt-1">
