@@ -88,6 +88,59 @@ export class GmailService {
     }
   }
 
+  private extractBodyFromParts(parts: any[]): string {
+    let textBody = '';
+    let htmlBody = '';
+
+    for (const part of parts) {
+      if (part.mimeType === 'text/plain' && part.body?.data) {
+        textBody = Buffer.from(part.body.data, 'base64').toString('utf-8');
+      } else if (part.mimeType === 'text/html' && part.body?.data) {
+        htmlBody = Buffer.from(part.body.data, 'base64').toString('utf-8');
+      } else if (part.parts) {
+        const nested = this.extractBodyFromParts(part.parts);
+        if (nested && !textBody) {
+          textBody = nested;
+        }
+      }
+    }
+
+    return textBody || htmlBody;
+  }
+
+  private parseEmailResponse(data: any): GmailMessage {
+    const headers = data.payload?.headers || [];
+    const getHeader = (name: string) => headers.find((h: any) => h.name.toLowerCase() === name.toLowerCase())?.value || '';
+
+    let body = '';
+    const payload = data.payload;
+
+    if (payload?.body?.data) {
+      body = Buffer.from(payload.body.data, 'base64').toString('utf-8');
+    } else if (payload?.parts) {
+      body = this.extractBodyFromParts(payload.parts);
+    }
+
+    if (body.length > 3000) {
+      body = body.substring(0, 3000) + '\n... (truncated)';
+    }
+
+    body = body.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+
+    return {
+      id: data.id,
+      threadId: data.threadId,
+      subject: getHeader('Subject') || '(No Subject)',
+      from: getHeader('From'),
+      to: getHeader('To'),
+      date: getHeader('Date'),
+      snippet: data.snippet || '',
+      body: body || data.snippet || '',
+      isRead: !data.labelIds?.includes('UNREAD'),
+      labels: data.labelIds || []
+    };
+  }
+
   async getEmail(userId: string, messageId: string): Promise<GmailMessage | null> {
     const { oauth2Client } = await googleCalendarService.getValidConnection(userId);
     const gmail = google.gmail({ version: 'v1', auth: oauth2Client });
@@ -99,42 +152,37 @@ export class GmailService {
         format: 'full'
       });
 
-      const headers = response.data.payload?.headers || [];
-      const getHeader = (name: string) => headers.find((h: any) => h.name.toLowerCase() === name.toLowerCase())?.value || '';
-
-      let body = '';
-      const payload = response.data.payload;
-
-      if (payload?.body?.data) {
-        body = Buffer.from(payload.body.data, 'base64').toString('utf-8');
-      } else if (payload?.parts) {
-        const textPart = payload.parts.find((p: any) => p.mimeType === 'text/plain');
-        const htmlPart = payload.parts.find((p: any) => p.mimeType === 'text/html');
-        const part = textPart || htmlPart;
-        if (part?.body?.data) {
-          body = Buffer.from(part.body.data, 'base64').toString('utf-8');
+      return this.parseEmailResponse(response.data);
+    } catch (error: any) {
+      const code = error?.code || error?.response?.status;
+      if (code === 404 || (error?.message || '').includes('not found')) {
+        console.warn(`[Gmail] Message ${messageId} not found with format:full, trying metadata fallback`);
+        try {
+          const metaResponse = await gmail.users.messages.get({
+            userId: 'me',
+            id: messageId,
+            format: 'metadata',
+            metadataHeaders: ['Subject', 'From', 'To', 'Date']
+          });
+          const metaData = metaResponse.data;
+          const headers = metaData.payload?.headers || [];
+          const getHeader = (name: string) => headers.find((h: any) => h.name.toLowerCase() === name.toLowerCase())?.value || '';
+          return {
+            id: metaData.id || messageId,
+            threadId: metaData.threadId || '',
+            subject: getHeader('Subject') || '(No Subject)',
+            from: getHeader('From'),
+            to: getHeader('To'),
+            date: getHeader('Date'),
+            snippet: metaData.snippet || '',
+            body: metaData.snippet || '(Full email body could not be loaded. This is the preview.)',
+            isRead: !metaData.labelIds?.includes('UNREAD'),
+            labels: metaData.labelIds || []
+          };
+        } catch (metaError: any) {
+          console.error('[Gmail] Metadata fallback also failed:', metaError?.message);
         }
       }
-
-      if (body.length > 3000) {
-        body = body.substring(0, 3000) + '\n... (truncated)';
-      }
-
-      body = body.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
-
-      return {
-        id: response.data.id,
-        threadId: response.data.threadId,
-        subject: getHeader('Subject') || '(No Subject)',
-        from: getHeader('From'),
-        to: getHeader('To'),
-        date: getHeader('Date'),
-        snippet: response.data.snippet || '',
-        body,
-        isRead: !response.data.labelIds?.includes('UNREAD'),
-        labels: response.data.labelIds || []
-      };
-    } catch (error: any) {
       console.error('Error fetching email:', error?.message || error);
       throw this.wrapGmailError(error);
     }

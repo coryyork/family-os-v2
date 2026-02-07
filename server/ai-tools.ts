@@ -27,6 +27,9 @@ function classifyGmailError(error: any): string {
   if (code === 403 || msg.includes('insufficient') || msg.includes('scope') || msg.includes('forbidden')) {
     return "Gmail permissions not granted. Please disconnect and reconnect your Google account in Settings > Integrations to grant email access.";
   }
+  if (msg.includes('not found') || msg.includes('notfound') || code === 404) {
+    return "That email could not be found. It may have been deleted or moved. Try searching for it again using search_emails.";
+  }
   return `Gmail error: ${error?.message || 'Unknown error'}. You may need to disconnect and reconnect your Google account in Settings > Integrations.`;
 }
 
@@ -4004,11 +4007,13 @@ export const aiToolFunctions: ToolFunction[] = [
   },
   {
     name: "read_email",
-    description: "READ THE FULL CONTENT OF A SPECIFIC EMAIL - Use when user wants to read a specific email. Requires the email ID from list_emails. Returns the full email body, sender, subject, and date.",
+    description: "READ THE FULL CONTENT OF A SPECIFIC EMAIL - Use when user wants to read a specific email. Requires the email ID from list_emails or search_emails results. IMPORTANT: You MUST use the exact 'id' field value returned by list_emails or search_emails. Do NOT fabricate or guess email IDs. If you don't have the ID, use search_emails first to find it. ALWAYS provide fallbackSubject and fallbackFrom when you know them from prior search results - these enable automatic recovery if the ID lookup fails.",
     parameters: {
       type: "object",
       properties: {
-        emailId: { type: "string", description: "The email ID to read (obtained from list_emails)" }
+        emailId: { type: "string", description: "The exact email ID from list_emails or search_emails results. Must be the literal 'id' field value." },
+        fallbackSubject: { type: "string", description: "Optional: email subject to search for if the ID lookup fails" },
+        fallbackFrom: { type: "string", description: "Optional: sender name/address to search for if the ID lookup fails" }
       },
       required: ["emailId"]
     },
@@ -4036,6 +4041,38 @@ export const aiToolFunctions: ToolFunction[] = [
         };
       } catch (error: any) {
         console.error('[AI Tool] read_email error:', error?.message || error);
+        const errMsg = (error?.message || '').toLowerCase();
+        if (errMsg.includes('not found') && (params.fallbackSubject || params.fallbackFrom)) {
+          try {
+            const { gmailService } = await import('./gmail-service');
+            const queryParts: string[] = [];
+            if (params.fallbackFrom) queryParts.push(`from:${params.fallbackFrom}`);
+            if (params.fallbackSubject) queryParts.push(`subject:${params.fallbackSubject}`);
+            console.log(`[AI Tool] read_email fallback search: ${queryParts.join(' ')}`);
+            const results = await gmailService.listEmails(context.userId, { maxResults: 3, query: queryParts.join(' ') });
+            if (results.length > 0) {
+              const match = results[0];
+              const fullEmail = await gmailService.getEmail(context.userId, match.id);
+              if (fullEmail) {
+                return {
+                  success: true,
+                  email: {
+                    id: fullEmail.id,
+                    subject: fullEmail.subject,
+                    from: fullEmail.from,
+                    to: fullEmail.to,
+                    date: fullEmail.date,
+                    body: fullEmail.body,
+                    isRead: fullEmail.isRead
+                  },
+                  message: `Email from ${fullEmail.from}: "${fullEmail.subject}" (found via search fallback)`
+                };
+              }
+            }
+          } catch (fallbackError: any) {
+            console.error('[AI Tool] read_email fallback search failed:', fallbackError?.message);
+          }
+        }
         return { success: false, message: classifyGmailError(error) };
       }
     }
