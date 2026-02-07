@@ -960,10 +960,10 @@ export default function SettingsPage() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Calendar className="h-5 w-5" />
-            Google Calendar Integration
+            Google Integration
           </CardTitle>
           <CardDescription>
-            Connect your Google Calendar to view events alongside your todos and goals
+            Connect your Google account to access Calendar and Gmail through the AI assistant
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -972,8 +972,11 @@ export default function SettingsPage() {
               <div className="space-y-4">
                 <div className="flex items-center gap-2">
                   <div className="h-2 w-2 bg-green-500 rounded-full"></div>
-                  <span className="text-sm font-medium text-green-400">Connected to Google Calendar</span>
+                  <span className="text-sm font-medium text-green-400">Connected to Google (Calendar + Gmail)</span>
                 </div>
+                <p className="text-xs text-muted-foreground">
+                  If the AI assistant can't access your email, disconnect and reconnect to grant Gmail permissions.
+                </p>
                 
                 {/* Calendar Selection */}
                 <div className="space-y-2">

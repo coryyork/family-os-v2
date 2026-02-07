@@ -2,8 +2,13 @@ import { google } from 'googleapis';
 import { storage } from './storage';
 import type { GoogleCalendarConnection } from '@shared/schema';
 
-// Google Calendar scopes - full read/write access
-const SCOPES = ['https://www.googleapis.com/auth/calendar'];
+// Google scopes - Calendar + Gmail read/send access
+const SCOPES = [
+  'https://www.googleapis.com/auth/calendar',
+  'https://www.googleapis.com/auth/gmail.readonly',
+  'https://www.googleapis.com/auth/gmail.send',
+  'https://www.googleapis.com/auth/gmail.modify'
+];
 
 export interface GoogleCalendarEvent {
   id: string;
@@ -246,7 +251,7 @@ export class GoogleCalendarService {
    * Get user's Google Calendar connection with valid tokens and authenticated OAuth client
    * This checks for valid tokens (not just isConnected flag) to support connection recovery
    */
-  private async getValidConnection(userId: string): Promise<{ oauth2Client: any; connection: GoogleCalendarConnection }> {
+  async getValidConnection(userId: string): Promise<{ oauth2Client: any; connection: GoogleCalendarConnection }> {
     const connection = await storage.getGoogleCalendarConnection(userId);
     
     // Check if we have valid tokens (accessToken AND refreshToken are required)

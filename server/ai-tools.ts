@@ -3933,6 +3933,184 @@ export const aiToolFunctions: ToolFunction[] = [
     }
   },
 
+  // Gmail Integration - Email Tools
+  {
+    name: "list_emails",
+    description: "LIST USER'S RECENT EMAILS FROM GMAIL - Use when user asks about their emails, inbox, or recent messages. Returns a list of recent emails with subject, sender, date, and a short preview. IMPORTANT: If Gmail is not connected, guide them to Settings > Integrations to reconnect their Google account with email permissions.",
+    parameters: {
+      type: "object",
+      properties: {
+        maxResults: { type: "number", description: "Number of emails to return (default 10, max 20)" },
+        query: { type: "string", description: "Optional Gmail search query to filter emails (e.g., 'from:john@example.com', 'subject:invoice', 'is:unread', 'after:2026/02/01')" },
+        unreadOnly: { type: "boolean", description: "If true, only show unread emails" }
+      },
+      required: []
+    },
+    execute: async (params, context) => {
+      try {
+        const { gmailService } = await import('./gmail-service');
+        const maxResults = Math.min(params.maxResults || 10, 20);
+        let query = params.query || '';
+        if (params.unreadOnly) {
+          query = query ? `${query} is:unread` : 'is:unread';
+        }
+
+        const emails = await gmailService.listEmails(context.userId, { maxResults, query });
+
+        const formattedEmails = emails.map(email => ({
+          id: email.id,
+          subject: email.subject,
+          from: email.from,
+          date: email.date,
+          preview: email.snippet,
+          isRead: email.isRead
+        }));
+
+        return {
+          success: true,
+          emails: formattedEmails,
+          count: formattedEmails.length,
+          message: formattedEmails.length > 0
+            ? `Found ${formattedEmails.length} email(s).`
+            : "No emails found matching your criteria."
+        };
+      } catch (error: any) {
+        console.error('Error listing emails:', error);
+        if (error.message?.includes('not authorized') || error.message?.includes('reconnect')) {
+          return { success: false, emails: [], message: error.message };
+        }
+        if (error.message?.includes('No Google Calendar connection')) {
+          return { success: false, emails: [], message: "Google account is not connected. Please go to Settings > Integrations to connect your Google account." };
+        }
+        throw new Error('Failed to list emails');
+      }
+    }
+  },
+  {
+    name: "read_email",
+    description: "READ THE FULL CONTENT OF A SPECIFIC EMAIL - Use when user wants to read a specific email. Requires the email ID from list_emails. Returns the full email body, sender, subject, and date.",
+    parameters: {
+      type: "object",
+      properties: {
+        emailId: { type: "string", description: "The email ID to read (obtained from list_emails)" }
+      },
+      required: ["emailId"]
+    },
+    execute: async (params, context) => {
+      try {
+        const { gmailService } = await import('./gmail-service');
+        const email = await gmailService.getEmail(context.userId, params.emailId);
+
+        if (!email) {
+          return { success: false, message: "Email not found." };
+        }
+
+        return {
+          success: true,
+          email: {
+            id: email.id,
+            subject: email.subject,
+            from: email.from,
+            to: email.to,
+            date: email.date,
+            body: email.body,
+            isRead: email.isRead
+          },
+          message: `Email from ${email.from}: "${email.subject}"`
+        };
+      } catch (error: any) {
+        console.error('Error reading email:', error);
+        if (error.message?.includes('not authorized') || error.message?.includes('reconnect')) {
+          return { success: false, message: error.message };
+        }
+        throw new Error('Failed to read email');
+      }
+    }
+  },
+  {
+    name: "send_email",
+    description: "SEND AN EMAIL FROM USER'S GMAIL ACCOUNT - Use when user wants to send an email. IMPORTANT: Always confirm the recipient, subject, and message content with the user before sending. Ask for each piece of information one at a time if not provided.",
+    parameters: {
+      type: "object",
+      properties: {
+        to: { type: "string", description: "Recipient email address" },
+        subject: { type: "string", description: "Email subject line" },
+        body: { type: "string", description: "Email body text (plain text)" },
+        cc: { type: "string", description: "Optional CC email address(es), comma-separated" },
+        bcc: { type: "string", description: "Optional BCC email address(es), comma-separated" }
+      },
+      required: ["to", "subject", "body"]
+    },
+    execute: async (params, context) => {
+      try {
+        const { gmailService } = await import('./gmail-service');
+        const result = await gmailService.sendEmail(context.userId, {
+          to: params.to,
+          subject: params.subject,
+          body: params.body,
+          cc: params.cc,
+          bcc: params.bcc
+        });
+
+        return {
+          success: true,
+          messageId: result.id,
+          message: `Email sent successfully to ${params.to} with subject "${params.subject}".`
+        };
+      } catch (error: any) {
+        console.error('Error sending email:', error);
+        if (error.message?.includes('not authorized') || error.message?.includes('reconnect')) {
+          return { success: false, message: error.message };
+        }
+        throw new Error('Failed to send email');
+      }
+    }
+  },
+  {
+    name: "search_emails",
+    description: "SEARCH USER'S GMAIL FOR SPECIFIC EMAILS - Use when user wants to find specific emails by sender, subject, date range, or keywords. Uses Gmail's search syntax for powerful filtering.",
+    parameters: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Gmail search query. Examples: 'from:john@example.com', 'subject:meeting notes', 'has:attachment', 'after:2026/01/01 before:2026/02/01', 'is:starred', 'label:important'" },
+        maxResults: { type: "number", description: "Number of results to return (default 10, max 20)" }
+      },
+      required: ["query"]
+    },
+    execute: async (params, context) => {
+      try {
+        const { gmailService } = await import('./gmail-service');
+        const maxResults = Math.min(params.maxResults || 10, 20);
+        const emails = await gmailService.listEmails(context.userId, { maxResults, query: params.query });
+
+        const formattedEmails = emails.map(email => ({
+          id: email.id,
+          subject: email.subject,
+          from: email.from,
+          date: email.date,
+          preview: email.snippet,
+          isRead: email.isRead
+        }));
+
+        return {
+          success: true,
+          emails: formattedEmails,
+          count: formattedEmails.length,
+          query: params.query,
+          message: formattedEmails.length > 0
+            ? `Found ${formattedEmails.length} email(s) matching "${params.query}".`
+            : `No emails found matching "${params.query}".`
+        };
+      } catch (error: any) {
+        console.error('Error searching emails:', error);
+        if (error.message?.includes('not authorized') || error.message?.includes('reconnect')) {
+          return { success: false, emails: [], message: error.message };
+        }
+        throw new Error('Failed to search emails');
+      }
+    }
+  },
+
   // Navigation Tools for Voice AI
   {
     name: "navigate_to_page",
