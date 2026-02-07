@@ -4164,6 +4164,75 @@ export const aiToolFunctions: ToolFunction[] = [
     }
   },
 
+  // Google Chat Tools
+  {
+    name: "list_chat_spaces",
+    description: "LIST USER'S GOOGLE CHAT SPACES - Shows all Google Chat spaces (rooms, group chats, and direct messages) the user is a member of. Use when the user wants to see their chat rooms or find a specific space to send a message to.",
+    parameters: {
+      type: "object",
+      properties: {}
+    },
+    execute: async (params, context) => {
+      try {
+        const { googleChatService } = await import('./google-chat-service');
+        const spaces = await googleChatService.listSpaces(context.userId);
+        return {
+          success: true,
+          spaces: spaces.map(s => ({
+            spaceName: s.name,
+            displayName: s.displayName,
+            type: s.type
+          })),
+          count: spaces.length,
+          message: spaces.length > 0
+            ? `Found ${spaces.length} chat space(s).`
+            : 'No chat spaces found.'
+        };
+      } catch (error: any) {
+        console.error('[AI Tool] list_chat_spaces error:', error?.message || error);
+        return { success: false, message: error?.message || 'Failed to list chat spaces.' };
+      }
+    }
+  },
+  {
+    name: "send_chat_message",
+    description: "SEND A GOOGLE CHAT MESSAGE - Sends a message in Google Chat. Can send to a specific space/room by spaceName, OR send a direct message to someone by their email address. IMPORTANT: Always confirm with the user what message to send before sending. Use list_chat_spaces first if the user wants to see available spaces.",
+    parameters: {
+      type: "object",
+      properties: {
+        spaceName: { type: "string", description: "The space resource name to send to (e.g., 'spaces/AAAA...'). Get this from list_chat_spaces results. Either spaceName or recipientEmail is required." },
+        recipientEmail: { type: "string", description: "Email address of the person to send a direct message to. Use this for DMs instead of spaceName. Either spaceName or recipientEmail is required." },
+        message: { type: "string", description: "The message text to send." }
+      },
+      required: ["message"]
+    },
+    execute: async (params, context) => {
+      try {
+        const { googleChatService } = await import('./google-chat-service');
+
+        if (!params.spaceName && !params.recipientEmail) {
+          return { success: false, message: "Please provide either a space name (from list_chat_spaces) or a recipient email address." };
+        }
+
+        let result;
+        if (params.recipientEmail) {
+          result = await googleChatService.sendDirectMessage(context.userId, params.recipientEmail, params.message);
+        } else {
+          result = await googleChatService.sendMessage(context.userId, params.spaceName, params.message);
+        }
+
+        return {
+          success: true,
+          messageId: result.name,
+          message: `Message sent successfully${params.recipientEmail ? ` to ${params.recipientEmail}` : ''}.`
+        };
+      } catch (error: any) {
+        console.error('[AI Tool] send_chat_message error:', error?.message || error);
+        return { success: false, message: error?.message || 'Failed to send chat message.' };
+      }
+    }
+  },
+
   // Navigation Tools for Voice AI
   {
     name: "navigate_to_page",

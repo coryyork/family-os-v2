@@ -436,6 +436,13 @@ USER DIRECTORY & CONTACT INFO:
 - "Who's in the organization?" → Use list_company_users to list all team members
 - This tool returns name, email, phone number (if stored), role, and timezone for all org members
 
+GOOGLE CHAT MESSAGING:
+- "Send a chat to Sarah" → Use list_company_users to get their email, confirm the message, then use send_chat_message
+- "Show my chat spaces" → Use list_chat_spaces
+- "Message the Engineering room" → Use list_chat_spaces to find the space, then send_chat_message
+- IMPORTANT: Always confirm the message content with the user before sending
+- IMPORTANT: Never send a chat message without explicit user confirmation
+
 OTHER TOOLS:
 - Teams, time tracking, milestones, headlines, and more are available
 

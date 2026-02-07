@@ -32,7 +32,7 @@ Preferred communication style: Simple, everyday language.
 - **Mission Vision Values**: Organization-level section for defining mission, vision, and core values, editable by company admins.
 - **People Analyzer**: A matrix tool for evaluating team members against company values and GWC criteria. Supports saving reports and initiating batch 1-on-1 discussions with a "reveal-during-meeting" flow for feedback.
 - **Process Mapping**: A visual tool with seat ownership, multi-team mapping, and templates.
-- **Calendar & Email Integration**: Read-only Google Calendar display and inbound email parsing for todo creation via SendGrid.
+- **Calendar, Email & Chat Integration**: Google Calendar display/management, Gmail read/send, Google Chat messaging (list spaces, send DMs and room messages), and inbound email parsing for todo creation via SendGrid. Google OAuth scopes cover Calendar, Gmail, and Chat APIs.
 - **Time Tracking**: Apple Watch-style TimeBoxing widget with manual time entry.
 - **Activity Ring Challenges**: Head-to-head challenges between team members based on activity ring completion, with timezone-aware scoring.
 - **Apple Wallet Integration**: Day Zero pass for iPhone users providing push notifications for key updates.

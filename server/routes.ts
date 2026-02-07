@@ -16359,6 +16359,15 @@ GMAIL - EMAIL MANAGEMENT: If user has connected their Google account, you can ma
 - IMPORTANT: Never send an email without explicit user confirmation
 - If Google account is not connected or lacks email permissions, guide user to Settings > Integrations to reconnect
 
+GOOGLE CHAT MESSAGING: If user has connected their Google account, you can send Google Chat messages:
+- "Send a chat to Sarah" → Use list_company_users to get Sarah's email, confirm the message with the user, then use send_chat_message with recipientEmail
+- "Show my chat spaces" → Use list_chat_spaces to list available spaces/rooms
+- "Send a message in the Engineering room" → Use list_chat_spaces to find the space, then send_chat_message with the spaceName
+- IMPORTANT: Always confirm the message content with the user before sending
+- IMPORTANT: Never send a chat message without explicit user confirmation
+- If the user wants to message someone by name, first use list_company_users to find their email, then use send_chat_message with recipientEmail
+- If Chat permissions are not granted, guide user to Settings > Integrations to disconnect and reconnect their Google account
+
 EMAIL DISPLAY FORMATTING: When showing emails, keep it clean and easy to scan:
 - Show each email as: sender name, subject, and time/date on one line
 - Show a brief preview snippet only if helpful

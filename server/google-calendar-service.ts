@@ -2,12 +2,14 @@ import { google } from 'googleapis';
 import { storage } from './storage';
 import type { GoogleCalendarConnection } from '@shared/schema';
 
-// Google scopes - Calendar + Gmail read/send access
+// Google scopes - Calendar + Gmail + Chat access
 const SCOPES = [
   'https://www.googleapis.com/auth/calendar',
   'https://www.googleapis.com/auth/gmail.readonly',
   'https://www.googleapis.com/auth/gmail.send',
-  'https://www.googleapis.com/auth/gmail.modify'
+  'https://www.googleapis.com/auth/gmail.modify',
+  'https://www.googleapis.com/auth/chat.spaces.readonly',
+  'https://www.googleapis.com/auth/chat.messages.create'
 ];
 
 export interface GoogleCalendarEvent {
