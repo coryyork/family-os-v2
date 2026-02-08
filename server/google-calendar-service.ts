@@ -176,6 +176,23 @@ export class GoogleCalendarService {
     try {
       const { tokens } = await oauth2Client.getToken(code);
       
+      console.log('🔑 Google OAuth tokens received:', {
+        hasAccessToken: !!tokens.access_token,
+        hasRefreshToken: !!tokens.refresh_token,
+        scope: tokens.scope || 'not returned',
+        expiryDate: tokens.expiry_date
+      });
+
+      if (tokens.scope) {
+        const grantedScopes = tokens.scope.split(' ');
+        const chatReadGranted = grantedScopes.some(s => s.includes('chat.spaces'));
+        const chatWriteGranted = grantedScopes.some(s => s.includes('chat.messages'));
+        console.log(`🔑 Chat scopes: read=${chatReadGranted}, write=${chatWriteGranted}`);
+        if (!chatWriteGranted) {
+          console.warn('⚠️ Google Chat message sending scope was NOT granted by user');
+        }
+      }
+
       if (!tokens.access_token || !tokens.refresh_token) {
         throw new Error('Failed to get tokens from Google');
       }

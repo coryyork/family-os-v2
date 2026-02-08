@@ -102,9 +102,31 @@ export class GoogleChatService {
     text: string
   ): Promise<ChatMessage> {
     const { oauth2Client } = await googleCalendarService.getValidConnection(userId);
+
+    try {
+      const accessToken = (await oauth2Client.getAccessToken())?.token;
+      if (accessToken) {
+        const tokenInfoRes = await fetch(`https://www.googleapis.com/oauth2/v1/tokeninfo?access_token=${accessToken}`);
+        if (tokenInfoRes.ok) {
+          const tokenInfo = await tokenInfoRes.json();
+          const grantedScopes = (tokenInfo.scope || '').split(' ');
+          const hasChatWrite = grantedScopes.some((s: string) => s.includes('chat.messages'));
+          if (!hasChatWrite) {
+            throw new Error('Google Chat message sending permission was not granted. Please disconnect and reconnect your Google account in Settings, and make sure to check ALL permission boxes during the Google approval screen.');
+          }
+        }
+      }
+    } catch (scopeError: any) {
+      if (scopeError?.message?.includes('Chat message sending permission')) {
+        throw scopeError;
+      }
+      console.warn('[Google Chat] Could not verify token scopes:', scopeError?.message);
+    }
+
     const chat = google.chat({ version: 'v1', auth: oauth2Client });
 
     try {
+      console.log(`[Google Chat] Sending message to ${spaceName}, text length: ${text.length}`);
       const response = await chat.spaces.messages.create({
         parent: spaceName,
         requestBody: {
@@ -127,7 +149,59 @@ export class GoogleChatService {
         } : undefined
       };
     } catch (error: any) {
-      console.error('[Google Chat] Error sending message:', error?.message || error);
+      const errMsg = error?.message || '';
+      console.error('[Google Chat] Error sending message via googleapis:', errMsg);
+      
+      if (errMsg.includes('Permission denied') || error?.code === 403) {
+        console.log('[Google Chat] Trying direct REST API as fallback...');
+        try {
+          const accessToken = (await oauth2Client.getAccessToken())?.token;
+          if (accessToken) {
+            const url = `https://chat.googleapis.com/v1/${spaceName}/messages`;
+            const response = await fetch(url, {
+              method: 'POST',
+              headers: {
+                'Authorization': `Bearer ${accessToken}`,
+                'Content-Type': 'application/json'
+              },
+              body: JSON.stringify({ text })
+            });
+            
+            if (response.ok) {
+              const data = await response.json();
+              console.log('[Google Chat] REST API fallback succeeded');
+              return {
+                name: data.name || '',
+                text: data.text || text,
+                sender: data.sender ? {
+                  name: data.sender.name || '',
+                  displayName: data.sender.displayName || '',
+                  type: data.sender.type || ''
+                } : undefined,
+                createTime: data.createTime || new Date().toISOString(),
+                space: data.space ? {
+                  name: data.space.name || '',
+                  displayName: data.space.displayName || ''
+                } : undefined
+              };
+            }
+            
+            const errorBody = await response.text();
+            console.error('[Google Chat] REST API fallback also failed:', response.status, errorBody);
+            
+            if (errorBody.includes('PERMISSION_DENIED') && errorBody.includes('Chat apps can only be used')) {
+              throw new Error('Google Chat API requires the app to be properly configured as a Chat app in Google Cloud Console. Please update the Chat app HTTP endpoint URL to: ' + 
+                `https://${process.env.REPLIT_DOMAINS?.split(',')[0] || 'your-domain'}/api/google-chat/webhook`);
+            }
+          }
+        } catch (fallbackError: any) {
+          if (fallbackError?.message?.includes('Chat app')) {
+            throw fallbackError;
+          }
+          console.error('[Google Chat] REST fallback error:', fallbackError?.message);
+        }
+      }
+      
       throw this.wrapChatError(error);
     }
   }

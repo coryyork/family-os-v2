@@ -440,6 +440,7 @@ GOOGLE CHAT MESSAGING:
 - "Send a chat to Sarah" → Use list_company_users to get their email, confirm the message, then use send_chat_message
 - "Show my chat spaces" → Use list_chat_spaces
 - "Message the Engineering room" → Use list_chat_spaces to find the space, then send_chat_message
+- CRITICAL: When using spaceName, you MUST use the EXACT FULL space name from list_chat_spaces (e.g. "spaces/AAAAzpJHfXk"). NEVER truncate or abbreviate it.
 - IMPORTANT: Always confirm the message content with the user before sending
 - IMPORTANT: Never send a chat message without explicit user confirmation
 

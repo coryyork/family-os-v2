@@ -16363,6 +16363,7 @@ GOOGLE CHAT MESSAGING: If user has connected their Google account, you can send 
 - "Send a chat to Sarah" → Use list_company_users to get Sarah's email, confirm the message with the user, then use send_chat_message with recipientEmail
 - "Show my chat spaces" → Use list_chat_spaces to list available spaces/rooms
 - "Send a message in the Engineering room" → Use list_chat_spaces to find the space, then send_chat_message with the spaceName
+- CRITICAL: When using spaceName, you MUST use the EXACT FULL space name from list_chat_spaces (e.g. "spaces/AAAAzpJHfXk"). NEVER truncate, abbreviate, or modify the space name. Copy the exact string.
 - IMPORTANT: Always confirm the message content with the user before sending
 - IMPORTANT: Never send a chat message without explicit user confirmation
 - If the user wants to message someone by name, first use list_company_users to find their email, then use send_chat_message with recipientEmail
@@ -17519,6 +17520,20 @@ Example guided flow for adding a new seat:
       res.json({ success: true, message: "Google Calendar disconnected successfully" });
     } catch (error) {
       next(error);
+    }
+  });
+
+  // Google Chat webhook endpoint (required for Google Chat app configuration)
+  app.post("/api/google-chat/webhook", (req, res) => {
+    const event = req.body;
+    console.log('[Google Chat Webhook] Received event:', event?.type || 'unknown');
+    
+    if (event?.type === 'ADDED_TO_SPACE') {
+      res.json({ text: 'Thanks for adding Day Zero!' });
+    } else if (event?.type === 'MESSAGE') {
+      res.json({ text: 'Day Zero received your message.' });
+    } else {
+      res.json({});
     }
   });
 
