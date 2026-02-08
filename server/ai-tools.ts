@@ -4251,20 +4251,27 @@ export const aiToolFunctions: ToolFunction[] = [
           return { success: false, message: "Please provide either a space name (from list_chat_spaces) or a recipient email address." };
         }
 
+        console.log(`[AI Tool] send_chat_message: userId=${context.userId}, spaceName="${params.spaceName || 'N/A'}", recipientEmail="${params.recipientEmail || 'N/A'}", messageLen=${params.message?.length || 0}`);
+
         let result;
         if (params.recipientEmail) {
           result = await googleChatService.sendDirectMessage(context.userId, params.recipientEmail, params.message);
         } else {
+          if (!params.spaceName?.startsWith('spaces/')) {
+            console.warn(`[AI Tool] send_chat_message: spaceName "${params.spaceName}" does not look like a valid space resource name (should start with "spaces/")`);
+            return { success: false, message: `Invalid spaceName "${params.spaceName}". You must call list_chat_spaces first and use the exact spaceName value (starts with "spaces/..."). Do NOT use the display name.` };
+          }
           result = await googleChatService.sendMessage(context.userId, params.spaceName, params.message);
         }
 
+        console.log(`[AI Tool] send_chat_message: SUCCESS, messageId=${result.name}`);
         return {
           success: true,
           messageId: result.name,
           message: `Message sent successfully${params.recipientEmail ? ` to ${params.recipientEmail}` : ''}.`
         };
       } catch (error: any) {
-        console.error('[AI Tool] send_chat_message error:', error?.message || error);
+        console.error('[AI Tool] send_chat_message FAILED:', error?.message || error);
         return { success: false, message: error?.message || 'Failed to send chat message.' };
       }
     }

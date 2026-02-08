@@ -412,6 +412,14 @@ CREATING TODOS & ISSUES:
 - Only call create_todo or create_issue AFTER you know the team.
 - If the tool returns an error about team selection, relay the team options to the user and wait for their choice.
 
+GOOGLE CHAT MESSAGING:
+- When the user asks to send a Google Chat message to a space/room, you MUST call list_chat_spaces FIRST to get the list of available spaces and their exact spaceName values (e.g. "spaces/AAAA...").
+- NEVER guess or fabricate a spaceName. You must use the EXACT spaceName returned by list_chat_spaces.
+- Match the user's requested space by displayName, then use the corresponding spaceName when calling send_chat_message.
+- For direct messages, use the recipientEmail parameter with the person's email (use list_company_users to find it).
+- ALWAYS confirm the message content with the user before sending.
+- If send_chat_message returns an error, tell the user what went wrong. Do NOT say the message was sent if the tool returned an error.
+
 CRITICAL RULES:
 - When asked to create a todo, ALWAYS use create_todo tool (but confirm team first)
 - When asked to close/complete a todo, use find_and_close_todo tool
@@ -461,6 +469,7 @@ CRITICAL RULES:
       }
 
       const toolMessages: any[] = [];
+      let hasToolFailure = false;
 
       for (const toolCall of choice.message.tool_calls) {
         try {
@@ -472,6 +481,11 @@ CRITICAL RULES:
             companyId: activeCompanyId,
             userTimezone
           });
+
+          if (result && typeof result === 'object' && result.success === false) {
+            console.warn(`[Twilio SMS] Tool ${toolCall.function.name} returned failure:`, result.message);
+            hasToolFailure = true;
+          }
 
           let resultContent = JSON.stringify(result);
           const MAX_TOOL_RESULT_LENGTH = 12000;
@@ -503,6 +517,7 @@ CRITICAL RULES:
           });
         } catch (toolError: any) {
           console.error(`[Twilio SMS] Tool error (${toolCall.function.name}):`, toolError?.message);
+          hasToolFailure = true;
           toolMessages.push({
             role: 'tool',
             tool_call_id: toolCall.id,
@@ -511,10 +526,19 @@ CRITICAL RULES:
         }
       }
 
+      const extraMessages: any[] = [];
+      if (hasToolFailure) {
+        extraMessages.push({
+          role: 'system',
+          content: 'IMPORTANT: One or more tool calls above returned an error or success:false. You MUST report the failure to the user honestly. Do NOT claim the action was successful if the tool result shows it failed.'
+        });
+      }
+
       currentMessages = [
         ...currentMessages,
         { role: 'assistant', content: choice.message.content || '', tool_calls: choice.message.tool_calls },
-        ...toolMessages
+        ...toolMessages,
+        ...extraMessages
       ];
     }
 
