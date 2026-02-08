@@ -17560,9 +17560,9 @@ Example guided flow for adding a new seat:
           console.log(`[Twilio SMS] Sent ${responseParts.length} reply message(s) to ${From}`);
         })
         .catch((err) => {
-          console.error('[Twilio SMS] Async processing error:', err);
+          console.error('[Twilio SMS] Async processing error:', err?.message, err?.stack?.substring(0, 500));
           sendSMS(From, "Sorry, something went wrong. Please try again.").catch(e =>
-            console.error('[Twilio SMS] Failed to send error reply:', e)
+            console.error('[Twilio SMS] Failed to send error reply:', e?.message)
           );
         });
     } catch (error) {

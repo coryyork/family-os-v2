@@ -6,7 +6,13 @@ import { db } from './db';
 import { users, userCompanies, companies, teamMembers, teams } from '@shared/schema';
 import { eq, sql, and } from 'drizzle-orm';
 
-const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+function getOpenAIClient(): OpenAI {
+  const apiKey = process.env.OPENAI_API_KEY;
+  if (!apiKey) {
+    throw new Error('OPENAI_API_KEY is not set in environment');
+  }
+  return new OpenAI({ apiKey });
+}
 
 interface SMSConversationEntry {
   role: 'user' | 'assistant';
@@ -311,8 +317,12 @@ async function handleOrgSwitch(user: any, message: string, userOrgs: Array<{ id:
 
 async function processAIMessage(user: any, message: string, activeCompanyId: string, activeCompanyName: string, userOrgs: Array<{ id: string; name: string }>): Promise<string> {
   if (!process.env.OPENAI_API_KEY) {
+    console.error('[Twilio SMS] OPENAI_API_KEY is missing from environment');
     return "AI assistant is not configured. Please contact your administrator.";
   }
+
+  const openai = getOpenAIClient();
+  console.log('[Twilio SMS] OpenAI client initialized, starting AI processing...');
 
   const settings = await storage.getAISettings(user.id);
   const aiName = settings?.customName || "Zero";
@@ -505,9 +515,16 @@ CRITICAL RULES:
     return fullResponse;
 
   } catch (error: any) {
-    console.error('[Twilio SMS] AI processing error:', error?.message, error?.stack?.substring(0, 500));
-    if (error?.message?.includes('maximum context length') || error?.message?.includes('token')) {
+    const errorMsg = error?.message || 'Unknown error';
+    const errorStatus = error?.status || error?.statusCode || 'N/A';
+    console.error(`[Twilio SMS] AI processing error: status=${errorStatus} message=${errorMsg}`);
+    console.error(`[Twilio SMS] Error stack:`, error?.stack?.substring(0, 800));
+    console.error(`[Twilio SMS] Env check: OPENAI_API_KEY=${process.env.OPENAI_API_KEY ? 'SET' : 'MISSING'}, REPLIT_CONNECTORS_HOSTNAME=${process.env.REPLIT_CONNECTORS_HOSTNAME ? 'SET' : 'MISSING'}`);
+    if (errorMsg.includes('maximum context length') || errorMsg.includes('token')) {
       return "Your request returned too much data. Try asking about something more specific, like goals for a particular team.";
+    }
+    if (errorMsg.includes('OPENAI_API_KEY')) {
+      return "AI assistant is not configured in this environment. Please contact your administrator.";
     }
     return "Sorry, I ran into an issue processing your request. Please try again.";
   }
