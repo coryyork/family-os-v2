@@ -231,6 +231,7 @@ function injectToolGroups(session: VoiceSession, groupNames: string[]): string[]
     const updateMsg = {
       type: 'session.update',
       session: {
+        type: "realtime",
         tools: session.currentTools,
         instructions: session.sessionInstructions
       }
@@ -330,11 +331,10 @@ export async function handleVoiceWebSocket(clientWs: WebSocket, request: any, us
       : 'alloy';
     
     const openaiWs = new WebSocket(
-      'wss://api.openai.com/v1/realtime?model=gpt-4o-realtime-preview',
+      'wss://api.openai.com/v1/realtime?model=gpt-realtime',
       {
         headers: {
           'Authorization': `Bearer ${process.env.OPENAI_API_KEY}`,
-          'OpenAI-Beta': 'realtime=v1'
         }
       }
     );
@@ -466,11 +466,13 @@ CONVERSATION GUIDELINES:
       const sessionConfig = {
         type: 'session.update',
         session: {
+          type: "realtime",
           tools: coreTools,
           instructions,
-          voice: selectedVoice,
-          input_audio_format: "pcm16",
-          output_audio_format: "pcm16",
+          audio: {
+            input: { format: "pcm16" },
+            output: { format: "pcm16", voice: selectedVoice }
+          },
           turn_detection: {
             type: "server_vad",
             threshold: 0.7,
@@ -513,8 +515,8 @@ CONVERSATION GUIDELINES:
         const dataLen = data.length;
         const message = JSON.parse(data.toString());
         
-        // Log all message types to understand what we're receiving
-        if (message.type && !message.type.includes('.delta')) {
+        // Log all message types to understand what we're receiving (suppress frequent delta events)
+        if (message.type && !message.type.includes('.delta') && message.type !== 'response.output_audio.delta' && message.type !== 'response.audio.delta') {
           console.log(`📨 OpenAI event: ${message.type} (${dataLen} bytes)`);
           
           // Extra logging for tool-related events
@@ -607,9 +609,9 @@ CONVERSATION GUIDELINES:
           clientWs.send(JSON.stringify({
             type: 'response_cancelled'
           }));
-        } else if (message.type === 'response.audio.delta') {
+        } else if (message.type === 'response.output_audio.delta' || message.type === 'response.audio.delta') {
           const audioLength = message.delta?.length || 0;
-          console.log(`🔊 Audio delta received from OpenAI, length: ${audioLength}, clientWs state: ${clientWs.readyState}`);
+          console.log(`🔊 Audio delta received from OpenAI (${message.type}), length: ${audioLength}, clientWs state: ${clientWs.readyState}`);
           try {
             if (clientWs.readyState === WebSocket.OPEN) {
               clientWs.send(JSON.stringify({
@@ -627,7 +629,7 @@ CONVERSATION GUIDELINES:
           // Response completed - clear active flag
           session.hasActiveResponse = false;
           console.log('✅ Response completed - clearing active flag');
-        } else if (message.type === 'response.audio.done') {
+        } else if (message.type === 'response.output_audio.done' || message.type === 'response.audio.done') {
           clientWs.send(JSON.stringify({
             type: 'speech_stopped'
           }));
@@ -636,8 +638,7 @@ CONVERSATION GUIDELINES:
             type: 'transcript_user',
             text: message.transcript
           }));
-        } else if (message.type === 'response.audio_transcript.delta') {
-          // Stream assistant transcript as it's generated
+        } else if (message.type === 'response.output_audio_transcript.delta' || message.type === 'response.audio_transcript.delta') {
           clientWs.send(JSON.stringify({
             type: 'transcript_assistant',
             text: message.delta
@@ -772,6 +773,27 @@ CONVERSATION GUIDELINES:
             type: 'error',
             error: errorMessage
           }));
+        } else if (message.type && !message.type.includes('.delta') && 
+                   message.type !== 'response.output_audio.delta' && 
+                   message.type !== 'response.audio.delta' &&
+                   message.type !== 'session.created' && 
+                   message.type !== 'session.updated' &&
+                   message.type !== 'response.created' &&
+                   message.type !== 'response.done' &&
+                   message.type !== 'response.cancelled' &&
+                   message.type !== 'response.output_item.added' &&
+                   message.type !== 'response.output_item.done' &&
+                   message.type !== 'input_audio_buffer.speech_started' &&
+                   message.type !== 'input_audio_buffer.speech_stopped' &&
+                   message.type !== 'input_audio_buffer.committed' &&
+                   message.type !== 'conversation.item.created' &&
+                   message.type !== 'conversation.item.added' &&
+                   message.type !== 'conversation.item.done' &&
+                   message.type !== 'conversation.item.input_audio_transcription.completed' &&
+                   message.type !== 'response.function_call_arguments.done' &&
+                   message.type !== 'response.output_audio.done' &&
+                   message.type !== 'response.audio.done') {
+          console.log(`⚠️ Unhandled OpenAI event type: ${message.type}`, JSON.stringify(message).substring(0, 200));
         }
       } catch (error) {
         console.error('Error processing OpenAI message:', error);
