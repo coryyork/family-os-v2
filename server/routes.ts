@@ -28,6 +28,7 @@ import { ObjectPermission } from "./objectAcl";
 import OpenAI from "openai";
 import { getToolDefinitions, executeTool } from "./ai-tools";
 import { googleCalendarService } from "./google-calendar-service";
+import { handleIncomingSMS, sendSMS } from "./twilio-sms-service";
 import { handleVoiceWebSocket } from "./voice-proxy";
 import { sessionMiddleware } from "./auth";
 import { 
@@ -17534,6 +17535,33 @@ Example guided flow for adding a new seat:
       res.json({ text: 'Day Zero received your message.' });
     } else {
       res.json({});
+    }
+  });
+
+  app.post("/api/twilio/sms", async (req, res) => {
+    try {
+      const { From, Body } = req.body;
+
+      if (!From || !Body) {
+        console.log('[Twilio SMS] Missing From or Body in webhook');
+        res.type('text/xml').send('<Response></Response>');
+        return;
+      }
+
+      console.log(`[Twilio SMS] Incoming from ${From}: "${Body.substring(0, 100)}"`);
+
+      const responseParts = await handleIncomingSMS(From, Body);
+
+      let twiml = '<Response>';
+      for (const part of responseParts) {
+        twiml += `<Message>${part.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</Message>`;
+      }
+      twiml += '</Response>';
+
+      res.type('text/xml').send(twiml);
+    } catch (error) {
+      console.error('[Twilio SMS] Webhook error:', error);
+      res.type('text/xml').send('<Response><Message>Sorry, something went wrong. Please try again.</Message></Response>');
     }
   });
 
