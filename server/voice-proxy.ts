@@ -27,175 +27,46 @@ interface VoiceSession {
 
 const activeSessions = new Map<string, VoiceSession>();
 
-async function prepareKnowledgeBaseContext(companyId: string, userId: string): Promise<string> {
+async function prepareVoiceSessionContext(companyId: string, userId: string): Promise<string> {
   try {
-    console.log(`📚 Preparing knowledge base for user ${userId} in company ${companyId}`);
+    console.log(`📚 Preparing lightweight voice session context for user ${userId} in company ${companyId}`);
     
     const [
       company,
-      userTodos,
-      userGoals,
-      userIssues,
       userTeams,
-      user,
-      scorecardMetrics
+      companyGoals
     ] = await Promise.all([
       storage.getCompany(companyId),
-      storage.getUserTodos(userId),
-      storage.getGoalsByUser(userId),
-      storage.getUserAssignedIssues(userId, companyId),
       storage.getUserTeams(userId),
-      storage.getUser(userId),
-      storage.getScorecardLineItemsWithLatestEntries(userId, companyId)
+      storage.getCompanyLevelGoals(companyId)
     ]);
-    
-    // Fetch knowledge items from all accessible scopes in parallel for efficiency
-    const knowledgePromises = [];
-    
-    // Get company-wide knowledge
-    knowledgePromises.push(
-      storage.listKnowledgeItems({ 
-        companyId, 
-        scope: 'company' 
-      })
-    );
-    
-    // Get knowledge from all teams the user has access to
-    userTeams.forEach(team => {
-      knowledgePromises.push(
-        storage.listKnowledgeItems({ 
-          companyId,
-          teamId: team.id,
-          scope: 'team'
-        })
-      );
-    });
-    
-    // Get user's private knowledge
-    knowledgePromises.push(
-      storage.listKnowledgeItems({ 
-        companyId,
-        userId,
-        scope: 'private'
-      })
-    );
-    
-    // Wait for all knowledge fetches to complete
-    const allKnowledgeResults = await Promise.all(knowledgePromises);
-    const allKnowledgeItems = allKnowledgeResults.flat();
-    
-    // Remove duplicates
-    const knowledgeItems = Array.from(new Map(allKnowledgeItems.map(item => [item.id, item])).values());
-    
-    // Fetch recent Limitless recordings if API key is configured
-    let limitlessContext = '';
-    if (user?.limitlessApiKey) {
-      try {
-        // Get today's date for fetching recent recordings
-        const today = new Date().toISOString().split('T')[0];
-        
-        const response = await fetch(
-          `https://api.limitless.ai/v1/lifelogs?date=${today}&limit=3`,
-          {
-            headers: {
-              'X-API-Key': user.limitlessApiKey
-            }
-          }
-        );
-        
-        if (response.ok) {
-          const data = await response.json();
-          const lifelogs = data.data?.lifelogs || [];
-          
-          if (lifelogs.length > 0) {
-            // Fetch detailed transcripts for the most recent recordings
-            const detailedLogs = await Promise.all(
-              lifelogs.slice(0, 2).map(async (log: any) => {
-                try {
-                  const detailResponse = await fetch(
-                    `https://api.limitless.ai/v1/lifelogs/${log.id}`,
-                    {
-                      headers: {
-                        'X-API-Key': user.limitlessApiKey!
-                      }
-                    }
-                  );
-                  
-                  if (detailResponse.ok) {
-                    const detailData = await detailResponse.json();
-                    const detailedLog = detailData.data?.lifelog;
-                    const fullTranscript = extractTranscript(detailedLog?.contents || []);
-                    const transcriptExcerpt = chunkTranscript(fullTranscript, 500); // Smaller chunk for context
-                    
-                    return {
-                      title: log.title || 'Untitled',
-                      time: log.startTime ? new Date(log.startTime).toLocaleString() : 'Unknown',
-                      id: log.id,
-                      transcriptExcerpt
-                    };
-                  }
-                } catch (err) {
-                  console.error(`Error fetching detail for lifelog ${log.id}:`, err);
-                }
-                
-                // Fallback to summary if detail fetch fails
-                return {
-                  title: log.title || 'Untitled',
-                  time: log.startTime ? new Date(log.startTime).toLocaleString() : 'Unknown',
-                  id: log.id,
-                  transcriptExcerpt: log.markdown || 'No transcript available'
-                };
-              })
-            );
-            
-            limitlessContext = detailedLogs
-              .map((log, index) => `
-RECENT RECORDING ${index + 1}: ${log.title}
-TIME: ${log.time}
-ID: ${log.id}
-TRANSCRIPT EXCERPT:
-${log.transcriptExcerpt}`)
-              .join('\n');
-          }
-        }
-      } catch (error) {
-        console.error('Error fetching Limitless recordings for context:', error);
-      }
-    }
-    
-    const todosContext = userTodos
-      .map(todo => `- ${todo.title} (${todo.status}${todo.dueDate ? `, due: ${todo.dueDate}` : ''})`)
-      .join('\n');
-    
-    const goalsContext = userGoals
-      .map(goal => `- ${goal.title} (${goal.status}${goal.dueDate ? `, due: ${goal.dueDate}` : ''})`)
-      .join('\n');
-    
-    const issuesContext = userIssues
-      .map(issue => `- ${issue.title} (${issue.status}${issue.priority ? `, priority: ${issue.priority}` : ''})`)
-      .join('\n');
-    
-    const knowledgeContext = knowledgeItems
-      .map((item, index) => `
-KNOWLEDGE ITEM ${index + 1}: ${item.title}
-CONTENT: ${item.content}
-`)
-      .join('\n');
     
     const teamsContext = userTeams
       .map(team => `- ${team.name}`)
       .join('\n');
     
-    // Format scorecard metrics with their latest values
-    const scorecardContext = scorecardMetrics
-      .map(metric => {
-        const latestValue = metric.latestEntry?.value || 'No data';
-        const goalValue = metric.goalValue ? ` (Goal: ${metric.goalValue})` : '';
-        const periodInfo = metric.periodInterval ? ` [${metric.periodInterval}]` : '';
-        const unitSuffix = metric.unitType === 'currency' ? '$' : (metric.unitType === 'percentage' ? '%' : '');
-        return `- ${metric.title}: ${unitSuffix}${latestValue}${goalValue}${periodInfo}`;
-      })
+    // Build mission/vision/values context from company record
+    let mvvContext = '';
+    if (company?.mission || company?.vision || (company?.coreValues && (company.coreValues as any[]).length > 0)) {
+      const parts = [];
+      if (company.mission) parts.push(`MISSION: ${company.mission}`);
+      if (company.vision) parts.push(`VISION: ${company.vision}`);
+      if (company.coreValues && (company.coreValues as any[]).length > 0) {
+        const values = (company.coreValues as any[]).map((v: any) => typeof v === 'string' ? v : v.name || v.value || JSON.stringify(v)).join(', ');
+        parts.push(`CORE VALUES: ${values}`);
+      }
+      mvvContext = parts.join('\n');
+    }
+    
+    // Build company-level active goals context (concise - just titles and status)
+    const companyGoalsContext = companyGoals
+      .filter(g => g.status === 'on_track' || g.status === 'at_risk' || g.status === 'behind' || g.status === 'not_started')
+      .slice(0, 10) // Limit to top 10 active company goals
+      .map(goal => `- ${goal.title} (${goal.status}${goal.dueDate ? `, due: ${goal.dueDate}` : ''})`)
       .join('\n');
+    
+    const contextSize = `org:${company?.name?.length || 0} teams:${teamsContext.length} mvv:${mvvContext.length} goals:${companyGoalsContext.length}`;
+    console.log(`📊 Voice context sizes: ${contextSize}`);
     
     return `
 ORGANIZATION: ${company?.name || 'Unknown'}
@@ -203,40 +74,25 @@ ORGANIZATION: ${company?.name || 'Unknown'}
 USER'S TEAMS:
 ${teamsContext || 'No teams'}
 
-USER'S CURRENT TODOS:
-${todosContext || 'No todos'}
-
-USER'S GOALS:
-${goalsContext || 'No goals'}
-
-USER'S ISSUES:
-${issuesContext || 'No issues'}
-
-USER'S SCORECARD METRICS/MEASURABLES:
-${scorecardContext || 'No scorecard metrics'}
-
-${limitlessContext ? `RECENT LIMITLESS RECORDINGS:
-${limitlessContext}
-
-NOTE: These are summaries of recent conversations from your Limitless pendant. Use search_limitless_lifelogs to search all recordings or get_limitless_transcript to get full transcripts when the user asks about specific conversations.
+${mvvContext ? `COMPANY MISSION, VISION & VALUES:
+${mvvContext}
 ` : ''}
-
-KNOWLEDGE BASE:
-${knowledgeContext || 'No knowledge items'}
-
-INSTRUCTIONS:
-- You have complete access to the user's current work context
-- When user asks about their todos, goals, issues, scorecard metrics/measurables, or ANY information from the KNOWLEDGE BASE, reference the data above
-- The KNOWLEDGE BASE contains important company information, processes, and documentation - use it to answer questions
-- The SCORECARD METRICS section contains the user's tracked measurables with their latest values and goals - use this to answer questions about metrics, performance, and measurables
-${limitlessContext ? '- When users ask about past conversations or meetings, use search_limitless_lifelogs to search their Limitless recordings for relevant information' : ''}
-${limitlessContext ? '- IMPORTANT: Always access FULL TRANSCRIPTS using get_limitless_transcript when answering detailed questions about conversations' : ''}
-- Use the appropriate tool functions to create, update, or manage items
-- Always include the user's timezone when creating time-sensitive items
+${companyGoalsContext ? `COMPANY-LEVEL ACTIVE GOALS:
+${companyGoalsContext}
+` : ''}
+DATA ACCESS INSTRUCTIONS:
+- You do NOT have the user's todos, goals, issues, knowledge base, or metrics pre-loaded
+- You MUST use your tools to look up any user-specific data when asked
+- Use list_todos to check the user's tasks, use list_goals for their goals, use list_issues for issues
+- Use search_knowledge to find information in the knowledge base (company docs, processes, policies)
+- Use list_scorecard_metrics to check metrics and measurables
+- Use search_limitless_lifelogs or get_limitless_transcript for past conversations/recordings
+- Always use the appropriate tool BEFORE answering questions about the user's data
+- Never guess or make up data — always look it up with a tool first
 `.trim();
   } catch (error) {
-    console.error('Error preparing knowledge base:', error);
-    return 'Knowledge base unavailable';
+    console.error('Error preparing voice session context:', error);
+    return 'Context unavailable';
   }
 }
 
@@ -322,18 +178,10 @@ export async function handleVoiceWebSocket(clientWs: WebSocket, request: any, us
   let sessionUpdateTimeout: NodeJS.Timeout | null = null;
   
   try {
-    const [knowledgeBaseContext, aiSettings] = await Promise.all([
-      prepareKnowledgeBaseContext(companyId, userId),
+    const [sessionContext, aiSettings] = await Promise.all([
+      prepareVoiceSessionContext(companyId, userId),
       storage.getAISettings(userId)
     ]);
-    
-    // Limit knowledge base size to prevent OpenAI from stalling on large payloads
-    const MAX_KNOWLEDGE_BASE_CHARS = 15000;
-    let trimmedKnowledgeBase = knowledgeBaseContext;
-    if (knowledgeBaseContext.length > MAX_KNOWLEDGE_BASE_CHARS) {
-      trimmedKnowledgeBase = knowledgeBaseContext.substring(0, MAX_KNOWLEDGE_BASE_CHARS) + '\n[Knowledge base truncated for performance...]';
-      console.log(`⚠️ Knowledge base trimmed from ${knowledgeBaseContext.length} to ${MAX_KNOWLEDGE_BASE_CHARS} chars`);
-    }
     
     // Validate voice selection - fallback to alloy if invalid (handles old voice options like nova, fable, onyx)
     const validVoices = ['alloy', 'ash', 'ballad', 'coral', 'echo', 'sage', 'shimmer', 'verse', 'marin', 'cedar'];
@@ -388,7 +236,7 @@ USER'S CURRENT TIME AND LOCATION:
 - When user says "today", "tonight", "this morning", etc., interpret based on THEIR timezone above
 - Include date context in web searches (e.g., "Lakers game December 14 2024" not just "Lakers game")
 
-${trimmedKnowledgeBase}
+${sessionContext}
 
 MANDATORY TOOL USAGE - WEB SEARCH:
 When user asks about sports scores, game results, current events, news, prices, or weather:
