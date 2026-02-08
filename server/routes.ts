@@ -17550,18 +17550,24 @@ Example guided flow for adding a new seat:
 
       console.log(`[Twilio SMS] Incoming from ${From}: "${Body.substring(0, 100)}"`);
 
-      const responseParts = await handleIncomingSMS(From, Body);
+      res.type('text/xml').send('<Response></Response>');
 
-      let twiml = '<Response>';
-      for (const part of responseParts) {
-        twiml += `<Message>${part.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</Message>`;
-      }
-      twiml += '</Response>';
-
-      res.type('text/xml').send(twiml);
+      handleIncomingSMS(From, Body)
+        .then(async (responseParts) => {
+          for (const part of responseParts) {
+            await sendSMS(From, part);
+          }
+          console.log(`[Twilio SMS] Sent ${responseParts.length} reply message(s) to ${From}`);
+        })
+        .catch((err) => {
+          console.error('[Twilio SMS] Async processing error:', err);
+          sendSMS(From, "Sorry, something went wrong. Please try again.").catch(e =>
+            console.error('[Twilio SMS] Failed to send error reply:', e)
+          );
+        });
     } catch (error) {
       console.error('[Twilio SMS] Webhook error:', error);
-      res.type('text/xml').send('<Response><Message>Sorry, something went wrong. Please try again.</Message></Response>');
+      res.type('text/xml').send('<Response></Response>');
     }
   });
 
