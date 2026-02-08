@@ -2166,7 +2166,6 @@ export class DatabaseStorage implements IStorage {
       privateTeamsMemberOf.forEach(t => allTeamIds.add(t.teamId));
       accessibleTeamIds = Array.from(allTeamIds);
     } else {
-      // For non-admins: only get teams they are members of (existing behavior)
       const userTeams = await db
         .select({ teamId: teamMembers.teamId })
         .from(teamMembers)
@@ -2177,9 +2176,11 @@ export class DatabaseStorage implements IStorage {
         ));
 
       accessibleTeamIds = userTeams.map(ut => ut.teamId);
+      console.log(`getGoalsByAllTeams: user=${userId} company=${activeCompanyId} teams=${accessibleTeamIds.length}`);
     }
     
     if (accessibleTeamIds.length === 0) {
+      console.log(`getGoalsByAllTeams: No accessible teams found for user=${userId} company=${activeCompanyId}`);
       return [];
     }
 

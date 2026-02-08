@@ -124,7 +124,7 @@ async function findUserByPhoneNumber(incomingPhone: string) {
   return null;
 }
 
-async function getUserOrgs(userId: string): Promise<Array<{ id: string; name: string }>> {
+async function getUserOrgs(userId: string, userCompanyId?: string | null): Promise<Array<{ id: string; name: string }>> {
   const links = await db
     .select({
       id: companies.id,
@@ -134,7 +134,32 @@ async function getUserOrgs(userId: string): Promise<Array<{ id: string; name: st
     .innerJoin(companies, eq(userCompanies.companyId, companies.id))
     .where(eq(userCompanies.userId, userId));
 
-  return links;
+  if (links.length > 0) return links;
+
+  if (userCompanyId) {
+    const fallback = await db
+      .select({ id: companies.id, name: companies.name })
+      .from(companies)
+      .where(eq(companies.id, userCompanyId));
+    if (fallback.length > 0) {
+      console.log(`[Twilio SMS] getUserOrgs fallback: using user.companyId ${userCompanyId} -> ${fallback[0].name}`);
+      return fallback;
+    }
+  }
+
+  const teamOrgs = await db
+    .selectDistinct({ id: companies.id, name: companies.name })
+    .from(teamMembers)
+    .innerJoin(teams, eq(teamMembers.teamId, teams.id))
+    .innerJoin(companies, eq(teams.companyId, companies.id))
+    .where(eq(teamMembers.userId, userId));
+
+  if (teamOrgs.length > 0) {
+    console.log(`[Twilio SMS] getUserOrgs fallback: found ${teamOrgs.length} orgs via team memberships`);
+    return teamOrgs;
+  }
+
+  return [];
 }
 
 async function getMostActiveOrg(userId: string, userOrgs: Array<{ id: string; name: string }>): Promise<{ id: string; name: string }> {
@@ -237,6 +262,15 @@ function splitSMSMessage(text: string, maxLength: number = 1500): string[] {
 
 async function handleOrgSwitch(user: any, message: string, userOrgs: Array<{ id: string; name: string }>): Promise<string | null> {
   const lower = message.toLowerCase().trim();
+
+  if (/^(?:switch\s*orgs?|change\s*orgs?|switch\s*organizations?|change\s*organizations?|switch$)$/i.test(lower)) {
+    const session = smsSessions.get(user.id);
+    const activeId = session?.activeCompanyId;
+    const orgList = userOrgs.map(o =>
+      o.id === activeId ? `${o.name} (active)` : o.name
+    ).join('\n');
+    return `Your organizations:\n${orgList}\n\nText "switch to [name]" to change.`;
+  }
 
   const switchMatch = lower.match(/^(?:switch\s+(?:to\s+)?|use\s+|change\s+(?:to\s+)?(?:org(?:anization)?\s+)?)(.+)$/i);
   if (!switchMatch) return null;
@@ -462,7 +496,7 @@ export async function handleIncomingSMS(from: string, body: string): Promise<str
 
   console.log(`[Twilio SMS] Processing message for user: ${user.name} (${user.id})`);
 
-  const userOrgs = await getUserOrgs(user.id);
+  const userOrgs = await getUserOrgs(user.id, user.companyId);
   const defaultOrg = await getMostActiveOrg(user.id, userOrgs);
 
   if (!defaultOrg) {
@@ -487,11 +521,9 @@ export async function handleIncomingSMS(from: string, body: string): Promise<str
     return [`Your organizations:\n${orgList}\n\nText "switch to [name]" to change.`];
   }
 
-  if (userOrgs.length > 1) {
-    const switchResult = await handleOrgSwitch(user, body, userOrgs);
-    if (switchResult) {
-      return splitSMSMessage(switchResult);
-    }
+  const switchResult = await handleOrgSwitch(user, body, userOrgs);
+  if (switchResult) {
+    return splitSMSMessage(switchResult);
   }
 
   console.log(`[Twilio SMS] Active org for ${user.name}: ${session.activeCompanyName} (${session.activeCompanyId})`);

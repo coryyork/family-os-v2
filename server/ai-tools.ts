@@ -963,7 +963,10 @@ export const aiToolFunctions: ToolFunction[] = [
         return await storage.getGoalsByUser(assigneeId, context.companyId);
       }
       // Return ALL goals accessible to the user across all their teams, filtered by active company
-      return await storage.getGoalsByAllTeams(context.userId, context.companyId);
+      console.log(`list_goals: Fetching all goals for user ${context.userId} in company ${context.companyId}`);
+      const goals = await storage.getGoalsByAllTeams(context.userId, context.companyId);
+      console.log(`list_goals: Found ${goals.length} goals`);
+      return goals;
     }
   },
   
