@@ -14,16 +14,83 @@ interface VoiceSession {
   userTimezone: string;
   clientWs: WebSocket;
   openaiWs: WebSocket | null;
-  hasActiveResponse: boolean; // Track if AI is currently generating a response
-  heartbeatInterval: NodeJS.Timeout | null; // Heartbeat to keep connection alive
-  lastPongTime: number; // Track last pong received from client
-  sessionStartTime: number; // Track when session started for logging
-  greetingSent: boolean; // Track if auto-greeting has been sent (only once per session)
-  hasUncommittedAudio: boolean; // Track if audio has been appended since last commit
-  pendingCommit: boolean; // Track if a commit is already in progress
-  silenceTimer: NodeJS.Timeout | null; // Fallback timer to commit audio after silence
-  lastAudioTime: number; // Track when audio was last received from client
+  hasActiveResponse: boolean;
+  heartbeatInterval: NodeJS.Timeout | null;
+  lastPongTime: number;
+  sessionStartTime: number;
+  greetingSent: boolean;
+  hasUncommittedAudio: boolean;
+  pendingCommit: boolean;
+  silenceTimer: NodeJS.Timeout | null;
+  lastAudioTime: number;
+  loadedToolGroups: Set<string>;
+  currentTools: any[];
+  sessionInstructions: string;
 }
+
+const CORE_VOICE_TOOLS = new Set([
+  'list_todos', 'create_todo', 'find_and_close_todo', 'find_and_update_todo', 'update_todo',
+  'list_goals', 'create_goal', 'find_goal_by_title', 'update_goal',
+  'list_issues', 'create_issue', 'update_issue',
+  'list_teams', 'get_team_members', 'list_company_users',
+  'search_knowledge',
+  'web_search',
+  'list_google_calendar_events', 'create_google_calendar_event',
+  'get_dashboard_stats',
+  'navigate_to_page', 'search_and_navigate',
+  'list_scorecard_metrics',
+]);
+
+const TOOL_GROUPS: Record<string, { tools: string[]; keywords: string[] }> = {
+  org_chart: {
+    tools: ['get_org_chart', 'create_org_chart_seat', 'update_org_chart_seat', 'assign_user_to_seat', 'remove_user_from_seat', 'add_org_chart_role', 'update_org_chart_role', 'delete_org_chart_role', 'delete_org_chart_seat'],
+    keywords: ['org chart', 'accountability chart', 'seat', 'org structure', 'organizational chart', 'roles'],
+  },
+  process_maps: {
+    tools: ['list_my_process_maps', 'create_process_map', 'update_process_map', 'add_process_stage', 'update_process_stage', 'delete_process_stage', 'delete_process_map'],
+    keywords: ['process map', 'process', 'stage', 'workflow map', 'process stages'],
+  },
+  knowledge_full: {
+    tools: ['list_knowledge', 'create_knowledge', 'get_knowledge', 'update_knowledge'],
+    keywords: ['knowledge base', 'wiki', 'create knowledge', 'write knowledge', 'document', 'article'],
+  },
+  email: {
+    tools: ['list_emails', 'read_email', 'send_email', 'search_emails'],
+    keywords: ['email', 'gmail', 'inbox', 'send email', 'mail'],
+  },
+  google_chat: {
+    tools: ['list_chat_spaces', 'send_chat_message'],
+    keywords: ['google chat', 'chat message', 'chat space', 'send chat', 'message someone'],
+  },
+  milestones: {
+    tools: ['list_goal_milestones', 'create_milestone', 'update_milestone', 'delete_milestone'],
+    keywords: ['milestone', 'milestones'],
+  },
+  time_tracking: {
+    tools: ['start_timer', 'stop_timer', 'list_time_entries'],
+    keywords: ['timer', 'time tracking', 'time entry', 'start timer', 'stop timer', 'track time'],
+  },
+  headlines: {
+    tools: ['list_headlines', 'create_headline'],
+    keywords: ['headline', 'headlines', 'news update'],
+  },
+  limitless: {
+    tools: ['search_limitless_lifelogs', 'get_limitless_transcript'],
+    keywords: ['limitless', 'recording', 'transcript', 'what did I talk about', 'past conversation', 'pendant'],
+  },
+  calendar_advanced: {
+    tools: ['get_google_calendar_event', 'update_google_calendar_event', 'delete_google_calendar_event', 'list_google_calendars'],
+    keywords: ['reschedule', 'move meeting', 'cancel meeting', 'delete event', 'update event', 'which calendars'],
+  },
+  user_stats: {
+    tools: ['get_user_stats', 'get_goal_performance'],
+    keywords: ['stats', 'statistics', 'performance', 'how am I doing', 'progress report'],
+  },
+  scorecard_detail: {
+    tools: ['get_scorecard_metric'],
+    keywords: ['metric detail', 'scorecard detail', 'specific metric'],
+  },
+};
 
 const activeSessions = new Map<string, VoiceSession>();
 
@@ -96,13 +163,83 @@ DATA ACCESS INSTRUCTIONS:
   }
 }
 
-function convertToolsToRealtimeFormat() {
-  return aiToolFunctions.map(tool => ({
+function toolToRealtimeFormat(tool: any) {
+  return {
     type: "function" as const,
     name: tool.name,
     description: tool.description,
     parameters: tool.parameters
-  }));
+  };
+}
+
+function getCoreVoiceTools() {
+  const coreTools = aiToolFunctions
+    .filter(tool => CORE_VOICE_TOOLS.has(tool.name))
+    .map(toolToRealtimeFormat);
+
+  const loadToolsMetaTool = {
+    type: "function" as const,
+    name: "load_tools",
+    description: "Load additional tool groups when the user asks about a specialized topic. You MUST call this BEFORE attempting to use any tool that isn't currently available. Available groups: " +
+      Object.entries(TOOL_GROUPS).map(([name, g]) => `"${name}" (${g.keywords.slice(0, 3).join(', ')})`).join(', '),
+    parameters: {
+      type: "object",
+      properties: {
+        groups: {
+          type: "array",
+          items: { type: "string", enum: Object.keys(TOOL_GROUPS) },
+          description: "List of tool group names to load. Load all groups relevant to the user's request."
+        }
+      },
+      required: ["groups"]
+    }
+  };
+
+  coreTools.push(loadToolsMetaTool);
+
+  console.log(`🔧 Core voice tools: ${coreTools.length} tools (${coreTools.map(t => t.name).join(', ')})`);
+  return coreTools;
+}
+
+function getToolGroupTools(groupName: string) {
+  const group = TOOL_GROUPS[groupName];
+  if (!group) return [];
+  return aiToolFunctions
+    .filter(tool => group.tools.includes(tool.name))
+    .map(toolToRealtimeFormat);
+}
+
+function injectToolGroups(session: VoiceSession, groupNames: string[]): string[] {
+  const newGroups: string[] = [];
+  const newTools: any[] = [];
+
+  for (const groupName of groupNames) {
+    if (session.loadedToolGroups.has(groupName)) continue;
+    const tools = getToolGroupTools(groupName);
+    if (tools.length > 0) {
+      session.loadedToolGroups.add(groupName);
+      newTools.push(...tools);
+      newGroups.push(groupName);
+    }
+  }
+
+  if (newTools.length === 0) return [];
+
+  session.currentTools = [...session.currentTools, ...newTools];
+
+  if (session.openaiWs?.readyState === WebSocket.OPEN) {
+    const updateMsg = {
+      type: 'session.update',
+      session: {
+        tools: session.currentTools,
+        instructions: session.sessionInstructions
+      }
+    };
+    session.openaiWs.send(JSON.stringify(updateMsg));
+    console.log(`🔄 Injected tool groups [${newGroups.join(', ')}] — session now has ${session.currentTools.length} tools`);
+  }
+
+  return newGroups;
 }
 
 export async function handleVoiceWebSocket(clientWs: WebSocket, request: any, userId: string, companyId: string) {
@@ -131,7 +268,10 @@ export async function handleVoiceWebSocket(clientWs: WebSocket, request: any, us
     hasUncommittedAudio: false,
     pendingCommit: false,
     silenceTimer: null,
-    lastAudioTime: Date.now()
+    lastAudioTime: Date.now(),
+    loadedToolGroups: new Set<string>(),
+    currentTools: [],
+    sessionInstructions: '',
   };
   
   activeSessions.set(sessionId, session);
@@ -265,15 +405,14 @@ KNOWLEDGE BASE:
 - "Search knowledge" → Use search_knowledge tool
 
 LIMITLESS RECORDINGS:
-- "What did I talk about" → Use search_limitless_lifelogs tool
+- "What did I talk about" → Call load_tools(["limitless"]) FIRST, then use search_limitless_lifelogs
 
 GOOGLE CALENDAR:
 - "What's on my calendar today" → Use list_google_calendar_events with today's date range
 - "What meetings do I have this week" → Use list_google_calendar_events with this week's date range
 - "Am I free at 2pm tomorrow" → Use list_google_calendar_events to check for conflicts
 - "Schedule a meeting" → FIRST check for conflicts using list_google_calendar_events, THEN use create_google_calendar_event
-- "Move my 3pm meeting to 4pm" → Use list_google_calendar_events to find the event, then update_google_calendar_event
-- "Cancel my meeting with John" → Find the event first, confirm with user, then use delete_google_calendar_event
+- "Move my 3pm meeting" or "Cancel my meeting" → Call load_tools(["calendar_advanced"]) FIRST, then use the update/delete tools
 - IMPORTANT: Always check for scheduling conflicts before creating new events
 - IMPORTANT: Always confirm with the user before creating events with attendees (sends real invitations)
 - IMPORTANT: Always confirm before deleting events (sends cancellation notices)
@@ -294,8 +433,22 @@ GOOGLE CHAT MESSAGING:
 - IMPORTANT: Always confirm the message content with the user before sending
 - IMPORTANT: Never send a chat message without explicit user confirmation
 
-OTHER TOOLS:
-- Teams, time tracking, milestones, headlines, and more are available
+LOADING ADDITIONAL TOOLS:
+- You start with core tools (todos, goals, issues, calendar, search, navigation, teams, metrics)
+- For specialized topics, call load_tools FIRST to unlock the right tools:
+  → Org chart / accountability chart → load_tools(["org_chart"])
+  → Process maps → load_tools(["process_maps"])
+  → Email / Gmail → load_tools(["email"])
+  → Google Chat → load_tools(["google_chat"])
+  → Milestones → load_tools(["milestones"])
+  → Time tracking / timers → load_tools(["time_tracking"])
+  → Headlines → load_tools(["headlines"])
+  → Limitless recordings → load_tools(["limitless"])
+  → Reschedule/cancel calendar events → load_tools(["calendar_advanced"])
+  → Knowledge base write/list → load_tools(["knowledge_full"])
+  → Stats / performance → load_tools(["user_stats"])
+- After calling load_tools, you can immediately use the newly loaded tools
+- You only need to load each group once per session
 
 CONVERSATION GUIDELINES:
 - Remember: Your name is ${aiName}. Always use this name when identifying yourself.
@@ -306,19 +459,23 @@ CONVERSATION GUIDELINES:
 
       console.log('🤖 Voice AI Instructions:', instructions.substring(0, 300) + '...');
       
+      const coreTools = getCoreVoiceTools();
+      session.currentTools = coreTools;
+      session.sessionInstructions = instructions;
+      
       const sessionConfig = {
         type: 'session.update',
         session: {
-          tools: convertToolsToRealtimeFormat(),
+          tools: coreTools,
           instructions,
           voice: selectedVoice,
           input_audio_format: "pcm16",
           output_audio_format: "pcm16",
           turn_detection: {
             type: "server_vad",
-            threshold: 0.7,  // Higher threshold = less sensitive to ambient noise
-            silence_duration_ms: 800,  // Longer pause tolerance to avoid premature cutoff
-            prefix_padding_ms: 300  // Padding before detecting speech start
+            threshold: 0.7,
+            silence_duration_ms: 800,
+            prefix_padding_ms: 300
           },
           modalities: ["text", "audio"]
         }
@@ -489,6 +646,28 @@ CONVERSATION GUIDELINES:
           console.log(`🔧 Function call: ${message.name}`);
           const args = JSON.parse(message.arguments);
           
+          if (message.name === 'load_tools') {
+            const requestedGroups: string[] = args.groups || [];
+            console.log(`🔄 load_tools called with groups: [${requestedGroups.join(', ')}]`);
+            const loaded = injectToolGroups(session, requestedGroups);
+            
+            const result = loaded.length > 0
+              ? { success: true, loaded_groups: loaded, message: `Loaded ${loaded.length} tool group(s): ${loaded.join(', ')}. You can now use the tools from these groups.` }
+              : { success: true, message: 'Requested tool groups were already loaded.' };
+            
+            openaiWs.send(JSON.stringify({
+              type: 'conversation.item.create',
+              item: {
+                type: 'function_call_output',
+                call_id: message.call_id,
+                output: JSON.stringify(result)
+              }
+            }));
+            
+            openaiWs.send(JSON.stringify({
+              type: 'response.create'
+            }));
+          } else {
           try {
             const result = await executeTool(
               message.name,
@@ -532,6 +711,7 @@ CONVERSATION GUIDELINES:
             openaiWs.send(JSON.stringify({
               type: 'response.create'
             }));
+          }
           }
         } else if (message.type === 'input_audio_buffer.speech_stopped') {
           console.log('🛑 OpenAI speech_stopped event received');
