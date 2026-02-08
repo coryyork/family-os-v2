@@ -330,14 +330,25 @@ export async function handleVoiceWebSocket(clientWs: WebSocket, request: any, us
       ? aiSettings.voice 
       : 'alloy';
     
-    const openaiWs = new WebSocket(
-      'wss://api.openai.com/v1/realtime?model=gpt-realtime',
-      {
-        headers: {
-          'Authorization': `Bearer ${process.env.OPENAI_API_KEY}`,
-        }
+    const apiKey = process.env.OPENAI_API_KEY;
+    console.log(`🔑 OpenAI API key: ${apiKey ? `present (${apiKey.substring(0, 7)}...${apiKey.substring(apiKey.length - 4)})` : 'MISSING!'}`);
+    
+    if (!apiKey) {
+      console.error('❌ OPENAI_API_KEY is not set!');
+      clientWs.send(JSON.stringify({ type: 'error', error: 'AI service not configured' }));
+      clientWs.close();
+      activeSessions.delete(sessionId);
+      return;
+    }
+    
+    const wsUrl = 'wss://api.openai.com/v1/realtime?model=gpt-realtime';
+    console.log(`🌐 Connecting to OpenAI: ${wsUrl}`);
+    
+    const openaiWs = new WebSocket(wsUrl, {
+      headers: {
+        'Authorization': `Bearer ${apiKey}`,
       }
-    );
+    });
     
     session.openaiWs = openaiWs;
     
