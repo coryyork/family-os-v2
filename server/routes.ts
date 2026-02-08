@@ -17538,6 +17538,49 @@ Example guided flow for adding a new seat:
     }
   });
 
+  app.get("/api/twilio/sms-health", async (_req, res) => {
+    try {
+      const checks: Record<string, string> = {
+        OPENAI_API_KEY: process.env.OPENAI_API_KEY ? 'SET' : 'MISSING',
+        TWILIO_ACCOUNT_SID: process.env.TWILIO_ACCOUNT_SID ? 'SET' : 'MISSING',
+        TWILIO_AUTH_TOKEN: process.env.TWILIO_AUTH_TOKEN ? 'SET' : 'MISSING',
+        TWILIO_PHONE_NUMBER: process.env.TWILIO_PHONE_NUMBER ? 'SET' : 'MISSING',
+        REPLIT_CONNECTORS_HOSTNAME: process.env.REPLIT_CONNECTORS_HOSTNAME ? 'SET' : 'MISSING',
+        REPL_IDENTITY: process.env.REPL_IDENTITY ? 'SET' : 'MISSING',
+        WEB_REPL_RENEWAL: process.env.WEB_REPL_RENEWAL ? 'SET' : 'MISSING',
+        NODE_ENV: process.env.NODE_ENV || 'unset',
+        REPLIT_DEPLOYMENT: process.env.REPLIT_DEPLOYMENT || 'unset',
+      };
+
+      let twilioConnector = 'not_checked';
+      try {
+        const { getTwilioClient } = await import('./twilio-sms-service');
+        const client = await getTwilioClient();
+        twilioConnector = client ? 'OK' : 'FAILED';
+      } catch (e: any) {
+        twilioConnector = `ERROR: ${e.message}`;
+      }
+
+      let dbCheck = 'not_checked';
+      try {
+        const result = await db.execute(sql`SELECT 1 as ok`);
+        dbCheck = 'OK';
+      } catch (e: any) {
+        dbCheck = `ERROR: ${e.message}`;
+      }
+
+      res.json({
+        status: 'ok',
+        env: checks,
+        twilio_connector: twilioConnector,
+        database: dbCheck,
+        timestamp: new Date().toISOString(),
+      });
+    } catch (error: any) {
+      res.status(500).json({ status: 'error', message: error.message });
+    }
+  });
+
   app.post("/api/twilio/sms", async (req, res) => {
     try {
       const { From, Body } = req.body;
