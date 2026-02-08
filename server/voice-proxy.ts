@@ -400,6 +400,8 @@ TOOL USAGE INSTRUCTIONS:
 TODOS: 
 - "Create a todo" → Use create_todo tool
 - "What are my todos" → Use list_todos tool
+- "What's due today" or "today's tasks" → Use list_todos with filter "due_today" (includes overdue + today)
+- "What's overdue" → Use list_todos with filter "overdue"
 - "Mark todo as done" → Use find_and_close_todo
 - "Change due date" or "Update todo" → Use find_and_update_todo (finds by name, updates in one step)
 

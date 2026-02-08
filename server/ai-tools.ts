@@ -1153,20 +1153,21 @@ export const aiToolFunctions: ToolFunction[] = [
   // Todos - Read/Write
   {
     name: "list_todos",
-    description: "LIST ALL TODOS - MANDATORY before updating todos. Use this to find todo IDs by title or see all todos. Can query ANY user's todos by name (e.g., 'What are Wisdom's todos' or 'Show me Cory's todo list'). Always call this first when user asks to update, complete, or change a todo.",
+    description: "LIST ALL TODOS - MANDATORY before updating todos. Use this to find todo IDs by title or see all todos. Can query ANY user's todos by name (e.g., 'What are Wisdom's todos' or 'Show me Cory's todo list'). Always call this first when user asks to update, complete, or change a todo. Use filter parameter to narrow results by date.",
     parameters: {
       type: "object",
       properties: {
         teamId: { type: "string", description: "Optional team ID or team name to filter todos. You can use team names like 'leadership', 'development', etc." },
-        assigneeId: { type: "string", description: "Optional assignee ID, username, or full name to filter todos. Can be any team member's name (e.g., 'Wisdom', 'Cory', 'John Smith') to see their todos." }
+        assigneeId: { type: "string", description: "Optional assignee ID, username, or full name to filter todos. Can be any team member's name (e.g., 'Wisdom', 'Cory', 'John Smith') to see their todos." },
+        filter: { type: "string", enum: ["all", "due_today", "overdue", "upcoming", "no_due_date"], description: "Filter todos by date status. 'due_today' = todos due today OR overdue (past due and still open) - USE THIS when user asks about today's tasks/schedule. 'overdue' = only past-due open todos. 'upcoming' = todos due in the future. 'no_due_date' = todos without a due date. 'all' = no date filter (default)." }
       }
     },
     execute: async (params, context) => {
+      let todos: any[];
+      
       if (params.teamId) {
-        // Try to find team by name if the teamId looks like a name (not a UUID)
         let teamId = params.teamId;
         if (!params.teamId.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i)) {
-          // teamId is probably a team name, try to find the actual team
           const teams = await storage.getTeamsByCompany(context.companyId, context.userId);
           const teamByName = teams.find((t: any) => t.name.toLowerCase() === params.teamId.toLowerCase());
           if (teamByName) {
@@ -1177,23 +1178,18 @@ export const aiToolFunctions: ToolFunction[] = [
             return [];
           }
         }
-        return await storage.getTodosByTeam(teamId);
-      }
-      if (params.assigneeId) {
-        // If assigneeId looks like a name (not UUID), search for user by name
+        todos = await storage.getTodosByTeam(teamId);
+      } else if (params.assigneeId) {
         let assigneeId = params.assigneeId;
         if (!params.assigneeId.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i)) {
-          // Might be a username or name - try to find the user
           const users = await storage.getUsersByCompany(context.companyId);
           const searchTerm = params.assigneeId.toLowerCase().trim();
           
-          // Priority 1: Exact match on full name or username
           let userByName = users.find((u: any) => 
             u.name?.toLowerCase() === searchTerm ||
             u.username?.toLowerCase() === searchTerm
           );
           
-          // Priority 2: First name match (e.g., "Wisdom" matches "Wisdom Obi")
           if (!userByName) {
             userByName = users.find((u: any) => {
               const firstName = u.name?.split(' ')[0]?.toLowerCase();
@@ -1201,7 +1197,6 @@ export const aiToolFunctions: ToolFunction[] = [
             });
           }
           
-          // Priority 3: Last name match
           if (!userByName) {
             userByName = users.find((u: any) => {
               const nameParts = u.name?.split(' ') || [];
@@ -1210,7 +1205,6 @@ export const aiToolFunctions: ToolFunction[] = [
             });
           }
           
-          // Priority 4: Partial match (only if exactly one result)
           if (!userByName) {
             const partialMatches = users.filter((u: any) => 
               u.name?.toLowerCase().includes(searchTerm) ||
@@ -1229,9 +1223,44 @@ export const aiToolFunctions: ToolFunction[] = [
             return [];
           }
         }
-        return await storage.getUserTodos(assigneeId);
+        todos = await storage.getUserTodos(assigneeId);
+      } else {
+        todos = await storage.getUserTodos(context.userId);
       }
-      return await storage.getUserTodos(context.userId);
+
+      if (params.filter && params.filter !== 'all') {
+        const tz = context.userTimezone || 'UTC';
+        const nowInUserTz = new Date(new Date().toLocaleString('en-US', { timeZone: tz }));
+        const todayStr = nowInUserTz.toISOString().split('T')[0];
+        const todayStart = new Date(todayStr + 'T00:00:00');
+        const todayEnd = new Date(todayStr + 'T23:59:59.999');
+
+        todos = todos.filter((todo: any) => {
+          if (todo.status === 'completed') return false;
+          
+          if (params.filter === 'no_due_date') {
+            return !todo.dueDate;
+          }
+          
+          if (!todo.dueDate) return false;
+          const dueDate = new Date(todo.dueDate);
+          
+          switch (params.filter) {
+            case 'due_today':
+              return dueDate <= todayEnd;
+            case 'overdue':
+              return dueDate < todayStart;
+            case 'upcoming':
+              return dueDate > todayEnd;
+            default:
+              return true;
+          }
+        });
+        
+        console.log(`list_todos: Filtered by "${params.filter}" (tz: ${tz}, today: ${todayStr}): ${todos.length} results`);
+      }
+
+      return todos;
     }
   },
   

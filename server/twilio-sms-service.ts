@@ -293,12 +293,15 @@ async function processAIMessage(user: any, message: string, activeCompanyId: str
       }).join('\n')
     : 'No accountability chart configured';
 
+  const userTimezone = user.timezone || 'America/New_York';
   const now = new Date();
   const currentDateStr = now.toLocaleDateString('en-US', {
-    weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
+    weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
+    timeZone: userTimezone
   });
   const currentTimeStr = now.toLocaleTimeString('en-US', {
-    hour: 'numeric', minute: '2-digit', hour12: true
+    hour: 'numeric', minute: '2-digit', hour12: true,
+    timeZone: userTimezone
   });
 
   const orgListContext = userOrgs.length > 1
@@ -331,7 +334,10 @@ CRITICAL RULES:
 - When asked to close/complete a todo, use find_and_close_todo tool
 - Keep SMS responses under 300 words when possible
 - Use plain text, no markdown or special formatting
-- If user sends "reset" or "new chat", acknowledge and start fresh`;
+- If user sends "reset" or "new chat", acknowledge and start fresh
+- The user's timezone is ${userTimezone}. ALWAYS use this timezone when interpreting dates. "Today" means today in THEIR timezone, not UTC.
+- When user asks about "due today", "today's tasks", or "my schedule today", use list_todos with filter "due_today" which includes BOTH todos due today AND overdue todos (past due dates still open)
+- When user asks about overdue todos specifically, use list_todos with filter "overdue"`;
 
   const session = getSession(user.id);
   const conversationHistory = session?.conversation || [];
@@ -344,7 +350,6 @@ CRITICAL RULES:
   ];
 
   const availableTools = getToolDefinitions();
-  const userTimezone = user.timezone || 'UTC';
 
   try {
     let fullResponse = '';
