@@ -688,6 +688,11 @@ export default function IssueDetailsPage() {
     fileSize?: number;
   } | null>(null);
 
+  // Fetch user's teams for sidebar/header
+  const { data: teams = [] } = useQuery<Team[]>({
+    queryKey: ["/api/teams"],
+  });
+
   // Fetch all teams in the company (for sending issue to other teams, including ones user may not have access to)
   const { data: allTeams } = useQuery<Pick<Team, 'id' | 'name' | 'isPrivate'>[]>({
     queryKey: ["/api/teams/all"],
