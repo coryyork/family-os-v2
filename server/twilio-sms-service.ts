@@ -3,8 +3,8 @@ import { storage } from './storage';
 import { getToolDefinitions, executeTool } from './ai-tools';
 import OpenAI from 'openai';
 import { db } from './db';
-import { users } from '@shared/schema';
-import { eq, sql } from 'drizzle-orm';
+import { users, userCompanies, companies } from '@shared/schema';
+import { eq, sql, and } from 'drizzle-orm';
 
 const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 
@@ -14,7 +14,13 @@ interface SMSConversationEntry {
   timestamp: number;
 }
 
-const smsConversations = new Map<string, SMSConversationEntry[]>();
+interface SMSSession {
+  conversation: SMSConversationEntry[];
+  activeCompanyId: string;
+  activeCompanyName: string;
+}
+
+const smsSessions = new Map<string, SMSSession>();
 
 const CONVERSATION_TTL_MS = 30 * 60 * 1000;
 const MAX_CONVERSATION_MESSAGES = 20;
@@ -118,30 +124,59 @@ async function findUserByPhoneNumber(incomingPhone: string) {
   return null;
 }
 
-function getConversationHistory(userId: string): SMSConversationEntry[] {
-  const history = smsConversations.get(userId) || [];
-  const now = Date.now();
-  const filtered = history.filter(entry => now - entry.timestamp < CONVERSATION_TTL_MS);
+async function getUserOrgs(userId: string): Promise<Array<{ id: string; name: string }>> {
+  const links = await db
+    .select({
+      id: companies.id,
+      name: companies.name,
+    })
+    .from(userCompanies)
+    .innerJoin(companies, eq(userCompanies.companyId, companies.id))
+    .where(eq(userCompanies.userId, userId));
 
+  return links;
+}
+
+function getSession(userId: string): SMSSession | null {
+  const session = smsSessions.get(userId);
+  if (!session) return null;
+
+  const now = Date.now();
+  const filtered = session.conversation.filter(entry => now - entry.timestamp < CONVERSATION_TTL_MS);
   if (filtered.length > MAX_CONVERSATION_MESSAGES) {
-    return filtered.slice(-MAX_CONVERSATION_MESSAGES);
+    session.conversation = filtered.slice(-MAX_CONVERSATION_MESSAGES);
+  } else {
+    session.conversation = filtered;
   }
-  return filtered;
+  return session;
+}
+
+function getOrCreateSession(userId: string, defaultCompanyId: string, defaultCompanyName: string): SMSSession {
+  let session = getSession(userId);
+  if (!session) {
+    session = {
+      conversation: [],
+      activeCompanyId: defaultCompanyId,
+      activeCompanyName: defaultCompanyName,
+    };
+    smsSessions.set(userId, session);
+  }
+  return session;
 }
 
 function addToConversation(userId: string, role: 'user' | 'assistant', content: string) {
-  const history = smsConversations.get(userId) || [];
-  history.push({ role, content, timestamp: Date.now() });
+  const session = smsSessions.get(userId);
+  if (!session) return;
 
-  if (history.length > MAX_CONVERSATION_MESSAGES * 2) {
-    smsConversations.set(userId, history.slice(-MAX_CONVERSATION_MESSAGES));
-  } else {
-    smsConversations.set(userId, history);
+  session.conversation.push({ role, content, timestamp: Date.now() });
+
+  if (session.conversation.length > MAX_CONVERSATION_MESSAGES * 2) {
+    session.conversation = session.conversation.slice(-MAX_CONVERSATION_MESSAGES);
   }
 }
 
-function clearConversation(userId: string) {
-  smsConversations.delete(userId);
+function clearSession(userId: string) {
+  smsSessions.delete(userId);
 }
 
 function splitSMSMessage(text: string, maxLength: number = 1500): string[] {
@@ -177,7 +212,47 @@ function splitSMSMessage(text: string, maxLength: number = 1500): string[] {
   return parts;
 }
 
-async function processAIMessage(user: any, message: string): Promise<string> {
+async function handleOrgSwitch(user: any, message: string, userOrgs: Array<{ id: string; name: string }>): Promise<string | null> {
+  const lower = message.toLowerCase().trim();
+
+  const switchMatch = lower.match(/^(?:switch\s+(?:to\s+)?|use\s+|change\s+(?:to\s+)?(?:org(?:anization)?\s+)?)(.+)$/i);
+  if (!switchMatch) return null;
+
+  const requestedOrg = switchMatch[1].trim();
+
+  const exactMatch = userOrgs.find(o => o.name.toLowerCase() === requestedOrg);
+  if (exactMatch) {
+    const session = smsSessions.get(user.id);
+    if (session) {
+      session.activeCompanyId = exactMatch.id;
+      session.activeCompanyName = exactMatch.name;
+    }
+    console.log(`[Twilio SMS] Switched ${user.name} to org: ${exactMatch.name} (${exactMatch.id})`);
+    return `Switched to "${exactMatch.name}". All actions will now apply to this organization.`;
+  }
+
+  const partialMatch = userOrgs.filter(o => o.name.toLowerCase().includes(requestedOrg));
+  if (partialMatch.length === 1) {
+    const match = partialMatch[0];
+    const session = smsSessions.get(user.id);
+    if (session) {
+      session.activeCompanyId = match.id;
+      session.activeCompanyName = match.name;
+    }
+    console.log(`[Twilio SMS] Switched ${user.name} to org: ${match.name} (${match.id})`);
+    return `Switched to "${match.name}". All actions will now apply to this organization.`;
+  }
+
+  if (partialMatch.length > 1) {
+    const orgList = partialMatch.map(o => `- ${o.name}`).join('\n');
+    return `Multiple orgs match "${requestedOrg}". Which one?\n${orgList}\n\nText "switch to [exact name]" to switch.`;
+  }
+
+  const orgList = userOrgs.map(o => `- ${o.name}`).join('\n');
+  return `I couldn't find an org matching "${requestedOrg}". Your organizations:\n${orgList}\n\nText "switch to [name]" to switch.`;
+}
+
+async function processAIMessage(user: any, message: string, activeCompanyId: string, activeCompanyName: string, userOrgs: Array<{ id: string; name: string }>): Promise<string> {
   if (!process.env.OPENAI_API_KEY) {
     return "AI assistant is not configured. Please contact your administrator.";
   }
@@ -185,7 +260,7 @@ async function processAIMessage(user: any, message: string): Promise<string> {
   const settings = await storage.getAISettings(user.id);
   const aiName = settings?.customName || "Zero";
 
-  const scorecardMetrics = await storage.getScorecardLineItemsWithLatestEntries(user.id, user.companyId);
+  const scorecardMetrics = await storage.getScorecardLineItemsWithLatestEntries(user.id, activeCompanyId);
   const scorecardContext = scorecardMetrics
     .map(metric => {
       const latestValue = metric.latestEntry?.value || 'No data';
@@ -196,7 +271,7 @@ async function processAIMessage(user: any, message: string): Promise<string> {
     })
     .join('\n');
 
-  const orgChartSeats = await storage.getOrgChartSeatsByCompany(user.companyId);
+  const orgChartSeats = await storage.getOrgChartSeatsByCompany(activeCompanyId);
   const userSeats = orgChartSeats.filter(seat =>
     seat.assignedUsers?.some((u: any) => u.id === user.id) || seat.assignedUserId === user.id
   );
@@ -226,6 +301,10 @@ async function processAIMessage(user: any, message: string): Promise<string> {
     hour: 'numeric', minute: '2-digit', hour12: true
   });
 
+  const orgListContext = userOrgs.length > 1
+    ? `\nUSER'S ORGANIZATIONS: ${userOrgs.map(o => o.name).join(', ')}\nACTIVE ORGANIZATION: "${activeCompanyName}"\nAll actions (creating todos, viewing data, etc.) apply to the active org. If the user wants to work in a different org, tell them to text "switch to [org name]".`
+    : '';
+
   const baseSystemPrompt = settings?.systemPrompt || `You are ${aiName}, a helpful AI assistant for the DayZero productivity platform.`;
 
   const systemPrompt = `${baseSystemPrompt}
@@ -235,6 +314,7 @@ IMPORTANT: You are responding via SMS text message. Keep responses CONCISE and S
 CURRENT DATE AND TIME: Today is ${currentDateStr}. The current time is ${currentTimeStr}.
 
 You are assisting ${user.name} via SMS. They texted the DayZero assistant number.
+Currently working in organization: "${activeCompanyName}"${orgListContext}
 
 USER DIRECTORY & CONTACT INFO: Use list_company_users to look up organization members.
 CROSS-USER QUERIES: Use list_todos with assigneeId to query any team member's todos.
@@ -253,13 +333,9 @@ CRITICAL RULES:
 - Use plain text, no markdown or special formatting
 - If user sends "reset" or "new chat", acknowledge and start fresh`;
 
-  const conversationHistory = getConversationHistory(user.id);
+  const session = getSession(user.id);
+  const conversationHistory = session?.conversation || [];
   addToConversation(user.id, 'user', message);
-
-  if (message.toLowerCase().trim() === 'reset' || message.toLowerCase().trim() === 'new chat') {
-    clearConversation(user.id);
-    return `Hey ${user.name}! Conversation reset. What can I help you with?`;
-  }
 
   const openaiMessages: any[] = [
     { role: 'system', content: systemPrompt },
@@ -305,7 +381,7 @@ CRITICAL RULES:
 
           const result = await executeTool(toolCall.function.name, params, {
             userId: user.id,
-            companyId: user.companyId,
+            companyId: activeCompanyId,
             userTimezone
           });
 
@@ -358,7 +434,41 @@ export async function handleIncomingSMS(from: string, body: string): Promise<str
 
   console.log(`[Twilio SMS] Processing message for user: ${user.name} (${user.id})`);
 
-  const response = await processAIMessage(user, body);
+  const userOrgs = await getUserOrgs(user.id);
+  const defaultOrg = userOrgs.find(o => o.id === user.companyId) || userOrgs[0];
+
+  if (!defaultOrg) {
+    return ["You don't appear to be a member of any organization. Please contact your administrator."];
+  }
+
+  const session = getOrCreateSession(user.id, defaultOrg.id, defaultOrg.name);
+
+  const lowerBody = body.toLowerCase().trim();
+  if (lowerBody === 'reset' || lowerBody === 'new chat') {
+    clearSession(user.id);
+    const orgNote = userOrgs.length > 1
+      ? ` You're in "${defaultOrg.name}". Text "switch to [org name]" to change.`
+      : '';
+    return [`Hey ${user.name}! Conversation reset.${orgNote} What can I help you with?`];
+  }
+
+  if (lowerBody === 'orgs' || lowerBody === 'organizations' || lowerBody === 'list orgs') {
+    const orgList = userOrgs.map(o =>
+      o.id === session.activeCompanyId ? `${o.name} (active)` : o.name
+    ).join('\n');
+    return [`Your organizations:\n${orgList}\n\nText "switch to [name]" to change.`];
+  }
+
+  if (userOrgs.length > 1) {
+    const switchResult = await handleOrgSwitch(user, body, userOrgs);
+    if (switchResult) {
+      return splitSMSMessage(switchResult);
+    }
+  }
+
+  console.log(`[Twilio SMS] Active org for ${user.name}: ${session.activeCompanyName} (${session.activeCompanyId})`);
+
+  const response = await processAIMessage(user, body, session.activeCompanyId, session.activeCompanyName, userOrgs);
   return splitSMSMessage(response);
 }
 
