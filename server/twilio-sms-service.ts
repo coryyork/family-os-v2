@@ -401,6 +401,11 @@ ORGANIZATION SWITCHING:
 - If the user asks to switch orgs, change orgs, or use a different org, tell them to text "switch to [org name]" or just "switch orgs" to see their options.
 - You do NOT need any tool to switch orgs - the system handles it via text commands.
 
+GOALS:
+- "my goals" or "goals" = only goals assigned to this user (default behavior)
+- "all goals" or "team goals" = all goals across the user's teams (use scope='all')
+- To ask about another person's goals, pass their name as assigneeId
+
 CRITICAL RULES:
 - When asked to create a todo, ALWAYS use create_todo tool
 - When asked to close/complete a todo, use find_and_close_todo tool
