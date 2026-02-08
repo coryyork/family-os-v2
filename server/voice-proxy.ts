@@ -26,6 +26,7 @@ interface VoiceSession {
   loadedToolGroups: Set<string>;
   currentTools: any[];
   sessionInstructions: string;
+  audioConfig: any;
 }
 
 const CORE_VOICE_TOOLS = new Set([
@@ -228,14 +229,18 @@ function injectToolGroups(session: VoiceSession, groupNames: string[]): string[]
   session.currentTools = [...session.currentTools, ...newTools];
 
   if (session.openaiWs?.readyState === WebSocket.OPEN) {
-    const updateMsg = {
+    const updateMsg: any = {
       type: 'session.update',
       session: {
         type: "realtime",
+        output_modalities: ["audio"],
         tools: session.currentTools,
         instructions: session.sessionInstructions
       }
     };
+    if (session.audioConfig) {
+      updateMsg.session.audio = session.audioConfig;
+    }
     session.openaiWs.send(JSON.stringify(updateMsg));
     console.log(`🔄 Injected tool groups [${newGroups.join(', ')}] — session now has ${session.currentTools.length} tools`);
   }
@@ -273,6 +278,7 @@ export async function handleVoiceWebSocket(clientWs: WebSocket, request: any, us
     loadedToolGroups: new Set<string>(),
     currentTools: [],
     sessionInstructions: '',
+    audioConfig: null,
   };
   
   activeSessions.set(sessionId, session);
@@ -474,26 +480,39 @@ CONVERSATION GUIDELINES:
       session.currentTools = coreTools;
       session.sessionInstructions = instructions;
       
+      const audioConfig = {
+        input: {
+          format: {
+            type: "audio/pcm",
+            rate: 24000
+          },
+          turn_detection: {
+            type: "server_vad",
+            threshold: 0.7,
+            silence_duration_ms: 800,
+            prefix_padding_ms: 300,
+            create_response: true,
+            interrupt_response: true
+          }
+        },
+        output: {
+          format: {
+            type: "audio/pcm"
+          },
+          voice: selectedVoice
+        }
+      };
+      session.audioConfig = audioConfig;
+      
       const sessionConfig = {
         type: 'session.update',
         session: {
           type: "realtime",
           model: "gpt-realtime",
+          output_modalities: ["audio"],
           tools: coreTools,
           instructions,
-          audio: {
-            input: {
-              turn_detection: {
-                type: "server_vad",
-                threshold: 0.7,
-                silence_duration_ms: 800,
-                prefix_padding_ms: 300,
-                create_response: true,
-                interrupt_response: true
-              }
-            },
-            output: { voice: selectedVoice }
-          }
+          audio: audioConfig
         }
       };
       
