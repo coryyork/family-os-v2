@@ -635,6 +635,8 @@ export default function IssuesPage() {
 
   const groupedIssues = groupIssues(filteredIssues);
 
+  console.log("IssuesPage RENDER - teams:", teams?.length, "selectedTeamId:", selectedTeamId, "issuesLoading:", issuesLoading, "issues:", issues?.length, "filteredIssues:", filteredIssues.length);
+
   return (
     <div className="flex h-screen overflow-hidden bg-background">
       <Sidebar 
