@@ -467,11 +467,11 @@ CONVERSATION GUIDELINES:
         type: 'session.update',
         session: {
           type: "realtime",
+          model: "gpt-realtime",
           tools: coreTools,
           instructions,
           audio: {
-            input: { format: "pcm16" },
-            output: { format: "pcm16", voice: selectedVoice }
+            output: { voice: selectedVoice }
           },
           turn_detection: {
             type: "server_vad",
@@ -479,7 +479,10 @@ CONVERSATION GUIDELINES:
             silence_duration_ms: 800,
             prefix_padding_ms: 300
           },
-          modalities: ["text", "audio"]
+          modalities: ["text", "audio"],
+          input_audio_transcription: {
+            model: "gpt-4o-mini-transcribe"
+          }
         }
       };
       
