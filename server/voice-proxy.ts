@@ -482,10 +482,6 @@ CONVERSATION GUIDELINES:
       
       const audioConfig = {
         input: {
-          format: {
-            type: "audio/pcm",
-            rate: 24000
-          },
           turn_detection: {
             type: "server_vad",
             threshold: 0.7,
@@ -496,9 +492,6 @@ CONVERSATION GUIDELINES:
           }
         },
         output: {
-          format: {
-            type: "audio/pcm"
-          },
           voice: selectedVoice
         }
       };
@@ -518,6 +511,7 @@ CONVERSATION GUIDELINES:
       
       const sessionConfigJson = JSON.stringify(sessionConfig);
       const configSize = sessionConfigJson.length;
+      console.log(`📤 Session config being sent:`, JSON.stringify(sessionConfig.session, null, 2).substring(0, 500));
       openaiWs.send(sessionConfigJson);
       console.log(`📤 Session config sent to OpenAI (${configSize} chars), waiting for session.updated...`);
       
@@ -801,7 +795,8 @@ CONVERSATION GUIDELINES:
             return;
           }
           
-          console.error('OpenAI error:', message.error);
+          console.error('❌ OpenAI error:', JSON.stringify(message.error, null, 2));
+          console.error('❌ Full error event:', JSON.stringify(message, null, 2));
           clientWs.send(JSON.stringify({
             type: 'error',
             error: errorMessage
