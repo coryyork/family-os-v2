@@ -1223,10 +1223,12 @@ export const aiToolFunctions: ToolFunction[] = [
             return [];
           }
         }
-        todos = await storage.getUserTodos(assigneeId);
+        todos = await storage.getUserTodos(assigneeId, context.companyId);
       } else {
-        todos = await storage.getUserTodos(context.userId);
+        todos = await storage.getUserTodos(context.userId, context.companyId);
       }
+      
+      console.log(`list_todos: Retrieved ${todos.length} todos for company ${context.companyId}`);
 
       if (params.filter && params.filter !== 'all') {
         const tz = context.userTimezone || 'UTC';
@@ -1431,7 +1433,7 @@ export const aiToolFunctions: ToolFunction[] = [
         console.log(`🔍 find_and_close_todo: Searching for "${params.todoTitle}" for user ${context.userId}`);
         
         // Get all user todos
-        const todos = await storage.getUserTodos(context.userId);
+        const todos = await storage.getUserTodos(context.userId, context.companyId);
         console.log(`🔍 find_and_close_todo: Found ${todos.length} total todos`);
         
         // Log open todos for debugging
@@ -1499,7 +1501,7 @@ export const aiToolFunctions: ToolFunction[] = [
       try {
         console.log(`🔍 find_and_update_todo: Searching for "${params.todoTitle}" for user ${context.userId}`);
         
-        const todos = await storage.getUserTodos(context.userId);
+        const todos = await storage.getUserTodos(context.userId, context.companyId);
         const searchTerm = params.todoTitle.toLowerCase();
         
         // First try exact match
@@ -1606,7 +1608,7 @@ export const aiToolFunctions: ToolFunction[] = [
     },
     execute: async (params, context) => {
       // Get todo details before update for cache invalidation
-      const allTodos = await storage.getUserTodos(context.userId);
+      const allTodos = await storage.getUserTodos(context.userId, context.companyId);
       const todo = allTodos.find((t: any) => t.id === params.todoId);
       
       if (!todo) {
