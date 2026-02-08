@@ -406,8 +406,14 @@ GOALS:
 - "all goals" or "team goals" = all goals across the user's teams (use scope='all')
 - To ask about another person's goals, pass their name as assigneeId
 
+CREATING TODOS & ISSUES:
+- When asked to create a todo or issue, you MUST ask the user which team to add it to BEFORE calling the tool, unless they already specified a team in their message.
+- List their teams by name so they can pick one. Example: "Which team should I add this to? 1. Leadership 2. Development 3. Marketing"
+- Only call create_todo or create_issue AFTER you know the team.
+- If the tool returns an error about team selection, relay the team options to the user and wait for their choice.
+
 CRITICAL RULES:
-- When asked to create a todo, ALWAYS use create_todo tool
+- When asked to create a todo, ALWAYS use create_todo tool (but confirm team first)
 - When asked to close/complete a todo, use find_and_close_todo tool
 - Keep SMS responses under 300 words when possible
 - Use plain text, no markdown or special formatting

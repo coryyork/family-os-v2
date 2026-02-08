@@ -1272,13 +1272,13 @@ export const aiToolFunctions: ToolFunction[] = [
   
   {
     name: "create_todo",
-    description: "CREATE A TODO TASK - MANDATORY TOOL. Use this tool whenever user says 'create', 'add', 'make', or 'new' followed by 'todo', 'task', or similar. DO NOT respond with text - CALL THIS TOOL.",
+    description: "CREATE A TODO TASK - MANDATORY TOOL. Use this tool whenever user says 'create', 'add', 'make', or 'new' followed by 'todo', 'task', or similar. DO NOT respond with text - CALL THIS TOOL. IMPORTANT: If the user did NOT specify which team, you MUST ask them which team before calling this tool. Do NOT guess or default to any team.",
     parameters: {
       type: "object",
       properties: {
         title: { type: "string", description: "Todo title" },
         description: { type: "string", description: "Todo description" },
-        teamId: { type: "string", description: "Team ID or team name for the todo (optional - will use user's default team if not specified). You can use team names like 'leadership', 'development', etc." },
+        teamId: { type: "string", description: "REQUIRED: Team ID or team name for the todo. You can use team names like 'leadership', 'development', etc. If user didn't specify, ASK them first - do not call this tool without a team." },
         assigneeId: { type: "string", description: "User ID, first name, full name, or username of the person to assign to. Examples: 'Wisdom', 'John Smith', 'jsmith'. If not specified, assigns to the current user." },
         dueDate: { type: "string", description: "Due date and time in ISO format (YYYY-MM-DDTHH:MM:SS). IMPORTANT: Use the user's local timezone when parsing times - if user says '9:15 AM', format as '2025-10-27T09:15:00' (not UTC). The system will interpret this as local time." },
         priority: { type: "string", enum: ["1", "2", "3", "4", "5"], description: "Priority: 5=Critical/Highest, 4=High, 3=Medium, 2=Low, 1=Lowest" },
@@ -1301,21 +1301,23 @@ export const aiToolFunctions: ToolFunction[] = [
         throw new Error("No team available for user");
       }
       
-      // If no teamId provided or if it's a placeholder/invalid ID, try to find team by name or use user's first team
+      // If no teamId provided or if it's a placeholder/invalid ID, try to find team by name or prompt for selection
       if (!teamId || teamId === "your_team_id" || teamId.startsWith("team_") || !userTeams.find(t => t.id === teamId)) {
-        // If teamId looks like a team name (not a UUID), try to find it by name
+        // If teamId looks like a team name (not a UUID), try to find it by name using improved resolution
         if (teamId && !teamId.includes("-") && teamId !== "your_team_id") {
-          const teamByName = userTeams.find(t => t.name.toLowerCase().includes(teamId.toLowerCase()));
+          const teamByName = resolveTeamByName(teamId, userTeams);
           if (teamByName) {
             teamId = teamByName.id;
-            console.log(`create_todo: Found team by name "${teamId}" -> ${teamByName.id} for user ${context.userId}`);
+            console.log(`create_todo: Found team by name "${params.teamId}" -> ${teamByName.id} for user ${context.userId}`);
           } else {
-            teamId = userTeams[0].id;
-            console.log(`create_todo: Team name "${teamId}" not found, using default team ${teamId} for user ${context.userId}`);
+            // Team name not found or ambiguous - return error with available teams
+            const teamOptions = formatTeamOptions(userTeams);
+            throw new Error(`Team "${params.teamId}" not found or ambiguous. ${promptTeamSelection(teamOptions, " for this todo")}`);
           }
         } else {
-          teamId = userTeams[0].id;
-          console.log(`create_todo: Using default team ${teamId} for user ${context.userId}`);
+          // No team specified - return error with available teams
+          const teamOptions = formatTeamOptions(userTeams);
+          throw new Error(promptTeamSelection(teamOptions, " for this todo"));
         }
       }
 
@@ -1688,7 +1690,7 @@ export const aiToolFunctions: ToolFunction[] = [
   
   {
     name: "create_issue",
-    description: "CREATE A NEW ISSUE - Use when user wants to create/add/report a bug, problem, or issue. Issues track problems that need resolution. If user doesn't specify team, call list_teams first to show options.",
+    description: "CREATE A NEW ISSUE - Use when user wants to create/add/report a bug, problem, or issue. Issues track problems that need resolution. IMPORTANT: If the user did NOT specify which team, you MUST ask them which team before calling this tool. Do NOT guess or default to any team.",
     parameters: {
       type: "object",
       properties: {
