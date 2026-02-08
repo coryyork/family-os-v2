@@ -3,7 +3,7 @@ import { storage } from './storage';
 import { getToolDefinitions, executeTool } from './ai-tools';
 import OpenAI from 'openai';
 import { db } from './db';
-import { users, userCompanies, companies } from '@shared/schema';
+import { users, userCompanies, companies, teamMembers, teams } from '@shared/schema';
 import { eq, sql, and } from 'drizzle-orm';
 
 const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
@@ -135,6 +135,29 @@ async function getUserOrgs(userId: string): Promise<Array<{ id: string; name: st
     .where(eq(userCompanies.userId, userId));
 
   return links;
+}
+
+async function getMostActiveOrg(userId: string, userOrgs: Array<{ id: string; name: string }>): Promise<{ id: string; name: string }> {
+  if (userOrgs.length <= 1) return userOrgs[0];
+
+  const counts = await db
+    .select({
+      companyId: teams.companyId,
+      count: sql<number>`count(*)::int`,
+    })
+    .from(teamMembers)
+    .innerJoin(teams, eq(teamMembers.teamId, teams.id))
+    .where(eq(teamMembers.userId, userId))
+    .groupBy(teams.companyId)
+    .orderBy(sql`count(*) desc`);
+
+  if (counts.length > 0) {
+    const topCompanyId = counts[0].companyId;
+    const match = userOrgs.find(o => o.id === topCompanyId);
+    if (match) return match;
+  }
+
+  return userOrgs[0];
 }
 
 function getSession(userId: string): SMSSession | null {
@@ -440,7 +463,7 @@ export async function handleIncomingSMS(from: string, body: string): Promise<str
   console.log(`[Twilio SMS] Processing message for user: ${user.name} (${user.id})`);
 
   const userOrgs = await getUserOrgs(user.id);
-  const defaultOrg = userOrgs.find(o => o.id === user.companyId) || userOrgs[0];
+  const defaultOrg = await getMostActiveOrg(user.id, userOrgs);
 
   if (!defaultOrg) {
     return ["You don't appear to be a member of any organization. Please contact your administrator."];
