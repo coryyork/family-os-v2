@@ -17,6 +17,7 @@ import { PWAInstallPrompt } from "@/components/pwa-install-prompt";
 import { useAI } from "@/contexts/ai-context";
 import { useEffect } from "react";
 import { HelmetProvider } from 'react-helmet-async';
+import { ErrorBoundary } from "@/components/error-boundary";
 import NotFound from "@/pages/not-found";
 import AuthPage from "@/pages/auth-page";
 import HomePage from "@/pages/home-page";
@@ -187,7 +188,9 @@ function App() {
                   <VideoCallProvider>
                     <UIInteractionProvider>
                       <Toaster />
-                      <Router />
+                      <ErrorBoundary>
+                        <Router />
+                      </ErrorBoundary>
                     </UIInteractionProvider>
                   </VideoCallProvider>
                 </AIProvider>

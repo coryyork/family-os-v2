@@ -635,7 +635,13 @@ export default function IssuesPage() {
 
   const groupedIssues = groupIssues(filteredIssues);
 
-  console.log("IssuesPage RENDER - teams:", teams?.length, "selectedTeamId:", selectedTeamId, "issuesLoading:", issuesLoading, "issues:", issues?.length, "filteredIssues:", filteredIssues.length);
+  if (teamsLoading || !teams) {
+    return (
+      <div className="flex items-center justify-center min-h-screen bg-background">
+        <div className="text-muted-foreground">Loading...</div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex h-screen overflow-hidden bg-background">
