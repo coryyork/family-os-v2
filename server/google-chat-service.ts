@@ -168,7 +168,10 @@ export class GoogleChatService {
       return new Error('Google account is not connected. Please go to Settings > Integrations to connect your Google account.');
     }
     if (msg.includes('chat api has not been used') || msg.includes('accessnotconfigured') || (msg.includes('chat') && msg.includes('disabled')) || msg.includes('has not been used in project')) {
-      return new Error('The Google Chat API is not enabled in the Google Cloud Console project. The app administrator needs to enable it at console.cloud.google.com.');
+      return new Error('The Google Chat API is not enabled. To fix this: 1) Go to Google Cloud Console > APIs & Services > Library, 2) Search for "Google Chat API" and enable it, 3) Go to the Chat API Configuration tab and set up the Chat app (name, description, check "Receive 1:1 messages"), 4) Add the chat.spaces.readonly and chat.messages.create scopes to OAuth consent screen under Data Access, 5) Disconnect and reconnect your Google account in Settings.');
+    }
+    if (msg.includes('not a developer of') || msg.includes('chat app configuration') || msg.includes('app not configured') || (code === 403 && msg.includes('chat'))) {
+      return new Error('The Google Chat API is enabled but the Chat app is not fully configured. Go to Google Cloud Console > Google Chat API > Configuration and ensure the app name, description, and functionality settings are filled in and saved.');
     }
     if (msg.includes('invalid_grant') || msg.includes('invalid_credential') || (msg.includes('token') && (msg.includes('expired') || msg.includes('revoked')))) {
       return new Error('Your Google login session has expired. Please disconnect and reconnect your Google account in Settings > Integrations.');
