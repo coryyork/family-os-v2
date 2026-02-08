@@ -386,6 +386,11 @@ ACCOUNTABILITY CHART:
 The user holds these seats: ${userSeatInfo}
 Full org chart: ${orgChartContext}
 
+ORGANIZATION SWITCHING:
+- The user can switch between organizations by texting "switch to [org name]" or "switch orgs" to see their list.
+- If the user asks to switch orgs, change orgs, or use a different org, tell them to text "switch to [org name]" or just "switch orgs" to see their options.
+- You do NOT need any tool to switch orgs - the system handles it via text commands.
+
 CRITICAL RULES:
 - When asked to create a todo, ALWAYS use create_todo tool
 - When asked to close/complete a todo, use find_and_close_todo tool
@@ -447,10 +452,33 @@ CRITICAL RULES:
             userTimezone
           });
 
+          let resultContent = JSON.stringify(result);
+          const MAX_TOOL_RESULT_LENGTH = 12000;
+          if (resultContent.length > MAX_TOOL_RESULT_LENGTH) {
+            console.log(`[Twilio SMS] Tool result too large (${resultContent.length} chars), truncating for ${toolCall.function.name}`);
+            if (Array.isArray(result)) {
+              const stripped = result.map((item: any) => {
+                const { milestones, teams, description, notes, content, body, transcript, ...essentials } = item;
+                return essentials;
+              });
+              let limit = stripped.length;
+              while (limit > 1 && JSON.stringify(stripped.slice(0, limit)).length > MAX_TOOL_RESULT_LENGTH) {
+                limit = Math.floor(limit * 0.6);
+              }
+              const truncated = stripped.slice(0, limit);
+              resultContent = JSON.stringify(truncated);
+              if (truncated.length < result.length) {
+                resultContent = `[${truncated.map(i => JSON.stringify(i)).join(',')}]\n(Showing ${truncated.length} of ${result.length} total. User can ask about specific items for details.)`;
+              }
+            } else {
+              resultContent = JSON.stringify({ error: "Result too large. Please ask a more specific question, such as goals for a particular team." });
+            }
+          }
+
           toolMessages.push({
             role: 'tool',
             tool_call_id: toolCall.id,
-            content: JSON.stringify(result)
+            content: resultContent
           });
         } catch (toolError: any) {
           console.error(`[Twilio SMS] Tool error (${toolCall.function.name}):`, toolError?.message);
@@ -477,7 +505,10 @@ CRITICAL RULES:
     return fullResponse;
 
   } catch (error: any) {
-    console.error('[Twilio SMS] AI processing error:', error?.message);
+    console.error('[Twilio SMS] AI processing error:', error?.message, error?.stack?.substring(0, 500));
+    if (error?.message?.includes('maximum context length') || error?.message?.includes('token')) {
+      return "Your request returned too much data. Try asking about something more specific, like goals for a particular team.";
+    }
     return "Sorry, I ran into an issue processing your request. Please try again.";
   }
 }
