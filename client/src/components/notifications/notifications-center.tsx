@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { Bell, BellRing, X, Check, Clock, ArrowRight, BarChart3, Trophy, Archive, Circle, CheckCircle2 } from "lucide-react";
+import { Bell, BellRing, X, Check, Clock, ArrowRight, BarChart3, Trophy, Archive, Circle, CheckCircle2, AtSign } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
@@ -18,6 +18,7 @@ import { useUIInteraction } from "@/contexts/ui-interaction-context";
 export function NotificationsCenter() {
   const [isOpen, setIsOpen] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
+  const [mentionsOnly, setMentionsOnly] = useState(false);
   const queryClient = useQueryClient();
   const previousCountRef = useRef<number>(0);
   const { isEditingForm } = useUIInteraction();
