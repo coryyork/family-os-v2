@@ -238,12 +238,16 @@ function injectToolGroups(session: VoiceSession, groupNames: string[]): string[]
         output_modalities: ["audio"],
         tools: session.currentTools,
         instructions: session.sessionInstructions,
-        voice: session.selectedVoice,
-        input_audio_format: "pcm16",
-        output_audio_format: "pcm16",
-        turn_detection: session.turnDetectionConfig,
-        input_audio_transcription: {
-          model: "gpt-4o-transcribe"
+        audio: {
+          input: {
+            format: { type: "audio/pcm", rate: 24000 },
+            turn_detection: session.turnDetectionConfig,
+            transcription: { model: "gpt-4o-transcribe" }
+          },
+          output: {
+            format: { type: "audio/pcm", rate: 24000 },
+            voice: session.selectedVoice
+          }
         }
       }
     };
@@ -506,12 +510,16 @@ CONVERSATION GUIDELINES:
           output_modalities: ["audio"],
           instructions,
           tools: coreTools,
-          voice: selectedVoice,
-          input_audio_format: "pcm16",
-          output_audio_format: "pcm16",
-          turn_detection: turnDetectionConfig,
-          input_audio_transcription: {
-            model: "gpt-4o-transcribe"
+          audio: {
+            input: {
+              format: { type: "audio/pcm", rate: 24000 },
+              turn_detection: turnDetectionConfig,
+              transcription: { model: "gpt-4o-transcribe" }
+            },
+            output: {
+              format: { type: "audio/pcm", rate: 24000 },
+              voice: selectedVoice
+            }
           }
         }
       };
@@ -567,10 +575,10 @@ CONVERSATION GUIDELINES:
         if (message.type === 'session.created') {
           console.log('📡 OpenAI session.created received - initial session established');
           const createdSession = message.session || {};
-          console.log(`  initial turn_detection: ${JSON.stringify(createdSession.turn_detection || 'NOT SET')}`);
-          console.log(`  initial voice: ${createdSession.voice || 'NOT SET'}`);
-          console.log(`  initial input_audio_format: ${createdSession.input_audio_format || 'NOT SET'}`);
-          console.log(`  initial modalities: ${JSON.stringify(createdSession.modalities || createdSession.output_modalities || 'NOT SET')}`);
+          console.log(`  initial turn_detection: ${JSON.stringify(createdSession.audio?.input?.turn_detection || 'NOT SET')}`);
+          console.log(`  initial voice: ${createdSession.audio?.output?.voice || 'NOT SET'}`);
+          console.log(`  initial audio.input.format: ${JSON.stringify(createdSession.audio?.input?.format || 'NOT SET')}`);
+          console.log(`  initial modalities: ${JSON.stringify(createdSession.output_modalities || 'NOT SET')}`);
         }
         
         if (message.type === 'session.updated') {
@@ -584,10 +592,10 @@ CONVERSATION GUIDELINES:
           // Log the effective session config to verify turn_detection was applied
           const effectiveSession = message.session || {};
           console.log('✅ OpenAI session.updated received - effective config:');
-          console.log(`  turn_detection: ${JSON.stringify(effectiveSession.turn_detection || effectiveSession.audio?.input?.turn_detection || 'NOT SET')}`);
-          console.log(`  voice: ${effectiveSession.voice || effectiveSession.audio?.output?.voice || 'NOT SET'}`);
-          console.log(`  input_audio_format: ${effectiveSession.input_audio_format || 'NOT SET'}`);
-          console.log(`  output_audio_format: ${effectiveSession.output_audio_format || 'NOT SET'}`);
+          console.log(`  turn_detection: ${JSON.stringify(effectiveSession.audio?.input?.turn_detection || 'NOT SET')}`);
+          console.log(`  voice: ${effectiveSession.audio?.output?.voice || 'NOT SET'}`);
+          console.log(`  audio.input.format: ${JSON.stringify(effectiveSession.audio?.input?.format || 'NOT SET')}`);
+          console.log(`  audio.output.format: ${JSON.stringify(effectiveSession.audio?.output?.format || 'NOT SET')}`);
           console.log(`  tools count: ${effectiveSession.tools?.length || 0}`);
           
           // Send session_ready with diagnostic info to client
@@ -599,10 +607,10 @@ CONVERSATION GUIDELINES:
           clientWs.send(JSON.stringify({
             type: 'diagnostic',
             message: 'Session configured successfully',
-            turn_detection: effectiveSession.turn_detection?.type || effectiveSession.audio?.input?.turn_detection?.type || 'NOT SET',
-            voice: effectiveSession.voice || effectiveSession.audio?.output?.voice || 'NOT SET',
-            input_format: effectiveSession.input_audio_format || 'NOT SET',
-            output_format: effectiveSession.output_audio_format || 'NOT SET'
+            turn_detection: effectiveSession.audio?.input?.turn_detection?.type || 'NOT SET',
+            voice: effectiveSession.audio?.output?.voice || 'NOT SET',
+            input_format: JSON.stringify(effectiveSession.audio?.input?.format || 'NOT SET'),
+            output_format: JSON.stringify(effectiveSession.audio?.output?.format || 'NOT SET')
           }));
           
           // Send auto-greeting if configured (only once per session)
