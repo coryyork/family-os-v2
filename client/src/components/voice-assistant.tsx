@@ -429,10 +429,9 @@ export function VoiceAssistant() {
             return; // AI is speaking and user is not interrupting - don't send audio
           }
           
-          // Only send audio if we have sustained speech (filters brief ambient sounds)
-          if (!isSustainedSpeech && !isSpeakingRef.current) {
-            return; // No sustained speech detected - don't send audio
-          }
+          // When AI is NOT speaking, send ALL audio to OpenAI and let server-side VAD
+          // handle speech detection. Server VAD is more accurate than client-side RMS filtering.
+          // Only gate audio when AI IS speaking (echo prevention above).
           
           // Add to buffer queue for batching (helps prevent empty buffer commits on mobile)
           audioBufferQueue.push(new Float32Array(inputData));
