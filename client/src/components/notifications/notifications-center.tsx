@@ -157,9 +157,12 @@ export function NotificationsCenter() {
     },
   });
 
+  const filteredNotifications = mentionsOnly
+    ? notifications.filter(n => n.type?.includes('mention'))
+    : notifications;
+
   const unreadNotifications = notifications.filter(n => !n.read);
   const readNotifications = notifications.filter(n => n.read && !(n as any).archived);
-  const archivedNotifications = notifications.filter(n => (n as any).archived);
 
   return (
     <Popover open={isOpen} onOpenChange={setIsOpen}>
@@ -205,16 +208,30 @@ export function NotificationsCenter() {
             )}
           </div>
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Switch
-                id="show-archived"
-                checked={showArchived}
-                onCheckedChange={setShowArchived}
-                className="data-[state=checked]:bg-cyan-500"
-              />
-              <Label htmlFor="show-archived" className="text-xs text-gray-400 cursor-pointer">
-                Show archived
-              </Label>
+            <div className="flex items-center gap-3">
+              <div className="flex items-center gap-1.5">
+                <Switch
+                  id="show-archived"
+                  checked={showArchived}
+                  onCheckedChange={setShowArchived}
+                  className="data-[state=checked]:bg-cyan-500"
+                />
+                <Label htmlFor="show-archived" className="text-xs text-gray-400 cursor-pointer">
+                  Archived
+                </Label>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <Switch
+                  id="mentions-only"
+                  checked={mentionsOnly}
+                  onCheckedChange={setMentionsOnly}
+                  className="data-[state=checked]:bg-cyan-500"
+                />
+                <Label htmlFor="mentions-only" className="text-xs text-gray-400 cursor-pointer flex items-center gap-1">
+                  <AtSign className="h-3 w-3" />
+                  Mentions
+                </Label>
+              </div>
             </div>
             {readNotifications.length > 0 && !showArchived && (
               <Button
@@ -238,9 +255,15 @@ export function NotificationsCenter() {
               <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-cyan-400 mx-auto"></div>
               <p className="mt-2">Loading notifications...</p>
             </div>
-          ) : notifications.length === 0 ? (
+          ) : filteredNotifications.length === 0 ? (
             <div className="p-8 text-center text-gray-400">
-              {showArchived ? (
+              {mentionsOnly ? (
+                <>
+                  <AtSign className="h-12 w-12 mx-auto mb-4 opacity-50" />
+                  <p className="text-lg font-medium">No mentions</p>
+                  <p className="text-sm mt-1">You'll see @ mentions from your team here</p>
+                </>
+              ) : showArchived ? (
                 <>
                   <Archive className="h-12 w-12 mx-auto mb-4 opacity-50" />
                   <p className="text-lg font-medium">No archived notifications</p>
@@ -256,7 +279,7 @@ export function NotificationsCenter() {
             </div>
           ) : (
             <div className="divide-y divide-cyan-500/10">
-              {notifications.map((notification) => (
+              {filteredNotifications.map((notification) => (
                 <NotificationItem
                   key={notification.id}
                   notification={notification}
