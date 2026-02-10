@@ -1142,6 +1142,19 @@ export function registerRoutes(app: Express): Server {
         icon: "Calendar"
       });
       
+      // Step 10: SMS Assistant Setup (user phone number)
+      const [currentUser] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
+      const hasPhoneNumber = !!currentUser?.phoneNumber && currentUser.phoneNumber.trim().length > 0;
+      steps.push({
+        id: "sms-assistant",
+        step: 10,
+        title: "Set Up SMS Assistant",
+        description: "Add your phone number and save Zero's contact to text the AI assistant",
+        completed: hasPhoneNumber,
+        route: "/settings",
+        icon: "MessageSquare"
+      });
+      
       // Calculate overall progress
       const completedCount = steps.filter(s => s.completed).length;
       const totalSteps = steps.length;
@@ -16299,6 +16312,8 @@ CRITICAL TODO CLOSE RULE: When user asks to close, complete, or mark done a todo
 4. Example: User says "close todo call joey" → You call find_and_close_todo with todoTitle="call joey"
 
 CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from list_todos response. NEVER make up or generate IDs. The exact UUID must be copied character-for-character from the list_todos result.
+
+SMS TEXT MESSAGING: You (${aiName}) are available via SMS text message. Your phone number is +1 (606) 708-8966. Users can text this number to interact with you just like they do in the chat or by voice. To activate this feature, users must add their phone number in Settings > Profile. If someone asks for your phone number, give them +1 (606) 708-8966 and remind them to save their own phone number in Settings first.
 
 USER DIRECTORY & CONTACT INFO: When asked about a user's email address, phone number, or other contact info, use list_company_users to look up all organization members. This returns each person's name, email, phone number (if stored), role, and timezone. Examples:
 - "What's Sarah's email?" → Use list_company_users, find Sarah, and share her email

@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Camera, User, Loader2, Bot, Calendar, Info, Copy, Check, Mic, RefreshCw, Building2, Globe, Lock, Eye, EyeOff } from "lucide-react";
+import { Camera, User, Loader2, Bot, Calendar, Info, Copy, Check, Mic, RefreshCw, Building2, Globe, Lock, Eye, EyeOff, MessageSquare, Phone, Download } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Link } from "wouter";
 import { useToast } from "@/hooks/use-toast";
@@ -945,6 +945,84 @@ export default function SettingsPage() {
             <p className="text-xs text-muted-foreground">
               Customize Zero's behavior and manage your knowledge base
             </p>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* SMS Text Assistant */}
+      <Card className="bg-gradient-to-br from-slate-900/50 to-slate-800/50 border-slate-700/50">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <MessageSquare className="h-5 w-5" />
+            SMS Text Assistant
+          </CardTitle>
+          <CardDescription>
+            Text Zero anytime from your phone for quick updates, creating todos, checking goals, and more
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="space-y-4">
+            <div className="flex items-center gap-4 p-4 rounded-lg bg-slate-800/60 border border-slate-600/50">
+              <div className="flex items-center justify-center h-12 w-12 rounded-full bg-gradient-to-br from-green-500 to-emerald-600 shrink-0">
+                <Phone className="h-6 w-6 text-white" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="text-sm text-muted-foreground">Zero's Phone Number</div>
+                <div className="text-xl font-bold tracking-wide">+1 (606) 708-8966</div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                className="border-slate-600 hover:bg-slate-700 gap-2"
+                onClick={() => {
+                  const vcard = [
+                    'BEGIN:VCARD',
+                    'VERSION:3.0',
+                    'FN:Zero AI Assistant',
+                    'TEL;TYPE=CELL:+16067088966',
+                    'NOTE:DayZero AI Assistant - Text for help with todos, goals, issues, and more',
+                    'END:VCARD'
+                  ].join('\n');
+                  const blob = new Blob([vcard], { type: 'text/vcard' });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement('a');
+                  a.href = url;
+                  a.download = 'Zero-AI-Assistant.vcf';
+                  a.click();
+                  URL.revokeObjectURL(url);
+                  toast({ title: "Contact card downloaded", description: "Open the file to add Zero to your contacts" });
+                }}
+                data-testid="button-download-vcard"
+              >
+                <Download className="h-4 w-4" />
+                Save to Contacts
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                className="border-slate-600 hover:bg-slate-700 gap-2"
+                onClick={() => {
+                  navigator.clipboard.writeText('+16067088966');
+                  toast({ title: "Phone number copied" });
+                }}
+                data-testid="button-copy-sms-number"
+              >
+                <Copy className="h-4 w-4" />
+                Copy Number
+              </Button>
+            </div>
+
+            <div className="p-3 rounded-lg bg-amber-950/30 border border-amber-800/50">
+              <div className="flex gap-2">
+                <Info className="h-4 w-4 text-amber-500 shrink-0 mt-0.5" />
+                <div className="text-sm text-amber-200/80">
+                  <span className="font-medium">To activate SMS:</span> You must add your phone number in your profile above. Zero matches incoming texts to your account by phone number.
+                </div>
+              </div>
+            </div>
           </div>
         </CardContent>
       </Card>

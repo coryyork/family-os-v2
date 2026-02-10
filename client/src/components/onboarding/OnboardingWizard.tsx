@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { 
-  Target, Bot, Users, Network, Compass, Flag, GitBranch, BarChart3, Calendar,
+  Target, Bot, Users, Network, Compass, Flag, GitBranch, BarChart3, Calendar, MessageSquare,
   CheckCircle2, Circle, ChevronRight, X, Sparkles, ArrowRight
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -42,6 +42,7 @@ const iconMap: Record<string, any> = {
   GitBranch,
   BarChart3,
   Calendar,
+  MessageSquare,
 };
 
 const stepContent: Record<string, { tips: string[]; benefits: string }> = {
@@ -116,6 +117,14 @@ const stepContent: Record<string, { tips: string[]; benefits: string }> = {
       "Keep it under 90 minutes"
     ],
     benefits: "Regular meetings create rhythm and accountability, ensuring issues are addressed and progress is tracked."
+  },
+  "sms-assistant": {
+    tips: [
+      "Add your phone number in Settings > Profile",
+      "Save Zero's number: +1 (606) 708-8966",
+      "Text Zero to create todos, check goals, and more"
+    ],
+    benefits: "SMS access lets you manage your work from anywhere — create tasks, check on goals, and get updates without opening the app."
   },
 };
 

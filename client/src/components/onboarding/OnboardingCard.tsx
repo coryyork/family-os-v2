@@ -4,7 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { 
-  Target, Bot, Users, Network, Compass, Flag, GitBranch, BarChart3, Calendar,
+  Target, Bot, Users, Network, Compass, Flag, GitBranch, BarChart3, Calendar, MessageSquare,
   CheckCircle2, ChevronRight, Sparkles, X
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -40,6 +40,7 @@ const iconMap: Record<string, any> = {
   GitBranch,
   BarChart3,
   Calendar,
+  MessageSquare,
 };
 
 interface OnboardingCardProps {

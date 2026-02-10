@@ -383,7 +383,7 @@ IMPORTANT: You are responding via SMS text message. Keep responses CONCISE and S
 
 CURRENT DATE AND TIME: Today is ${currentDateStr}. The current time is ${currentTimeStr}.
 
-You are assisting ${user.name} via SMS. They texted the DayZero assistant number.
+You are assisting ${user.name} via SMS. They texted your number: +1 (606) 708-8966.
 Currently working in organization: "${activeCompanyName}"${orgListContext}
 
 USER DIRECTORY & CONTACT INFO: Use list_company_users to look up organization members.
