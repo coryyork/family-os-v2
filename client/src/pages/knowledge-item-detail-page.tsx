@@ -1,16 +1,21 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { useParams, useLocation } from "wouter";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
 import { useTeam } from "@/contexts/team-context";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
 import { sanitizeHTML } from "@/lib/sanitize-html";
-import { apiRequest } from "@/lib/queryClient";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { RichTextEditor } from "@/components/rich-text-editor";
 import { 
   FileText, 
   HelpCircle, 
@@ -24,16 +29,24 @@ import {
   GraduationCap,
   ArrowLeft,
   Share2,
-  Copy,
-  Check
+  Check,
+  X
 } from "lucide-react";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import type { AIKnowledgeItem, User, Team } from "@shared/schema";
 import { User as UserIcon } from "lucide-react";
 import { useState } from "react";
 
 interface AIKnowledgeItemWithTeams extends AIKnowledgeItem {
   teamIds: string[];
+}
+
+interface FormData {
+  title: string;
+  content: string;
+  type: "faq" | "document" | "training";
+  teamIds: string[];
+  scope: "company" | "team" | "private";
+  ownerId: string;
 }
 
 function resolveObjectPath(path: string | null | undefined): string {
@@ -51,6 +64,15 @@ export default function KnowledgeItemDetailPage() {
   const { user } = useAuth();
   const { teams, selectedTeamId, setSelectedTeamId } = useTeam();
   const [copied, setCopied] = useState(false);
+  const [mode, setMode] = useState<'view' | 'edit'>('view');
+  const [formData, setFormData] = useState<FormData>({
+    title: "",
+    content: "",
+    type: "document",
+    teamIds: [],
+    scope: "company",
+    ownerId: "",
+  });
 
   const handleTeamChange = (teamId: string) => {
     setSelectedTeamId(teamId);
@@ -67,6 +89,48 @@ export default function KnowledgeItemDetailPage() {
 
   const { data: companyUsers = [] } = useQuery<User[]>({
     queryKey: ["/api/company-users"],
+  });
+
+  const { data: knowledgeItems = [] } = useQuery<AIKnowledgeItem[]>({
+    queryKey: ["/api/ai/knowledge-all"],
+    queryFn: async () => {
+      const res = await apiRequest("GET", `/api/ai/knowledge?scope=company&withTeams=true`);
+      return await res.json();
+    },
+    enabled: mode === 'edit',
+  });
+
+  const { data: processMaps = [] } = useQuery<any[]>({
+    queryKey: ["/api/process-maps-list"],
+    queryFn: async () => {
+      try {
+        const res = await apiRequest("GET", `/api/process-maps`);
+        return await res.json();
+      } catch {
+        return [];
+      }
+    },
+    enabled: mode === 'edit',
+  });
+
+  const saveMutation = useMutation({
+    mutationFn: async (data: { id: string; item: any }) => {
+      const res = await apiRequest("PUT", `/api/ai/knowledge/${data.id}`, data.item);
+      return await res.json();
+    },
+    onSuccess: () => {
+      toast({ title: "Saved!", description: "Knowledge item updated successfully." });
+      queryClient.invalidateQueries({ queryKey: ["/api/ai/knowledge", id] });
+      queryClient.invalidateQueries({ queryKey: ["/api/ai/knowledge"] });
+      setMode('view');
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to save changes.",
+        variant: "destructive",
+      });
+    },
   });
 
   const getOwnerName = (ownerId: string | null | undefined) => {
@@ -117,8 +181,32 @@ export default function KnowledgeItemDetailPage() {
     }
   };
 
-  const handleEdit = () => {
-    setLocation(`/knowledge-base?edit=${id}`);
+  const handleSwitchToEdit = () => {
+    if (item) {
+      setFormData({
+        title: item.title,
+        content: item.content,
+        type: item.type as "faq" | "document" | "training",
+        teamIds: item.teamIds || [],
+        scope: item.scope as "company" | "team" | "private",
+        ownerId: item.ownerId || "",
+      });
+      setMode('edit');
+    }
+  };
+
+  const handleSave = () => {
+    if (!id) return;
+    saveMutation.mutate({
+      id,
+      item: {
+        title: formData.title,
+        content: formData.content,
+        scope: formData.scope,
+        teamIds: formData.scope === "team" ? formData.teamIds : undefined,
+        ownerId: formData.ownerId,
+      },
+    });
   };
 
   if (!user) {
@@ -156,24 +244,52 @@ export default function KnowledgeItemDetailPage() {
               </Button>
               
               <div className="flex items-center gap-2">
-                <Button
-                  variant="outline"
-                  onClick={handleShare}
-                  className="gap-2"
-                  data-testid="button-share-knowledge-item"
-                >
-                  {copied ? <Check className="h-4 w-4" /> : <Share2 className="h-4 w-4" />}
-                  {copied ? "Copied!" : "Share"}
-                </Button>
-                <Button
-                  variant="outline"
-                  onClick={handleEdit}
-                  className="gap-2"
-                  data-testid="button-edit-knowledge-item"
-                >
-                  <Edit className="h-4 w-4" />
-                  Edit
-                </Button>
+                {mode === 'edit' ? (
+                  <>
+                    <Button
+                      variant="outline"
+                      onClick={() => setMode('view')}
+                      className="gap-2"
+                    >
+                      <X className="h-4 w-4" />
+                      Cancel
+                    </Button>
+                    <Button
+                      onClick={handleSave}
+                      className="gap-2"
+                      disabled={
+                        !formData.title ||
+                        !formData.content ||
+                        saveMutation.isPending ||
+                        (formData.scope === "team" && formData.teamIds.length === 0)
+                      }
+                    >
+                      <Check className="h-4 w-4" />
+                      {saveMutation.isPending ? "Saving..." : "Save"}
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    <Button
+                      variant="outline"
+                      onClick={handleShare}
+                      className="gap-2"
+                      data-testid="button-share-knowledge-item"
+                    >
+                      {copied ? <Check className="h-4 w-4" /> : <Share2 className="h-4 w-4" />}
+                      {copied ? "Copied!" : "Share"}
+                    </Button>
+                    <Button
+                      variant="outline"
+                      onClick={handleSwitchToEdit}
+                      className="gap-2"
+                      data-testid="button-edit-knowledge-item"
+                    >
+                      <Edit className="h-4 w-4" />
+                      Edit
+                    </Button>
+                  </>
+                )}
               </div>
             </div>
 
@@ -196,6 +312,169 @@ export default function KnowledgeItemDetailPage() {
                   <Button onClick={() => setLocation("/knowledge-base")}>
                     Go to Knowledge Base
                   </Button>
+                </CardContent>
+              </Card>
+            ) : mode === 'edit' ? (
+              <Card>
+                <CardContent className="p-6">
+                  <div className="grid gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div className="grid gap-2">
+                        <Label htmlFor="detail-type">Type</Label>
+                        <Select
+                          value={formData.type}
+                          onValueChange={(value: "faq" | "document" | "training") =>
+                            setFormData({ ...formData, type: value })
+                          }
+                          disabled
+                        >
+                          <SelectTrigger id="detail-type">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="faq">
+                              <div className="flex items-center gap-2">
+                                <HelpCircle className="h-4 w-4" />
+                                FAQ
+                              </div>
+                            </SelectItem>
+                            <SelectItem value="document">
+                              <div className="flex items-center gap-2">
+                                <FileText className="h-4 w-4" />
+                                Document
+                              </div>
+                            </SelectItem>
+                            <SelectItem value="training">
+                              <div className="flex items-center gap-2">
+                                <GraduationCap className="h-4 w-4" />
+                                Training
+                              </div>
+                            </SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="grid gap-2">
+                        <Label htmlFor="detail-scope">Visibility Scope</Label>
+                        <Select
+                          value={formData.scope}
+                          onValueChange={(value: "company" | "team" | "private") => {
+                            setFormData({ 
+                              ...formData, 
+                              scope: value,
+                              teamIds: value === "team" ? formData.teamIds : []
+                            });
+                          }}
+                        >
+                          <SelectTrigger id="detail-scope">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="company">
+                              <div className="flex items-center gap-2">
+                                <Building2 className="h-4 w-4" />
+                                Company
+                              </div>
+                            </SelectItem>
+                            <SelectItem value="team">
+                              <div className="flex items-center gap-2">
+                                <Users className="h-4 w-4" />
+                                Team
+                              </div>
+                            </SelectItem>
+                            <SelectItem value="private">
+                              <div className="flex items-center gap-2">
+                                <Lock className="h-4 w-4" />
+                                Private
+                              </div>
+                            </SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+
+                    <div className="grid gap-2">
+                      <Label htmlFor="detail-title">Title</Label>
+                      <Input
+                        id="detail-title"
+                        value={formData.title}
+                        onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+                        placeholder="Enter a descriptive title..."
+                      />
+                    </div>
+
+                    <div className="grid gap-2">
+                      <Label htmlFor="detail-content">Content</Label>
+                      <RichTextEditor
+                        content={formData.content}
+                        onChange={(content) => setFormData({ ...formData, content })}
+                        placeholder="Enter the information or document content... Use @ to mention knowledge items or process maps."
+                        knowledgeItems={knowledgeItems?.map((ki: AIKnowledgeItem) => ({
+                          id: ki.id,
+                          title: ki.title,
+                        })) || []}
+                        processMaps={processMaps || []}
+                      />
+                    </div>
+
+                    {formData.scope === "team" && teams && teams.length > 0 && (
+                      <div className="grid gap-2">
+                        <Label>Teams</Label>
+                        <p className="text-sm text-muted-foreground mb-2">
+                          Select which teams should have access to this knowledge item
+                        </p>
+                        <div className="border rounded-md p-3 max-h-40 overflow-y-auto space-y-2">
+                          {teams.filter((team: any) => !team.isPrivate).map((team: any) => (
+                            <div key={team.id} className="flex items-center space-x-2">
+                              <Checkbox
+                                id={`detail-team-${team.id}`}
+                                checked={formData.teamIds.includes(team.id)}
+                                onCheckedChange={(checked) => {
+                                  if (checked) {
+                                    setFormData({ ...formData, teamIds: [...formData.teamIds, team.id] });
+                                  } else {
+                                    setFormData({ ...formData, teamIds: formData.teamIds.filter(tid => tid !== team.id) });
+                                  }
+                                }}
+                              />
+                              <label
+                                htmlFor={`detail-team-${team.id}`}
+                                className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
+                              >
+                                {team.name}
+                              </label>
+                            </div>
+                          ))}
+                        </div>
+                        {formData.teamIds.length === 0 && (
+                          <p className="text-sm text-amber-600 dark:text-amber-400">
+                            Please select at least one team
+                          </p>
+                        )}
+                      </div>
+                    )}
+
+                    <div className="grid gap-2">
+                      <Label htmlFor="detail-owner">Owner</Label>
+                      <Select
+                        value={formData.ownerId}
+                        onValueChange={(value) => setFormData({ ...formData, ownerId: value })}
+                      >
+                        <SelectTrigger id="detail-owner">
+                          <SelectValue placeholder="Select an owner..." />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {companyUsers.map((u) => (
+                            <SelectItem key={u.id} value={u.id}>
+                              <div className="flex items-center gap-2">
+                                <UserIcon className="h-4 w-4" />
+                                {u.name}
+                              </div>
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
                 </CardContent>
               </Card>
             ) : (
