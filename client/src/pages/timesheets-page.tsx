@@ -18,10 +18,14 @@ import {
   TrendingUp,
   ArrowUpDown,
   ChevronDown,
+  ChevronRight,
   Target,
   AlertCircle,
   CheckSquare,
   Pencil,
+  Building2,
+  Users,
+  User as UserIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { format, parseISO, startOfDay, endOfDay, startOfWeek, endOfWeek, startOfMonth, endOfMonth, startOfYear, endOfYear, subWeeks, subMonths } from "date-fns";
@@ -52,6 +56,7 @@ interface TimeEntry {
   goal?: {
     id: string;
     title: string;
+    priority?: string | null;
   } | null;
   issue?: {
     id: string;
@@ -122,6 +127,7 @@ export default function TimesheetsPage() {
   
   const [showFilters, setShowFilters] = useState(false);
   const [dateRange, setDateRange] = useState<DateRange | undefined>(undefined);
+  const [expandedCategory, setExpandedCategory] = useState<'goals' | 'issues' | 'tasks' | null>(null);
   const [editingEntry, setEditingEntry] = useState<TimeEntry | null>(null);
   const [editStartTime, setEditStartTime] = useState('');
   const [editEndTime, setEditEndTime] = useState('');
@@ -392,13 +398,86 @@ export default function TimesheetsPage() {
 
           {/* Time by Category Breakdown */}
           {timeEntries.length > 0 && (() => {
-            const goalTime = timeEntries.filter(e => e.goal).reduce((sum, e) => sum + (e.duration || 0), 0);
-            const issueTime = timeEntries.filter(e => e.issue).reduce((sum, e) => sum + (e.duration || 0), 0);
-            const standaloneTime = timeEntries.filter(e => !e.goal && !e.issue).reduce((sum, e) => sum + (e.duration || 0), 0);
+            const goalEntries = timeEntries.filter(e => e.goal);
+            const issueEntries = timeEntries.filter(e => e.issue);
+            const standaloneEntries = timeEntries.filter(e => !e.goal && !e.issue);
+            const goalTime = goalEntries.reduce((sum, e) => sum + (e.duration || 0), 0);
+            const issueTime = issueEntries.reduce((sum, e) => sum + (e.duration || 0), 0);
+            const standaloneTime = standaloneEntries.reduce((sum, e) => sum + (e.duration || 0), 0);
             const totalTime = goalTime + issueTime + standaloneTime;
             const goalPct = totalTime > 0 ? Math.round((goalTime / totalTime) * 100) : 0;
             const issuePct = totalTime > 0 ? Math.round((issueTime / totalTime) * 100) : 0;
             const standalonePct = totalTime > 0 ? 100 - goalPct - issuePct : 0;
+
+            const goalBreakdown = Object.values(
+              goalEntries.reduce((acc, e) => {
+                const gId = e.goal!.id;
+                if (!acc[gId]) {
+                  acc[gId] = { id: gId, title: e.goal!.title, priority: e.goal!.priority || 'personal', duration: 0, entries: 0 };
+                }
+                acc[gId].duration += e.duration || 0;
+                acc[gId].entries += 1;
+                return acc;
+              }, {} as Record<string, { id: string; title: string; priority: string; duration: number; entries: number }>)
+            ).sort((a, b) => {
+              const order: Record<string, number> = { company: 0, team: 1, personal: 2 };
+              const levelDiff = (order[a.priority] ?? 2) - (order[b.priority] ?? 2);
+              return levelDiff !== 0 ? levelDiff : b.duration - a.duration;
+            });
+
+            const issueBreakdown = Object.values(
+              issueEntries.reduce((acc, e) => {
+                const iId = e.issue!.id;
+                if (!acc[iId]) {
+                  acc[iId] = { id: iId, title: e.issue!.title, duration: 0, entries: 0 };
+                }
+                acc[iId].duration += e.duration || 0;
+                acc[iId].entries += 1;
+                return acc;
+              }, {} as Record<string, { id: string; title: string; duration: number; entries: number }>)
+            ).sort((a, b) => b.duration - a.duration);
+
+            const taskBreakdown = Object.values(
+              standaloneEntries.reduce((acc, e) => {
+                const tId = e.todoId;
+                if (!acc[tId]) {
+                  acc[tId] = { id: tId, title: e.todo?.title || e.description || 'Untitled Task', duration: 0, entries: 0 };
+                }
+                acc[tId].duration += e.duration || 0;
+                acc[tId].entries += 1;
+                return acc;
+              }, {} as Record<string, { id: string; title: string; duration: number; entries: number }>)
+            ).sort((a, b) => b.duration - a.duration);
+
+            const goalLevelBadge = (priority: string) => {
+              switch (priority) {
+                case 'company':
+                  return (
+                    <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4 bg-purple-50 dark:bg-purple-900/20 border-purple-300 dark:border-purple-700 text-purple-700 dark:text-purple-300">
+                      <Building2 className="h-2.5 w-2.5 mr-0.5" />
+                      Company
+                    </Badge>
+                  );
+                case 'team':
+                  return (
+                    <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4 bg-blue-50 dark:bg-blue-900/20 border-blue-300 dark:border-blue-700 text-blue-700 dark:text-blue-300">
+                      <Users className="h-2.5 w-2.5 mr-0.5" />
+                      Team
+                    </Badge>
+                  );
+                default:
+                  return (
+                    <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4 bg-gray-50 dark:bg-gray-900/20 border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300">
+                      <UserIcon className="h-2.5 w-2.5 mr-0.5" />
+                      Personal
+                    </Badge>
+                  );
+              }
+            };
+
+            const toggleCategory = (cat: 'goals' | 'issues' | 'tasks') => {
+              setExpandedCategory(prev => prev === cat ? null : cat);
+            };
 
             return (
               <Card>
@@ -421,31 +500,161 @@ export default function TimesheetsPage() {
                       </div>
                     )}
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                      <div className="flex items-center gap-3 p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800">
+                      <button
+                        className={cn(
+                          "flex items-center gap-3 p-3 rounded-lg border text-left transition-all cursor-pointer",
+                          expandedCategory === 'goals'
+                            ? "bg-emerald-100 dark:bg-emerald-950/50 border-emerald-400 dark:border-emerald-600 ring-1 ring-emerald-400 dark:ring-emerald-600"
+                            : "bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800 hover:border-emerald-400 dark:hover:border-emerald-600"
+                        )}
+                        onClick={() => toggleCategory('goals')}
+                      >
                         <Target className="h-5 w-5 text-emerald-600 shrink-0" />
-                        <div className="min-w-0">
-                          <div className="text-sm font-medium text-emerald-700 dark:text-emerald-400">Goal Work</div>
+                        <div className="min-w-0 flex-1">
+                          <div className="text-sm font-medium text-emerald-700 dark:text-emerald-400 flex items-center gap-1">
+                            Goal Work
+                            {expandedCategory === 'goals' ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                          </div>
                           <div className="text-lg font-bold">{formatTime(goalTime)}</div>
-                          <div className="text-xs text-muted-foreground">{goalPct}% of total &middot; {timeEntries.filter(e => e.goal).length} entries</div>
+                          <div className="text-xs text-muted-foreground">{goalPct}% of total &middot; {goalEntries.length} entries</div>
                         </div>
-                      </div>
-                      <div className="flex items-center gap-3 p-3 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800">
+                      </button>
+                      <button
+                        className={cn(
+                          "flex items-center gap-3 p-3 rounded-lg border text-left transition-all cursor-pointer",
+                          expandedCategory === 'issues'
+                            ? "bg-amber-100 dark:bg-amber-950/50 border-amber-400 dark:border-amber-600 ring-1 ring-amber-400 dark:ring-amber-600"
+                            : "bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800 hover:border-amber-400 dark:hover:border-amber-600"
+                        )}
+                        onClick={() => toggleCategory('issues')}
+                      >
                         <AlertCircle className="h-5 w-5 text-amber-600 shrink-0" />
-                        <div className="min-w-0">
-                          <div className="text-sm font-medium text-amber-700 dark:text-amber-400">Issue Work</div>
+                        <div className="min-w-0 flex-1">
+                          <div className="text-sm font-medium text-amber-700 dark:text-amber-400 flex items-center gap-1">
+                            Issue Work
+                            {expandedCategory === 'issues' ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                          </div>
                           <div className="text-lg font-bold">{formatTime(issueTime)}</div>
-                          <div className="text-xs text-muted-foreground">{issuePct}% of total &middot; {timeEntries.filter(e => e.issue).length} entries</div>
+                          <div className="text-xs text-muted-foreground">{issuePct}% of total &middot; {issueEntries.length} entries</div>
                         </div>
-                      </div>
-                      <div className="flex items-center gap-3 p-3 rounded-lg bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800">
+                      </button>
+                      <button
+                        className={cn(
+                          "flex items-center gap-3 p-3 rounded-lg border text-left transition-all cursor-pointer",
+                          expandedCategory === 'tasks'
+                            ? "bg-blue-100 dark:bg-blue-950/50 border-blue-400 dark:border-blue-600 ring-1 ring-blue-400 dark:ring-blue-600"
+                            : "bg-blue-50 dark:bg-blue-950/30 border-blue-200 dark:border-blue-800 hover:border-blue-400 dark:hover:border-blue-600"
+                        )}
+                        onClick={() => toggleCategory('tasks')}
+                      >
                         <CheckSquare className="h-5 w-5 text-blue-600 shrink-0" />
-                        <div className="min-w-0">
-                          <div className="text-sm font-medium text-blue-700 dark:text-blue-400">Standalone Tasks</div>
+                        <div className="min-w-0 flex-1">
+                          <div className="text-sm font-medium text-blue-700 dark:text-blue-400 flex items-center gap-1">
+                            Standalone Tasks
+                            {expandedCategory === 'tasks' ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                          </div>
                           <div className="text-lg font-bold">{formatTime(standaloneTime)}</div>
-                          <div className="text-xs text-muted-foreground">{standalonePct}% of total &middot; {timeEntries.filter(e => !e.goal && !e.issue).length} entries</div>
+                          <div className="text-xs text-muted-foreground">{standalonePct}% of total &middot; {standaloneEntries.length} entries</div>
+                        </div>
+                      </button>
+                    </div>
+
+                    {expandedCategory === 'goals' && goalBreakdown.length > 0 && (
+                      <div className="border border-emerald-200 dark:border-emerald-800 rounded-lg overflow-hidden">
+                        <div className="bg-emerald-50 dark:bg-emerald-950/30 px-4 py-2 border-b border-emerald-200 dark:border-emerald-800">
+                          <span className="text-sm font-medium text-emerald-700 dark:text-emerald-400">Goal Breakdown</span>
+                        </div>
+                        <div className="divide-y divide-emerald-100 dark:divide-emerald-900/50">
+                          {goalBreakdown.map((g) => {
+                            const pct = goalTime > 0 ? Math.round((g.duration / goalTime) * 100) : 0;
+                            return (
+                              <div key={g.id} className="px-4 py-3 flex items-center gap-3">
+                                <div className="flex-1 min-w-0">
+                                  <div className="flex items-center gap-2 flex-wrap">
+                                    <span className="text-sm font-medium truncate">{g.title}</span>
+                                    {goalLevelBadge(g.priority)}
+                                  </div>
+                                  <div className="text-xs text-muted-foreground mt-0.5">{g.entries} {g.entries === 1 ? 'entry' : 'entries'}</div>
+                                </div>
+                                <div className="text-right shrink-0">
+                                  <div className="text-sm font-semibold">{formatTime(g.duration)}</div>
+                                  <div className="text-xs text-muted-foreground">{pct}%</div>
+                                </div>
+                                <div className="w-16 h-2 rounded-full bg-muted overflow-hidden shrink-0 hidden sm:block">
+                                  <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${pct}%` }} />
+                                </div>
+                              </div>
+                            );
+                          })}
                         </div>
                       </div>
-                    </div>
+                    )}
+
+                    {expandedCategory === 'issues' && issueBreakdown.length > 0 && (
+                      <div className="border border-amber-200 dark:border-amber-800 rounded-lg overflow-hidden">
+                        <div className="bg-amber-50 dark:bg-amber-950/30 px-4 py-2 border-b border-amber-200 dark:border-amber-800">
+                          <span className="text-sm font-medium text-amber-700 dark:text-amber-400">Issue Breakdown</span>
+                        </div>
+                        <div className="divide-y divide-amber-100 dark:divide-amber-900/50">
+                          {issueBreakdown.map((i) => {
+                            const pct = issueTime > 0 ? Math.round((i.duration / issueTime) * 100) : 0;
+                            return (
+                              <div key={i.id} className="px-4 py-3 flex items-center gap-3">
+                                <div className="flex-1 min-w-0">
+                                  <span className="text-sm font-medium truncate block">{i.title}</span>
+                                  <div className="text-xs text-muted-foreground mt-0.5">{i.entries} {i.entries === 1 ? 'entry' : 'entries'}</div>
+                                </div>
+                                <div className="text-right shrink-0">
+                                  <div className="text-sm font-semibold">{formatTime(i.duration)}</div>
+                                  <div className="text-xs text-muted-foreground">{pct}%</div>
+                                </div>
+                                <div className="w-16 h-2 rounded-full bg-muted overflow-hidden shrink-0 hidden sm:block">
+                                  <div className="h-full bg-amber-500 rounded-full" style={{ width: `${pct}%` }} />
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {expandedCategory === 'tasks' && taskBreakdown.length > 0 && (
+                      <div className="border border-blue-200 dark:border-blue-800 rounded-lg overflow-hidden">
+                        <div className="bg-blue-50 dark:bg-blue-950/30 px-4 py-2 border-b border-blue-200 dark:border-blue-800">
+                          <span className="text-sm font-medium text-blue-700 dark:text-blue-400">Task Breakdown</span>
+                        </div>
+                        <div className="divide-y divide-blue-100 dark:divide-blue-900/50">
+                          {taskBreakdown.map((t) => {
+                            const pct = standaloneTime > 0 ? Math.round((t.duration / standaloneTime) * 100) : 0;
+                            return (
+                              <div key={t.id} className="px-4 py-3 flex items-center gap-3">
+                                <div className="flex-1 min-w-0">
+                                  <span className="text-sm font-medium truncate block">{t.title}</span>
+                                  <div className="text-xs text-muted-foreground mt-0.5">{t.entries} {t.entries === 1 ? 'entry' : 'entries'}</div>
+                                </div>
+                                <div className="text-right shrink-0">
+                                  <div className="text-sm font-semibold">{formatTime(t.duration)}</div>
+                                  <div className="text-xs text-muted-foreground">{pct}%</div>
+                                </div>
+                                <div className="w-16 h-2 rounded-full bg-muted overflow-hidden shrink-0 hidden sm:block">
+                                  <div className="h-full bg-blue-500 rounded-full" style={{ width: `${pct}%` }} />
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {expandedCategory && (
+                      (expandedCategory === 'goals' && goalBreakdown.length === 0) ||
+                      (expandedCategory === 'issues' && issueBreakdown.length === 0) ||
+                      (expandedCategory === 'tasks' && taskBreakdown.length === 0)
+                    ) && (
+                      <div className="text-center py-4 text-sm text-muted-foreground">
+                        No entries in this category for the selected period.
+                      </div>
+                    )}
                   </div>
                 </CardContent>
               </Card>
