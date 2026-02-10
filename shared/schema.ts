@@ -162,6 +162,7 @@ export const goals = pgTable("goals", {
   parentGoalId: varchar("parent_goal_id"), // Links quarterly goals to their parent annual goal
   visionAnnualId: varchar("vision_annual_id"), // Links annual goals to vision map annual period (Y1, Y2, Y3)
   createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
 });
 
 // Goal Templates table - reusable templates for creating goals
@@ -308,6 +309,7 @@ export const issues = pgTable("issues", {
   delegatedAt: timestamp("delegated_at"),
   isDelegated: boolean("is_delegated").default(false),
   createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
   resolvedAt: timestamp("resolved_at"),
 });
 
@@ -1374,6 +1376,7 @@ export const insertGoalTeamSchema = createInsertSchema(goalTeams).omit({
 export const insertGoalSchema = createInsertSchema(goals).omit({
   id: true,
   createdAt: true,
+  updatedAt: true,
   teamId: true, // Remove teamId since we now use goalTeams junction table
 }).extend({
   dueDate: z.union([z.string(), z.date()]).optional().nullable().transform(val => {
@@ -1400,6 +1403,7 @@ export const insertTodoSchema = createInsertSchema(todos).omit({
 export const insertIssueSchema = createInsertSchema(issues).omit({
   id: true,
   createdAt: true,
+  updatedAt: true,
 });
 
 // Issue delegation schemas

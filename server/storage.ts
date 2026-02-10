@@ -2401,7 +2401,7 @@ export class DatabaseStorage implements IStorage {
     
     const [goal] = await db
       .update(goals)
-      .set(updates)
+      .set({ ...updates, updatedAt: new Date() })
       .where(eq(goals.id, id))
       .returning();
       
@@ -4371,7 +4371,7 @@ export class DatabaseStorage implements IStorage {
   async updateIssue(id: string, updates: Partial<Issue>): Promise<Issue> {
     const [issue] = await db
       .update(issues)
-      .set(updates)
+      .set({ ...updates, updatedAt: new Date() })
       .where(eq(issues.id, id))
       .returning();
     return issue;

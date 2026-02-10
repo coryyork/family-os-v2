@@ -752,6 +752,160 @@ To manage your notification preferences, visit: ${settingsUrl}`;
   });
 }
 
+// Stale Update Reminder email notifications
+export interface StaleItemInfo {
+  id: string;
+  title: string;
+  type: 'goal' | 'issue';
+  daysSinceUpdate: number;
+}
+
+export async function sendStaleUpdateReminderEmail(
+  userEmail: string,
+  userName: string,
+  staleItems: StaleItemInfo[]
+): Promise<boolean> {
+  const baseUrl = getBaseUrl();
+  const settingsUrl = `${baseUrl}/settings`;
+
+  const staleGoals = staleItems.filter(i => i.type === 'goal');
+  const staleIssues = staleItems.filter(i => i.type === 'issue');
+
+  const totalCount = staleItems.length;
+  const subject = `${totalCount} item${totalCount > 1 ? 's need' : ' needs'} your attention — no updates in over a week`;
+
+  const itemListText = staleItems.map((item, i) => {
+    const itemUrl = item.type === 'goal' ? `${baseUrl}/goals` : `${baseUrl}/issues`;
+    return `${i + 1}. [${item.type === 'goal' ? 'Goal' : 'Issue'}] ${item.title} — ${item.daysSinceUpdate} days since last update (${itemUrl})`;
+  }).join('\n');
+
+  const text = `Hi ${userName},
+
+The following items haven't been updated in over a week and may need your attention:
+
+${itemListText}
+
+Please review and update these items to keep your team informed.
+
+---
+You received this email because you own items on DayZero that need attention.
+To manage your notification preferences, visit: ${settingsUrl}`;
+
+  const itemListHtml = staleItems.map((item) => {
+    const itemUrl = item.type === 'goal' ? `${baseUrl}/goals` : `${baseUrl}/issues`;
+    const color = item.type === 'goal' ? '#10b981' : '#f59e0b';
+    const label = item.type === 'goal' ? 'Goal' : 'Issue';
+    return `
+      <tr>
+        <td style="padding: 12px 16px; background-color: #f9fafb; border-left: 4px solid ${color}; border-radius: 4px; margin-bottom: 8px;">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+            <tr>
+              <td>
+                <span style="display: inline-block; padding: 2px 8px; background-color: ${color}15; color: ${color}; font-size: 11px; font-weight: 600; border-radius: 4px; text-transform: uppercase;">${label}</span>
+                <p style="margin: 6px 0 2px 0; font-size: 14px; font-weight: 600; color: #1f2937;">${item.title}</p>
+                <p style="margin: 0; font-size: 12px; color: #9ca3af;">${item.daysSinceUpdate} days since last update</p>
+              </td>
+              <td style="text-align: right; vertical-align: middle;">
+                <a href="${itemUrl}" style="display: inline-block; padding: 6px 16px; background-color: ${color}; color: #ffffff; font-size: 12px; font-weight: 600; text-decoration: none; border-radius: 4px;">Update</a>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+      <tr><td style="height: 8px;"></td></tr>
+    `;
+  }).join('');
+
+  const html = `
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    </head>
+    <body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background-color: #f9fafb;">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width: 600px; margin: 0 auto; background-color: #ffffff;">
+        <tr>
+          <td style="padding: 32px 24px;">
+            <p style="margin: 0 0 16px 0; font-size: 16px; line-height: 24px; color: #374151;">Hi ${userName},</p>
+            
+            <p style="margin: 0 0 8px 0; font-size: 16px; line-height: 24px; color: #374151;">
+              The following items haven't been updated in <strong>over a week</strong> and may need your attention:
+            </p>
+
+            ${staleGoals.length > 0 ? `<p style="margin: 16px 0 8px 0; font-size: 13px; font-weight: 600; color: #6b7280; text-transform: uppercase; letter-spacing: 0.05em;">Goals (${staleGoals.length})</p>` : ''}
+            
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin: 0 0 8px 0;">
+              ${staleGoals.map(item => {
+                const itemUrl = `${baseUrl}/goals`;
+                return `
+                  <tr>
+                    <td style="padding: 12px 16px; background-color: #f0fdf4; border-left: 4px solid #10b981; border-radius: 4px;">
+                      <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                        <tr>
+                          <td>
+                            <p style="margin: 0 0 2px 0; font-size: 14px; font-weight: 600; color: #1f2937;">${item.title}</p>
+                            <p style="margin: 0; font-size: 12px; color: #9ca3af;">${item.daysSinceUpdate} days since last update</p>
+                          </td>
+                          <td style="text-align: right; vertical-align: middle;">
+                            <a href="${itemUrl}" style="display: inline-block; padding: 6px 16px; background-color: #10b981; color: #ffffff; font-size: 12px; font-weight: 600; text-decoration: none; border-radius: 4px;">Update</a>
+                          </td>
+                        </tr>
+                      </table>
+                    </td>
+                  </tr>
+                  <tr><td style="height: 8px;"></td></tr>
+                `;
+              }).join('')}
+            </table>
+
+            ${staleIssues.length > 0 ? `<p style="margin: 16px 0 8px 0; font-size: 13px; font-weight: 600; color: #6b7280; text-transform: uppercase; letter-spacing: 0.05em;">Issues (${staleIssues.length})</p>` : ''}
+
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin: 0 0 24px 0;">
+              ${staleIssues.map(item => {
+                const itemUrl = `${baseUrl}/issues`;
+                return `
+                  <tr>
+                    <td style="padding: 12px 16px; background-color: #fffbeb; border-left: 4px solid #f59e0b; border-radius: 4px;">
+                      <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                        <tr>
+                          <td>
+                            <p style="margin: 0 0 2px 0; font-size: 14px; font-weight: 600; color: #1f2937;">${item.title}</p>
+                            <p style="margin: 0; font-size: 12px; color: #9ca3af;">${item.daysSinceUpdate} days since last update</p>
+                          </td>
+                          <td style="text-align: right; vertical-align: middle;">
+                            <a href="${itemUrl}" style="display: inline-block; padding: 6px 16px; background-color: #f59e0b; color: #ffffff; font-size: 12px; font-weight: 600; text-decoration: none; border-radius: 4px;">Update</a>
+                          </td>
+                        </tr>
+                      </table>
+                    </td>
+                  </tr>
+                  <tr><td style="height: 8px;"></td></tr>
+                `;
+              }).join('')}
+            </table>
+            
+            <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 24px 0;">
+            
+            <p style="margin: 0; font-size: 12px; line-height: 18px; color: #9ca3af;">
+              You received this email because you own items on DayZero that need attention.<br>
+              <a href="${settingsUrl}" style="color: #6b7280;">Manage notification preferences</a>
+            </p>
+          </td>
+        </tr>
+      </table>
+    </body>
+    </html>
+  `;
+
+  return sendEmail({
+    to: userEmail,
+    subject,
+    text,
+    html,
+  });
+}
+
 // Activity Ring Challenge email notifications
 export async function sendRingChallengeEmail(
   recipientEmail: string,

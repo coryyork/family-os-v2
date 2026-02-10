@@ -10,6 +10,7 @@ import { initLimitlessProcessor } from "./limitless-processor";
 import { initRecordingProcessor, startRecordingProcessor } from "./recording-processor";
 import { seedTodoTemplates, seedQuizTemplates, seedDefaultMeetingAgendasForAllTeams } from "./seed-templates";
 import { initializeWarGameScheduler, runCatchUpSeasonCheck } from "./war-game-scheduler";
+import { staleUpdateReminderScheduler } from "./stale-update-reminder-scheduler";
 
 // Validate required environment variables before starting
 function validateEnvironment() {
@@ -107,6 +108,16 @@ async function initializeSchedulersAsync() {
     // Don't fail the server startup for scheduler issues
   }
 
+  // Initialize stale update reminder scheduler
+  try {
+    await new Promise(resolve => setTimeout(resolve, 100));
+    staleUpdateReminderScheduler.initialize();
+    staleUpdateReminderScheduler.start();
+    log('🔔 Stale update reminder scheduler initialized and started successfully');
+  } catch (error) {
+    console.error('❌ Failed to initialize stale update reminder scheduler:', error);
+  }
+
   // Initialize Limitless transcript processor
   try {
     await new Promise(resolve => setTimeout(resolve, 100)); // Small delay between initializations
@@ -179,6 +190,7 @@ process.on('uncaughtException', (error) => {
   metricReminderScheduler.stop();
   ringChallengeScheduler.stop();
   dailyPulseReminderScheduler.stop();
+  staleUpdateReminderScheduler.stop();
   process.exit(1);
 });
 
@@ -189,6 +201,7 @@ process.on('unhandledRejection', (reason, promise) => {
   metricReminderScheduler.stop();
   ringChallengeScheduler.stop();
   dailyPulseReminderScheduler.stop();
+  staleUpdateReminderScheduler.stop();
   process.exit(1);
 });
 
@@ -200,6 +213,7 @@ process.on('SIGINT', () => {
   metricReminderScheduler.stop();
   ringChallengeScheduler.stop();
   dailyPulseReminderScheduler.stop();
+  staleUpdateReminderScheduler.stop();
   process.exit(0);
 });
 
@@ -210,6 +224,7 @@ process.on('SIGTERM', () => {
   metricReminderScheduler.stop();
   ringChallengeScheduler.stop();
   dailyPulseReminderScheduler.stop();
+  staleUpdateReminderScheduler.stop();
   process.exit(0);
 });
 
