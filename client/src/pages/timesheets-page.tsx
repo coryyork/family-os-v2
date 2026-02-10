@@ -14,7 +14,10 @@ import {
   Timer, 
   TrendingUp,
   ArrowUpDown,
-  ChevronDown 
+  ChevronDown,
+  Target,
+  AlertCircle,
+  CheckSquare,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { format, parseISO } from "date-fns";
@@ -37,7 +40,17 @@ interface TimeEntry {
   };
   todo?: {
     title: string;
+    goalId?: string | null;
+    issueId?: string | null;
   };
+  goal?: {
+    id: string;
+    title: string;
+  } | null;
+  issue?: {
+    id: string;
+    title: string;
+  } | null;
 }
 
 interface TimesheetAnalytics {
@@ -220,6 +233,68 @@ export default function TimesheetsPage() {
             </div>
           )}
 
+          {/* Time by Category Breakdown */}
+          {timeEntries.length > 0 && (() => {
+            const goalTime = timeEntries.filter(e => e.goal).reduce((sum, e) => sum + (e.duration || 0), 0);
+            const issueTime = timeEntries.filter(e => e.issue).reduce((sum, e) => sum + (e.duration || 0), 0);
+            const standaloneTime = timeEntries.filter(e => !e.goal && !e.issue).reduce((sum, e) => sum + (e.duration || 0), 0);
+            const totalTime = goalTime + issueTime + standaloneTime;
+            const goalPct = totalTime > 0 ? Math.round((goalTime / totalTime) * 100) : 0;
+            const issuePct = totalTime > 0 ? Math.round((issueTime / totalTime) * 100) : 0;
+            const standalonePct = totalTime > 0 ? 100 - goalPct - issuePct : 0;
+
+            return (
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-lg">Where Your Time Goes</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-4">
+                    {totalTime > 0 && (
+                      <div className="flex h-3 rounded-full overflow-hidden bg-muted">
+                        {goalPct > 0 && (
+                          <div className="bg-emerald-500 transition-all" style={{ width: `${goalPct}%` }} />
+                        )}
+                        {issuePct > 0 && (
+                          <div className="bg-amber-500 transition-all" style={{ width: `${issuePct}%` }} />
+                        )}
+                        {standalonePct > 0 && (
+                          <div className="bg-blue-500 transition-all" style={{ width: `${standalonePct}%` }} />
+                        )}
+                      </div>
+                    )}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                      <div className="flex items-center gap-3 p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800">
+                        <Target className="h-5 w-5 text-emerald-600 shrink-0" />
+                        <div className="min-w-0">
+                          <div className="text-sm font-medium text-emerald-700 dark:text-emerald-400">Goal Work</div>
+                          <div className="text-lg font-bold">{formatTime(goalTime)}</div>
+                          <div className="text-xs text-muted-foreground">{goalPct}% of total &middot; {timeEntries.filter(e => e.goal).length} entries</div>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-3 p-3 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800">
+                        <AlertCircle className="h-5 w-5 text-amber-600 shrink-0" />
+                        <div className="min-w-0">
+                          <div className="text-sm font-medium text-amber-700 dark:text-amber-400">Issue Work</div>
+                          <div className="text-lg font-bold">{formatTime(issueTime)}</div>
+                          <div className="text-xs text-muted-foreground">{issuePct}% of total &middot; {timeEntries.filter(e => e.issue).length} entries</div>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-3 p-3 rounded-lg bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800">
+                        <CheckSquare className="h-5 w-5 text-blue-600 shrink-0" />
+                        <div className="min-w-0">
+                          <div className="text-sm font-medium text-blue-700 dark:text-blue-400">Standalone Tasks</div>
+                          <div className="text-lg font-bold">{formatTime(standaloneTime)}</div>
+                          <div className="text-xs text-muted-foreground">{standalonePct}% of total &middot; {timeEntries.filter(e => !e.goal && !e.issue).length} entries</div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            );
+          })()}
+
           {/* Filters */}
           {showFilters && (
             <Card>
@@ -318,8 +393,8 @@ export default function TimesheetsPage() {
                             Start Time {getSortIcon('startTime')}
                           </Button>
                         </th>
-                        <th className="px-4 py-3 text-left">Todo</th>
-                        <th className="px-4 py-3 text-left">Description</th>
+                        <th className="px-4 py-3 text-left">Task Details</th>
+                        <th className="px-4 py-3 text-left">Linked To</th>
                         <th className="px-4 py-3 text-left">
                           <Button 
                             variant="ghost" 
@@ -346,13 +421,34 @@ export default function TimesheetsPage() {
                             </div>
                           </td>
                           <td className="px-4 py-3">
-                            <div className="font-medium text-sm">
-                              {entry.todo?.title || 'Unknown Todo'}
+                            <div className="space-y-1">
+                              <div className="font-medium text-sm">
+                                {entry.todo?.title || 'Unknown Todo'}
+                              </div>
+                              {entry.description && (
+                                <div className="text-xs text-muted-foreground max-w-xs truncate">
+                                  {entry.description}
+                                </div>
+                              )}
                             </div>
                           </td>
                           <td className="px-4 py-3">
-                            <div className="text-sm text-muted-foreground max-w-xs truncate">
-                              {entry.description || 'No description'}
+                            <div className="flex flex-wrap gap-1.5">
+                              {entry.goal && (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 max-w-[200px]">
+                                  <Target className="h-3 w-3 shrink-0" />
+                                  <span className="truncate">{entry.goal.title}</span>
+                                </span>
+                              )}
+                              {entry.issue && (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-400 border border-amber-200 dark:border-amber-800 max-w-[200px]">
+                                  <AlertCircle className="h-3 w-3 shrink-0" />
+                                  <span className="truncate">{entry.issue.title}</span>
+                                </span>
+                              )}
+                              {!entry.goal && !entry.issue && (
+                                <span className="text-xs text-muted-foreground">Standalone task</span>
+                              )}
                             </div>
                           </td>
                           <td className="px-4 py-3">

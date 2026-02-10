@@ -5571,8 +5571,7 @@ export class DatabaseStorage implements IStorage {
     }));
   }
 
-  async getAllTimeEntries(companyId: string, filters: { userId?: string; startDate?: string; endDate?: string; } = {}, sortBy: string = 'startTime', sortOrder: 'asc' | 'desc' = 'desc'): Promise<(TimeEntry & { user: { name: string; } | null; todo: { title: string; } | null; })[]> {
-    // Filter by the todo's team's companyId to ensure org-level isolation
+  async getAllTimeEntries(companyId: string, filters: { userId?: string; startDate?: string; endDate?: string; } = {}, sortBy: string = 'startTime', sortOrder: 'asc' | 'desc' = 'desc'): Promise<(TimeEntry & { user: { name: string; } | null; todo: { title: string; goalId: string | null; issueId: string | null; } | null; goal: { id: string; title: string; } | null; issue: { id: string; title: string; } | null; })[]> {
     const conditions: any[] = [eq(teams.companyId, companyId)];
     
     if (filters.userId) {
@@ -5589,7 +5588,6 @@ export class DatabaseStorage implements IStorage {
     
     const whereCondition = conditions.length > 1 ? and(...conditions) : conditions[0];
     
-    // Apply sorting
     const orderFunction = sortOrder === 'asc' ? asc : desc;
     let orderByClause;
     if (sortBy === 'duration') {
@@ -5612,19 +5610,33 @@ export class DatabaseStorage implements IStorage {
         todo: {
           id: todos.id,
           title: todos.title,
-        }
+          goalId: todos.goalId,
+          issueId: todos.issueId,
+        },
+        goal: {
+          id: goals.id,
+          title: goals.title,
+        },
+        issue: {
+          id: issues.id,
+          title: issues.title,
+        },
       })
       .from(timeEntries)
       .leftJoin(users, eq(timeEntries.userId, users.id))
       .innerJoin(todos, eq(timeEntries.todoId, todos.id))
       .innerJoin(teams, eq(todos.teamId, teams.id))
+      .leftJoin(goals, eq(todos.goalId, goals.id))
+      .leftJoin(issues, eq(todos.issueId, issues.id))
       .where(whereCondition)
       .orderBy(orderByClause);
     
     return results.map(r => ({ 
       ...r.timeEntry, 
       user: r.user?.id ? { name: r.user.name } : null,
-      todo: r.todo?.id ? { title: r.todo.title } : null 
+      todo: r.todo?.id ? { title: r.todo.title, goalId: r.todo.goalId, issueId: r.todo.issueId } : null,
+      goal: r.goal?.id ? { id: r.goal.id, title: r.goal.title } : null,
+      issue: r.issue?.id ? { id: r.issue.id, title: r.issue.title } : null,
     }));
   }
 
