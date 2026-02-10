@@ -20,7 +20,7 @@ import {
   CheckSquare,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { format, parseISO } from "date-fns";
+import { format, parseISO, startOfDay, endOfDay, startOfWeek, endOfWeek, startOfMonth, endOfMonth, startOfYear, endOfYear, subWeeks, subMonths } from "date-fns";
 import { useAuth } from "@/hooks/use-auth";
 import { useTeam } from "@/contexts/team-context";
 import Sidebar from "@/components/layout/sidebar";
@@ -62,13 +62,51 @@ interface TimesheetAnalytics {
   dailyBreakdown: Array<{ date: string; duration: number; entryCount: number; }>;
 }
 
+type TimePeriod = 'today' | 'this_week' | 'last_week' | 'this_month' | 'last_month' | 'this_year' | 'custom';
+
+const periodLabels: Record<TimePeriod, string> = {
+  today: 'Today',
+  this_week: 'This Week',
+  last_week: 'Last Week',
+  this_month: 'This Month',
+  last_month: 'Last Month',
+  this_year: 'This Year',
+  custom: 'Custom',
+};
+
+function getDateRangeForPeriod(period: TimePeriod): { start: string; end: string } {
+  const now = new Date();
+  switch (period) {
+    case 'today':
+      return { start: format(startOfDay(now), 'yyyy-MM-dd'), end: format(endOfDay(now), 'yyyy-MM-dd') };
+    case 'this_week':
+      return { start: format(startOfWeek(now, { weekStartsOn: 1 }), 'yyyy-MM-dd'), end: format(endOfWeek(now, { weekStartsOn: 1 }), 'yyyy-MM-dd') };
+    case 'last_week': {
+      const lastWeek = subWeeks(now, 1);
+      return { start: format(startOfWeek(lastWeek, { weekStartsOn: 1 }), 'yyyy-MM-dd'), end: format(endOfWeek(lastWeek, { weekStartsOn: 1 }), 'yyyy-MM-dd') };
+    }
+    case 'this_month':
+      return { start: format(startOfMonth(now), 'yyyy-MM-dd'), end: format(endOfMonth(now), 'yyyy-MM-dd') };
+    case 'last_month': {
+      const lastMonth = subMonths(now, 1);
+      return { start: format(startOfMonth(lastMonth), 'yyyy-MM-dd'), end: format(endOfMonth(lastMonth), 'yyyy-MM-dd') };
+    }
+    case 'this_year':
+      return { start: format(startOfYear(now), 'yyyy-MM-dd'), end: format(endOfYear(now), 'yyyy-MM-dd') };
+    default:
+      return { start: '', end: '' };
+  }
+}
+
 export default function TimesheetsPage() {
   const { user } = useAuth();
   const { selectedTeamId, teams, teamsLoading, handleTeamChange } = useTeam();
-  
+
+  const [timePeriod, setTimePeriod] = useState<TimePeriod>('this_month');
+  const defaultRange = getDateRangeForPeriod('this_month');
   const [filters, setFilters] = useState({
-    startDate: '',
-    endDate: '',
+    startDate: defaultRange.start,
+    endDate: defaultRange.end,
   });
   
   const [sorting, setSorting] = useState({
@@ -78,6 +116,15 @@ export default function TimesheetsPage() {
   
   const [showFilters, setShowFilters] = useState(false);
   const [dateRange, setDateRange] = useState<DateRange | undefined>(undefined);
+
+  const handlePeriodChange = (period: TimePeriod) => {
+    setTimePeriod(period);
+    if (period !== 'custom') {
+      const range = getDateRangeForPeriod(period);
+      setFilters({ startDate: range.start, endDate: range.end });
+      setDateRange(undefined);
+    }
+  };
 
   const queryParams = new URLSearchParams();
   if (user?.id) queryParams.set('userId', user.id);
@@ -125,16 +172,17 @@ export default function TimesheetsPage() {
 
   const handleDateRangeChange = (range: DateRange | undefined) => {
     setDateRange(range);
-    setFilters(prev => ({
-      ...prev,
-      startDate: range?.from ? range.from.toISOString().split('T')[0] : '',
-      endDate: range?.to ? range.to.toISOString().split('T')[0] : '',
-    }));
+    if (range?.from && range?.to) {
+      setTimePeriod('custom');
+      setFilters({
+        startDate: format(range.from, 'yyyy-MM-dd'),
+        endDate: format(range.to, 'yyyy-MM-dd'),
+      });
+    }
   };
 
   const clearFilters = () => {
-    setFilters({ startDate: '', endDate: '' });
-    setDateRange(undefined);
+    handlePeriodChange('this_month');
   };
 
   const getSortIcon = (columnKey: string) => {
@@ -164,7 +212,10 @@ export default function TimesheetsPage() {
             <div>
               <h1 className="text-2xl font-bold">Timesheets</h1>
               <p className="text-muted-foreground">
-                Your tracked time entries
+                {timePeriod === 'custom' && filters.startDate && filters.endDate
+                  ? `${format(parseISO(filters.startDate), 'MMM d, yyyy')} – ${format(parseISO(filters.endDate), 'MMM d, yyyy')}`
+                  : periodLabels[timePeriod]
+                }
               </p>
             </div>
             
@@ -301,37 +352,48 @@ export default function TimesheetsPage() {
               <CardHeader>
                 <CardTitle className="text-lg">Filters</CardTitle>
               </CardHeader>
-              <CardContent>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {/* Date Range */}
+              <CardContent className="space-y-4">
+                <div className="space-y-2">
+                  <label className="text-sm font-medium">Time Period</label>
+                  <div className="flex flex-wrap gap-2">
+                    {(Object.keys(periodLabels) as TimePeriod[]).filter(p => p !== 'custom').map((period) => (
+                      <Button
+                        key={period}
+                        variant={timePeriod === period ? 'default' : 'outline'}
+                        size="sm"
+                        onClick={() => handlePeriodChange(period)}
+                      >
+                        {periodLabels[period]}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex flex-col sm:flex-row sm:items-end gap-4">
                   <div className="space-y-2">
-                    <label className="text-sm font-medium">Date Range</label>
+                    <label className="text-sm font-medium">Custom Date Range</label>
                     <Popover>
                       <PopoverTrigger asChild>
                         <Button
-                          variant="outline"
+                          variant={timePeriod === 'custom' ? 'default' : 'outline'}
                           className={cn(
-                            "w-full justify-start text-left font-normal",
-                            !dateRange?.from && "text-muted-foreground"
+                            "w-full sm:w-auto justify-start text-left font-normal",
+                            timePeriod !== 'custom' && !dateRange?.from && "text-muted-foreground"
                           )}
                           data-testid="button-date-range"
                         >
                           <CalendarIcon className="mr-2 h-4 w-4" />
-                          {dateRange?.from ? (
-                            dateRange.to ? (
-                              <>
-                                {format(dateRange.from, "LLL dd, y")} -{" "}
-                                {format(dateRange.to, "LLL dd, y")}
-                              </>
-                            ) : (
-                              format(dateRange.from, "LLL dd, y")
-                            )
+                          {timePeriod === 'custom' && filters.startDate && filters.endDate ? (
+                            <>
+                              {format(parseISO(filters.startDate), "LLL dd, y")} -{" "}
+                              {format(parseISO(filters.endDate), "LLL dd, y")}
+                            </>
                           ) : (
-                            <span>Pick a date range</span>
+                            <span>Pick custom dates</span>
                           )}
                         </Button>
                       </PopoverTrigger>
-                      <PopoverContent className="w-auto p-0" align="start">
+                      <PopoverContent className="w-auto p-3" align="start">
                         <Calendar
                           initialFocus
                           mode="range"
@@ -339,21 +401,20 @@ export default function TimesheetsPage() {
                           selected={dateRange}
                           onSelect={handleDateRangeChange}
                           numberOfMonths={2}
+                          className="w-[280px] sm:w-auto"
                         />
                       </PopoverContent>
                     </Popover>
                   </div>
 
-                  {/* Clear Filters */}
-                  <div className="space-y-2 flex items-end">
-                    <Button 
-                      variant="outline" 
-                      onClick={clearFilters}
-                      data-testid="button-clear-filters"
-                    >
-                      Clear Filters
-                    </Button>
-                  </div>
+                  <Button 
+                    variant="ghost" 
+                    size="sm"
+                    onClick={clearFilters}
+                    data-testid="button-clear-filters"
+                  >
+                    Reset to This Month
+                  </Button>
                 </div>
               </CardContent>
             </Card>
