@@ -3,8 +3,6 @@ import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Calendar } from "@/components/ui/calendar";
 import type { DateRange } from "react-day-picker";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -13,7 +11,6 @@ import {
   Calendar as CalendarIcon, 
   Filter, 
   Download, 
-  Users, 
   Timer, 
   TrendingUp,
   ArrowUpDown,
@@ -57,7 +54,6 @@ export default function TimesheetsPage() {
   const { selectedTeamId, teams, teamsLoading, handleTeamChange } = useTeam();
   
   const [filters, setFilters] = useState({
-    userId: '',
     startDate: '',
     endDate: '',
   });
@@ -70,40 +66,34 @@ export default function TimesheetsPage() {
   const [showFilters, setShowFilters] = useState(false);
   const [dateRange, setDateRange] = useState<DateRange | undefined>(undefined);
 
-  // Build query parameters
   const queryParams = new URLSearchParams();
-  if (filters.userId) queryParams.set('userId', filters.userId);
+  if (user?.id) queryParams.set('userId', user.id);
   if (filters.startDate) queryParams.set('startDate', filters.startDate);
   if (filters.endDate) queryParams.set('endDate', filters.endDate);
   queryParams.set('sortBy', sorting.sortBy);
   queryParams.set('sortOrder', sorting.sortOrder);
   
-  // Build the full URL with query parameters
-  const timesheetsUrl = queryParams.toString() ? `/api/timesheets?${queryParams.toString()}` : '/api/timesheets';
+  const timesheetsUrl = `/api/timesheets?${queryParams.toString()}`;
 
-  // Fetch timesheets data
   const { data: timeEntries = [], isLoading } = useQuery<TimeEntry[]>({
-    queryKey: [timesheetsUrl],
-    refetchInterval: 30000, // Refresh every 30 seconds
+    queryKey: ['/api/timesheets', user?.id, filters.startDate, filters.endDate, sorting.sortBy, sorting.sortOrder],
+    queryFn: () => fetch(timesheetsUrl, { credentials: 'include' }).then(r => r.json()),
+    enabled: !!user?.id,
+    refetchInterval: 30000,
   });
 
-  // Fetch analytics
   const analyticsParams = new URLSearchParams();
-  if (filters.userId) analyticsParams.set('userId', filters.userId);
+  if (user?.id) analyticsParams.set('userId', user.id);
   if (filters.startDate) analyticsParams.set('startDate', filters.startDate);
   if (filters.endDate) analyticsParams.set('endDate', filters.endDate);
   
-  // Build the full URL with query parameters
-  const analyticsUrl = analyticsParams.toString() ? `/api/timesheets/analytics?${analyticsParams.toString()}` : '/api/timesheets/analytics';
+  const analyticsUrl = `/api/timesheets/analytics?${analyticsParams.toString()}`;
 
   const { data: analytics } = useQuery<TimesheetAnalytics>({
-    queryKey: [analyticsUrl],
-    refetchInterval: 60000, // Refresh every minute
-  });
-
-  // Fetch company users for user filter
-  const { data: companyUsers = [] } = useQuery<Array<{ id: string; name: string; email: string; }>>({
-    queryKey: ['/api/companies/users'],
+    queryKey: ['/api/timesheets/analytics', user?.id, filters.startDate, filters.endDate],
+    queryFn: () => fetch(analyticsUrl, { credentials: 'include' }).then(r => r.json()),
+    enabled: !!user?.id,
+    refetchInterval: 60000,
   });
 
   const formatTime = (seconds: number | undefined) => {
@@ -130,7 +120,7 @@ export default function TimesheetsPage() {
   };
 
   const clearFilters = () => {
-    setFilters({ userId: '', startDate: '', endDate: '' });
+    setFilters({ startDate: '', endDate: '' });
     setDateRange(undefined);
   };
 
@@ -161,7 +151,7 @@ export default function TimesheetsPage() {
             <div>
               <h1 className="text-2xl font-bold">Timesheets</h1>
               <p className="text-muted-foreground">
-                Track and analyze time entries across your organization
+                Your tracked time entries
               </p>
             </div>
             
@@ -221,7 +211,7 @@ export default function TimesheetsPage() {
               <Card>
                 <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                   <CardTitle className="text-sm font-medium">Active Timers</CardTitle>
-                  <Users className="h-4 w-4 text-muted-foreground" />
+                  <Clock className="h-4 w-4 text-muted-foreground" />
                 </CardHeader>
                 <CardContent>
                   <div className="text-2xl font-bold text-green-600">{analytics.activeTimers}</div>
@@ -237,28 +227,7 @@ export default function TimesheetsPage() {
                 <CardTitle className="text-lg">Filters</CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  {/* User Filter */}
-                  <div className="space-y-2">
-                    <label className="text-sm font-medium">User</label>
-                    <Select 
-                      value={filters.userId} 
-                      onValueChange={(value) => setFilters(prev => ({ ...prev, userId: value }))}
-                    >
-                      <SelectTrigger data-testid="select-user-filter">
-                        <SelectValue placeholder="All users" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="all">All users</SelectItem>
-                        {companyUsers.map(user => (
-                          <SelectItem key={user.id} value={user.id}>
-                            {user.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {/* Date Range */}
                   <div className="space-y-2">
                     <label className="text-sm font-medium">Date Range</label>
@@ -342,17 +311,6 @@ export default function TimesheetsPage() {
                           <Button 
                             variant="ghost" 
                             size="sm" 
-                            onClick={() => handleSortChange('userName')}
-                            className="h-auto p-0 font-medium"
-                            data-testid="sort-user"
-                          >
-                            User {getSortIcon('userName')}
-                          </Button>
-                        </th>
-                        <th className="px-4 py-3 text-left">
-                          <Button 
-                            variant="ghost" 
-                            size="sm" 
                             onClick={() => handleSortChange('startTime')}
                             className="h-auto p-0 font-medium"
                             data-testid="sort-start-time"
@@ -379,9 +337,6 @@ export default function TimesheetsPage() {
                     <tbody className="divide-y">
                       {timeEntries.map((entry) => (
                         <tr key={entry.id} className="hover:bg-muted/25">
-                          <td className="px-4 py-3">
-                            <div className="font-medium">{entry.user?.name || 'Unknown'}</div>
-                          </td>
                           <td className="px-4 py-3">
                             <div className="text-sm">
                               <div>{format(parseISO(entry.startTime), 'MMM dd, yyyy')}</div>
@@ -427,41 +382,10 @@ export default function TimesheetsPage() {
             </CardContent>
           </Card>
 
-          {/* Top Users and Daily Breakdown */}
-          {analytics && (analytics.topUsers.length > 0 || analytics.dailyBreakdown.length > 0) && (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              {/* Top Users */}
-              {analytics.topUsers.length > 0 && (
-                <Card>
-                  <CardHeader>
-                    <CardTitle>Top Contributors</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="space-y-4">
-                      {analytics.topUsers.map((user, index) => (
-                        <div key={user.name} className="flex items-center justify-between">
-                          <div className="flex items-center gap-2">
-                            <div className="w-6 h-6 rounded-full bg-primary/10 flex items-center justify-center text-xs font-medium">
-                              {index + 1}
-                            </div>
-                            <span className="font-medium">{user.name}</span>
-                          </div>
-                          <div className="text-right">
-                            <div className="font-medium">{formatTime(user.duration)}</div>
-                            <div className="text-xs text-muted-foreground">
-                              {user.entryCount} entries
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </CardContent>
-                </Card>
-              )}
-
-              {/* Daily Breakdown Chart */}
-              {analytics.dailyBreakdown.length > 0 && (
-                <Card>
+          {/* Daily Breakdown */}
+          {analytics && analytics.dailyBreakdown.length > 0 && (
+            <div className="grid grid-cols-1 gap-6">
+              <Card>
                   <CardHeader>
                     <CardTitle>Recent Activity</CardTitle>
                   </CardHeader>
@@ -485,7 +409,6 @@ export default function TimesheetsPage() {
                     </div>
                   </CardContent>
                 </Card>
-              )}
             </div>
           )}
         </main>
