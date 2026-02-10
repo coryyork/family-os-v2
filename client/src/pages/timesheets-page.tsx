@@ -409,16 +409,26 @@ export default function TimesheetsPage() {
             const issuePct = totalTime > 0 ? Math.round((issueTime / totalTime) * 100) : 0;
             const standalonePct = totalTime > 0 ? 100 - goalPct - issuePct : 0;
 
+            type TodoDetail = { id: string; title: string; duration: number; entries: number };
+            type GoalGroup = { id: string; title: string; priority: string; duration: number; entries: number; todos: Record<string, TodoDetail> };
+            type IssueGroup = { id: string; title: string; duration: number; entries: number; todos: Record<string, TodoDetail> };
+
             const goalBreakdown = Object.values(
               goalEntries.reduce((acc, e) => {
                 const gId = e.goal!.id;
                 if (!acc[gId]) {
-                  acc[gId] = { id: gId, title: e.goal!.title, priority: e.goal!.priority || 'personal', duration: 0, entries: 0 };
+                  acc[gId] = { id: gId, title: e.goal!.title, priority: e.goal!.priority || 'personal', duration: 0, entries: 0, todos: {} };
                 }
                 acc[gId].duration += e.duration || 0;
                 acc[gId].entries += 1;
+                const tId = e.todoId;
+                if (!acc[gId].todos[tId]) {
+                  acc[gId].todos[tId] = { id: tId, title: e.todo?.title || e.description || 'Untitled Task', duration: 0, entries: 0 };
+                }
+                acc[gId].todos[tId].duration += e.duration || 0;
+                acc[gId].todos[tId].entries += 1;
                 return acc;
-              }, {} as Record<string, { id: string; title: string; priority: string; duration: number; entries: number }>)
+              }, {} as Record<string, GoalGroup>)
             ).sort((a, b) => {
               const order: Record<string, number> = { company: 0, team: 1, personal: 2 };
               const levelDiff = (order[a.priority] ?? 2) - (order[b.priority] ?? 2);
@@ -429,12 +439,18 @@ export default function TimesheetsPage() {
               issueEntries.reduce((acc, e) => {
                 const iId = e.issue!.id;
                 if (!acc[iId]) {
-                  acc[iId] = { id: iId, title: e.issue!.title, duration: 0, entries: 0 };
+                  acc[iId] = { id: iId, title: e.issue!.title, duration: 0, entries: 0, todos: {} };
                 }
                 acc[iId].duration += e.duration || 0;
                 acc[iId].entries += 1;
+                const tId = e.todoId;
+                if (!acc[iId].todos[tId]) {
+                  acc[iId].todos[tId] = { id: tId, title: e.todo?.title || e.description || 'Untitled Task', duration: 0, entries: 0 };
+                }
+                acc[iId].todos[tId].duration += e.duration || 0;
+                acc[iId].todos[tId].entries += 1;
                 return acc;
-              }, {} as Record<string, { id: string; title: string; duration: number; entries: number }>)
+              }, {} as Record<string, IssueGroup>)
             ).sort((a, b) => b.duration - a.duration);
 
             const taskBreakdown = Object.values(
@@ -446,7 +462,7 @@ export default function TimesheetsPage() {
                 acc[tId].duration += e.duration || 0;
                 acc[tId].entries += 1;
                 return acc;
-              }, {} as Record<string, { id: string; title: string; duration: number; entries: number }>)
+              }, {} as Record<string, TodoDetail>)
             ).sort((a, b) => b.duration - a.duration);
 
             const goalLevelBadge = (priority: string) => {
@@ -567,22 +583,40 @@ export default function TimesheetsPage() {
                         <div className="divide-y divide-emerald-100 dark:divide-emerald-900/50">
                           {goalBreakdown.map((g) => {
                             const pct = goalTime > 0 ? Math.round((g.duration / goalTime) * 100) : 0;
+                            const todoList = Object.values(g.todos).sort((a, b) => b.duration - a.duration);
                             return (
-                              <div key={g.id} className="px-4 py-3 flex items-center gap-3">
-                                <div className="flex-1 min-w-0">
-                                  <div className="flex items-center gap-2 flex-wrap">
-                                    <span className="text-sm font-medium truncate">{g.title}</span>
-                                    {goalLevelBadge(g.priority)}
+                              <div key={g.id}>
+                                <div className="px-4 py-3 flex items-center gap-3">
+                                  <div className="flex-1 min-w-0">
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                      <Target className="h-4 w-4 text-emerald-600 shrink-0" />
+                                      <span className="text-sm font-medium truncate">{g.title}</span>
+                                      {goalLevelBadge(g.priority)}
+                                    </div>
+                                    <div className="text-xs text-muted-foreground mt-0.5">{g.entries} {g.entries === 1 ? 'entry' : 'entries'}</div>
                                   </div>
-                                  <div className="text-xs text-muted-foreground mt-0.5">{g.entries} {g.entries === 1 ? 'entry' : 'entries'}</div>
+                                  <div className="text-right shrink-0">
+                                    <div className="text-sm font-semibold">{formatTime(g.duration)}</div>
+                                    <div className="text-xs text-muted-foreground">{pct}%</div>
+                                  </div>
+                                  <div className="w-16 h-2 rounded-full bg-muted overflow-hidden shrink-0 hidden sm:block">
+                                    <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${pct}%` }} />
+                                  </div>
                                 </div>
-                                <div className="text-right shrink-0">
-                                  <div className="text-sm font-semibold">{formatTime(g.duration)}</div>
-                                  <div className="text-xs text-muted-foreground">{pct}%</div>
-                                </div>
-                                <div className="w-16 h-2 rounded-full bg-muted overflow-hidden shrink-0 hidden sm:block">
-                                  <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${pct}%` }} />
-                                </div>
+                                {todoList.length > 0 && (
+                                  <div className="px-4 pb-3 pt-0">
+                                    <div className="ml-6 border-l-2 border-emerald-200 dark:border-emerald-800 pl-3 space-y-1.5">
+                                      {todoList.map((todo) => (
+                                        <div key={todo.id} className="flex items-center gap-2 text-xs">
+                                          <CheckSquare className="h-3 w-3 text-muted-foreground shrink-0" />
+                                          <span className="flex-1 truncate text-muted-foreground">{todo.title}</span>
+                                          <span className="font-medium shrink-0">{formatTime(todo.duration)}</span>
+                                          <span className="text-muted-foreground shrink-0">({todo.entries})</span>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  </div>
+                                )}
                               </div>
                             );
                           })}
@@ -598,19 +632,37 @@ export default function TimesheetsPage() {
                         <div className="divide-y divide-amber-100 dark:divide-amber-900/50">
                           {issueBreakdown.map((i) => {
                             const pct = issueTime > 0 ? Math.round((i.duration / issueTime) * 100) : 0;
+                            const todoList = Object.values(i.todos).sort((a, b) => b.duration - a.duration);
                             return (
-                              <div key={i.id} className="px-4 py-3 flex items-center gap-3">
-                                <div className="flex-1 min-w-0">
-                                  <span className="text-sm font-medium truncate block">{i.title}</span>
-                                  <div className="text-xs text-muted-foreground mt-0.5">{i.entries} {i.entries === 1 ? 'entry' : 'entries'}</div>
+                              <div key={i.id}>
+                                <div className="px-4 py-3 flex items-center gap-3">
+                                  <AlertCircle className="h-4 w-4 text-amber-600 shrink-0" />
+                                  <div className="flex-1 min-w-0">
+                                    <span className="text-sm font-medium truncate block">{i.title}</span>
+                                    <div className="text-xs text-muted-foreground mt-0.5">{i.entries} {i.entries === 1 ? 'entry' : 'entries'}</div>
+                                  </div>
+                                  <div className="text-right shrink-0">
+                                    <div className="text-sm font-semibold">{formatTime(i.duration)}</div>
+                                    <div className="text-xs text-muted-foreground">{pct}%</div>
+                                  </div>
+                                  <div className="w-16 h-2 rounded-full bg-muted overflow-hidden shrink-0 hidden sm:block">
+                                    <div className="h-full bg-amber-500 rounded-full" style={{ width: `${pct}%` }} />
+                                  </div>
                                 </div>
-                                <div className="text-right shrink-0">
-                                  <div className="text-sm font-semibold">{formatTime(i.duration)}</div>
-                                  <div className="text-xs text-muted-foreground">{pct}%</div>
-                                </div>
-                                <div className="w-16 h-2 rounded-full bg-muted overflow-hidden shrink-0 hidden sm:block">
-                                  <div className="h-full bg-amber-500 rounded-full" style={{ width: `${pct}%` }} />
-                                </div>
+                                {todoList.length > 0 && (
+                                  <div className="px-4 pb-3 pt-0">
+                                    <div className="ml-6 border-l-2 border-amber-200 dark:border-amber-800 pl-3 space-y-1.5">
+                                      {todoList.map((todo) => (
+                                        <div key={todo.id} className="flex items-center gap-2 text-xs">
+                                          <CheckSquare className="h-3 w-3 text-muted-foreground shrink-0" />
+                                          <span className="flex-1 truncate text-muted-foreground">{todo.title}</span>
+                                          <span className="font-medium shrink-0">{formatTime(todo.duration)}</span>
+                                          <span className="text-muted-foreground shrink-0">({todo.entries})</span>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  </div>
+                                )}
                               </div>
                             );
                           })}
