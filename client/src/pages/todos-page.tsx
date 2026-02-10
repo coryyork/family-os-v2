@@ -763,6 +763,7 @@ export default function TodosPage() {
                                         <Popover>
                                           <PopoverTrigger asChild>
                                             <Button
+                                              type="button"
                                               variant="outline"
                                               className={cn(
                                                 "h-10 w-full justify-start text-left font-normal",
@@ -777,10 +778,11 @@ export default function TodosPage() {
                                               }
                                             </Button>
                                           </PopoverTrigger>
-                                          <PopoverContent className="w-auto p-0" align="start" side="bottom" sideOffset={4}>
+                                          <PopoverContent className="w-auto p-3" align="start" side="bottom" sideOffset={4}>
                                             <div className="space-y-3">
                                               <CalendarComponent
                                                 mode="single"
+                                                className="w-[280px]"
                                                 selected={field.value ? new Date(field.value) : undefined}
                                                 onSelect={(date) => {
                                                   if (date) {
