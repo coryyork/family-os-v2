@@ -20,7 +20,8 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
-import { Building2, Plus, Search, ArrowUpDown, Users, DollarSign, TrendingUp, Edit2, Trash2, MessageSquare, Pin, MoreVertical } from "lucide-react";
+import { Building2, Plus, Search, ArrowUpDown, Users, DollarSign, TrendingUp, Edit2, Trash2, MessageSquare, Pin, MoreVertical, Settings } from "lucide-react";
+import { Link } from "wouter";
 import { format } from "date-fns";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
@@ -139,6 +140,7 @@ function formatCurrency(value: number): string {
 
 export default function AccountsPage() {
   const { user } = useAuth();
+  const isCompanyAdmin = user?.role === "company_admin";
   const { teams, selectedTeamId, setSelectedTeamId } = useTeam();
   const selectedTeam = teams?.find(t => t.id === selectedTeamId);
   const { toast } = useToast();
@@ -407,13 +409,21 @@ export default function AccountsPage() {
             <h1 className="text-2xl sm:text-3xl font-bold">Accounts</h1>
             <p className="text-sm sm:text-base text-muted-foreground">Manage your customer accounts and track performance</p>
           </div>
-          <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
-            <DialogTrigger asChild>
-              <Button className="w-full sm:w-auto">
-                <Plus className="h-4 w-4 mr-2" />
-                New Account
-              </Button>
-            </DialogTrigger>
+          <div className="flex items-center gap-2 w-full sm:w-auto">
+            {isCompanyAdmin && (
+              <Link href="/accounts/settings">
+                <Button variant="outline" size="icon" title="Accounts Settings">
+                  <Settings className="h-4 w-4" />
+                </Button>
+              </Link>
+            )}
+            <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
+              <DialogTrigger asChild>
+                <Button className="w-full sm:w-auto">
+                  <Plus className="h-4 w-4 mr-2" />
+                  New Account
+                </Button>
+              </DialogTrigger>
             <DialogContent>
               <DialogHeader>
                 <DialogTitle>Create New Account</DialogTitle>
@@ -537,6 +547,7 @@ export default function AccountsPage() {
               </DialogFooter>
             </DialogContent>
           </Dialog>
+          </div>
         </div>
 
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4 mb-6">
