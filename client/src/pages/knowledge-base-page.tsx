@@ -301,6 +301,7 @@ export default function KnowledgeBasePage() {
   const [editingItem, setEditingItem] = useState<AIKnowledgeItem | null>(null);
   const [viewingItem, setViewingItem] = useState<AIKnowledgeItemWithTeams | null>(null);
   const [isViewDialogOpen, setIsViewDialogOpen] = useState(false);
+  const [viewDialogMode, setViewDialogMode] = useState<'view' | 'edit'>('view');
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [historyDialogOpen, setHistoryDialogOpen] = useState(false);
   const [selectedItemForHistory, setSelectedItemForHistory] = useState<AIKnowledgeItemWithTeams | null>(null);
@@ -370,16 +371,24 @@ export default function KnowledgeBasePage() {
         return await res.json();
       }
     },
-    onSuccess: () => {
+    onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: ["/api/ai/knowledge"] });
       setIsAddDialogOpen(false);
+      if (viewDialogMode === 'edit' && viewingItem && variables.id) {
+        setViewingItem({
+          ...viewingItem,
+          ...variables.item,
+          updateCount: (viewingItem.updateCount || 0) + 1,
+        });
+        setViewDialogMode('view');
+      }
       setEditingItem(null);
       setFormData({ title: "", content: "", type: "faq", teamIds: [], scope: "company", ownerId: user?.id || "", coverImagePath: "" });
       setCoverImageFile(null);
       setCoverImagePreview("");
       toast({
-        title: editingItem ? "Item updated" : "Item created",
-        description: editingItem ? "Knowledge item has been updated." : "New knowledge item has been added.",
+        title: variables.id ? "Item updated" : "Item created",
+        description: variables.id ? "Knowledge item has been updated." : "New knowledge item has been added.",
       });
     },
     onError: (error: any) => {
@@ -612,14 +621,13 @@ export default function KnowledgeBasePage() {
   };
   
   const handleViewItem = (item: AIKnowledgeItemWithTeams) => {
-    // Track view only when viewing (not editing)
     trackViewMutation.mutate(item.id);
-    // Set viewingItem with optimistically incremented viewCount
     setViewingItem({
       ...item,
       viewCount: (item.viewCount || 0) + 1,
       lastViewedAt: new Date().toISOString()
     });
+    setViewDialogMode('view');
     setIsViewDialogOpen(true);
   };
   
@@ -642,12 +650,22 @@ export default function KnowledgeBasePage() {
   
   const handleSwitchToEdit = () => {
     if (viewingItem) {
-      // Get fresh item data from the cache to ensure we have latest state
       const cachedItems = queryClient.getQueryData<AIKnowledgeItemWithTeams[]>(["/api/ai/knowledge", { scope: activeTab, teamId: knowledgeTeamId, withTeams: "true" }]);
       const freshItem = cachedItems?.find(item => item.id === viewingItem.id) || viewingItem;
       
-      setIsViewDialogOpen(false);
-      handleEditItem(freshItem);
+      setEditingItem(freshItem);
+      setFormData({
+        title: freshItem.title,
+        content: freshItem.content,
+        type: freshItem.type as "faq" | "document" | "training",
+        teamIds: freshItem.teamIds || [],
+        scope: freshItem.scope as "company" | "team" | "private",
+        ownerId: freshItem.ownerId || "",
+        coverImagePath: freshItem.coverImagePath || "",
+      });
+      setCoverImageFile(null);
+      setCoverImagePreview(resolveObjectPath(freshItem.coverImagePath));
+      setViewDialogMode('edit');
     }
   };
   
@@ -1322,24 +1340,36 @@ export default function KnowledgeBasePage() {
               </DialogContent>
             </Dialog>
             
-            {/* VIEW Mode Dialog */}
+            {/* VIEW/EDIT Mode Dialog */}
             <Dialog open={isViewDialogOpen} onOpenChange={(open) => {
               setIsViewDialogOpen(open);
-              if (!open) setViewingItem(null);
+              if (!open) {
+                setViewingItem(null);
+                setViewDialogMode('view');
+              }
             }}>
-              <DialogContent className="w-[95vw] max-w-4xl max-h-[90vh] overflow-hidden flex flex-col">
-                <DialogHeader>
+              <DialogContent className="w-[95vw] max-w-4xl max-h-[90vh] flex flex-col">
+                <DialogHeader className="flex-shrink-0">
                   <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                     <div className="min-w-0">
                       <DialogTitle className="flex items-center gap-2 text-base sm:text-lg">
-                        {viewingItem?.type === "faq" ? (
-                          <HelpCircle className="h-4 w-4 sm:h-5 sm:w-5 flex-shrink-0" />
-                        ) : viewingItem?.type === "training" ? (
-                          <GraduationCap className="h-4 w-4 sm:h-5 sm:w-5 flex-shrink-0" />
+                        {viewDialogMode === 'edit' ? (
+                          <>
+                            <Edit className="h-4 w-4 sm:h-5 sm:w-5 flex-shrink-0" />
+                            <span className="truncate">Editing: {viewingItem?.title}</span>
+                          </>
                         ) : (
-                          <FileText className="h-4 w-4 sm:h-5 sm:w-5 flex-shrink-0" />
+                          <>
+                            {viewingItem?.type === "faq" ? (
+                              <HelpCircle className="h-4 w-4 sm:h-5 sm:w-5 flex-shrink-0" />
+                            ) : viewingItem?.type === "training" ? (
+                              <GraduationCap className="h-4 w-4 sm:h-5 sm:w-5 flex-shrink-0" />
+                            ) : (
+                              <FileText className="h-4 w-4 sm:h-5 sm:w-5 flex-shrink-0" />
+                            )}
+                            <span className="truncate">{viewingItem?.title}</span>
+                          </>
                         )}
-                        <span className="truncate">{viewingItem?.title}</span>
                       </DialogTitle>
                       <DialogDescription className="flex items-center gap-2 mt-1">
                         <Badge variant="secondary" className="text-xs">
@@ -1357,136 +1387,399 @@ export default function KnowledgeBasePage() {
                       </DialogDescription>
                     </div>
                     <div className="flex items-center gap-1 sm:gap-2 flex-shrink-0">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="h-8 px-2 sm:px-3"
-                        onClick={async () => {
-                          const url = `${window.location.origin}/knowledge-base/${viewingItem?.id}`;
-                          try {
-                            await navigator.clipboard.writeText(url);
-                            setLinkCopied(true);
-                            toast({
-                              title: "Link copied!",
-                              description: "The shareable link has been copied to your clipboard.",
-                            });
-                            setTimeout(() => setLinkCopied(false), 2000);
-                          } catch (err) {
-                            toast({
-                              title: "Failed to copy",
-                              description: "Could not copy link to clipboard.",
-                              variant: "destructive",
-                            });
-                          }
-                        }}
-                        data-testid="button-share-view"
-                      >
-                        {linkCopied ? <Check className="h-4 w-4 sm:mr-2" /> : <Share2 className="h-4 w-4 sm:mr-2" />}
-                        <span className="hidden sm:inline">{linkCopied ? "Copied!" : "Share"}</span>
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="hidden sm:flex h-8"
-                        onClick={() => {
-                          setIsViewDialogOpen(false);
-                          setLocation(`/knowledge-base/${viewingItem?.id}`);
-                        }}
-                        data-testid="button-fullscreen-view"
-                      >
-                        <Maximize2 className="h-4 w-4 mr-2" />
-                        Full Screen
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="h-8 px-2 sm:px-3"
-                        onClick={handleSwitchToEdit}
-                        data-testid="button-switch-to-edit"
-                      >
-                        <Edit className="h-4 w-4 sm:mr-2" />
-                        <span className="hidden sm:inline">Edit</span>
-                      </Button>
+                      {viewDialogMode === 'view' && (
+                        <>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-8 px-2 sm:px-3"
+                            onClick={async () => {
+                              const url = `${window.location.origin}/knowledge-base/${viewingItem?.id}`;
+                              try {
+                                await navigator.clipboard.writeText(url);
+                                setLinkCopied(true);
+                                toast({
+                                  title: "Link copied!",
+                                  description: "The shareable link has been copied to your clipboard.",
+                                });
+                                setTimeout(() => setLinkCopied(false), 2000);
+                              } catch (err) {
+                                toast({
+                                  title: "Failed to copy",
+                                  description: "Could not copy link to clipboard.",
+                                  variant: "destructive",
+                                });
+                              }
+                            }}
+                            data-testid="button-share-view"
+                          >
+                            {linkCopied ? <Check className="h-4 w-4 sm:mr-2" /> : <Share2 className="h-4 w-4 sm:mr-2" />}
+                            <span className="hidden sm:inline">{linkCopied ? "Copied!" : "Share"}</span>
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="hidden sm:flex h-8"
+                            onClick={() => {
+                              setIsViewDialogOpen(false);
+                              setLocation(`/knowledge-base/${viewingItem?.id}`);
+                            }}
+                            data-testid="button-fullscreen-view"
+                          >
+                            <Maximize2 className="h-4 w-4 mr-2" />
+                            Full Screen
+                          </Button>
+                        </>
+                      )}
+                      {viewDialogMode === 'edit' ? (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-8 px-2 sm:px-3"
+                          onClick={() => setViewDialogMode('view')}
+                        >
+                          <Eye className="h-4 w-4 sm:mr-2" />
+                          <span className="hidden sm:inline">Preview</span>
+                        </Button>
+                      ) : (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-8 px-2 sm:px-3"
+                          onClick={handleSwitchToEdit}
+                          data-testid="button-switch-to-edit"
+                        >
+                          <Edit className="h-4 w-4 sm:mr-2" />
+                          <span className="hidden sm:inline">Edit</span>
+                        </Button>
+                      )}
                     </div>
                   </div>
                 </DialogHeader>
                 
-                <ScrollArea className="flex-1 min-h-0 pr-4">
-                  <div className="space-y-4">
-                    {/* Cover Image */}
-                    {viewingItem?.coverImagePath && (
-                      <div className="flex justify-center">
-                        <img
-                          src={resolveObjectPath(viewingItem.coverImagePath)}
-                          alt={viewingItem.title}
-                          className="max-w-md max-h-64 object-cover rounded-lg border"
-                          data-testid="img-view-cover"
+                <div className="flex-1 min-h-0 overflow-y-auto pr-1">
+                  {viewDialogMode === 'edit' ? (
+                    <div className="grid gap-4 py-4">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div className="grid gap-2">
+                          <Label htmlFor="view-type">Type</Label>
+                          <Select
+                            value={formData.type}
+                            onValueChange={(value: "faq" | "document" | "training") =>
+                              setFormData({ ...formData, type: value })
+                            }
+                            disabled
+                          >
+                            <SelectTrigger id="view-type">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="faq">
+                                <div className="flex items-center gap-2">
+                                  <HelpCircle className="h-4 w-4" />
+                                  FAQ
+                                </div>
+                              </SelectItem>
+                              <SelectItem value="document">
+                                <div className="flex items-center gap-2">
+                                  <FileText className="h-4 w-4" />
+                                  Document
+                                </div>
+                              </SelectItem>
+                              <SelectItem value="training">
+                                <div className="flex items-center gap-2">
+                                  <GraduationCap className="h-4 w-4" />
+                                  Training
+                                </div>
+                              </SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div className="grid gap-2">
+                          <Label htmlFor="view-scope">Visibility Scope</Label>
+                          <Select
+                            value={formData.scope}
+                            onValueChange={(value: "company" | "team" | "private") => {
+                              setFormData({ 
+                                ...formData, 
+                                scope: value,
+                                teamIds: value === "team" ? formData.teamIds : []
+                              });
+                            }}
+                          >
+                            <SelectTrigger id="view-scope">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="company">
+                                <div className="flex items-center gap-2">
+                                  <Building2 className="h-4 w-4" />
+                                  Company
+                                </div>
+                              </SelectItem>
+                              <SelectItem value="team">
+                                <div className="flex items-center gap-2">
+                                  <Users className="h-4 w-4" />
+                                  Team
+                                </div>
+                              </SelectItem>
+                              <SelectItem value="private">
+                                <div className="flex items-center gap-2">
+                                  <Lock className="h-4 w-4" />
+                                  Private
+                                </div>
+                              </SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      </div>
+                      
+                      <div className="grid gap-2">
+                        <Label htmlFor="view-title">Title</Label>
+                        <Input
+                          id="view-title"
+                          value={formData.title}
+                          onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+                          placeholder="Enter a descriptive title..."
                         />
                       </div>
-                    )}
-                    
-                    {/* Content */}
-                    <div 
-                      className="prose prose-sm dark:prose-invert max-w-none p-4 bg-muted/30 rounded-lg"
-                      dangerouslySetInnerHTML={{ __html: sanitizeHTML(viewingItem?.content || "") }}
-                      onClick={handleMentionClick}
-                      data-testid="view-content"
-                    />
-                    
-                    {/* Metadata */}
-                    <div className="flex flex-wrap gap-3 pt-4 border-t">
-                      <Badge 
-                        variant="outline" 
-                        className="text-xs bg-emerald-50 dark:bg-emerald-900/20 border-emerald-200 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300"
-                      >
-                        <Eye className="h-3 w-3 mr-1" />
-                        {viewingItem?.viewCount || 0} views
-                      </Badge>
-                      <Badge 
-                        variant="outline" 
-                        className="text-xs bg-purple-50 dark:bg-purple-900/20 border-purple-200 dark:border-purple-700 text-purple-700 dark:text-purple-300"
-                      >
-                        <RefreshCw className="h-3 w-3 mr-1" />
-                        {viewingItem?.updateCount || 0} updates
-                      </Badge>
-                      {viewingItem?.teamIds && viewingItem.teamIds.length > 0 && (
-                        viewingItem.teamIds.map((teamId: string) => (
-                          <Badge 
-                            key={teamId}
-                            variant="outline" 
-                            className="text-xs bg-blue-50 dark:bg-blue-900/20 border-blue-200 dark:border-blue-700 text-blue-700 dark:text-blue-300"
-                          >
-                            <Users className="h-3 w-3 mr-1" />
-                            {getTeamName(teamId)}
-                          </Badge>
-                        ))
+                      
+                      <div className="grid gap-2">
+                        <Label htmlFor="view-content">Content</Label>
+                        <RichTextEditor
+                          content={formData.content}
+                          onChange={(content) => setFormData({ ...formData, content })}
+                          placeholder="Enter the information or document content... Use @ to mention knowledge items or process maps."
+                          knowledgeItems={knowledgeItems?.map((item: AIKnowledgeItem) => ({
+                            id: item.id,
+                            title: item.title,
+                          })) || []}
+                          processMaps={processMaps || []}
+                        />
+                      </div>
+                      
+                      {formData.scope === "team" && teams && teams.length > 0 && (
+                        <div className="grid gap-2">
+                          <Label>Teams</Label>
+                          <p className="text-sm text-muted-foreground mb-2">
+                            Select which teams should have access to this knowledge item
+                          </p>
+                          <div className="border rounded-md p-3 max-h-40 overflow-y-auto space-y-2">
+                            {teams.filter((team: any) => !team.isPrivate).map((team: any) => (
+                              <div key={team.id} className="flex items-center space-x-2">
+                                <Checkbox
+                                  id={`view-team-${team.id}`}
+                                  checked={formData.teamIds.includes(team.id)}
+                                  onCheckedChange={(checked) => {
+                                    if (checked) {
+                                      setFormData({ ...formData, teamIds: [...formData.teamIds, team.id] });
+                                    } else {
+                                      setFormData({ ...formData, teamIds: formData.teamIds.filter(id => id !== team.id) });
+                                    }
+                                  }}
+                                />
+                                <label
+                                  htmlFor={`view-team-${team.id}`}
+                                  className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
+                                >
+                                  {team.name}
+                                </label>
+                              </div>
+                            ))}
+                          </div>
+                          {formData.teamIds.length === 0 && (
+                            <p className="text-sm text-amber-600 dark:text-amber-400">
+                              Please select at least one team
+                            </p>
+                          )}
+                        </div>
                       )}
-                      <Badge 
-                        variant="outline" 
-                        className="text-xs bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-700 text-amber-700 dark:text-amber-300"
-                      >
-                        <UserIcon className="h-3 w-3 mr-1" />
-                        Owner: {getOwnerName(viewingItem?.ownerId)}
-                      </Badge>
-                      <span className="text-xs text-muted-foreground">
-                        Added {viewingItem?.createdAt ? new Date(viewingItem.createdAt).toLocaleDateString() : 'Unknown'}
-                      </span>
+                      
+                      <div className="grid gap-2">
+                        <Label htmlFor="view-owner">Owner</Label>
+                        <Select
+                          value={formData.ownerId}
+                          onValueChange={(value) => setFormData({ ...formData, ownerId: value })}
+                        >
+                          <SelectTrigger id="view-owner">
+                            <SelectValue placeholder="Select an owner..." />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {companyUsers.map((u) => (
+                              <SelectItem key={u.id} value={u.id}>
+                                <div className="flex items-center gap-2">
+                                  <UserIcon className="h-4 w-4" />
+                                  {u.name}
+                                </div>
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      
+                      {editingItem && (
+                        <div className="grid gap-2">
+                          <Label>Cover Image</Label>
+                          <div className="flex items-start gap-4">
+                            <div className="flex-shrink-0">
+                              {(coverImagePreview || formData.coverImagePath) ? (
+                                <div className="relative">
+                                  <img
+                                    src={coverImagePreview || resolveObjectPath(formData.coverImagePath)}
+                                    alt="Cover preview"
+                                    className="w-24 h-24 object-cover rounded-lg border"
+                                  />
+                                  <Button
+                                    variant="destructive"
+                                    size="icon"
+                                    className="absolute -top-2 -right-2 h-6 w-6"
+                                    onClick={() => {
+                                      setCoverImageFile(null);
+                                      setCoverImagePreview("");
+                                      setFormData({ ...formData, coverImagePath: "" });
+                                    }}
+                                  >
+                                    <X className="h-3 w-3" />
+                                  </Button>
+                                </div>
+                              ) : (
+                                <div className="w-24 h-24 bg-muted rounded-lg border flex items-center justify-center">
+                                  <Image className="h-8 w-8 text-muted-foreground opacity-50" />
+                                </div>
+                              )}
+                            </div>
+                            <div className="flex flex-col gap-2">
+                              <input
+                                type="file"
+                                accept="image/*"
+                                onChange={handleCoverImageSelect}
+                                className="hidden"
+                                id="view-cover-image-input"
+                              />
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => document.getElementById('view-cover-image-input')?.click()}
+                              >
+                                <Upload className="h-4 w-4 mr-2" />
+                                Select Image
+                              </Button>
+                              {coverImageFile && (
+                                <Button
+                                  size="sm"
+                                  onClick={() => handleUploadCoverImage(editingItem.id)}
+                                  disabled={uploadingCoverImage}
+                                >
+                                  {uploadingCoverImage ? "Uploading..." : "Upload Image"}
+                                </Button>
+                              )}
+                              <p className="text-xs text-muted-foreground">
+                                Recommended: 400x400px or larger
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                      
+                      {editingItem && user?.id && (
+                        <KnowledgeItemComments 
+                          knowledgeItemId={editingItem.id} 
+                          currentUserId={user.id} 
+                        />
+                      )}
                     </div>
-                    
-                    {/* Comments Section */}
-                    {viewingItem && user?.id && (
-                      <KnowledgeItemComments 
-                        knowledgeItemId={viewingItem.id} 
-                        currentUserId={user.id} 
+                  ) : (
+                    <div className="space-y-4">
+                      {viewingItem?.coverImagePath && (
+                        <div className="flex justify-center">
+                          <img
+                            src={resolveObjectPath(viewingItem.coverImagePath)}
+                            alt={viewingItem.title}
+                            className="max-w-md max-h-64 object-cover rounded-lg border"
+                            data-testid="img-view-cover"
+                          />
+                        </div>
+                      )}
+                      
+                      <div 
+                        className="prose prose-sm dark:prose-invert max-w-none p-4 bg-muted/30 rounded-lg"
+                        dangerouslySetInnerHTML={{ __html: sanitizeHTML(viewingItem?.content || "") }}
+                        onClick={handleMentionClick}
+                        data-testid="view-content"
                       />
-                    )}
-                  </div>
-                </ScrollArea>
+                      
+                      <div className="flex flex-wrap gap-3 pt-4 border-t">
+                        <Badge 
+                          variant="outline" 
+                          className="text-xs bg-emerald-50 dark:bg-emerald-900/20 border-emerald-200 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300"
+                        >
+                          <Eye className="h-3 w-3 mr-1" />
+                          {viewingItem?.viewCount || 0} views
+                        </Badge>
+                        <Badge 
+                          variant="outline" 
+                          className="text-xs bg-purple-50 dark:bg-purple-900/20 border-purple-200 dark:border-purple-700 text-purple-700 dark:text-purple-300"
+                        >
+                          <RefreshCw className="h-3 w-3 mr-1" />
+                          {viewingItem?.updateCount || 0} updates
+                        </Badge>
+                        {viewingItem?.teamIds && viewingItem.teamIds.length > 0 && (
+                          viewingItem.teamIds.map((teamId: string) => (
+                            <Badge 
+                              key={teamId}
+                              variant="outline" 
+                              className="text-xs bg-blue-50 dark:bg-blue-900/20 border-blue-200 dark:border-blue-700 text-blue-700 dark:text-blue-300"
+                            >
+                              <Users className="h-3 w-3 mr-1" />
+                              {getTeamName(teamId)}
+                            </Badge>
+                          ))
+                        )}
+                        <Badge 
+                          variant="outline" 
+                          className="text-xs bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-700 text-amber-700 dark:text-amber-300"
+                        >
+                          <UserIcon className="h-3 w-3 mr-1" />
+                          Owner: {getOwnerName(viewingItem?.ownerId)}
+                        </Badge>
+                        <span className="text-xs text-muted-foreground">
+                          Added {viewingItem?.createdAt ? new Date(viewingItem.createdAt).toLocaleDateString() : 'Unknown'}
+                        </span>
+                      </div>
+                      
+                      {viewingItem && user?.id && (
+                        <KnowledgeItemComments 
+                          knowledgeItemId={viewingItem.id} 
+                          currentUserId={user.id} 
+                        />
+                      )}
+                    </div>
+                  )}
+                </div>
                 
-                <DialogFooter>
-                  <Button variant="outline" onClick={() => setIsViewDialogOpen(false)}>
-                    Close
-                  </Button>
+                <DialogFooter className="flex-shrink-0">
+                  {viewDialogMode === 'edit' ? (
+                    <div className="flex gap-2 w-full justify-end">
+                      <Button variant="outline" onClick={() => setViewDialogMode('view')}>
+                        Cancel
+                      </Button>
+                      <Button
+                        onClick={handleSaveKnowledgeItem}
+                        disabled={
+                          !formData.title || 
+                          !formData.content || 
+                          saveKnowledgeItemMutation.isPending ||
+                          (formData.scope === "team" && formData.teamIds.length === 0)
+                        }
+                      >
+                        {saveKnowledgeItemMutation.isPending ? "Saving..." : "Save Changes"}
+                      </Button>
+                    </div>
+                  ) : (
+                    <Button variant="outline" onClick={() => setIsViewDialogOpen(false)}>
+                      Close
+                    </Button>
+                  )}
                 </DialogFooter>
               </DialogContent>
             </Dialog>
