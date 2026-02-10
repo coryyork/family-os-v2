@@ -1,11 +1,14 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Calendar } from "@/components/ui/calendar";
 import type { DateRange } from "react-day-picker";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { 
   Clock, 
   Calendar as CalendarIcon, 
@@ -18,11 +21,14 @@ import {
   Target,
   AlertCircle,
   CheckSquare,
+  Pencil,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { format, parseISO, startOfDay, endOfDay, startOfWeek, endOfWeek, startOfMonth, endOfMonth, startOfYear, endOfYear, subWeeks, subMonths } from "date-fns";
 import { useAuth } from "@/hooks/use-auth";
 import { useTeam } from "@/contexts/team-context";
+import { useToast } from "@/hooks/use-toast";
+import { apiRequest, queryClient } from "@/lib/queryClient";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
 
@@ -116,6 +122,106 @@ export default function TimesheetsPage() {
   
   const [showFilters, setShowFilters] = useState(false);
   const [dateRange, setDateRange] = useState<DateRange | undefined>(undefined);
+  const [editingEntry, setEditingEntry] = useState<TimeEntry | null>(null);
+  const [editStartTime, setEditStartTime] = useState('');
+  const [editEndTime, setEditEndTime] = useState('');
+  const [editHours, setEditHours] = useState('');
+  const [editMinutes, setEditMinutes] = useState('');
+  const { toast } = useToast();
+
+  const openEditDialog = (entry: TimeEntry) => {
+    setEditingEntry(entry);
+    const start = parseISO(entry.startTime);
+    setEditStartTime(format(start, "yyyy-MM-dd'T'HH:mm"));
+    if (entry.endTime) {
+      const end = parseISO(entry.endTime);
+      setEditEndTime(format(end, "yyyy-MM-dd'T'HH:mm"));
+    } else if (entry.isRunning) {
+      const now = new Date();
+      setEditEndTime(format(now, "yyyy-MM-dd'T'HH:mm"));
+      const diffMs = now.getTime() - start.getTime();
+      if (diffMs > 0) {
+        const totalSec = Math.floor(diffMs / 1000);
+        setEditHours(String(Math.floor(totalSec / 3600)));
+        setEditMinutes(String(Math.floor((totalSec % 3600) / 60)));
+        return;
+      }
+    } else {
+      setEditEndTime('');
+    }
+    const dur = entry.duration || 0;
+    setEditHours(String(Math.floor(dur / 3600)));
+    setEditMinutes(String(Math.floor((dur % 3600) / 60)));
+  };
+
+  const handleEndTimeChange = (val: string) => {
+    setEditEndTime(val);
+    if (val && editStartTime) {
+      const diffMs = new Date(val).getTime() - new Date(editStartTime).getTime();
+      if (diffMs > 0) {
+        const totalSec = Math.floor(diffMs / 1000);
+        setEditHours(String(Math.floor(totalSec / 3600)));
+        setEditMinutes(String(Math.floor((totalSec % 3600) / 60)));
+      }
+    }
+  };
+
+  const handleDurationChange = (h: string, m: string) => {
+    setEditHours(h);
+    setEditMinutes(m);
+    const hours = parseInt(h) || 0;
+    const minutes = parseInt(m) || 0;
+    if (editStartTime && (hours > 0 || minutes > 0)) {
+      const start = new Date(editStartTime);
+      const end = new Date(start.getTime() + (hours * 3600 + minutes * 60) * 1000);
+      setEditEndTime(format(end, "yyyy-MM-dd'T'HH:mm"));
+    }
+  };
+
+  const updateEntryMutation = useMutation({
+    mutationFn: async (data: { id: string; startTime: string; endTime: string; duration: number }) => {
+      const res = await apiRequest('PATCH', `/api/time-entries/${data.id}`, {
+        startTime: data.startTime,
+        endTime: data.endTime,
+        duration: data.duration,
+        isRunning: false,
+      });
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/timesheets'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/timesheets/analytics'] });
+      setEditingEntry(null);
+      toast({ title: 'Time entry updated' });
+    },
+    onError: () => {
+      toast({ title: 'Failed to update time entry', variant: 'destructive' });
+    },
+  });
+
+  const handleSaveEdit = () => {
+    if (!editingEntry || !editStartTime) return;
+    const hours = parseInt(editHours) || 0;
+    const minutes = parseInt(editMinutes) || 0;
+    const totalSeconds = hours * 3600 + minutes * 60;
+    if (totalSeconds <= 0) {
+      toast({ title: 'Duration must be greater than zero', variant: 'destructive' });
+      return;
+    }
+    const start = new Date(editStartTime);
+    const end = editEndTime ? new Date(editEndTime) : new Date(start.getTime() + totalSeconds * 1000);
+    if (end.getTime() <= start.getTime()) {
+      toast({ title: 'End time must be after start time', variant: 'destructive' });
+      return;
+    }
+
+    updateEntryMutation.mutate({
+      id: editingEntry.id,
+      startTime: start.toISOString(),
+      endTime: end.toISOString(),
+      duration: totalSeconds,
+    });
+  };
 
   const handlePeriodChange = (period: TimePeriod) => {
     setTimePeriod(period);
@@ -468,6 +574,7 @@ export default function TimesheetsPage() {
                           </Button>
                         </th>
                         <th className="px-4 py-3 text-left">Status</th>
+                        <th className="px-4 py-3 text-right"></th>
                       </tr>
                     </thead>
                     <tbody className="divide-y">
@@ -522,6 +629,17 @@ export default function TimesheetsPage() {
                               {entry.isRunning ? 'Running' : 'Completed'}
                             </Badge>
                           </td>
+                          <td className="px-4 py-3 text-right">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => openEditDialog(entry)}
+                              className="h-8 w-8 p-0"
+                              title="Edit time entry"
+                            >
+                              <Pencil className="h-4 w-4" />
+                            </Button>
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -569,6 +687,111 @@ export default function TimesheetsPage() {
             </div>
           )}
         </main>
+
+        <Dialog open={!!editingEntry} onOpenChange={(open) => !open && setEditingEntry(null)}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle>Edit Time Entry</DialogTitle>
+            </DialogHeader>
+            {editingEntry && (
+              <div className="space-y-4 py-2">
+                <div className="rounded-lg bg-muted/50 p-3">
+                  <p className="text-sm font-medium">{editingEntry.todo?.title || 'Unknown Todo'}</p>
+                  {editingEntry.goal && (
+                    <span className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full text-xs font-medium bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-400">
+                      <Target className="h-3 w-3" />
+                      {editingEntry.goal.title}
+                    </span>
+                  )}
+                  {editingEntry.issue && (
+                    <span className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-400">
+                      <AlertCircle className="h-3 w-3" />
+                      {editingEntry.issue.title}
+                    </span>
+                  )}
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="edit-start">Start Time</Label>
+                  <Input
+                    id="edit-start"
+                    type="datetime-local"
+                    value={editStartTime}
+                    onChange={(e) => {
+                      setEditStartTime(e.target.value);
+                      if (editEndTime && e.target.value) {
+                        const diffMs = new Date(editEndTime).getTime() - new Date(e.target.value).getTime();
+                        if (diffMs > 0) {
+                          const totalSec = Math.floor(diffMs / 1000);
+                          setEditHours(String(Math.floor(totalSec / 3600)));
+                          setEditMinutes(String(Math.floor((totalSec % 3600) / 60)));
+                        }
+                      } else if (!editEndTime && e.target.value) {
+                        const h = parseInt(editHours) || 0;
+                        const m = parseInt(editMinutes) || 0;
+                        if (h > 0 || m > 0) {
+                          const s = new Date(e.target.value);
+                          const end = new Date(s.getTime() + (h * 3600 + m * 60) * 1000);
+                          setEditEndTime(format(end, "yyyy-MM-dd'T'HH:mm"));
+                        }
+                      }
+                    }}
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="edit-end">End Time</Label>
+                  <Input
+                    id="edit-end"
+                    type="datetime-local"
+                    value={editEndTime}
+                    onChange={(e) => handleEndTimeChange(e.target.value)}
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label>Duration</Label>
+                  <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <Input
+                        type="number"
+                        min="0"
+                        max="999"
+                        value={editHours}
+                        onChange={(e) => handleDurationChange(e.target.value, editMinutes)}
+                        className="w-20 text-center"
+                      />
+                      <span className="text-sm text-muted-foreground">hrs</span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <Input
+                        type="number"
+                        min="0"
+                        max="59"
+                        value={editMinutes}
+                        onChange={(e) => handleDurationChange(editHours, e.target.value)}
+                        className="w-20 text-center"
+                      />
+                      <span className="text-sm text-muted-foreground">min</span>
+                    </div>
+                  </div>
+                </div>
+
+                {editingEntry.isRunning && (
+                  <p className="text-xs text-amber-600 dark:text-amber-400">
+                    This timer is currently running. Saving will stop it and set the final duration.
+                  </p>
+                )}
+              </div>
+            )}
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setEditingEntry(null)}>Cancel</Button>
+              <Button onClick={handleSaveEdit} disabled={updateEntryMutation.isPending}>
+                {updateEntryMutation.isPending ? 'Saving...' : 'Save Changes'}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </div>
     </div>
   );
