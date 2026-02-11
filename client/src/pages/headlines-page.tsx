@@ -17,6 +17,29 @@ import { Newspaper, Plus, Trash2, Edit2, Users, Check, Archive, RotateCcw, Filte
 import { format } from "date-fns";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 
+function linkifyText(text: string) {
+  const urlRegex = /(https?:\/\/[^\s]+|www\.[^\s]+)/g;
+  const parts = text.split(urlRegex);
+  return parts.map((part, i) => {
+    if (/^(https?:\/\/|www\.)\S+/.test(part)) {
+      const href = part.startsWith("http") ? part : `https://${part}`;
+      return (
+        <a
+          key={i}
+          href={href}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-primary underline hover:text-primary/80"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {part}
+        </a>
+      );
+    }
+    return part;
+  });
+}
+
 export default function HeadlinesPage() {
   const { user } = useAuth();
   const { selectedTeamId, teams, teamsLoading, handleTeamChange } = useTeam();
@@ -373,11 +396,11 @@ export default function HeadlinesPage() {
                             <div className="flex items-start justify-between">
                               <div className="flex-1 min-w-0">
                                 <h3 className="font-semibold text-card-foreground mb-2" data-testid={`text-headline-title-${headline.id}`}>
-                                  {headline.title}
+                                  {linkifyText(headline.title)}
                                 </h3>
                                 {headline.description && (
                                   <p className="text-muted-foreground mb-3" data-testid={`text-headline-description-${headline.id}`}>
-                                    {headline.description}
+                                    {linkifyText(headline.description)}
                                   </p>
                                 )}
                                 <div className="flex items-center gap-4 text-sm text-muted-foreground">
@@ -475,11 +498,11 @@ export default function HeadlinesPage() {
                               <div className="flex items-start justify-between">
                                 <div className="flex-1 min-w-0">
                                   <h3 className="font-semibold text-muted-foreground mb-2 line-through">
-                                    {headline.title}
+                                    {linkifyText(headline.title)}
                                   </h3>
                                   {headline.description && (
                                     <p className="text-muted-foreground mb-3 line-through">
-                                      {headline.description}
+                                      {linkifyText(headline.description)}
                                     </p>
                                   )}
                                   <div className="flex items-center gap-4 text-sm text-muted-foreground">
@@ -535,11 +558,11 @@ export default function HeadlinesPage() {
                           <div className="flex items-start justify-between">
                             <div className="flex-1 min-w-0">
                               <h3 className="font-semibold text-card-foreground mb-2" data-testid={`text-my-headline-title-${headline.id}`}>
-                                {headline.title}
+                                {linkifyText(headline.title)}
                               </h3>
                               {headline.description && (
                                 <p className="text-muted-foreground mb-3" data-testid={`text-my-headline-description-${headline.id}`}>
-                                  {headline.description}
+                                  {linkifyText(headline.description)}
                                 </p>
                               )}
                               <div className="flex items-center gap-4 text-sm text-muted-foreground">
@@ -650,11 +673,11 @@ export default function HeadlinesPage() {
                           <div className="flex items-start justify-between">
                             <div className="flex-1 min-w-0">
                               <h3 className="font-semibold text-muted-foreground mb-2 line-through" data-testid={`text-archived-headline-title-${headline.id}`}>
-                                {headline.title}
+                                {linkifyText(headline.title)}
                               </h3>
                               {headline.description && (
                                 <p className="text-muted-foreground mb-3 line-through" data-testid={`text-archived-headline-description-${headline.id}`}>
-                                  {headline.description}
+                                  {linkifyText(headline.description)}
                                 </p>
                               )}
                               <div className="flex items-center gap-4 text-sm text-muted-foreground">
