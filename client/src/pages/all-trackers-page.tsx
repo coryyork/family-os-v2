@@ -4,18 +4,30 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { 
-  Clock, 
-  Users, 
-  Timer, 
+import { Calendar } from "@/components/ui/calendar";
+import type { DateRange } from "react-day-picker";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Clock,
+  Target,
+  AlertCircle,
+  CheckSquare,
+  Building2,
+  Users,
+  User as UserIcon,
+  ChevronDown,
+  ChevronRight,
+  Calendar as CalendarIcon,
+  Filter,
+  Timer,
   PlayCircle,
   Pause,
   ArrowUpDown,
-  ChevronDown,
-  ChevronUp
+  ChevronUp,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { format, parseISO, formatDistanceToNow } from "date-fns";
+import { format, parseISO, startOfWeek, endOfWeek, startOfMonth, endOfMonth, subWeeks, subMonths, startOfDay, endOfDay, formatDistanceToNow } from "date-fns";
 import { useAuth } from "@/hooks/use-auth";
 import { useTeam } from "@/contexts/team-context";
 import Sidebar from "@/components/layout/sidebar";
@@ -56,7 +68,56 @@ interface TimeEntry {
   };
   todo?: {
     title: string;
+    goalId?: string | null;
+    issueId?: string | null;
   };
+  goal?: {
+    id: string;
+    title: string;
+    priority?: string | null;
+  } | null;
+  issue?: {
+    id: string;
+    title: string;
+  } | null;
+}
+
+interface CompanyUser {
+  id: string;
+  name: string;
+  email?: string;
+  avatar?: string;
+}
+
+type DatePreset = 'all' | 'this_week' | 'last_week' | 'this_month' | 'last_month' | 'custom';
+
+const presetLabels: Record<DatePreset, string> = {
+  all: 'All Time',
+  this_week: 'This Week',
+  last_week: 'Last Week',
+  this_month: 'This Month',
+  last_month: 'Last Month',
+  custom: 'Custom',
+};
+
+function getDateRangeForPreset(preset: DatePreset): { start: string; end: string } {
+  const now = new Date();
+  switch (preset) {
+    case 'this_week':
+      return { start: format(startOfWeek(now, { weekStartsOn: 1 }), 'yyyy-MM-dd'), end: format(endOfWeek(now, { weekStartsOn: 1 }), 'yyyy-MM-dd') };
+    case 'last_week': {
+      const lw = subWeeks(now, 1);
+      return { start: format(startOfWeek(lw, { weekStartsOn: 1 }), 'yyyy-MM-dd'), end: format(endOfWeek(lw, { weekStartsOn: 1 }), 'yyyy-MM-dd') };
+    }
+    case 'this_month':
+      return { start: format(startOfMonth(now), 'yyyy-MM-dd'), end: format(endOfMonth(now), 'yyyy-MM-dd') };
+    case 'last_month': {
+      const lm = subMonths(now, 1);
+      return { start: format(startOfMonth(lm), 'yyyy-MM-dd'), end: format(endOfMonth(lm), 'yyyy-MM-dd') };
+    }
+    default:
+      return { start: '', end: '' };
+  }
 }
 
 export default function AllTrackersPage() {
@@ -64,6 +125,11 @@ export default function AllTrackersPage() {
   const { selectedTeamId, teams, handleTeamChange } = useTeam();
   const [currentTime, setCurrentTime] = useState(new Date());
   const [activeTimersOpen, setActiveTimersOpen] = useState(true);
+  const [selectedUserId, setSelectedUserId] = useState<string>('all');
+  const [datePreset, setDatePreset] = useState<DatePreset>('all');
+  const [dateRange, setDateRange] = useState<DateRange | undefined>(undefined);
+  const [filters, setFilters] = useState({ startDate: '', endDate: '' });
+  const [expandedCategory, setExpandedCategory] = useState<'goals' | 'issues' | 'tasks' | null>(null);
   const [sorting, setSorting] = useState({
     sortBy: 'startTime',
     sortOrder: 'desc' as 'asc' | 'desc',
@@ -77,14 +143,22 @@ export default function AllTrackersPage() {
   }, []);
 
   const isAdmin = user?.role === 'company_admin' || user?.role === 'super_admin';
-  
+
   const { data: allActiveTimers = [], isLoading: activeTimersLoading } = useQuery<ActiveTimer[]>({
     queryKey: ['/api/timesheets/active-timers'],
     enabled: isAdmin,
     refetchInterval: 10000,
   });
 
+  const { data: companyUsers = [] } = useQuery<CompanyUser[]>({
+    queryKey: ['/api/companies/users'],
+    enabled: isAdmin,
+  });
+
   const queryParams = new URLSearchParams();
+  if (selectedUserId !== 'all') queryParams.set('userId', selectedUserId);
+  if (filters.startDate) queryParams.set('startDate', filters.startDate);
+  if (filters.endDate) queryParams.set('endDate', filters.endDate);
   queryParams.set('sortBy', sorting.sortBy);
   queryParams.set('sortOrder', sorting.sortOrder);
   const timesheetsUrl = `/api/timesheets?${queryParams.toString()}`;
@@ -95,23 +169,46 @@ export default function AllTrackersPage() {
     refetchInterval: 30000,
   });
 
+  const handlePresetChange = (preset: DatePreset) => {
+    setDatePreset(preset);
+    if (preset === 'all') {
+      setFilters({ startDate: '', endDate: '' });
+      setDateRange(undefined);
+    } else if (preset !== 'custom') {
+      const range = getDateRangeForPreset(preset);
+      setFilters({ startDate: range.start, endDate: range.end });
+      setDateRange(undefined);
+    }
+  };
+
+  const handleDateRangeChange = (range: DateRange | undefined) => {
+    setDateRange(range);
+    if (range?.from && range?.to) {
+      setDatePreset('custom');
+      setFilters({
+        startDate: format(range.from, 'yyyy-MM-dd'),
+        endDate: format(range.to, 'yyyy-MM-dd'),
+      });
+    }
+  };
+
   const calculateDuration = (timer: ActiveTimer | TimeEntry) => {
     const start = new Date(timer.startTime);
     let diff = Math.floor((currentTime.getTime() - start.getTime()) / 1000);
-    
+
     if ('pausedDuration' in timer && timer.pausedDuration) {
       diff -= timer.pausedDuration;
     }
-    
+
     if ('isPaused' in timer && timer.isPaused && 'pausedAt' in timer && timer.pausedAt) {
       const pausedTime = Math.floor((currentTime.getTime() - new Date(timer.pausedAt).getTime()) / 1000);
       diff -= pausedTime;
     }
-    
+
     const hours = Math.floor(diff / 3600);
     const minutes = Math.floor((diff % 3600) / 60);
     const seconds = diff % 60;
-    
+
     if (hours > 0) {
       return `${hours}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
     }
@@ -137,17 +234,51 @@ export default function AllTrackersPage() {
     return sorting.sortOrder === 'asc' ? <ArrowUpDown className="h-4 w-4" /> : <ArrowUpDown className="h-4 w-4 rotate-180" />;
   };
 
+  const totalDuration = timeEntries.reduce((sum, e) => sum + (e.duration || 0), 0);
+  const uniqueUsers = new Set(timeEntries.map(e => e.userId)).size;
+  const avgPerPerson = uniqueUsers > 0 ? Math.round(totalDuration / uniqueUsers) : 0;
+
+  const goalLevelBadge = (priority: string) => {
+    switch (priority) {
+      case 'company':
+        return (
+          <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4 bg-purple-50 dark:bg-purple-900/20 border-purple-300 dark:border-purple-700 text-purple-700 dark:text-purple-300">
+            <Building2 className="h-2.5 w-2.5 mr-0.5" />
+            Company
+          </Badge>
+        );
+      case 'team':
+        return (
+          <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4 bg-blue-50 dark:bg-blue-900/20 border-blue-300 dark:border-blue-700 text-blue-700 dark:text-blue-300">
+            <Users className="h-2.5 w-2.5 mr-0.5" />
+            Team
+          </Badge>
+        );
+      default:
+        return (
+          <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4 bg-gray-50 dark:bg-gray-900/20 border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300">
+            <UserIcon className="h-2.5 w-2.5 mr-0.5" />
+            Personal
+          </Badge>
+        );
+    }
+  };
+
+  const toggleCategory = (cat: 'goals' | 'issues' | 'tasks') => {
+    setExpandedCategory(prev => prev === cat ? null : cat);
+  };
+
   if (user?.role !== 'company_admin' && user?.role !== 'super_admin') {
     return (
       <div className="flex h-screen overflow-hidden bg-background">
-        <Sidebar 
-          user={user} 
-          teams={teams || []} 
-          selectedTeamId={selectedTeamId || ''} 
+        <Sidebar
+          user={user}
+          teams={teams || []}
+          selectedTeamId={selectedTeamId || ''}
           onTeamChange={handleTeamChange}
         />
         <div className="flex-1 flex flex-col overflow-hidden">
-          <Header 
+          <Header
             teams={teams || []}
             selectedTeamId={selectedTeamId || ''}
             onTeamChange={handleTeamChange}
@@ -166,22 +297,89 @@ export default function AllTrackersPage() {
     );
   }
 
+  const goalEntries = timeEntries.filter(e => e.goal);
+  const issueEntries = timeEntries.filter(e => e.issue);
+  const standaloneEntries = timeEntries.filter(e => !e.goal && !e.issue);
+  const goalTime = goalEntries.reduce((sum, e) => sum + (e.duration || 0), 0);
+  const issueTime = issueEntries.reduce((sum, e) => sum + (e.duration || 0), 0);
+  const standaloneTime = standaloneEntries.reduce((sum, e) => sum + (e.duration || 0), 0);
+  const catTotalTime = goalTime + issueTime + standaloneTime;
+  const goalPct = catTotalTime > 0 ? Math.round((goalTime / catTotalTime) * 100) : 0;
+  const issuePct = catTotalTime > 0 ? Math.round((issueTime / catTotalTime) * 100) : 0;
+  const standalonePct = catTotalTime > 0 ? 100 - goalPct - issuePct : 0;
+
+  type TodoDetail = { id: string; title: string; duration: number; entries: number };
+  type GoalGroup = { id: string; title: string; priority: string; duration: number; entries: number; todos: Record<string, TodoDetail> };
+  type IssueGroup = { id: string; title: string; duration: number; entries: number; todos: Record<string, TodoDetail> };
+
+  const goalBreakdown = Object.values(
+    goalEntries.reduce((acc, e) => {
+      const gId = e.goal!.id;
+      if (!acc[gId]) {
+        acc[gId] = { id: gId, title: e.goal!.title, priority: e.goal!.priority || 'personal', duration: 0, entries: 0, todos: {} };
+      }
+      acc[gId].duration += e.duration || 0;
+      acc[gId].entries += 1;
+      const tId = e.todoId;
+      if (!acc[gId].todos[tId]) {
+        acc[gId].todos[tId] = { id: tId, title: e.todo?.title || e.description || 'Untitled Task', duration: 0, entries: 0 };
+      }
+      acc[gId].todos[tId].duration += e.duration || 0;
+      acc[gId].todos[tId].entries += 1;
+      return acc;
+    }, {} as Record<string, GoalGroup>)
+  ).sort((a, b) => {
+    const order: Record<string, number> = { company: 0, team: 1, personal: 2 };
+    const levelDiff = (order[a.priority] ?? 2) - (order[b.priority] ?? 2);
+    return levelDiff !== 0 ? levelDiff : b.duration - a.duration;
+  });
+
+  const issueBreakdown = Object.values(
+    issueEntries.reduce((acc, e) => {
+      const iId = e.issue!.id;
+      if (!acc[iId]) {
+        acc[iId] = { id: iId, title: e.issue!.title, duration: 0, entries: 0, todos: {} };
+      }
+      acc[iId].duration += e.duration || 0;
+      acc[iId].entries += 1;
+      const tId = e.todoId;
+      if (!acc[iId].todos[tId]) {
+        acc[iId].todos[tId] = { id: tId, title: e.todo?.title || e.description || 'Untitled Task', duration: 0, entries: 0 };
+      }
+      acc[iId].todos[tId].duration += e.duration || 0;
+      acc[iId].todos[tId].entries += 1;
+      return acc;
+    }, {} as Record<string, IssueGroup>)
+  ).sort((a, b) => b.duration - a.duration);
+
+  const taskBreakdown = Object.values(
+    standaloneEntries.reduce((acc, e) => {
+      const tId = e.todoId;
+      if (!acc[tId]) {
+        acc[tId] = { id: tId, title: e.todo?.title || e.description || 'Untitled Task', duration: 0, entries: 0 };
+      }
+      acc[tId].duration += e.duration || 0;
+      acc[tId].entries += 1;
+      return acc;
+    }, {} as Record<string, TodoDetail>)
+  ).sort((a, b) => b.duration - a.duration);
+
   return (
     <div className="flex h-screen overflow-hidden bg-background">
-      <Sidebar 
-        user={user} 
-        teams={teams || []} 
-        selectedTeamId={selectedTeamId || ''} 
+      <Sidebar
+        user={user}
+        teams={teams || []}
+        selectedTeamId={selectedTeamId || ''}
         onTeamChange={handleTeamChange}
       />
-      
+
       <div className="flex-1 flex flex-col overflow-hidden">
-        <Header 
+        <Header
           teams={teams || []}
           selectedTeamId={selectedTeamId || ''}
           onTeamChange={handleTeamChange}
         />
-        
+
         <main className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div>
@@ -190,6 +388,115 @@ export default function AllTrackersPage() {
                 View all active timers and time entries across the organization
               </p>
             </div>
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center">
+            <div className="flex items-center gap-2">
+              <Filter className="h-4 w-4 text-muted-foreground" />
+              <Select value={selectedUserId} onValueChange={setSelectedUserId}>
+                <SelectTrigger className="w-[200px]">
+                  <SelectValue placeholder="All People" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All People</SelectItem>
+                  {companyUsers.map((u) => (
+                    <SelectItem key={u.id} value={u.id}>
+                      <div className="flex items-center gap-2">
+                        <Avatar className="h-5 w-5">
+                          <AvatarImage src={`/api/avatar/${u.id}`} alt={u.name} />
+                          <AvatarFallback className="text-[10px]">{u.name?.charAt(0).toUpperCase()}</AvatarFallback>
+                        </Avatar>
+                        <span>{u.name}</span>
+                      </div>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {(['all', 'this_week', 'last_week', 'this_month', 'last_month'] as DatePreset[]).map((preset) => (
+                <Button
+                  key={preset}
+                  variant={datePreset === preset ? 'default' : 'outline'}
+                  size="sm"
+                  onClick={() => handlePresetChange(preset)}
+                >
+                  {presetLabels[preset]}
+                </Button>
+              ))}
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant={datePreset === 'custom' ? 'default' : 'outline'}
+                    size="sm"
+                    className={cn(
+                      "gap-2",
+                      datePreset !== 'custom' && !dateRange?.from && "text-muted-foreground"
+                    )}
+                  >
+                    <CalendarIcon className="h-4 w-4" />
+                    {datePreset === 'custom' && filters.startDate && filters.endDate ? (
+                      <>
+                        {format(parseISO(filters.startDate), "LLL dd")} - {format(parseISO(filters.endDate), "LLL dd")}
+                      </>
+                    ) : (
+                      <span>Custom</span>
+                    )}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-auto p-3" align="start">
+                  <Calendar
+                    initialFocus
+                    mode="range"
+                    defaultMonth={dateRange?.from}
+                    selected={dateRange}
+                    onSelect={handleDateRangeChange}
+                    numberOfMonths={2}
+                    className="w-[280px] sm:w-auto"
+                  />
+                </PopoverContent>
+              </Popover>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-sm font-medium">Total Time</CardTitle>
+                <Clock className="h-4 w-4 text-muted-foreground" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold">{formatTime(totalDuration)}</div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-sm font-medium">People Tracked</CardTitle>
+                <Users className="h-4 w-4 text-muted-foreground" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold">{uniqueUsers}</div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-sm font-medium">Average Per Person</CardTitle>
+                <UserIcon className="h-4 w-4 text-muted-foreground" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold">{formatTime(avgPerPerson)}</div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-sm font-medium">Total Entries</CardTitle>
+                <Timer className="h-4 w-4 text-muted-foreground" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold">{timeEntries.length}</div>
+              </CardContent>
+            </Card>
           </div>
 
           <Collapsible open={activeTimersOpen} onOpenChange={setActiveTimersOpen}>
@@ -221,15 +528,15 @@ export default function AllTrackersPage() {
                   ) : allActiveTimers.length > 0 ? (
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                       {allActiveTimers.map((timer) => (
-                        <Link 
-                          key={timer.id} 
+                        <Link
+                          key={timer.id}
                           href={`/todos/${timer.todoId}`}
                           className="block"
                         >
-                          <div 
+                          <div
                             className={cn(
                               "p-4 rounded-lg border transition-all cursor-pointer hover:shadow-md",
-                              timer.isPaused 
+                              timer.isPaused
                                 ? "bg-yellow-50/80 dark:bg-yellow-900/20 border-yellow-200 dark:border-yellow-800"
                                 : "bg-gradient-to-r from-green-50/80 to-blue-50/80 dark:from-green-900/20 dark:to-blue-900/20 border-green-200/50 dark:border-green-800/30"
                             )}
@@ -260,7 +567,7 @@ export default function AllTrackersPage() {
                                 <PlayCircle className="h-5 w-5 text-green-600" />
                               )}
                             </div>
-                            
+
                             <div className="space-y-2">
                               <p className="text-sm font-medium line-clamp-2">{timer.todoTitle}</p>
                               <div className="flex items-center justify-between">
@@ -290,6 +597,223 @@ export default function AllTrackersPage() {
             </Card>
           </Collapsible>
 
+          {timeEntries.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-lg">Where the Org's Time Goes</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-4">
+                  {catTotalTime > 0 && (
+                    <div className="flex h-3 rounded-full overflow-hidden bg-muted">
+                      {goalPct > 0 && (
+                        <div className="bg-emerald-500 transition-all" style={{ width: `${goalPct}%` }} />
+                      )}
+                      {issuePct > 0 && (
+                        <div className="bg-amber-500 transition-all" style={{ width: `${issuePct}%` }} />
+                      )}
+                      {standalonePct > 0 && (
+                        <div className="bg-blue-500 transition-all" style={{ width: `${standalonePct}%` }} />
+                      )}
+                    </div>
+                  )}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <button
+                      className={cn(
+                        "flex items-center gap-3 p-3 rounded-lg border text-left transition-all cursor-pointer",
+                        expandedCategory === 'goals'
+                          ? "bg-emerald-100 dark:bg-emerald-950/50 border-emerald-400 dark:border-emerald-600 ring-1 ring-emerald-400 dark:ring-emerald-600"
+                          : "bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800 hover:border-emerald-400 dark:hover:border-emerald-600"
+                      )}
+                      onClick={() => toggleCategory('goals')}
+                    >
+                      <Target className="h-5 w-5 text-emerald-600 shrink-0" />
+                      <div className="min-w-0 flex-1">
+                        <div className="text-sm font-medium text-emerald-700 dark:text-emerald-400 flex items-center gap-1">
+                          Goal Work
+                          {expandedCategory === 'goals' ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                        </div>
+                        <div className="text-lg font-bold">{formatTime(goalTime)}</div>
+                        <div className="text-xs text-muted-foreground">{goalPct}% of total &middot; {goalEntries.length} entries</div>
+                      </div>
+                    </button>
+                    <button
+                      className={cn(
+                        "flex items-center gap-3 p-3 rounded-lg border text-left transition-all cursor-pointer",
+                        expandedCategory === 'issues'
+                          ? "bg-amber-100 dark:bg-amber-950/50 border-amber-400 dark:border-amber-600 ring-1 ring-amber-400 dark:ring-amber-600"
+                          : "bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800 hover:border-amber-400 dark:hover:border-amber-600"
+                      )}
+                      onClick={() => toggleCategory('issues')}
+                    >
+                      <AlertCircle className="h-5 w-5 text-amber-600 shrink-0" />
+                      <div className="min-w-0 flex-1">
+                        <div className="text-sm font-medium text-amber-700 dark:text-amber-400 flex items-center gap-1">
+                          Issue Work
+                          {expandedCategory === 'issues' ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                        </div>
+                        <div className="text-lg font-bold">{formatTime(issueTime)}</div>
+                        <div className="text-xs text-muted-foreground">{issuePct}% of total &middot; {issueEntries.length} entries</div>
+                      </div>
+                    </button>
+                    <button
+                      className={cn(
+                        "flex items-center gap-3 p-3 rounded-lg border text-left transition-all cursor-pointer",
+                        expandedCategory === 'tasks'
+                          ? "bg-blue-100 dark:bg-blue-950/50 border-blue-400 dark:border-blue-600 ring-1 ring-blue-400 dark:ring-blue-600"
+                          : "bg-blue-50 dark:bg-blue-950/30 border-blue-200 dark:border-blue-800 hover:border-blue-400 dark:hover:border-blue-600"
+                      )}
+                      onClick={() => toggleCategory('tasks')}
+                    >
+                      <CheckSquare className="h-5 w-5 text-blue-600 shrink-0" />
+                      <div className="min-w-0 flex-1">
+                        <div className="text-sm font-medium text-blue-700 dark:text-blue-400 flex items-center gap-1">
+                          Standalone Tasks
+                          {expandedCategory === 'tasks' ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                        </div>
+                        <div className="text-lg font-bold">{formatTime(standaloneTime)}</div>
+                        <div className="text-xs text-muted-foreground">{standalonePct}% of total &middot; {standaloneEntries.length} entries</div>
+                      </div>
+                    </button>
+                  </div>
+
+                  {expandedCategory === 'goals' && goalBreakdown.length > 0 && (
+                    <div className="border border-emerald-200 dark:border-emerald-800 rounded-lg overflow-hidden">
+                      <div className="bg-emerald-50 dark:bg-emerald-950/30 px-4 py-2 border-b border-emerald-200 dark:border-emerald-800">
+                        <span className="text-sm font-medium text-emerald-700 dark:text-emerald-400">Goal Breakdown</span>
+                      </div>
+                      <div className="divide-y divide-emerald-100 dark:divide-emerald-900/50">
+                        {goalBreakdown.map((g) => {
+                          const pct = goalTime > 0 ? Math.round((g.duration / goalTime) * 100) : 0;
+                          const todoList = Object.values(g.todos).sort((a, b) => b.duration - a.duration);
+                          return (
+                            <div key={g.id}>
+                              <div className="px-4 py-3 flex items-center gap-3">
+                                <div className="flex-1 min-w-0">
+                                  <div className="flex items-center gap-2 flex-wrap">
+                                    <Target className="h-4 w-4 text-emerald-600 shrink-0" />
+                                    <span className="text-sm font-medium truncate">{g.title}</span>
+                                    {goalLevelBadge(g.priority)}
+                                  </div>
+                                  <div className="text-xs text-muted-foreground mt-0.5">{g.entries} {g.entries === 1 ? 'entry' : 'entries'}</div>
+                                </div>
+                                <div className="text-right shrink-0">
+                                  <div className="text-sm font-semibold">{formatTime(g.duration)}</div>
+                                  <div className="text-xs text-muted-foreground">{pct}%</div>
+                                </div>
+                                <div className="w-16 h-2 rounded-full bg-muted overflow-hidden shrink-0 hidden sm:block">
+                                  <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${pct}%` }} />
+                                </div>
+                              </div>
+                              {todoList.length > 0 && (
+                                <div className="px-4 pb-3 pt-0">
+                                  <div className="ml-6 border-l-2 border-emerald-200 dark:border-emerald-800 pl-3 space-y-1.5">
+                                    {todoList.map((todo) => (
+                                      <div key={todo.id} className="flex items-center gap-2 text-xs">
+                                        <CheckSquare className="h-3 w-3 text-muted-foreground shrink-0" />
+                                        <span className="flex-1 truncate text-muted-foreground">{todo.title}</span>
+                                        <span className="font-medium shrink-0">{formatTime(todo.duration)}</span>
+                                        <span className="text-muted-foreground shrink-0">({todo.entries})</span>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {expandedCategory === 'issues' && issueBreakdown.length > 0 && (
+                    <div className="border border-amber-200 dark:border-amber-800 rounded-lg overflow-hidden">
+                      <div className="bg-amber-50 dark:bg-amber-950/30 px-4 py-2 border-b border-amber-200 dark:border-amber-800">
+                        <span className="text-sm font-medium text-amber-700 dark:text-amber-400">Issue Breakdown</span>
+                      </div>
+                      <div className="divide-y divide-amber-100 dark:divide-amber-900/50">
+                        {issueBreakdown.map((i) => {
+                          const pct = issueTime > 0 ? Math.round((i.duration / issueTime) * 100) : 0;
+                          const todoList = Object.values(i.todos).sort((a, b) => b.duration - a.duration);
+                          return (
+                            <div key={i.id}>
+                              <div className="px-4 py-3 flex items-center gap-3">
+                                <AlertCircle className="h-4 w-4 text-amber-600 shrink-0" />
+                                <div className="flex-1 min-w-0">
+                                  <span className="text-sm font-medium truncate block">{i.title}</span>
+                                  <div className="text-xs text-muted-foreground mt-0.5">{i.entries} {i.entries === 1 ? 'entry' : 'entries'}</div>
+                                </div>
+                                <div className="text-right shrink-0">
+                                  <div className="text-sm font-semibold">{formatTime(i.duration)}</div>
+                                  <div className="text-xs text-muted-foreground">{pct}%</div>
+                                </div>
+                                <div className="w-16 h-2 rounded-full bg-muted overflow-hidden shrink-0 hidden sm:block">
+                                  <div className="h-full bg-amber-500 rounded-full" style={{ width: `${pct}%` }} />
+                                </div>
+                              </div>
+                              {todoList.length > 0 && (
+                                <div className="px-4 pb-3 pt-0">
+                                  <div className="ml-6 border-l-2 border-amber-200 dark:border-amber-800 pl-3 space-y-1.5">
+                                    {todoList.map((todo) => (
+                                      <div key={todo.id} className="flex items-center gap-2 text-xs">
+                                        <CheckSquare className="h-3 w-3 text-muted-foreground shrink-0" />
+                                        <span className="flex-1 truncate text-muted-foreground">{todo.title}</span>
+                                        <span className="font-medium shrink-0">{formatTime(todo.duration)}</span>
+                                        <span className="text-muted-foreground shrink-0">({todo.entries})</span>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {expandedCategory === 'tasks' && taskBreakdown.length > 0 && (
+                    <div className="border border-blue-200 dark:border-blue-800 rounded-lg overflow-hidden">
+                      <div className="bg-blue-50 dark:bg-blue-950/30 px-4 py-2 border-b border-blue-200 dark:border-blue-800">
+                        <span className="text-sm font-medium text-blue-700 dark:text-blue-400">Task Breakdown</span>
+                      </div>
+                      <div className="divide-y divide-blue-100 dark:divide-blue-900/50">
+                        {taskBreakdown.map((t) => {
+                          const pct = standaloneTime > 0 ? Math.round((t.duration / standaloneTime) * 100) : 0;
+                          return (
+                            <div key={t.id} className="px-4 py-3 flex items-center gap-3">
+                              <div className="flex-1 min-w-0">
+                                <span className="text-sm font-medium truncate block">{t.title}</span>
+                                <div className="text-xs text-muted-foreground mt-0.5">{t.entries} {t.entries === 1 ? 'entry' : 'entries'}</div>
+                              </div>
+                              <div className="text-right shrink-0">
+                                <div className="text-sm font-semibold">{formatTime(t.duration)}</div>
+                                <div className="text-xs text-muted-foreground">{pct}%</div>
+                              </div>
+                              <div className="w-16 h-2 rounded-full bg-muted overflow-hidden shrink-0 hidden sm:block">
+                                <div className="h-full bg-blue-500 rounded-full" style={{ width: `${pct}%` }} />
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {expandedCategory && (
+                    (expandedCategory === 'goals' && goalBreakdown.length === 0) ||
+                    (expandedCategory === 'issues' && issueBreakdown.length === 0) ||
+                    (expandedCategory === 'tasks' && taskBreakdown.length === 0)
+                  ) && (
+                    <div className="text-center py-4 text-sm text-muted-foreground">
+                      No entries in this category for the selected period.
+                    </div>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
@@ -313,9 +837,9 @@ export default function AllTrackersPage() {
                     <thead className="border-b">
                       <tr>
                         <th className="px-4 py-3 text-left">
-                          <Button 
-                            variant="ghost" 
-                            size="sm" 
+                          <Button
+                            variant="ghost"
+                            size="sm"
                             onClick={() => handleSortChange('userName')}
                             className="h-auto p-0 font-medium"
                             data-testid="sort-user"
@@ -324,9 +848,9 @@ export default function AllTrackersPage() {
                           </Button>
                         </th>
                         <th className="px-4 py-3 text-left">
-                          <Button 
-                            variant="ghost" 
-                            size="sm" 
+                          <Button
+                            variant="ghost"
+                            size="sm"
                             onClick={() => handleSortChange('startTime')}
                             className="h-auto p-0 font-medium"
                             data-testid="sort-start-time"
@@ -337,9 +861,9 @@ export default function AllTrackersPage() {
                         <th className="px-4 py-3 text-left hidden md:table-cell">Todo</th>
                         <th className="px-4 py-3 text-left hidden lg:table-cell">Description</th>
                         <th className="px-4 py-3 text-left">
-                          <Button 
-                            variant="ghost" 
-                            size="sm" 
+                          <Button
+                            variant="ghost"
+                            size="sm"
                             onClick={() => handleSortChange('duration')}
                             className="h-auto p-0 font-medium"
                             data-testid="sort-duration"
@@ -396,7 +920,7 @@ export default function AllTrackersPage() {
                             </span>
                           </td>
                           <td className="px-4 py-3">
-                            <Badge 
+                            <Badge
                               variant={entry.isRunning ? 'default' : 'secondary'}
                               className={entry.isRunning ? 'bg-green-600' : ''}
                             >

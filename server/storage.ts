@@ -5548,7 +5548,7 @@ export class DatabaseStorage implements IStorage {
         user: {
           id: users.id,
           name: users.name,
-          profileImageUrl: users.profileImageUrl,
+          profilePhotoPath: users.profilePhotoPath,
         },
         todo: {
           id: todos.id,
@@ -5566,7 +5566,7 @@ export class DatabaseStorage implements IStorage {
     
     return results.map(r => ({ 
       ...r.timeEntry, 
-      user: r.user?.id ? { id: r.user.id, name: r.user.name, profileImageUrl: r.user.profileImageUrl } : null,
+      user: r.user?.id ? { id: r.user.id, name: r.user.name, profileImageUrl: r.user.profilePhotoPath } : null,
       todo: r.todo?.id ? { title: r.todo.title } : null 
     }));
   }
