@@ -2501,19 +2501,19 @@ export default function IssueDetailsPage() {
                           {inlineTodoDueDate ? format(inlineTodoDueDate, 'MMM d') : "Due"}
                         </Button>
                       </PopoverTrigger>
-                      <PopoverContent className="w-auto p-0" align="end">
+                      <PopoverContent className="w-auto p-3" align="end" side="bottom" sideOffset={4} onClick={(e) => e.stopPropagation()}>
                         <Calendar
                           mode="single"
+                          className="w-[280px]"
                           selected={inlineTodoDueDate || undefined}
                           onSelect={(date) => {
                             setInlineTodoDueDate(date || null);
                             setIsInlineDatePickerOpen(false);
                           }}
                           disabled={(date) => date < new Date(new Date().setHours(0, 0, 0, 0))}
-                          initialFocus
                         />
                         {inlineTodoDueDate && (
-                          <div className="p-2 border-t">
+                          <div className="pt-2 border-t">
                             <Button
                               variant="ghost"
                               size="sm"
@@ -2671,7 +2671,9 @@ export default function IssueDetailsPage() {
                             {/* Inline Due Date Picker */}
                             <Popover>
                               <PopoverTrigger asChild>
-                                <button className="flex items-center gap-1 hover:bg-gray-200 dark:hover:bg-gray-700 rounded px-1 py-0.5 transition-colors">
+                                <button 
+                                  className="flex items-center gap-1 hover:bg-gray-200 dark:hover:bg-gray-700 rounded px-1 py-0.5 transition-colors"
+                                >
                                   <CalendarIcon className="h-3 w-3" />
                                   {todo.dueDate ? (
                                     <span className={cn(
@@ -2684,9 +2686,10 @@ export default function IssueDetailsPage() {
                                   )}
                                 </button>
                               </PopoverTrigger>
-                              <PopoverContent className="w-auto p-0" align="start">
+                              <PopoverContent className="w-auto p-3" align="start" side="bottom" sideOffset={4} onClick={(e) => e.stopPropagation()}>
                                 <Calendar
                                   mode="single"
+                                  className="w-[280px]"
                                   selected={todo.dueDate ? new Date(todo.dueDate) : undefined}
                                   onSelect={(date) => {
                                     updateTodoMutation.mutate({ 
@@ -2694,10 +2697,9 @@ export default function IssueDetailsPage() {
                                       updates: { dueDate: date ? date.toISOString() : null } 
                                     });
                                   }}
-                                  initialFocus
                                 />
                                 {todo.dueDate && (
-                                  <div className="p-2 border-t">
+                                  <div className="pt-2 border-t">
                                     <Button
                                       variant="ghost"
                                       size="sm"
