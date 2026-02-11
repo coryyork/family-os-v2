@@ -8241,7 +8241,7 @@ Extract the following fields from the user's description:
 - title: A concise title for the task/item (required, max 100 characters)
 - description: Any additional details or context (optional)
 - itemType: The type of item - one of "todo", "issue", "headline", or "goal". Default to "todo" if unclear.
-- priority: Priority level - "1" (highest), "2" (high), "3" (normal/default), "4" (low), "5" (lowest). Default to "3" if not mentioned.
+- priority: Priority level - "1" (highest), "2" (high), "3" (normal/default), "4" (low), "5" (lowest). For todos, default to "3" if not mentioned. For issues, leave null if not mentioned.
 - dueDate: If a date or time is mentioned (like "tomorrow", "next week", "Friday"), return it as an ISO date string. If no date mentioned, return null.
 
 Return ONLY a valid JSON object with these fields. Do not include any other text or explanation.`
@@ -10909,7 +10909,7 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
   app.post("/api/issues/:issueId/todos", requireAuth, async (req, res, next) => {
     try {
       const { issueId } = req.params;
-      const { title, description, assigneeId, priority = "3", dueDate, teamId } = req.body;
+      const { title, description, assigneeId, priority, dueDate, teamId } = req.body;
       
       if (!title || title.trim() === '') {
         return res.status(400).json({ error: "Todo title is required" });
@@ -16006,7 +16006,7 @@ Keep the tone professional but conversational. Be specific about which metrics y
         assigneeId: assigneeId || userId,
         createdBy: userId,
         dueDate: dueDate ? new Date(dueDate) : undefined,
-        priority: priority || "3",
+        priority: priority || undefined,
         status: "not_started",
       });
       
@@ -16040,7 +16040,7 @@ Keep the tone professional but conversational. Be specific about which metrics y
         teamId,
         assigneeId: assigneeId || null,
         reporterId: userId,
-        priority: priority || "3",
+        priority: priority || undefined,
         issueType: issueType || "short_term",
         status: "open",
       });

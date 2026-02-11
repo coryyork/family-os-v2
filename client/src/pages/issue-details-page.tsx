@@ -1312,7 +1312,7 @@ export default function IssueDetailsPage() {
       title: inlineTodoTitle.trim(),
       teamId: issue.teamId,
       assigneeId: user?.id,
-      priority: "3",
+      priority: "3" as const,
       status: "not_started",
       issueId: issueId,
       dueDate: inlineTodoDueDate ? (() => {
@@ -1356,7 +1356,7 @@ export default function IssueDetailsPage() {
       case "1":
         return "Level 1 (Lowest)";
       default:
-        return "Level 3";
+        return "Not Set";
     }
   };
 
@@ -1493,7 +1493,7 @@ export default function IssueDetailsPage() {
                 <Badge variant={issue.status === 'resolved' ? 'default' : issue.status === 'open' ? 'destructive' : 'secondary'}>
                   {issue.status}
                 </Badge>
-                <Badge variant="outline">Priority {issue.priority || '3'}</Badge>
+                <Badge variant="outline">Priority {issue.priority || 'Not Set'}</Badge>
                 {issue.issueType && (
                   <Badge variant="outline" className="capitalize">
                     {issue.issueType.replace('_', ' ')}
@@ -1861,7 +1861,7 @@ export default function IssueDetailsPage() {
                 <div className="flex items-center gap-3">
                   <span className="text-sm font-medium text-gray-600 dark:text-gray-400 min-w-fit shrink-0">Priority:</span>
                   <Select 
-                    value={issue.priority || '3'} 
+                    value={issue.priority || ''} 
                     onValueChange={(value) => updateIssuePriorityMutation.mutate({ priority: value })}
                     disabled={updateIssuePriorityMutation.isPending}
                   >
@@ -1869,10 +1869,14 @@ export default function IssueDetailsPage() {
                       className="w-full sm:w-36 h-10 font-medium border-2 shadow-sm"
                       data-testid="select-priority-trigger"
                     >
-                      <SelectValue>
-                        <Badge variant={getLevelBadgeVariant(issue.priority || "3")} className="font-medium">
-                          Level {issue.priority || "3"}
-                        </Badge>
+                      <SelectValue placeholder="Select Level">
+                        {issue.priority ? (
+                          <Badge variant={getLevelBadgeVariant(issue.priority)} className="font-medium">
+                            {getLevelLabel(issue.priority)}
+                          </Badge>
+                        ) : (
+                          <span className="text-muted-foreground">Select Level</span>
+                        )}
                       </SelectValue>
                     </SelectTrigger>
                     <SelectContent>

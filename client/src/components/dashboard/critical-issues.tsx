@@ -49,7 +49,7 @@ const getPriorityLabel = (priority: string) => {
     case "3": return "Medium";
     case "4": return "Low";
     case "5": return "Level 5";
-    default: return "Unknown";
+    default: return "Not Set";
   }
 };
 
@@ -254,7 +254,7 @@ export default function MyAssignedIssues({ teamId }: MyAssignedIssuesProps) {
             {filteredIssues.map((issue, index) => (
               <Link key={issue.id} href={`/issues/${issue.id}`}>
                 <div 
-                  className={`p-4 bg-muted rounded-lg border-l-4 ${getPriorityBorderColor(issue.priority || "3")} hover:bg-muted/80 transition-colors cursor-pointer`}
+                  className={`p-4 bg-muted rounded-lg border-l-4 ${getPriorityBorderColor(issue.priority || "")} hover:bg-muted/80 transition-colors cursor-pointer`}
                   data-testid={`card-issue-${index}`}
                 >
                   <div className="flex items-start gap-4">
@@ -272,7 +272,7 @@ export default function MyAssignedIssues({ teamId }: MyAssignedIssuesProps) {
                         {/* Issue Level (Priority) - Editable */}
                         {editingField?.issueId === issue.id && editingField?.field === 'priority' ? (
                           <Select
-                            defaultValue={issue.priority || "3"}
+                            defaultValue={issue.priority || ""}
                             onValueChange={(value) => updateIssueField(issue.id, 'priority', value)}
                             onOpenChange={(open) => !open && setEditingField(null)}
                           >
@@ -289,10 +289,10 @@ export default function MyAssignedIssues({ teamId }: MyAssignedIssuesProps) {
                           </Select>
                         ) : (
                           <Badge 
-                            className={`${getPriorityColor(issue.priority || "3")} text-white text-xs font-medium px-2 py-1 cursor-pointer hover:opacity-80`}
+                            className={`${getPriorityColor(issue.priority || "")} text-white text-xs font-medium px-2 py-1 cursor-pointer hover:opacity-80`}
                             onClick={(e) => handleFieldClick(e, issue.id, 'priority')}
                           >
-                            {getPriorityLabel(issue.priority || "3")}
+                            {getPriorityLabel(issue.priority || "")}
                           </Badge>
                         )}
                         

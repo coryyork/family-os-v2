@@ -285,7 +285,7 @@ export const issues = pgTable("issues", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   title: text("title").notNull(),
   description: text("description"),
-  priority: priorityEnum("priority").default("3"),
+  priority: priorityEnum("priority"),
   status: issueStatusEnum("status").default("open"),
   archived: boolean("archived").default(false),
   dueDate: timestamp("due_date"),

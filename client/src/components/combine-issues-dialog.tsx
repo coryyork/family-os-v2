@@ -95,7 +95,7 @@ export function CombineIssuesDialog({
       case "3": return "Medium";
       case "4": return "Low";
       case "5": return "Info";
-      default: return "Unknown";
+      default: return "Not Set";
     }
   };
 
@@ -154,8 +154,8 @@ export function CombineIssuesDialog({
                               </p>
                             )}
                           </div>
-                          <Badge className={`text-xs shrink-0 ${getPriorityColor(issue.priority || "3")}`}>
-                            {getPriorityLabel(issue.priority || "3")}
+                          <Badge className={`text-xs shrink-0 ${getPriorityColor(issue.priority || "")}`}>
+                            {getPriorityLabel(issue.priority || "")}
                           </Badge>
                         </div>
                       </CardContent>

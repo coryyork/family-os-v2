@@ -28,7 +28,7 @@ import { CombineIssuesDialog } from "@/components/combine-issues-dialog";
 const createIssueSchema = z.object({
   title: z.string().min(1, "Title is required"),
   description: z.string().optional(),
-  priority: z.enum(["1", "2", "3", "4", "5"]),
+  priority: z.enum(["1", "2", "3", "4", "5"]).optional(),
   assigneeId: z.string().optional(),
   goalId: z.string().optional(),
   issueType: z.enum(["short_term", "long_term"]),
@@ -72,7 +72,7 @@ export default function IssuesPage() {
   const { selectedTeamId, teams, teamsLoading, handleTeamChange } = useTeam();
   const [quickIssueTitle, setQuickIssueTitle] = useState<string>("");
   const [quickIssueAssignee, setQuickIssueAssignee] = useState<string>("unassigned");
-  const [quickIssuePriority, setQuickIssuePriority] = useState<string>("3");
+  const [quickIssuePriority, setQuickIssuePriority] = useState<string>("");
   const [quickIssueType, setQuickIssueType] = useState<string>("short_term");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
@@ -180,7 +180,7 @@ export default function IssuesPage() {
     defaultValues: {
       title: "",
       description: "",
-      priority: "3",
+      priority: undefined,
       assigneeId: "unassigned",
       goalId: "no-goal",
       issueType: "short_term",
@@ -192,7 +192,7 @@ export default function IssuesPage() {
       const issueData = {
         title,
         description: "",
-        priority: quickIssuePriority as "1" | "2" | "3" | "4" | "5",
+        priority: quickIssuePriority ? quickIssuePriority as "1" | "2" | "3" | "4" | "5" : undefined,
         teamId: selectedTeamId,
         reporterId: user?.id,
         assigneeId: quickIssueAssignee === "unassigned" ? undefined : quickIssueAssignee,
@@ -489,9 +489,9 @@ export default function IssuesPage() {
   }).sort((a, b) => {
     switch (sortBy) {
       case "level-high-to-low":
-        return parseInt(b.priority || "3") - parseInt(a.priority || "3");
+        return parseInt(b.priority || "0") - parseInt(a.priority || "0");
       case "level-low-to-high":
-        return parseInt(a.priority || "3") - parseInt(b.priority || "3");
+        return parseInt(a.priority || "0") - parseInt(b.priority || "0");
       case "date-newest":
         return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
       case "date-oldest":
@@ -502,7 +502,7 @@ export default function IssuesPage() {
       case "title":
         return a.title.localeCompare(b.title);
       default:
-        return parseInt(b.priority || "3") - parseInt(a.priority || "3");
+        return parseInt(b.priority || "0") - parseInt(a.priority || "0");
     }
   }) || [];
 
@@ -539,7 +539,7 @@ export default function IssuesPage() {
       case "1":
         return "Level 1 (Lowest)";
       default:
-        return "Level 3";
+        return "Not Set";
     }
   };
 
@@ -1119,17 +1119,17 @@ export default function IssuesPage() {
                                       </h3>
                                       <div className="flex flex-wrap items-center gap-2">
                                         <Select 
-                                          value={issue.priority || "3"} 
+                                          value={issue.priority || ""} 
                                           onValueChange={(priority) => 
                                             updateIssuePriorityMutation.mutate({ issueId: issue.id, priority })
                                           }
                                         >
                                           <SelectTrigger className="w-auto h-auto p-0 border-0 bg-transparent hover:bg-muted/50 focus:ring-0">
                                             <Badge 
-                                              variant={getLevelBadgeVariant(issue.priority || "3")}
+                                              variant={getLevelBadgeVariant(issue.priority || "")}
                                               className="cursor-pointer hover:bg-opacity-80 transition-colors"
                                             >
-                                              {getLevelLabel(issue.priority || "3")}
+                                              {getLevelLabel(issue.priority || "")}
                                             </Badge>
                                           </SelectTrigger>
                                           <SelectContent>
@@ -1273,17 +1273,17 @@ export default function IssuesPage() {
                               </h3>
                               <div className="flex flex-wrap items-center gap-2">
                                 <Select 
-                                  value={issue.priority || "3"} 
+                                  value={issue.priority || ""} 
                                   onValueChange={(priority) => 
                                     updateIssuePriorityMutation.mutate({ issueId: issue.id, priority })
                                   }
                                 >
                                   <SelectTrigger className="w-auto h-auto p-0 border-0 bg-transparent hover:bg-muted/50 focus:ring-0">
                                     <Badge 
-                                      variant={getLevelBadgeVariant(issue.priority || "3")}
+                                      variant={getLevelBadgeVariant(issue.priority || "")}
                                       className="cursor-pointer hover:bg-opacity-80 transition-colors"
                                     >
-                                      {getLevelLabel(issue.priority || "3")}
+                                      {getLevelLabel(issue.priority || "")}
                                     </Badge>
                                   </SelectTrigger>
                                   <SelectContent>
@@ -1575,7 +1575,7 @@ export default function IssuesPage() {
                             <div className="flex items-center gap-2 mb-2">
                               <h3 className="font-medium text-card-foreground">{issue.title}</h3>
                               <Badge variant={(issue as any).isDelegated ? "secondary" : "outline"} className="text-xs">
-                                {getLevelLabel(issue.priority || "3")}
+                                {getLevelLabel(issue.priority || "")}
                               </Badge>
                             </div>
                             {issue.description && (
@@ -1619,7 +1619,7 @@ export default function IssuesPage() {
                             <div className="flex items-center gap-2 mb-2">
                               <h3 className="font-medium text-card-foreground">{issue.title}</h3>
                               <Badge variant="secondary" className="text-xs">
-                                {getLevelLabel(issue.priority || "3")}
+                                {getLevelLabel(issue.priority || "")}
                               </Badge>
                             </div>
                             {issue.description && (

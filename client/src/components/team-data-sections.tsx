@@ -2289,7 +2289,7 @@ function IssuesSection({ issues, goals, stats, teamId }: { issues: Issue[]; goal
   };
 
   const getPriorityLabel = (priority: string) => {
-    return priority || "3";
+    return priority || "Not Set";
   };
 
   const getPriorityBadgeStyle = (priority: string) => {
@@ -2466,15 +2466,15 @@ function IssuesSection({ issues, goals, stats, teamId }: { issues: Issue[]; goal
                       </div>
                       <div className="flex items-center gap-2">
                         <Select
-                          value={issue.priority || '3'}
+                          value={issue.priority || ''}
                           onValueChange={(value) => updateIssuePriorityMutation.mutate({ issueId: issue.id, priority: value })}
                           disabled={updateIssuePriorityMutation.isPending}
                         >
                           <SelectTrigger 
-                            className={`w-[60px] h-8 text-sm font-bold ${getPriorityBadgeStyle(issue.priority || '3')}`}
+                            className={`w-[60px] h-8 text-sm font-bold ${getPriorityBadgeStyle(issue.priority || '')}`}
                             data-testid={`select-issue-priority-${issue.id}`}
                           >
-                            <SelectValue>{getPriorityLabel(issue.priority || '3')}</SelectValue>
+                            <SelectValue placeholder="N/A">{getPriorityLabel(issue.priority || '')}</SelectValue>
                           </SelectTrigger>
                           <SelectContent>
                             {ISSUE_PRIORITY_OPTIONS.map((option) => (

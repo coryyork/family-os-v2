@@ -273,7 +273,7 @@ const UniversalNewItemDialog = memo(({
           assigneeId: defaultAssigneeId || user?.id || "",
           reporterId: user?.id || "",
           createdBy: user?.id || "",
-          priority: "3",
+          priority: "",
           status: "open",
           dueDate: null,
           issueType: "short_term",
