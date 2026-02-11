@@ -27,7 +27,7 @@ import {
   ChevronUp,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { format, parseISO, startOfWeek, endOfWeek, startOfMonth, endOfMonth, subWeeks, subMonths, startOfDay, endOfDay, formatDistanceToNow } from "date-fns";
+import { format, parseISO, startOfWeek, endOfWeek, startOfMonth, endOfMonth, subWeeks, subMonths, subDays, startOfDay, endOfDay, formatDistanceToNow } from "date-fns";
 import { useAuth } from "@/hooks/use-auth";
 import { useTeam } from "@/contexts/team-context";
 import Sidebar from "@/components/layout/sidebar";
@@ -89,10 +89,12 @@ interface CompanyUser {
   avatar?: string;
 }
 
-type DatePreset = 'all' | 'this_week' | 'last_week' | 'this_month' | 'last_month' | 'custom';
+type DatePreset = 'all' | 'today' | 'yesterday' | 'this_week' | 'last_week' | 'this_month' | 'last_month' | 'custom';
 
 const presetLabels: Record<DatePreset, string> = {
   all: 'All Time',
+  today: 'Today',
+  yesterday: 'Yesterday',
   this_week: 'This Week',
   last_week: 'Last Week',
   this_month: 'This Month',
@@ -103,6 +105,12 @@ const presetLabels: Record<DatePreset, string> = {
 function getDateRangeForPreset(preset: DatePreset): { start: string; end: string } {
   const now = new Date();
   switch (preset) {
+    case 'today':
+      return { start: format(startOfDay(now), 'yyyy-MM-dd'), end: format(endOfDay(now), 'yyyy-MM-dd') };
+    case 'yesterday': {
+      const yd = subDays(now, 1);
+      return { start: format(startOfDay(yd), 'yyyy-MM-dd'), end: format(endOfDay(yd), 'yyyy-MM-dd') };
+    }
     case 'this_week':
       return { start: format(startOfWeek(now, { weekStartsOn: 1 }), 'yyyy-MM-dd'), end: format(endOfWeek(now, { weekStartsOn: 1 }), 'yyyy-MM-dd') };
     case 'last_week': {
@@ -419,7 +427,7 @@ export default function AllTrackersPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              {(['all', 'this_week', 'last_week', 'this_month', 'last_month'] as DatePreset[]).map((preset) => (
+              {(['all', 'today', 'yesterday', 'this_week', 'last_week', 'this_month', 'last_month'] as DatePreset[]).map((preset) => (
                 <Button
                   key={preset}
                   variant={datePreset === preset ? 'default' : 'outline'}
