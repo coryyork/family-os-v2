@@ -339,12 +339,12 @@ export function VoiceAssistant() {
       const MIN_BUFFER_DURATION_MS = 120; // Ensure at least 120ms of audio before commit
       
       // Interrupt cooldown prevents rapid false interruptions from background noise
-      // Desktop: 500ms allows quick intentional interrupts
-      // Mobile: 600ms for responsive interruptions while filtering noise
-      const INTERRUPT_COOLDOWN = isMobileDevice ? 600 : 500;
+      // Desktop: 300ms allows quick intentional interrupts
+      // Mobile: 400ms for responsive interruptions while filtering noise
+      const INTERRUPT_COOLDOWN = isMobileDevice ? 400 : 300;
       
-      // Minimum sustained speech duration before processing audio (filters brief ambient sounds)
-      const MIN_SPEECH_DURATION_MS = 300;
+      // Minimum sustained speech duration before triggering interruption (filters brief ambient sounds)
+      const MIN_SPEECH_DURATION_MS = 150;
       // Hangover duration - keep streaming audio for this long after speech ends (allows natural pauses)
       const SPEECH_HANGOVER_MS = 400;
       let speechStartTime: number | null = null;
@@ -383,9 +383,9 @@ export function VoiceAssistant() {
           const rms = Math.sqrt(sumSquares / inputData.length);
           
           // RMS threshold for voice activity detection - higher values = less sensitive to background noise
-          // Desktop: 0.20 filters background noise while allowing clear speech
-          // Mobile: 0.25 higher threshold to filter ambient sounds
-          const RMS_THRESHOLD = isMobileDevice ? 0.25 : 0.20;
+          // Desktop: 0.15 allows responsive interruption while filtering ambient noise
+          // Mobile: 0.20 higher threshold to filter ambient sounds
+          const RMS_THRESHOLD = isMobileDevice ? 0.20 : 0.15;
           
           const now = Date.now();
           
@@ -423,10 +423,10 @@ export function VoiceAssistant() {
             lastInterruptTime = now;
           }
           
-          // CRITICAL: Don't send audio while AI is speaking (prevents echo/self-interruption)
-          // Only send audio during interruption (when user explicitly speaks over AI)
-          if (isSpeakingRef.current && !isSustainedSpeech) {
-            return; // AI is speaking and user is not interrupting - don't send audio
+          // Echo prevention: Don't send audio while AI is speaking UNLESS user is trying to speak
+          // We use a lower threshold here to allow early speech detection to reach the server
+          if (isSpeakingRef.current && !isSustainedSpeech && rms < RMS_THRESHOLD) {
+            return; // AI is speaking and no voice activity detected - don't send echo
           }
           
           // When AI is NOT speaking, send ALL audio to OpenAI and let server-side VAD
@@ -622,9 +622,15 @@ export function VoiceAssistant() {
             sessionReadyRef.current = true;
             console.log('🎤 Audio input now enabled');
           }, 200);
+        } else if (data.type === 'speech_started') {
+          // Server detected user speech via VAD - immediately stop AI audio
+          console.log('🎤 Server VAD: user speech detected - stopping audio playback');
+          stopAllAudio();
+          updateIsSpeaking(false);
+          setIsListening(true);
         } else if (data.type === 'interrupted' || data.type === 'response_cancelled') {
-          // User interrupted - stop all audio immediately
-          console.log('🚫 Interruption detected - stopping audio playback');
+          // AI response was cancelled - ensure audio is stopped
+          console.log('🚫 Response interrupted/cancelled - confirming audio stopped');
           stopAllAudio();
           updateIsSpeaking(false);
           setIsListening(true);

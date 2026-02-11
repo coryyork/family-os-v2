@@ -512,8 +512,8 @@ CONVERSATION GUIDELINES:
       
       const turnDetectionConfig = {
         type: "server_vad",
-        threshold: 0.7,
-        silence_duration_ms: 800,
+        threshold: 0.5,
+        silence_duration_ms: 700,
         prefix_padding_ms: 300,
         create_response: true,
         interrupt_response: true
@@ -661,7 +661,12 @@ CONVERSATION GUIDELINES:
           session.hasUncommittedAudio = true; // We're now receiving audio
           session.pendingCommit = false; // New speech cancels any pending commit
           
-          // Only cancel if there's an active response in progress
+          // Always notify client that speech started - client will immediately stop any playing audio
+          clientWs.send(JSON.stringify({
+            type: 'speech_started'
+          }));
+          
+          // Cancel active response if one is in progress
           if (session.hasActiveResponse) {
             console.log('🚫 User interrupted - cancelling AI response');
             
@@ -670,18 +675,13 @@ CONVERSATION GUIDELINES:
               type: 'response.cancel'
             }));
             
-            // Notify client to stop audio playback
+            // Also send interrupted for backwards compatibility
             clientWs.send(JSON.stringify({
               type: 'interrupted'
             }));
           } else {
             console.log('🎤 User started speaking (no active response to cancel)');
           }
-          
-          // Always notify client that speech started
-          clientWs.send(JSON.stringify({
-            type: 'speech_started'
-          }));
         } else if (message.type === 'response.created') {
           // Mark that AI has started generating a response
           session.hasActiveResponse = true;
