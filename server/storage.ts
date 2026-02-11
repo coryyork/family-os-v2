@@ -5571,7 +5571,7 @@ export class DatabaseStorage implements IStorage {
     }));
   }
 
-  async getAllTimeEntries(companyId: string, filters: { userId?: string; startDate?: string; endDate?: string; } = {}, sortBy: string = 'startTime', sortOrder: 'asc' | 'desc' = 'desc'): Promise<(TimeEntry & { user: { name: string; } | null; todo: { title: string; goalId: string | null; issueId: string | null; } | null; goal: { id: string; title: string; priority: string | null; } | null; issue: { id: string; title: string; } | null; })[]> {
+  async getAllTimeEntries(companyId: string, filters: { userId?: string; startDate?: string; endDate?: string; } = {}, sortBy: string = 'startTime', sortOrder: 'asc' | 'desc' = 'desc'): Promise<(TimeEntry & { user: { id: string; name: string; } | null; todo: { title: string; goalId: string | null; issueId: string | null; } | null; goal: { id: string; title: string; priority: string | null; } | null; issue: { id: string; title: string; } | null; })[]> {
     const conditions: any[] = [eq(teams.companyId, companyId)];
     
     if (filters.userId) {
@@ -5634,7 +5634,7 @@ export class DatabaseStorage implements IStorage {
     
     return results.map(r => ({ 
       ...r.timeEntry, 
-      user: r.user?.id ? { name: r.user.name } : null,
+      user: r.user?.id ? { id: r.user.id, name: r.user.name } : null,
       todo: r.todo?.id ? { title: r.todo.title, goalId: r.todo.goalId, issueId: r.todo.issueId } : null,
       goal: r.goal?.id ? { id: r.goal.id, title: r.goal.title, priority: r.goal.priority } : null,
       issue: r.issue?.id ? { id: r.issue.id, title: r.issue.title } : null,

@@ -308,7 +308,8 @@ export default function AllTrackersPage() {
   const issuePct = catTotalTime > 0 ? Math.round((issueTime / catTotalTime) * 100) : 0;
   const standalonePct = catTotalTime > 0 ? 100 - goalPct - issuePct : 0;
 
-  type TodoDetail = { id: string; title: string; duration: number; entries: number };
+  type TodoUser = { id: string; name: string };
+  type TodoDetail = { id: string; title: string; duration: number; entries: number; users: Record<string, TodoUser> };
   type GoalGroup = { id: string; title: string; priority: string; duration: number; entries: number; todos: Record<string, TodoDetail> };
   type IssueGroup = { id: string; title: string; duration: number; entries: number; todos: Record<string, TodoDetail> };
 
@@ -322,10 +323,11 @@ export default function AllTrackersPage() {
       acc[gId].entries += 1;
       const tId = e.todoId;
       if (!acc[gId].todos[tId]) {
-        acc[gId].todos[tId] = { id: tId, title: e.todo?.title || e.description || 'Untitled Task', duration: 0, entries: 0 };
+        acc[gId].todos[tId] = { id: tId, title: e.todo?.title || e.description || 'Untitled Task', duration: 0, entries: 0, users: {} };
       }
       acc[gId].todos[tId].duration += e.duration || 0;
       acc[gId].todos[tId].entries += 1;
+      if (e.user) acc[gId].todos[tId].users[e.user.id] = { id: e.user.id, name: e.user.name };
       return acc;
     }, {} as Record<string, GoalGroup>)
   ).sort((a, b) => {
@@ -344,10 +346,11 @@ export default function AllTrackersPage() {
       acc[iId].entries += 1;
       const tId = e.todoId;
       if (!acc[iId].todos[tId]) {
-        acc[iId].todos[tId] = { id: tId, title: e.todo?.title || e.description || 'Untitled Task', duration: 0, entries: 0 };
+        acc[iId].todos[tId] = { id: tId, title: e.todo?.title || e.description || 'Untitled Task', duration: 0, entries: 0, users: {} };
       }
       acc[iId].todos[tId].duration += e.duration || 0;
       acc[iId].todos[tId].entries += 1;
+      if (e.user) acc[iId].todos[tId].users[e.user.id] = { id: e.user.id, name: e.user.name };
       return acc;
     }, {} as Record<string, IssueGroup>)
   ).sort((a, b) => b.duration - a.duration);
@@ -356,10 +359,11 @@ export default function AllTrackersPage() {
     standaloneEntries.reduce((acc, e) => {
       const tId = e.todoId;
       if (!acc[tId]) {
-        acc[tId] = { id: tId, title: e.todo?.title || e.description || 'Untitled Task', duration: 0, entries: 0 };
+        acc[tId] = { id: tId, title: e.todo?.title || e.description || 'Untitled Task', duration: 0, entries: 0, users: {} };
       }
       acc[tId].duration += e.duration || 0;
       acc[tId].entries += 1;
+      if (e.user) acc[tId].users[e.user.id] = { id: e.user.id, name: e.user.name };
       return acc;
     }, {} as Record<string, TodoDetail>)
   ).sort((a, b) => b.duration - a.duration);
@@ -708,14 +712,30 @@ export default function AllTrackersPage() {
                               {todoList.length > 0 && (
                                 <div className="px-4 pb-3 pt-0">
                                   <div className="ml-6 border-l-2 border-emerald-200 dark:border-emerald-800 pl-3 space-y-1.5">
-                                    {todoList.map((todo) => (
-                                      <div key={todo.id} className="flex items-center gap-2 text-xs">
-                                        <CheckSquare className="h-3 w-3 text-muted-foreground shrink-0" />
-                                        <span className="flex-1 truncate text-muted-foreground">{todo.title}</span>
-                                        <span className="font-medium shrink-0">{formatTime(todo.duration)}</span>
-                                        <span className="text-muted-foreground shrink-0">({todo.entries})</span>
-                                      </div>
-                                    ))}
+                                    {todoList.map((todo) => {
+                                      const todoUsers = Object.values(todo.users);
+                                      return (
+                                        <div key={todo.id} className="flex items-center gap-2 text-xs">
+                                          <CheckSquare className="h-3 w-3 text-muted-foreground shrink-0" />
+                                          <span className="flex-1 truncate text-muted-foreground">{todo.title}</span>
+                                          {todoUsers.length > 0 && (
+                                            <div className="flex items-center -space-x-1.5 shrink-0">
+                                              {todoUsers.slice(0, 3).map((u) => (
+                                                <Avatar key={u.id} className="h-5 w-5 border-2 border-background">
+                                                  <AvatarImage src={`/api/avatar/${u.id}`} alt={u.name} />
+                                                  <AvatarFallback className="text-[8px] bg-emerald-100 dark:bg-emerald-900 text-emerald-700 dark:text-emerald-300">{u.name?.charAt(0).toUpperCase()}</AvatarFallback>
+                                                </Avatar>
+                                              ))}
+                                              {todoUsers.length > 3 && (
+                                                <span className="text-[10px] text-muted-foreground ml-1">+{todoUsers.length - 3}</span>
+                                              )}
+                                            </div>
+                                          )}
+                                          <span className="font-medium shrink-0">{formatTime(todo.duration)}</span>
+                                          <span className="text-muted-foreground shrink-0">({todo.entries})</span>
+                                        </div>
+                                      );
+                                    })}
                                   </div>
                                 </div>
                               )}
@@ -754,14 +774,30 @@ export default function AllTrackersPage() {
                               {todoList.length > 0 && (
                                 <div className="px-4 pb-3 pt-0">
                                   <div className="ml-6 border-l-2 border-amber-200 dark:border-amber-800 pl-3 space-y-1.5">
-                                    {todoList.map((todo) => (
-                                      <div key={todo.id} className="flex items-center gap-2 text-xs">
-                                        <CheckSquare className="h-3 w-3 text-muted-foreground shrink-0" />
-                                        <span className="flex-1 truncate text-muted-foreground">{todo.title}</span>
-                                        <span className="font-medium shrink-0">{formatTime(todo.duration)}</span>
-                                        <span className="text-muted-foreground shrink-0">({todo.entries})</span>
-                                      </div>
-                                    ))}
+                                    {todoList.map((todo) => {
+                                      const todoUsers = Object.values(todo.users);
+                                      return (
+                                        <div key={todo.id} className="flex items-center gap-2 text-xs">
+                                          <CheckSquare className="h-3 w-3 text-muted-foreground shrink-0" />
+                                          <span className="flex-1 truncate text-muted-foreground">{todo.title}</span>
+                                          {todoUsers.length > 0 && (
+                                            <div className="flex items-center -space-x-1.5 shrink-0">
+                                              {todoUsers.slice(0, 3).map((u) => (
+                                                <Avatar key={u.id} className="h-5 w-5 border-2 border-background">
+                                                  <AvatarImage src={`/api/avatar/${u.id}`} alt={u.name} />
+                                                  <AvatarFallback className="text-[8px] bg-amber-100 dark:bg-amber-900 text-amber-700 dark:text-amber-300">{u.name?.charAt(0).toUpperCase()}</AvatarFallback>
+                                                </Avatar>
+                                              ))}
+                                              {todoUsers.length > 3 && (
+                                                <span className="text-[10px] text-muted-foreground ml-1">+{todoUsers.length - 3}</span>
+                                              )}
+                                            </div>
+                                          )}
+                                          <span className="font-medium shrink-0">{formatTime(todo.duration)}</span>
+                                          <span className="text-muted-foreground shrink-0">({todo.entries})</span>
+                                        </div>
+                                      );
+                                    })}
                                   </div>
                                 </div>
                               )}
@@ -780,10 +816,26 @@ export default function AllTrackersPage() {
                       <div className="divide-y divide-blue-100 dark:divide-blue-900/50">
                         {taskBreakdown.map((t) => {
                           const pct = standaloneTime > 0 ? Math.round((t.duration / standaloneTime) * 100) : 0;
+                          const taskUsers = Object.values(t.users);
                           return (
                             <div key={t.id} className="px-4 py-3 flex items-center gap-3">
                               <div className="flex-1 min-w-0">
-                                <span className="text-sm font-medium truncate block">{t.title}</span>
+                                <div className="flex items-center gap-2">
+                                  <span className="text-sm font-medium truncate">{t.title}</span>
+                                  {taskUsers.length > 0 && (
+                                    <div className="flex items-center -space-x-1.5 shrink-0">
+                                      {taskUsers.slice(0, 3).map((u) => (
+                                        <Avatar key={u.id} className="h-5 w-5 border-2 border-background">
+                                          <AvatarImage src={`/api/avatar/${u.id}`} alt={u.name} />
+                                          <AvatarFallback className="text-[8px] bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300">{u.name?.charAt(0).toUpperCase()}</AvatarFallback>
+                                        </Avatar>
+                                      ))}
+                                      {taskUsers.length > 3 && (
+                                        <span className="text-[10px] text-muted-foreground ml-1">+{taskUsers.length - 3}</span>
+                                      )}
+                                    </div>
+                                  )}
+                                </div>
                                 <div className="text-xs text-muted-foreground mt-0.5">{t.entries} {t.entries === 1 ? 'entry' : 'entries'}</div>
                               </div>
                               <div className="text-right shrink-0">
