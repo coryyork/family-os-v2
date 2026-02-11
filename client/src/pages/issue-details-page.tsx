@@ -671,7 +671,11 @@ export default function IssueDetailsPage() {
   const [showInlineTodoInput, setShowInlineTodoInput] = useState(false);
   const [inlineTodoTitle, setInlineTodoTitle] = useState("");
   const [inlineTodoDueDate, setInlineTodoDueDate] = useState<Date | null>(null);
+  const [inlineTodoDueTime, setInlineTodoDueTime] = useState("12:00");
   const [isInlineDatePickerOpen, setIsInlineDatePickerOpen] = useState(false);
+  const [editingTodoDueDateId, setEditingTodoDueDateId] = useState<string | null>(null);
+  const [editTodoSelectedDate, setEditTodoSelectedDate] = useState<Date | undefined>(undefined);
+  const [editTodoSelectedTime, setEditTodoSelectedTime] = useState("12:00");
 
   // File upload state
   const [isUploadingFile, setIsUploadingFile] = useState(false);
@@ -1265,6 +1269,7 @@ export default function IssueDetailsPage() {
       setShowInlineTodoInput(false);
       setInlineTodoTitle("");
       setInlineTodoDueDate(null);
+      setInlineTodoDueTime("12:00");
       setIsInlineDatePickerOpen(false);
       toast({
         title: "Success",
@@ -1310,7 +1315,12 @@ export default function IssueDetailsPage() {
       priority: "3",
       status: "not_started",
       issueId: issueId,
-      dueDate: inlineTodoDueDate ? inlineTodoDueDate.toISOString() : undefined,
+      dueDate: inlineTodoDueDate ? (() => {
+        const dateWithTime = new Date(inlineTodoDueDate);
+        const [hours, minutes] = inlineTodoDueTime.split(':').map(Number);
+        dateWithTime.setHours(hours, minutes, 0, 0);
+        return dateWithTime.toISOString();
+      })() : undefined,
     };
     
     createTodoMutation.mutate(payload as any);
@@ -2483,6 +2493,7 @@ export default function IssueDetailsPage() {
                           setShowInlineTodoInput(false);
                           setInlineTodoTitle("");
                           setInlineTodoDueDate(null);
+                          setInlineTodoDueTime("12:00");
                         }
                       }}
                       data-testid="input-inline-todo-title"
@@ -2498,7 +2509,12 @@ export default function IssueDetailsPage() {
                           )}
                         >
                           <CalendarIcon className="h-4 w-4 mr-1" />
-                          {inlineTodoDueDate ? format(inlineTodoDueDate, 'MMM d') : "Due"}
+                          {inlineTodoDueDate ? (() => {
+                            const [h, m] = inlineTodoDueTime.split(':').map(Number);
+                            const d = new Date(inlineTodoDueDate);
+                            d.setHours(h, m);
+                            return format(d, 'MMM d h:mm a');
+                          })() : "Due"}
                         </Button>
                       </PopoverTrigger>
                       <PopoverContent className="w-auto p-3" align="end" side="bottom" sideOffset={4} onClick={(e) => e.stopPropagation()}>
@@ -2508,25 +2524,43 @@ export default function IssueDetailsPage() {
                           selected={inlineTodoDueDate || undefined}
                           onSelect={(date) => {
                             setInlineTodoDueDate(date || null);
-                            setIsInlineDatePickerOpen(false);
                           }}
                           disabled={(date) => date < new Date(new Date().setHours(0, 0, 0, 0))}
                         />
-                        {inlineTodoDueDate && (
-                          <div className="pt-2 border-t">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="w-full text-xs"
-                              onClick={() => {
-                                setInlineTodoDueDate(null);
-                                setIsInlineDatePickerOpen(false);
-                              }}
-                            >
-                              Clear date
-                            </Button>
-                          </div>
-                        )}
+                        <div className="flex items-center gap-2 border-t pt-3">
+                          <Label className="text-sm">Time:</Label>
+                          <Input
+                            type="time"
+                            value={inlineTodoDueTime}
+                            onChange={(e) => setInlineTodoDueTime(e.target.value)}
+                            onClick={(e) => e.stopPropagation()}
+                            className="flex-1"
+                          />
+                        </div>
+                        <div className="flex gap-2 border-t pt-3">
+                          <Button
+                            size="sm"
+                            onClick={() => {
+                              setIsInlineDatePickerOpen(false);
+                            }}
+                            disabled={!inlineTodoDueDate}
+                            className="flex-1"
+                          >
+                            Done
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                              setInlineTodoDueDate(null);
+                              setInlineTodoDueTime("12:00");
+                              setIsInlineDatePickerOpen(false);
+                            }}
+                            className="flex-1"
+                          >
+                            Clear
+                          </Button>
+                        </div>
                       </PopoverContent>
                     </Popover>
                     <Button
@@ -2549,6 +2583,7 @@ export default function IssueDetailsPage() {
                         setShowInlineTodoInput(false);
                         setInlineTodoTitle("");
                         setInlineTodoDueDate(null);
+                        setInlineTodoDueTime("12:00");
                       }}
                       className="h-8 px-2"
                     >
@@ -2669,7 +2704,18 @@ export default function IssueDetailsPage() {
                             </Popover>
                             <span>•</span>
                             {/* Inline Due Date Picker */}
-                            <Popover>
+                            <Popover
+                              open={editingTodoDueDateId === todo.id}
+                              onOpenChange={(open) => {
+                                if (open) {
+                                  setEditingTodoDueDateId(todo.id);
+                                  setEditTodoSelectedDate(todo.dueDate ? new Date(todo.dueDate) : undefined);
+                                  setEditTodoSelectedTime(todo.dueDate ? format(new Date(todo.dueDate), 'HH:mm') : "12:00");
+                                } else {
+                                  setEditingTodoDueDateId(null);
+                                }
+                              }}
+                            >
                               <PopoverTrigger asChild>
                                 <button 
                                   className="flex items-center gap-1 hover:bg-gray-200 dark:hover:bg-gray-700 rounded px-1 py-0.5 transition-colors"
@@ -2679,7 +2725,7 @@ export default function IssueDetailsPage() {
                                     <span className={cn(
                                       new Date(todo.dueDate) < new Date() && todo.status !== 'completed' && "text-red-500"
                                     )}>
-                                      {format(new Date(todo.dueDate), 'MMM d')}
+                                      {format(new Date(todo.dueDate), 'MMM d h:mm a')}
                                     </span>
                                   ) : (
                                     <span className="text-muted-foreground">No date</span>
@@ -2690,31 +2736,56 @@ export default function IssueDetailsPage() {
                                 <Calendar
                                   mode="single"
                                   className="w-[280px]"
-                                  selected={todo.dueDate ? new Date(todo.dueDate) : undefined}
-                                  onSelect={(date) => {
-                                    updateTodoMutation.mutate({ 
-                                      todoId: todo.id, 
-                                      updates: { dueDate: date ? date.toISOString() : null } 
-                                    });
-                                  }}
+                                  selected={editTodoSelectedDate}
+                                  onSelect={setEditTodoSelectedDate}
                                 />
-                                {todo.dueDate && (
-                                  <div className="pt-2 border-t">
-                                    <Button
-                                      variant="ghost"
-                                      size="sm"
-                                      className="w-full text-xs"
-                                      onClick={() => {
-                                        updateTodoMutation.mutate({ 
-                                          todoId: todo.id, 
-                                          updates: { dueDate: null } 
+                                <div className="flex items-center gap-2 border-t pt-3">
+                                  <Label className="text-sm">Time:</Label>
+                                  <Input
+                                    type="time"
+                                    value={editTodoSelectedTime}
+                                    onChange={(e) => setEditTodoSelectedTime(e.target.value)}
+                                    onClick={(e) => e.stopPropagation()}
+                                    className="flex-1"
+                                  />
+                                </div>
+                                <div className="flex gap-2 border-t pt-3">
+                                  <Button
+                                    size="sm"
+                                    onClick={() => {
+                                      if (editTodoSelectedDate) {
+                                        const [hours, minutes] = editTodoSelectedTime.split(':').map(Number);
+                                        const dateWithTime = new Date(editTodoSelectedDate);
+                                        dateWithTime.setHours(hours, minutes, 0, 0);
+                                        updateTodoMutation.mutate({
+                                          todoId: todo.id,
+                                          updates: { dueDate: dateWithTime.toISOString() }
                                         });
-                                      }}
-                                    >
-                                      Clear date
-                                    </Button>
-                                  </div>
-                                )}
+                                      }
+                                      setEditingTodoDueDateId(null);
+                                    }}
+                                    disabled={!editTodoSelectedDate}
+                                    className="flex-1"
+                                  >
+                                    Save
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => {
+                                      if (todo.dueDate) {
+                                        updateTodoMutation.mutate({
+                                          todoId: todo.id,
+                                          updates: { dueDate: null }
+                                        });
+                                      }
+                                      setEditingTodoDueDateId(null);
+                                    }}
+                                    className="flex-1"
+                                  >
+                                    Clear
+                                  </Button>
+                                </div>
                               </PopoverContent>
                             </Popover>
                           </div>
