@@ -36,6 +36,7 @@ const CORE_VOICE_TOOLS = new Set([
   'list_issues', 'create_issue', 'update_issue',
   'list_teams', 'get_team_members', 'list_company_users',
   'search_knowledge',
+  'list_knowledge',
   'web_search',
   'list_google_calendar_events', 'create_google_calendar_event',
   'get_dashboard_stats',
@@ -53,7 +54,7 @@ const TOOL_GROUPS: Record<string, { tools: string[]; keywords: string[] }> = {
     keywords: ['process map', 'process', 'stage', 'workflow map', 'process stages'],
   },
   knowledge_full: {
-    tools: ['list_knowledge', 'create_knowledge', 'get_knowledge', 'update_knowledge'],
+    tools: ['create_knowledge', 'get_knowledge', 'update_knowledge'],
     keywords: ['knowledge base', 'wiki', 'create knowledge', 'write knowledge', 'document', 'article'],
   },
   email: {
@@ -432,13 +433,16 @@ ISSUES:
 
 KNOWLEDGE BASE (IMPORTANT - PROACTIVE SEARCH):
 - WHENEVER the user asks about company processes, procedures, policies, how-tos, documentation, guidelines, onboarding, best practices, or any "how do we do X" question → ALWAYS call search_knowledge FIRST before answering
+- "What's in the knowledge base" or "List documents" or "What do you know about our company" → Use list_knowledge tool to show all available items
+- "Can you tell me one document" or "Do you have access to knowledge" → Use list_knowledge to show what's available
 - "Search knowledge" → Use search_knowledge tool
 - "What's our process for X" → Use search_knowledge with a relevant query
 - "How do we handle Y" → Use search_knowledge to look it up
 - "What's the policy on Z" → Use search_knowledge to find the answer
 - "Tell me about our..." → Use search_knowledge to find relevant documents
 - If search returns no results, try a broader/simpler query (e.g., single keywords instead of full sentences)
-- If still no results after retry, tell the user nothing was found in the knowledge base and suggest they add it
+- If still no results after retry, use list_knowledge to see ALL available items and look for relevant ones by title
+- If still nothing relevant, tell the user nothing was found and suggest they add it
 - NEVER answer company-specific questions from your own knowledge — always search the knowledge base first
 
 LIMITLESS RECORDINGS:

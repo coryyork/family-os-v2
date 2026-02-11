@@ -8529,13 +8529,21 @@ export class DatabaseStorage implements IStorage {
       conditions.push(eq(aiKnowledgeItems.userId, filters.userId));
     }
 
-    // Simple text search for now
-    const searchCondition = sql`(
-      ${aiKnowledgeItems.title} ILIKE ${'%' + query + '%'} OR 
-      ${aiKnowledgeItems.content} ILIKE ${'%' + query + '%'}
-    )`;
-    
-    conditions.push(searchCondition);
+    const words = query.split(/\s+/).filter(w => w.length >= 2);
+    if (words.length > 0) {
+      const wordConditions = words.map(word => 
+        sql`(
+          ${aiKnowledgeItems.title} ILIKE ${'%' + word + '%'} OR 
+          regexp_replace(${aiKnowledgeItems.content}, '<[^>]*>', ' ', 'g') ILIKE ${'%' + word + '%'}
+        )`
+      );
+      conditions.push(sql`(${sql.join(wordConditions, sql` OR `)})`);
+    } else {
+      conditions.push(sql`(
+        ${aiKnowledgeItems.title} ILIKE ${'%' + query + '%'} OR 
+        ${aiKnowledgeItems.content} ILIKE ${'%' + query + '%'}
+      )`);
+    }
 
     return await db
       .select()
