@@ -3026,26 +3026,9 @@ export default function GoalDetailsPage() {
                   </CardContent>
                 </Card>
 
-                {/* Activity Feed and Related Items Layout */}
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                  {/* Activity Feed - Left Side (2 columns) */}
-                  <div className="lg:col-span-2">
-                    <Card>
-                      <CardHeader>
-                        <CardTitle className="flex items-center gap-2">
-                          <MessageCircle className="h-5 w-5 text-cyan-400" />
-                          Activity & Comments
-                        </CardTitle>
-                      </CardHeader>
-                      <CardContent>
-                        <GoalActivityFeed goalId={goalId!} />
-                      </CardContent>
-                    </Card>
-                  </div>
-
-                  {/* Related Items - Right Side (1 column) */}
-                  <div className="lg:col-span-1 space-y-6">
-                    {/* Related Issues */}
+                {/* Related Issues and Todos - Side by Side */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  {/* Related Issues */}
                     <Card>
                   <CardHeader className="pb-3">
                     <div className="flex items-center justify-between">
@@ -3138,6 +3121,16 @@ export default function GoalDetailsPage() {
                                     )}>
                                       {gi.issue.status?.replace('_', ' ') || 'Open'}
                                     </span>
+                                    {gi.issue.priority && (
+                                      <Badge className={cn("text-[10px] px-1.5 py-0 h-5", getPriorityBadgeColor(gi.issue.priority))}>
+                                        Level {gi.issue.priority}
+                                      </Badge>
+                                    )}
+                                    {!gi.issue.priority && (
+                                      <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400">
+                                        Not Set
+                                      </span>
+                                    )}
                                     {gi.issue.archived && (
                                       <span className="px-2 py-0.5 rounded-full text-xs bg-gray-200 text-gray-600 dark:bg-gray-700 dark:text-gray-400 flex items-center gap-1">
                                         <Archive className="h-2.5 w-2.5" />
@@ -3670,8 +3663,20 @@ export default function GoalDetailsPage() {
                     </div>
                   </CardContent>
                 </Card>
-                  </div>
                 </div>
+
+                {/* Activity Feed - Full Width */}
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="flex items-center gap-2">
+                      <MessageCircle className="h-5 w-5 text-cyan-400" />
+                      Activity & Comments
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <GoalActivityFeed goalId={goalId!} />
+                  </CardContent>
+                </Card>
 
                 {/* Goal Scorecards */}
                 {goal && (
