@@ -84,6 +84,7 @@ const issueFormSchema = insertIssueSchema.extend({
   teamId: z.string().min(1, "Team is required"),
   assigneeId: z.string().min(1, "Assignee is required"),
   issueType: z.enum(["short_term", "long_term"]),
+  priority: z.enum(["1", "2", "3", "4", "5"]).optional().or(z.literal("")),
 });
 
 const headlineFormSchema = insertHeadlineSchema.extend({
@@ -725,7 +726,11 @@ const UniversalNewItemDialog = memo(({
         }
         break;
       case "issue":
-        createIssueMutation.mutate(data as IssueFormData);
+        const issueData = { ...(data as IssueFormData) };
+        if (!issueData.priority) {
+          issueData.priority = undefined as any;
+        }
+        createIssueMutation.mutate(issueData);
         break;
       case "headline":
         createHeadlineMutation.mutate({
@@ -1185,12 +1190,12 @@ const UniversalNewItemDialog = memo(({
                       <FormLabel>Priority</FormLabel>
                       <Select
                         onValueChange={field.onChange}
-                        value={field.value || "3"}
+                        value={field.value || (itemType === "todo" ? "3" : "")}
                         data-testid="select-priority"
                       >
                         <FormControl>
                           <SelectTrigger>
-                            <SelectValue />
+                            <SelectValue placeholder="Select Priority" />
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
