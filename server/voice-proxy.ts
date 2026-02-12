@@ -298,7 +298,7 @@ export async function handleVoiceWebSocket(clientWs: WebSocket, request: any, us
   
   // Start heartbeat to keep connection alive (every 25 seconds to stay under typical 30s proxy timeouts)
   const HEARTBEAT_INTERVAL_MS = 25000;
-  const HEARTBEAT_TIMEOUT_MS = 35000; // If no pong received in this time, consider connection dead
+  const HEARTBEAT_TIMEOUT_MS = 60000; // Allow 60s without pong before considering dead (was 35s - too aggressive)
   
   session.heartbeatInterval = setInterval(() => {
     const now = Date.now();
@@ -694,15 +694,12 @@ CONVERSATION GUIDELINES:
             type: 'response_cancelled'
           }));
         } else if (message.type === 'response.output_audio.delta' || message.type === 'response.audio.delta') {
-          const audioLength = message.delta?.length || 0;
-          console.log(`🔊 Audio delta received from OpenAI (${message.type}), length: ${audioLength}, clientWs state: ${clientWs.readyState}`);
           try {
             if (clientWs.readyState === WebSocket.OPEN) {
               clientWs.send(JSON.stringify({
                 type: 'audio',
                 audio: message.delta
               }));
-              console.log(`📤 Audio sent to client successfully`);
             } else {
               console.error(`❌ Cannot send audio - client WS not open (state: ${clientWs.readyState})`);
             }
@@ -853,11 +850,33 @@ CONVERSATION GUIDELINES:
           }
           
           console.error('❌ OpenAI error:', JSON.stringify(message.error, null, 2));
-          console.error('❌ Full error event:', JSON.stringify(message, null, 2));
-          clientWs.send(JSON.stringify({
-            type: 'error',
-            error: errorMessage
-          }));
+          
+          const isRecoverableError = [
+            'server_error',
+            'rate_limit_exceeded', 
+            'timeout',
+          ].includes(errorCode);
+          
+          if (isRecoverableError) {
+            console.log(`🔄 Recoverable OpenAI error (${errorCode}), keeping session alive`);
+            clientWs.send(JSON.stringify({
+              type: 'diagnostic',
+              message: `Temporary AI error: ${errorMessage}. Session continuing...`
+            }));
+          } else {
+            clientWs.send(JSON.stringify({
+              type: 'error',
+              error: errorMessage
+            }));
+          }
+        } else if (message.type === 'response.content_part.added' ||
+                   message.type === 'response.content_part.done' ||
+                   message.type === 'response.output_audio_transcript.done' ||
+                   message.type === 'response.audio_transcript.done' ||
+                   message.type === 'rate_limits.updated' ||
+                   message.type === 'response.text.delta' ||
+                   message.type === 'response.text.done') {
+          // Known events that don't need special handling - silently ignore
         } else if (message.type && !message.type.includes('.delta') && 
                    message.type !== 'response.output_audio.delta' && 
                    message.type !== 'response.audio.delta' &&
