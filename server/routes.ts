@@ -361,6 +361,11 @@ export function registerRoutes(app: Express): Server {
         return false;
       }
       
+      // For personal spaces, allow access if user is the leader/owner
+      if (team.isPersonalSpace && team.leaderId === userId) {
+        return true;
+      }
+      
       // Then check if user is a member of the team
       const userTeams = await storage.getUserTeams(userId);
       return userTeams.some(userTeam => userTeam.id === teamId);
