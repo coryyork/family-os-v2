@@ -88,22 +88,45 @@ function cleanAIResponse(content: string): string {
     })
     // Remove inline code markers
     .replace(/`([^`]+)`/g, '$1')
-    // Convert markdown links [text](url) to just the text (strip the URL)
-    .replace(/\[([^\]]+)\]\(https?:\/\/[^\)]+\)/g, '$1')
-    // Remove standalone URLs (full lines or inline) - Google Calendar links etc.
-    .replace(/\(https?:\/\/[^\)]+\)/g, '')
-    .replace(/https?:\/\/\S+/g, '')
+    // Convert markdown links [text](url) to just the URL (rendered as clickable link later)
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\)]+)\)/g, '$2')
+    // Remove URL wrapping parentheses but keep the URL itself
+    .replace(/\((https?:\/\/[^\)]+)\)/g, '$1')
     // Clean up excessive line breaks
     .replace(/\n{3,}/g, '\n\n')
-    // Clean up lines that are now empty after URL removal
-    .replace(/•\s*\n/g, '')
     // Remove trailing whitespace
     .trim();
 }
 
 function renderMessageContent(content: string): JSX.Element {
   const cleaned = cleanAIResponse(content);
-  return <>{cleaned}</>;
+  const urlPattern = /(https?:\/\/[^\s]+)/g;
+  const parts = cleaned.split(urlPattern);
+  
+  if (parts.length === 1) {
+    return <>{cleaned}</>;
+  }
+  
+  return (
+    <>
+      {parts.map((part, index) => {
+        if (/^https?:\/\//.test(part)) {
+          return (
+            <a
+              key={index}
+              href={part}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-blue-600 dark:text-blue-400 underline hover:text-blue-800 dark:hover:text-blue-300 break-all"
+            >
+              {part}
+            </a>
+          );
+        }
+        return <span key={index}>{part}</span>;
+      })}
+    </>
+  );
 }
 
 export function AIChatWidget() {
