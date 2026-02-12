@@ -1393,6 +1393,18 @@ export default function GoalDetailsPage() {
     },
   });
 
+  const updateIssueInlineMutation = useMutation({
+    mutationFn: async ({ issueId, updates }: { issueId: string; updates: Record<string, any> }) => {
+      return apiRequest('PATCH', `/api/issues/${issueId}`, updates);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
+    },
+    onError: () => {
+      toast({ title: "Failed to update issue", variant: "destructive" });
+    },
+  });
+
   // Archive completed todos mutation
   const archiveCompletedTodosMutation = useMutation({
     mutationFn: async () => {
@@ -3111,38 +3123,81 @@ export default function GoalDetailsPage() {
                                       {gi.issue.description}
                                     </p>
                                   )}
-                                  <div className="flex items-center gap-4 mt-2 text-xs text-gray-500 dark:text-gray-400 flex-wrap">
-                                    <span className={cn(
-                                      "capitalize px-2 py-0.5 rounded-full text-xs",
-                                      gi.issue.status === 'open' ? "bg-red-100 text-red-700 dark:bg-red-900/20 dark:text-red-300" :
-                                      gi.issue.status === 'in_progress' ? "bg-yellow-100 text-yellow-700 dark:bg-yellow-900/20 dark:text-yellow-300" :
-                                      gi.issue.status === 'resolved' ? "bg-green-100 text-green-700 dark:bg-green-900/20 dark:text-green-300" :
-                                      "bg-gray-100 text-gray-700 dark:bg-gray-900/20 dark:text-gray-300"
-                                    )}>
-                                      {gi.issue.status?.replace('_', ' ') || 'Open'}
-                                    </span>
-                                    {gi.issue.priority && (
-                                      <Badge className={cn("text-[10px] px-1.5 py-0 h-5", getPriorityBadgeColor(gi.issue.priority))}>
-                                        Level {gi.issue.priority}
-                                      </Badge>
-                                    )}
-                                    {!gi.issue.priority && (
-                                      <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400">
-                                        Not Set
-                                      </span>
-                                    )}
+                                  <div className="flex items-center gap-2 mt-2 text-xs text-gray-500 dark:text-gray-400 flex-wrap" onClick={(e) => e.stopPropagation()}>
+                                    <Select
+                                      value={gi.issue.status || 'open'}
+                                      onValueChange={(value) => {
+                                        updateIssueInlineMutation.mutate({ issueId: gi.issue.id, updates: { status: value } });
+                                      }}
+                                    >
+                                      <SelectTrigger className={cn(
+                                        "h-6 w-auto min-w-[90px] text-[11px] px-2 py-0 border-0 gap-1 font-medium rounded-full",
+                                        gi.issue.status === 'open' ? "bg-red-100 text-red-700 dark:bg-red-900/20 dark:text-red-300" :
+                                        gi.issue.status === 'in_progress' ? "bg-yellow-100 text-yellow-700 dark:bg-yellow-900/20 dark:text-yellow-300" :
+                                        gi.issue.status === 'resolved' ? "bg-green-100 text-green-700 dark:bg-green-900/20 dark:text-green-300" :
+                                        "bg-gray-100 text-gray-700 dark:bg-gray-900/20 dark:text-gray-300"
+                                      )}>
+                                        <SelectValue />
+                                      </SelectTrigger>
+                                      <SelectContent>
+                                        <SelectItem value="open">Open</SelectItem>
+                                        <SelectItem value="in_progress">In Progress</SelectItem>
+                                        <SelectItem value="resolved">Resolved</SelectItem>
+                                        <SelectItem value="cancelled">Cancelled</SelectItem>
+                                      </SelectContent>
+                                    </Select>
+                                    <Select
+                                      value={gi.issue.priority || 'none'}
+                                      onValueChange={(value) => {
+                                        updateIssueInlineMutation.mutate({ 
+                                          issueId: gi.issue.id, 
+                                          updates: { priority: value === 'none' ? null : value } 
+                                        });
+                                      }}
+                                    >
+                                      <SelectTrigger className={cn(
+                                        "h-6 w-auto min-w-[70px] text-[11px] px-2 py-0 border-0 gap-1 font-medium rounded-full",
+                                        gi.issue.priority ? getPriorityBadgeColor(gi.issue.priority) : "bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400"
+                                      )}>
+                                        <SelectValue placeholder="Priority" />
+                                      </SelectTrigger>
+                                      <SelectContent>
+                                        <SelectItem value="none">Not Set</SelectItem>
+                                        <SelectItem value="1">Level 1</SelectItem>
+                                        <SelectItem value="2">Level 2</SelectItem>
+                                        <SelectItem value="3">Level 3</SelectItem>
+                                        <SelectItem value="4">Level 4</SelectItem>
+                                        <SelectItem value="5">Level 5</SelectItem>
+                                      </SelectContent>
+                                    </Select>
                                     {gi.issue.archived && (
                                       <span className="px-2 py-0.5 rounded-full text-xs bg-gray-200 text-gray-600 dark:bg-gray-700 dark:text-gray-400 flex items-center gap-1">
                                         <Archive className="h-2.5 w-2.5" />
                                         Archived
                                       </span>
                                     )}
-                                    {gi.issue.assigneeId && (
-                                      <span className="flex items-center gap-1">
-                                        <UserIcon className="h-3 w-3" />
-                                        {teamMembers?.find(m => m.id === gi.issue.assigneeId)?.name || 'Unknown'}
-                                      </span>
-                                    )}
+                                    <Select
+                                      value={gi.issue.assigneeId || 'unassigned'}
+                                      onValueChange={(value) => {
+                                        updateIssueInlineMutation.mutate({ 
+                                          issueId: gi.issue.id, 
+                                          updates: { assigneeId: value === 'unassigned' ? null : value } 
+                                        });
+                                      }}
+                                    >
+                                      <SelectTrigger className="h-6 w-auto min-w-[100px] text-[11px] px-2 py-0 border-0 gap-1 rounded-full bg-gray-100 dark:bg-gray-800">
+                                        <UserIcon className="h-3 w-3 shrink-0" />
+                                        <SelectValue placeholder="Assign" />
+                                      </SelectTrigger>
+                                      <SelectContent>
+                                        <SelectItem value="unassigned">Unassigned</SelectItem>
+                                        {teamMembers?.map((member) => (
+                                          <SelectItem key={member.id} value={member.id}>
+                                            {member.name || member.email}
+                                          </SelectItem>
+                                        ))}
+                                      </SelectContent>
+                                    </Select>
                                     
                                     {/* Due Date - Inline Editable */}
                                     <div onClick={(e) => e.stopPropagation()}>
