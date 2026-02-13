@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useLocation, Link } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -289,9 +289,6 @@ export default function ScorecardsPage() {
   // Track which cells are focused (for showing raw vs formatted values)
   const [focusedCell, setFocusedCell] = useState<string | null>(null);
   
-  // Track which fields are being edited (dirty) - prevents data loss during refresh
-  const [dirtyFields, setDirtyFields] = useState<Record<string, boolean>>({});
-  
   // Debounced save for scorecard entries - use ref to store multiple timeouts per field
   const saveTimeoutsRef = useRef<Record<string, NodeJS.Timeout>>({});
   
@@ -348,25 +345,15 @@ export default function ScorecardsPage() {
       return await apiRequest("POST", `/api/scorecard-entries`, entryData);
     },
     onSuccess: (response, variables) => {
-      // Clear dirty state AND dailyData for the saved field
-      // This ensures saved values come from the database on next render
       const dateKey = variables.periodStart.slice(0, 10);
       const entryKey = `${variables.lineItemId}-${dateKey}`;
       
-      setDirtyFields(prev => {
-        const newDirty = { ...prev };
-        delete newDirty[entryKey];
-        return newDirty;
-      });
-      
-      // Clear the saved entry from dailyData so it comes from database
       setDailyData(prev => {
         const newData = { ...prev };
         delete newData[entryKey];
         return newData;
       });
       
-      // Invalidate scorecard entries to refresh the data
       queryClient.invalidateQueries({ queryKey: ['/api/scorecards', 'entries'] });
     },
     onError: (error) => {
@@ -1034,9 +1021,38 @@ export default function ScorecardsPage() {
     staleTime: 30000, // Cache for 30 seconds to reduce API calls
   });
   
-  // Update dailyData when entries are loaded, preserving fields with pending saves
-  // Note: We use saveTimeoutsRef.current as the source of truth for pending saves
-  // to avoid re-running this effect on every keystroke (which caused page freezing)
+  const entriesLookup = useMemo(() => {
+    const map = new Map<string, string>();
+    if (entries && entries.length > 0) {
+      entries.forEach((entry: any) => {
+        const dateKey = entry.periodStart.split('T')[0];
+        const key = `${entry.lineItemId}-${dateKey}`;
+        map.set(key, entry.value || '');
+      });
+    }
+    return map;
+  }, [entries]);
+
+  const periodsCache = useMemo(() => {
+    const cache: Record<string, ReturnType<typeof generateDatePeriods>> = {};
+    if (scorecards) {
+      scorecards.forEach(sc => {
+        cache[sc.id] = generateDatePeriods(sc.period, periodCount);
+      });
+    }
+    return cache;
+  }, [scorecards, periodCount]);
+
+  const getEntryValue = useCallback((lineItemId: string, dateKey: string): string => {
+    const key = `${lineItemId}-${dateKey}`;
+    if (key in dailyData) return dailyData[key];
+    return entriesLookup.get(key) || '';
+  }, [dailyData, entriesLookup]);
+
+  const getEntryNumericValue = useCallback((lineItemId: string, dateKey: string): number => {
+    return parseFloat(getEntryValue(lineItemId, dateKey) || '0') || 0;
+  }, [getEntryValue]);
+
   useEffect(() => {
     if (!entries || entries.length === 0) return;
     
@@ -1443,7 +1459,7 @@ export default function ScorecardsPage() {
         const lineItem = assignment.lineItem;
         if (!lineItem) return;
         
-        const periods = generateDatePeriods(scorecard.period, periodCount);
+        const periods = periodsCache[scorecard.id] || generateDatePeriods(scorecard.period, periodCount);
         
         // Calculate current value (most recent period with data)
         let currentValue: number | null = null;
@@ -1452,11 +1468,7 @@ export default function ScorecardsPage() {
         // Look through more periods to find actual data (not just the first 2)
         for (let i = 0; i < Math.min(periodCount, periods.length); i++) {
           const period = periods[i];
-          const existingEntry = entries.find((e: any) => 
-            e.lineItemId === lineItem.id && 
-            e.periodStart.slice(0, 10) === period.dateKey
-          );
-          const rawValue = existingEntry?.value || dailyData[`${lineItem.id}-${period.dateKey}`];
+          const rawValue = getEntryValue(lineItem.id, period.dateKey);
           const value = parseFloat(rawValue || '');
           
           if (!isNaN(value)) {
@@ -2141,13 +2153,9 @@ export default function ScorecardsPage() {
                                         <span className="text-muted-foreground">Total:</span>
                                         <span className="font-medium text-blue-600 dark:text-blue-400">
                                           {(() => {
-                                            const total = generateDatePeriods(scorecard.period, periodCount).reduce((sum, period) => {
-                                              const entryKey = `${assignment.lineItem.id}-${period.dateKey}`;
-                                              const existingEntry = entries.find((e: any) => 
-                                                e.lineItemId === assignment.lineItem.id && 
-                                                e.periodStart.slice(0, 10) === period.dateKey
-                                              );
-                                              const value = parseFloat(existingEntry?.value || dailyData[entryKey] || '0') || 0;
+                                            const periods = periodsCache[scorecard.id] || generateDatePeriods(scorecard.period, periodCount);
+                                            const total = periods.reduce((sum, period) => {
+                                              const value = getEntryNumericValue(assignment.lineItem.id, period.dateKey);
                                               return sum + value;
                                             }, 0);
                                             return formatMetricValue(total, assignment.lineItem.unitType);
@@ -2161,11 +2169,7 @@ export default function ScorecardsPage() {
                                   <div className="grid grid-cols-2 gap-2">
                                     {generateDatePeriods(scorecard.period, Math.min(6, periodCount)).map((period, periodIndex) => {
                                       const entryKey = `${assignment.lineItem.id}-${period.dateKey}`;
-                                      const existingEntry = entries.find((e: any) => 
-                                        e.lineItemId === assignment.lineItem.id && 
-                                        e.periodStart.slice(0, 10) === period.dateKey
-                                      );
-                                      const currentValue = entryKey in dailyData ? dailyData[entryKey] : (existingEntry?.value || '');
+                                      const currentValue = getEntryValue(assignment.lineItem.id, period.dateKey);
                                       
                                       // Check if this is a calculated metric (pulse auto-calculated from daily entries, or formula-based)
                                       const isFormulaMetric = assignment.lineItem.isFormula && !assignment.lineItem.allowManualOverride;
@@ -2177,9 +2181,6 @@ export default function ScorecardsPage() {
                                         const rawValue = e.target.value;
                                         const value = rawValue.replace(/[^0-9.\-]/g, '');
                                         const fieldKey = `${lineItemId}-${dateKey}`;
-                                        
-                                        // Mark field as dirty
-                                        setDirtyFields(prev => ({ ...prev, [fieldKey]: true }));
                                         
                                         // Update local state with explicit key
                                         setDailyData(prev => ({
@@ -2290,7 +2291,7 @@ export default function ScorecardsPage() {
                                       </div>
                                     </th>
                                   )}
-                                  {generateDatePeriods(scorecard.period, periodCount).map((period) => (
+                                  {(periodsCache[scorecard.id] || generateDatePeriods(scorecard.period, periodCount)).map((period) => (
                                     <th key={period.dateKey} className="text-center p-3 font-medium" style={{ width: '140px' }}>
                                       <div className="text-xs text-muted-foreground">
                                         {period.displayDate}
@@ -2384,13 +2385,9 @@ export default function ScorecardsPage() {
                                           <div className="flex items-center">
                                             {(() => {
                                               // Calculate current progress from total of all entries
-                                              const currentTotal = generateDatePeriods(scorecard.period, periodCount).reduce((sum, period) => {
-                                                const entryKey = `${assignment.lineItem.id}-${period.dateKey}`;
-                                                const existingEntry = entries.find((e: any) => 
-                                                  e.lineItemId === assignment.lineItem.id && 
-                                                  e.periodStart.slice(0, 10) === period.dateKey
-                                                );
-                                                const value = parseFloat(existingEntry?.value || dailyData[entryKey] || '0') || 0;
+                                              const progressPeriods = periodsCache[scorecard.id] || generateDatePeriods(scorecard.period, periodCount);
+                                              const currentTotal = progressPeriods.reduce((sum, period) => {
+                                                const value = getEntryNumericValue(assignment.lineItem.id, period.dateKey);
                                                 return sum + value;
                                               }, 0);
                                               
@@ -2514,13 +2511,9 @@ export default function ScorecardsPage() {
                                         {assignment.lineItem.showTotal ? (
                                           <div className="text-center text-sm font-semibold text-blue-700 dark:text-blue-300 min-h-[2rem] flex items-center justify-center">
                                             {(() => {
-                                              const total = generateDatePeriods(scorecard.period, periodCount).reduce((sum, period) => {
-                                                const entryKey = `${assignment.lineItem.id}-${period.dateKey}`;
-                                                const existingEntry = entries.find((e: any) => 
-                                                  e.lineItemId === assignment.lineItem.id && 
-                                                  e.periodStart.slice(0, 10) === period.dateKey
-                                                );
-                                                const value = parseFloat(existingEntry?.value || dailyData[entryKey] || '0') || 0;
+                                              const totalPeriods = periodsCache[scorecard.id] || generateDatePeriods(scorecard.period, periodCount);
+                                              const total = totalPeriods.reduce((sum, period) => {
+                                                const value = getEntryNumericValue(assignment.lineItem.id, period.dateKey);
                                                 return sum + value;
                                               }, 0);
                                               return formatMetricValue(total, assignment.lineItem.unitType);
@@ -2538,14 +2531,8 @@ export default function ScorecardsPage() {
                                         {assignment.lineItem.showAverage ? (
                                           <div className="text-center text-sm font-semibold text-green-700 dark:text-green-300 min-h-[2rem] flex items-center justify-center">
                                             {(() => {
-                                              const values = generateDatePeriods(scorecard.period, periodCount).map(period => {
-                                                const entryKey = `${assignment.lineItem.id}-${period.dateKey}`;
-                                                const existingEntry = entries.find((e: any) => 
-                                                  e.lineItemId === assignment.lineItem.id && 
-                                                  e.periodStart.slice(0, 10) === period.dateKey
-                                                );
-                                                return parseFloat(existingEntry?.value || dailyData[entryKey] || '0') || 0;
-                                              }).filter(val => val > 0);
+                                              const avgPeriods = periodsCache[scorecard.id] || generateDatePeriods(scorecard.period, periodCount);
+                                              const values = avgPeriods.map(period => getEntryNumericValue(assignment.lineItem.id, period.dateKey)).filter(val => val > 0);
                                               
                                               if (values.length === 0) return '—';
                                               const average = values.reduce((sum, val) => sum + val, 0) / values.length;
@@ -2571,13 +2558,9 @@ export default function ScorecardsPage() {
                                       </td>
                                     )}
                                     
-                                    {generateDatePeriods(scorecard.period, periodCount).map((period, periodIndex) => {
+                                    {(periodsCache[scorecard.id] || generateDatePeriods(scorecard.period, periodCount)).map((period, periodIndex) => {
                                       const entryKey = `${assignment.lineItem.id}-${period.dateKey}`;
-                                      const existingEntry = entries.find((e: any) => 
-                                        e.lineItemId === assignment.lineItem.id && 
-                                        e.periodStart.slice(0, 10) === period.dateKey
-                                      );
-                                      const currentValue = entryKey in dailyData ? dailyData[entryKey] : (existingEntry?.value || '');
+                                      const currentValue = getEntryValue(assignment.lineItem.id, period.dateKey);
                                       
                                       // Check if this is a calculated metric (pulse auto-calculated from daily entries, or formula-based)
                                       const isFormulaMetric = assignment.lineItem.isFormula && !assignment.lineItem.allowManualOverride;
@@ -2589,9 +2572,6 @@ export default function ScorecardsPage() {
                                         const rawValue = e.target.value;
                                         const value = rawValue.replace(/[^0-9.\-]/g, '');
                                         const fieldKey = `${lineItemId}-${dateKey}`;
-                                        
-                                        // Mark field as dirty
-                                        setDirtyFields(prev => ({ ...prev, [fieldKey]: true }));
                                         
                                         // Update local state with explicit key
                                         setDailyData(prev => ({
