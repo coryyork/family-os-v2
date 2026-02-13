@@ -19,7 +19,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Search, Users, Mail, UserCheck, Crown, Plus, UserPlus, QrCode, Link, Copy, Check, Trash2, Clock, Circle, Key } from "lucide-react";
+import { Search, Users, Mail, UserCheck, Crown, Plus, UserPlus, QrCode, Link, Copy, Check, Trash2, Clock, Circle, Key, ChevronsUpDown } from "lucide-react";
 import { Loader2 } from "lucide-react";
 
 const inviteUserSchema = z.object({
@@ -48,6 +48,8 @@ export default function DirectoryPage() {
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [userToDelete, setUserToDelete] = useState<User | null>(null);
   const [reassignToUserId, setReassignToUserId] = useState<string>("");
+  const [reassignSearchQuery, setReassignSearchQuery] = useState<string>("");
+  const [reassignDropdownOpen, setReassignDropdownOpen] = useState(false);
   const [showResetPasswordDialog, setShowResetPasswordDialog] = useState(false);
   const [userToResetPassword, setUserToResetPassword] = useState<User | null>(null);
   const [newPassword, setNewPassword] = useState("");
@@ -834,7 +836,13 @@ export default function DirectoryPage() {
       </div>
 
       {/* Delete User Confirmation Dialog */}
-      <Dialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
+      <Dialog open={showDeleteDialog} onOpenChange={(open) => {
+        setShowDeleteDialog(open);
+        if (!open) {
+          setReassignSearchQuery("");
+          setReassignDropdownOpen(false);
+        }
+      }}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Delete User</DialogTitle>
@@ -847,18 +855,73 @@ export default function DirectoryPage() {
           <div className="space-y-4">
             <div>
               <label className="text-sm font-medium">Reassign work to:</label>
-              <Select value={reassignToUserId} onValueChange={setReassignToUserId}>
-                <SelectTrigger className="mt-2" data-testid="select-reassign-user">
-                  <SelectValue placeholder="Select a team member" />
-                </SelectTrigger>
-                <SelectContent>
-                  {companyUsers?.filter(u => u.id !== userToDelete?.id).map((companyUser) => (
-                    <SelectItem key={companyUser.id} value={companyUser.id}>
-                      {companyUser.name} ({companyUser.username})
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <div className="relative mt-2" data-testid="select-reassign-user">
+                <button
+                  type="button"
+                  onClick={() => setReassignDropdownOpen(!reassignDropdownOpen)}
+                  className="flex h-10 w-full items-center justify-between rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+                >
+                  <span className={reassignToUserId ? "text-foreground" : "text-muted-foreground"}>
+                    {reassignToUserId
+                      ? (() => {
+                          const selected = companyUsers?.find(u => u.id === reassignToUserId);
+                          return selected ? `${selected.name} (${selected.username})` : "Select a team member";
+                        })()
+                      : "Select a team member"}
+                  </span>
+                  <ChevronsUpDown className="h-4 w-4 shrink-0 opacity-50" />
+                </button>
+                {reassignDropdownOpen && (
+                  <div className="absolute z-50 mt-1 w-full rounded-md border bg-popover shadow-lg">
+                    <div className="p-2">
+                      <div className="flex items-center border rounded-md px-2">
+                        <Search className="h-4 w-4 shrink-0 opacity-50 mr-2" />
+                        <input
+                          type="text"
+                          placeholder="Search team members..."
+                          value={reassignSearchQuery}
+                          onChange={(e) => setReassignSearchQuery(e.target.value)}
+                          className="flex h-9 w-full bg-transparent py-2 text-sm outline-none placeholder:text-muted-foreground"
+                          autoFocus
+                        />
+                      </div>
+                    </div>
+                    <div className="max-h-48 overflow-y-auto p-1">
+                      {companyUsers
+                        ?.filter(u => u.id !== userToDelete?.id)
+                        .filter(u => {
+                          if (!reassignSearchQuery) return true;
+                          const q = reassignSearchQuery.toLowerCase();
+                          return u.name?.toLowerCase().includes(q) || u.username?.toLowerCase().includes(q);
+                        })
+                        .map((companyUser) => (
+                          <button
+                            key={companyUser.id}
+                            type="button"
+                            onClick={() => {
+                              setReassignToUserId(companyUser.id);
+                              setReassignDropdownOpen(false);
+                              setReassignSearchQuery("");
+                            }}
+                            className={`flex w-full items-center rounded-sm px-2 py-1.5 text-sm cursor-pointer hover:bg-accent hover:text-accent-foreground ${
+                              reassignToUserId === companyUser.id ? "bg-accent" : ""
+                            }`}
+                          >
+                            <Check className={`mr-2 h-4 w-4 ${reassignToUserId === companyUser.id ? "opacity-100" : "opacity-0"}`} />
+                            {companyUser.name} ({companyUser.username})
+                          </button>
+                        ))}
+                      {companyUsers?.filter(u => u.id !== userToDelete?.id).filter(u => {
+                        if (!reassignSearchQuery) return true;
+                        const q = reassignSearchQuery.toLowerCase();
+                        return u.name?.toLowerCase().includes(q) || u.username?.toLowerCase().includes(q);
+                      }).length === 0 && (
+                        <div className="py-6 text-center text-sm text-muted-foreground">No team member found.</div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
           <div className="flex gap-3 mt-6">
