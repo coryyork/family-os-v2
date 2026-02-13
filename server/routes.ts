@@ -16757,12 +16757,17 @@ Example guided flow for adding a new seat:
         res.write(`data: ${JSON.stringify({ type: "done" })}\n\n`);
         res.end();
         
-      } catch (openaiError) {
+      } catch (openaiError: any) {
         console.error('OpenAI API error:', openaiError);
-        const errorMessage = "I apologize, but I'm experiencing some technical difficulties. Please try again in a moment.";
+        
+        let errorMessage: string;
+        if (openaiError?.code === 'context_length_exceeded' || openaiError?.message?.includes('context length')) {
+          errorMessage = "The data returned was too large to process at once. I found your goals but there are too many to analyze in a single request. Try asking about a specific team's goals or a specific goal by name to narrow down the results.";
+        } else {
+          errorMessage = "I apologize, but I'm experiencing some technical difficulties. Please try again in a moment.";
+        }
         res.write(`data: ${JSON.stringify({ type: "message", content: errorMessage })}\n\n`);
         
-        // Still save the user message and error response to conversation
         await storage.updateConversation(conversation.id, {
           messages: [
             ...conversationMessages,

@@ -924,8 +924,31 @@ export const aiToolFunctions: ToolFunction[] = [
       }
     },
     execute: async (params, context) => {
+      const trimGoalsForAI = (goals: any[]) => {
+        return goals.map((g: any) => ({
+          id: g.id,
+          title: g.title,
+          status: g.status,
+          priority: g.priority,
+          progress: g.progress,
+          dueDate: g.dueDate,
+          assigneeId: g.assigneeId,
+          teamId: g.teamId,
+          teams: g.teams?.map((t: any) => ({ id: t.id, name: t.name })),
+          milestoneCount: g.milestones?.length || 0,
+          milestonesComplete: g.milestones?.filter((m: any) => m.completed).length || 0,
+          milestones: g.milestones?.slice(0, 5).map((m: any) => ({
+            id: m.id,
+            title: m.title,
+            completed: m.completed,
+            dueDate: m.dueDate
+          }))
+        }));
+      };
+
       if (params.teamId) {
-        return await storage.getGoalsByTeam(params.teamId);
+        const goals = await storage.getGoalsByTeam(params.teamId);
+        return trimGoalsForAI(goals);
       }
       if (params.assigneeId) {
         let assigneeId = params.assigneeId;
@@ -940,7 +963,7 @@ export const aiToolFunctions: ToolFunction[] = [
             console.log(`list_goals: "${params.assigneeId}" matches current user, fetching all team goals`);
             const goals = await storage.getGoalsByAllTeams(context.userId, context.companyId);
             console.log(`list_goals: Found ${goals.length} goals for current user`);
-            return goals;
+            return trimGoalsForAI(goals);
           }
           
           const users = await storage.getUsersByCompany(context.companyId);
@@ -956,18 +979,17 @@ export const aiToolFunctions: ToolFunction[] = [
             console.log(`list_goals: No user found with name "${params.assigneeId}", defaulting to current user`);
             const goals = await storage.getGoalsByAllTeams(context.userId, context.companyId);
             console.log(`list_goals: Found ${goals.length} goals for current user`);
-            return goals;
+            return trimGoalsForAI(goals);
           }
         }
-        // For other users, use assignee-based lookup scoped to requester's company
         const goals = await storage.getGoalsByUser(assigneeId, context.companyId);
         console.log(`list_goals: Found ${goals.length} goals assigned to user ${assigneeId}`);
-        return goals;
+        return trimGoalsForAI(goals);
       }
       console.log(`list_goals: Fetching all goals for user ${context.userId} in company ${context.companyId}`);
       const goals = await storage.getGoalsByAllTeams(context.userId, context.companyId);
       console.log(`list_goals: Found ${goals.length} goals`);
-      return goals;
+      return trimGoalsForAI(goals);
     }
   },
   
