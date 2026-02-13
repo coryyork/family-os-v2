@@ -16761,7 +16761,12 @@ Example guided flow for adding a new seat:
         console.error('OpenAI API error:', openaiError);
         
         let errorMessage: string;
-        if (openaiError?.code === 'context_length_exceeded' || openaiError?.message?.includes('context length')) {
+        const errStr = JSON.stringify(openaiError).toLowerCase();
+        if (openaiError?.code === 'context_length_exceeded' || 
+            openaiError?.error?.code === 'context_length_exceeded' ||
+            openaiError?.message?.includes('context length') ||
+            errStr.includes('context_length_exceeded') ||
+            errStr.includes('maximum context length')) {
           errorMessage = "The data returned was too large to process at once. I found your goals but there are too many to analyze in a single request. Try asking about a specific team's goals or a specific goal by name to narrow down the results.";
         } else {
           errorMessage = "I apologize, but I'm experiencing some technical difficulties. Please try again in a moment.";
