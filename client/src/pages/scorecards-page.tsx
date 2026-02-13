@@ -443,6 +443,13 @@ export default function ScorecardsPage() {
   // Metric definition view state
   const [selectedMetricForDefinition, setSelectedMetricForDefinition] = useState<any>(null);
   
+  // Formula token type for formula builder
+  type FormulaToken = 
+    | { type: 'measurable'; id: string; title: string }
+    | { type: 'number'; value: string }
+    | { type: 'operator'; value: '+' | '-' | '*' | '/' }
+    | { type: 'parenthesis'; value: '(' | ')' };
+
   // Edit measurable state
   const [showEditMeasurable, setShowEditMeasurable] = useState(false);
   const [editingLineItem, setEditingLineItem] = useState<any>(null);
@@ -457,6 +464,9 @@ export default function ScorecardsPage() {
     showTotal: true,
     showAverage: false,
     showGoal: true,
+    isFormula: false,
+    formula: [] as FormulaToken[],
+    allowManualOverride: false,
   });
   
   // Drag and drop sensors for line items
@@ -750,7 +760,13 @@ export default function ScorecardsPage() {
       showTotal: lineItem.showTotal !== false,
       showAverage: lineItem.showAverage === true,
       showGoal: lineItem.showGoal !== false,
+      isFormula: lineItem.isFormula || false,
+      formula: lineItem.formula || [],
+      allowManualOverride: lineItem.allowManualOverride || false,
     });
+    setShowEditFormulaNumberInput(false);
+    setShowEditFormulaMeasurableSelector(false);
+    setEditFormulaNumberInput("");
     setShowEditMeasurable(true);
   };
 
@@ -763,6 +779,17 @@ export default function ScorecardsPage() {
         variant: "destructive",
       });
       return;
+    }
+    if (editFormData.isFormula) {
+      const validation = validateFormula(editFormData.formula);
+      if (!validation.isValid) {
+        toast({
+          title: "Invalid Formula",
+          description: validation.message,
+          variant: "destructive",
+        });
+        return;
+      }
     }
     updateLineItemMutation.mutate({
       lineItemId: editingLineItem.id,
@@ -777,6 +804,9 @@ export default function ScorecardsPage() {
         showTotal: editFormData.showTotal,
         showAverage: editFormData.showAverage,
         showGoal: editFormData.showGoal,
+        isFormula: editFormData.isFormula,
+        formula: editFormData.isFormula ? editFormData.formula : null,
+        allowManualOverride: editFormData.allowManualOverride,
       },
     });
   };
@@ -840,13 +870,6 @@ export default function ScorecardsPage() {
     return null;
   };
   
-  // Formula token type for formula builder
-  type FormulaToken = 
-    | { type: 'measurable'; id: string; title: string }
-    | { type: 'number'; value: string }
-    | { type: 'operator'; value: '+' | '-' | '*' | '/' }
-    | { type: 'parenthesis'; value: '(' | ')' };
-
   // New measurable form state
   const [newMeasurable, setNewMeasurable] = useState({
     name: "",
@@ -868,6 +891,10 @@ export default function ScorecardsPage() {
   const [formulaNumberInput, setFormulaNumberInput] = useState("");
   const [showFormulaNumberInput, setShowFormulaNumberInput] = useState(false);
   const [showFormulaMeasurableSelector, setShowFormulaMeasurableSelector] = useState(false);
+
+  const [showEditFormulaNumberInput, setShowEditFormulaNumberInput] = useState(false);
+  const [showEditFormulaMeasurableSelector, setShowEditFormulaMeasurableSelector] = useState(false);
+  const [editFormulaNumberInput, setEditFormulaNumberInput] = useState("");
 
   // Validate formula - checks for balanced parentheses and valid structure
   const validateFormula = (tokens: FormulaToken[]): { isValid: boolean; message: string } => {
@@ -953,6 +980,40 @@ export default function ScorecardsPage() {
   const handleAddFormulaMeasurable = (item: ScorecardLineItem) => {
     addFormulaToken({ type: 'measurable', id: item.id, title: item.title });
     setShowFormulaMeasurableSelector(false);
+  };
+
+  const addEditFormulaToken = (token: FormulaToken) => {
+    setEditFormData(prev => ({
+      ...prev,
+      formula: [...prev.formula, token],
+    }));
+  };
+
+  const removeLastEditFormulaToken = () => {
+    setEditFormData(prev => ({
+      ...prev,
+      formula: prev.formula.slice(0, -1),
+    }));
+  };
+
+  const clearEditFormula = () => {
+    setEditFormData(prev => ({
+      ...prev,
+      formula: [],
+    }));
+  };
+
+  const handleAddEditFormulaNumber = () => {
+    if (editFormulaNumberInput.trim() && !isNaN(parseFloat(editFormulaNumberInput))) {
+      addEditFormulaToken({ type: 'number', value: editFormulaNumberInput.trim() });
+      setEditFormulaNumberInput("");
+      setShowEditFormulaNumberInput(false);
+    }
+  };
+
+  const handleAddEditFormulaMeasurable = (item: any) => {
+    addEditFormulaToken({ type: 'measurable', id: item.id, title: item.title });
+    setShowEditFormulaMeasurableSelector(false);
   };
 
   const periodOptions = [
@@ -3542,6 +3603,216 @@ export default function ScorecardsPage() {
                 </div>
               </div>
             </div>
+
+            <div data-testid="edit-enable-formula-section" className="pt-5 mt-5 border-t-2 border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/50 rounded-lg p-4 -mx-2">
+                <div className="flex items-center justify-between gap-4 mb-2">
+                  <div className="flex-1">
+                    <Label className="text-base font-semibold text-amber-900 dark:text-amber-100">Enable Formula</Label>
+                    <p className="text-sm text-amber-700 dark:text-amber-300 mt-1">Calculate this measurable from other metrics</p>
+                  </div>
+                  <button 
+                    type="button"
+                    data-testid="edit-formula-toggle-btn"
+                    onClick={() => {
+                      const newIsFormula = !editFormData.isFormula;
+                      setEditFormData({ 
+                        ...editFormData, 
+                        isFormula: newIsFormula,
+                        formula: newIsFormula ? editFormData.formula : []
+                      });
+                      if (!newIsFormula) {
+                        setShowEditFormulaNumberInput(false);
+                        setShowEditFormulaMeasurableSelector(false);
+                      }
+                    }}
+                    className={cn(
+                      "relative inline-flex h-7 w-14 items-center rounded-full transition-colors shadow-sm",
+                      editFormData.isFormula ? "bg-amber-600" : "bg-gray-300 dark:bg-gray-600"
+                    )}
+                  >
+                    <span 
+                      className={cn(
+                        "inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform",
+                        editFormData.isFormula ? "translate-x-8" : "translate-x-1"
+                      )}
+                    />
+                  </button>
+                </div>
+                
+                {editFormData.isFormula && (
+                  <div className="mt-4 space-y-4">
+                    <h4 className="text-lg font-semibold text-amber-800 dark:text-amber-200">Formula Builder</h4>
+                    
+                    <div className="space-y-4 p-4 bg-amber-100/50 dark:bg-amber-900/20 rounded-lg">
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="border-amber-300 hover:bg-amber-100 dark:hover:bg-amber-800"
+                          onClick={() => setShowEditFormulaMeasurableSelector(true)}
+                        >
+                          + Measurable
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="border-amber-300 hover:bg-amber-100 dark:hover:bg-amber-800"
+                          onClick={() => setShowEditFormulaNumberInput(true)}
+                        >
+                          + Number
+                        </Button>
+                        <div className="w-px h-6 bg-amber-300 self-center mx-1" />
+                        <Button type="button" variant="outline" size="sm" className="w-10 border-amber-300 hover:bg-amber-100 dark:hover:bg-amber-800" onClick={() => addEditFormulaToken({ type: 'operator', value: '+' })}>+</Button>
+                        <Button type="button" variant="outline" size="sm" className="w-10 border-amber-300 hover:bg-amber-100 dark:hover:bg-amber-800" onClick={() => addEditFormulaToken({ type: 'operator', value: '-' })}>−</Button>
+                        <Button type="button" variant="outline" size="sm" className="w-10 border-amber-300 hover:bg-amber-100 dark:hover:bg-amber-800" onClick={() => addEditFormulaToken({ type: 'operator', value: '*' })}>×</Button>
+                        <Button type="button" variant="outline" size="sm" className="w-10 border-amber-300 hover:bg-amber-100 dark:hover:bg-amber-800" onClick={() => addEditFormulaToken({ type: 'operator', value: '/' })}>÷</Button>
+                        <div className="w-px h-6 bg-amber-300 self-center mx-1" />
+                        <Button type="button" variant="outline" size="sm" className="w-10 border-amber-300 hover:bg-amber-100 dark:hover:bg-amber-800" onClick={() => addEditFormulaToken({ type: 'parenthesis', value: '(' })}>(</Button>
+                        <Button type="button" variant="outline" size="sm" className="w-10 border-amber-300 hover:bg-amber-100 dark:hover:bg-amber-800" onClick={() => addEditFormulaToken({ type: 'parenthesis', value: ')' })}>)</Button>
+                        <div className="w-px h-6 bg-amber-300 self-center mx-1" />
+                        <Button type="button" variant="outline" size="sm" className="w-10 border-amber-300 hover:bg-amber-100 dark:hover:bg-amber-800" onClick={removeLastEditFormulaToken} disabled={editFormData.formula.length === 0}>⌫</Button>
+                        <Button type="button" variant="outline" size="sm" className="border-amber-300 hover:bg-amber-100 dark:hover:bg-amber-800" onClick={clearEditFormula} disabled={editFormData.formula.length === 0}>Clear</Button>
+                      </div>
+                      
+                      {showEditFormulaNumberInput && (
+                        <div className="flex gap-2 items-center p-3 bg-white dark:bg-background rounded border border-amber-300">
+                          <Input
+                            type="number"
+                            placeholder="Enter number"
+                            value={editFormulaNumberInput}
+                            onChange={(e) => setEditFormulaNumberInput(e.target.value)}
+                            className="w-32"
+                            autoFocus
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') handleAddEditFormulaNumber();
+                              if (e.key === 'Escape') setShowEditFormulaNumberInput(false);
+                            }}
+                          />
+                          <Button size="sm" onClick={handleAddEditFormulaNumber}>Add</Button>
+                          <Button size="sm" variant="ghost" onClick={() => setShowEditFormulaNumberInput(false)}>Cancel</Button>
+                        </div>
+                      )}
+                      
+                      <MeasurablePickerDialog
+                        open={showEditFormulaMeasurableSelector}
+                        onOpenChange={setShowEditFormulaMeasurableSelector}
+                        onSelect={(item) => handleAddEditFormulaMeasurable(item)}
+                        selectedIds={editFormData.formula
+                          .filter((t): t is FormulaToken & { type: 'measurable' } => t.type === 'measurable')
+                          .map(t => t.id)}
+                        title="All Measurables"
+                      />
+                      
+                      <div className="min-h-[60px] bg-white dark:bg-background rounded-lg border-2 border-amber-300 p-4">
+                        {editFormData.formula.length > 0 ? (
+                          <div className="flex flex-wrap gap-2 items-center">
+                            {editFormData.formula.map((token, index) => {
+                              if (token.type === 'measurable') {
+                                return (
+                                  <Badge key={index} className="bg-amber-500 hover:bg-amber-600 text-white px-3 py-1.5 text-sm">
+                                    {token.title}
+                                  </Badge>
+                                );
+                              } else if (token.type === 'number') {
+                                return (
+                                  <Badge key={index} variant="secondary" className="px-3 py-1.5 text-sm">
+                                    {token.value}
+                                  </Badge>
+                                );
+                              } else if (token.type === 'operator') {
+                                const displayOp = token.value === '*' ? '×' : token.value === '/' ? '÷' : token.value;
+                                return <span key={index} className="text-xl font-bold px-2">{displayOp}</span>;
+                              } else {
+                                return <span key={index} className="text-xl font-bold">{token.value}</span>;
+                              }
+                            })}
+                            <Input
+                              type="text"
+                              placeholder="+ - × ÷ ( ) or number..."
+                              className="flex-1 min-w-[150px] border border-dashed border-amber-400 shadow-none focus-visible:ring-1 focus-visible:ring-amber-500 bg-amber-50/50 dark:bg-amber-900/20 text-base rounded px-2"
+                              onKeyDown={(e) => {
+                                if (e.key === 'Backspace' && e.currentTarget.value === '' && editFormData.formula.length > 0) {
+                                  removeLastEditFormulaToken();
+                                } else if (e.key === '+' || e.key === '-') {
+                                  e.preventDefault();
+                                  addEditFormulaToken({ type: 'operator', value: e.key });
+                                } else if (e.key === '*') {
+                                  e.preventDefault();
+                                  addEditFormulaToken({ type: 'operator', value: '*' });
+                                } else if (e.key === '/') {
+                                  e.preventDefault();
+                                  addEditFormulaToken({ type: 'operator', value: '/' });
+                                } else if (e.key === '(' || e.key === ')') {
+                                  e.preventDefault();
+                                  addEditFormulaToken({ type: 'parenthesis', value: e.key });
+                                } else if (e.key === 'Enter' && e.currentTarget.value.trim()) {
+                                  e.preventDefault();
+                                  const val = e.currentTarget.value.trim();
+                                  const num = parseFloat(val);
+                                  if (!isNaN(num)) {
+                                    addEditFormulaToken({ type: 'number', value: num.toString() });
+                                    e.currentTarget.value = '';
+                                  }
+                                }
+                              }}
+                            />
+                          </div>
+                        ) : (
+                          <Input
+                            type="text"
+                            placeholder="Click here to type formula (+ - × ÷ numbers) or use buttons above..."
+                            className="border border-dashed border-amber-400 shadow-none focus-visible:ring-1 focus-visible:ring-amber-500 bg-amber-50/50 dark:bg-amber-900/20 text-base text-center rounded"
+                            onKeyDown={(e) => {
+                              if (e.key === '+' || e.key === '-') {
+                                e.preventDefault();
+                                addEditFormulaToken({ type: 'operator', value: e.key });
+                              } else if (e.key === '*') {
+                                e.preventDefault();
+                                addEditFormulaToken({ type: 'operator', value: '*' });
+                              } else if (e.key === '/') {
+                                e.preventDefault();
+                                addEditFormulaToken({ type: 'operator', value: '/' });
+                              } else if (e.key === '(' || e.key === ')') {
+                                e.preventDefault();
+                                addEditFormulaToken({ type: 'parenthesis', value: e.key });
+                              } else if (e.key === 'Enter' && e.currentTarget.value.trim()) {
+                                e.preventDefault();
+                                const val = e.currentTarget.value.trim();
+                                const num = parseFloat(val);
+                                if (!isNaN(num)) {
+                                  addEditFormulaToken({ type: 'number', value: num.toString() });
+                                  e.currentTarget.value = '';
+                                }
+                              }
+                            }}
+                          />
+                        )}
+                      </div>
+                      
+                      {editFormData.formula.length > 0 && (
+                        <div className="flex items-center gap-2 p-2 rounded bg-white dark:bg-background">
+                          {(() => {
+                            const validation = validateFormula(editFormData.formula);
+                            return validation.isValid ? (
+                              <>
+                                <CheckCircle className="h-5 w-5 text-green-600" />
+                                <span className="text-sm font-medium text-green-600">{validation.message}</span>
+                              </>
+                            ) : (
+                              <>
+                                <X className="h-5 w-5 text-red-600" />
+                                <span className="text-sm font-medium text-red-600">{validation.message}</span>
+                              </>
+                            );
+                          })()}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
 
             <div className="flex justify-end gap-3 pt-2">
               <Button variant="outline" onClick={() => setShowEditMeasurable(false)}>
