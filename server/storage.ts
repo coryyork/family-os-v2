@@ -1194,21 +1194,123 @@ export class DatabaseStorage implements IStorage {
   }
 
   async deleteUser(userId: string): Promise<void> {
-    // Remove user from all teams first
-    await db.delete(teamMembers).where(eq(teamMembers.userId, userId));
-    
-    // Delete user's todos, goals, and issues (or reassign them)
-    // For now, we'll delete the user's content. In production, you might want to reassign.
-    await db.delete(todos).where(eq(todos.assigneeId, userId));
-    await db.delete(issues).where(eq(issues.assigneeId, userId));
-    await db.delete(issues).where(eq(issues.reporterId, userId));
-    await db.delete(goals).where(eq(goals.assigneeId, userId));
-    
-    // Delete teams where user is the leader (or reassign leadership)
-    await db.delete(teams).where(eq(teams.leaderId, userId));
-    
-    // Finally, delete the user
-    await db.delete(users).where(eq(users.id, userId));
+    await db.transaction(async (tx) => {
+      const deleteFrom = (table: string, column: string) =>
+        tx.execute(sql`DELETE FROM ${sql.identifier(table)} WHERE ${sql.identifier(column)} = ${userId}`);
+      const nullify = (table: string, column: string) =>
+        tx.execute(sql`UPDATE ${sql.identifier(table)} SET ${sql.identifier(column)} = NULL WHERE ${sql.identifier(column)} = ${userId}`);
+
+      await deleteFrom("account_assignments", "user_id");
+      await nullify("account_field_definitions", "created_by");
+      await deleteFrom("account_notes", "author_id");
+      await nullify("accountability_chart_drafts", "created_by_id");
+      await deleteFrom("activity_comments", "user_id");
+      await deleteFrom("activity_likes", "user_id");
+      await nullify("activity_ring_challenge_days", "day_winner_user_id");
+      await deleteFrom("activity_ring_challenges", "challenger_id");
+      await deleteFrom("activity_ring_challenges", "challengee_id");
+      await nullify("activity_ring_challenges", "winner_user_id");
+      await deleteFrom("activity_ring_trophies", "owner_user_id");
+      await deleteFrom("activity_ring_trophies", "opponent_user_id");
+      await deleteFrom("ai_conversations", "user_id");
+      await deleteFrom("ai_knowledge_item_comments", "user_id");
+      await nullify("ai_knowledge_item_versions", "created_by_id");
+      await deleteFrom("ai_knowledge_item_views", "user_id");
+      await nullify("ai_knowledge_items", "user_id");
+      await nullify("ai_knowledge_items", "owner_id");
+      await nullify("ai_meeting_suggestions", "responded_by_user_id");
+      await nullify("ai_meeting_suggestions", "suggested_assignee_id");
+      await deleteFrom("ai_settings", "user_id");
+      await nullify("badges", "created_by");
+      await nullify("company_events", "created_by");
+      await deleteFrom("daily_pulse_reports", "user_id");
+      await deleteFrom("dashboard_preferences", "user_id");
+      await deleteFrom("draft_org_chart_seat_assignments", "user_id");
+      await nullify("draft_org_chart_seats", "assigned_user_id");
+      await deleteFrom("draft_user_shares", "user_id");
+      await deleteFrom("draft_user_shares", "shared_by_id");
+      await deleteFrom("followers", "user_id");
+      await deleteFrom("goal_activities", "user_id");
+      await deleteFrom("goal_comments", "user_id");
+      await nullify("goal_files", "uploaded_by");
+      await nullify("goal_milestones", "assignee_id");
+      await nullify("goal_templates", "created_by");
+      await nullify("goal_updates", "created_by_id");
+      await nullify("goals", "assignee_id");
+      await deleteFrom("google_calendar_connections", "user_id");
+      await nullify("headlines", "created_by");
+      await deleteFrom("inbound_email_events", "user_id");
+      await deleteFrom("issue_activities", "user_id");
+      await deleteFrom("issue_comments", "user_id");
+      await nullify("issue_files", "uploaded_by");
+      await nullify("issue_recordings", "creator_id");
+      await nullify("issue_updates", "created_by_id");
+      await nullify("issues", "assignee_id");
+      await nullify("issues", "reporter_id");
+      await nullify("meeting_agendas", "created_by");
+      await deleteFrom("meeting_attendee_feedback", "user_id");
+      await deleteFrom("meeting_attendees", "user_id");
+      await nullify("meetings", "created_by");
+      await deleteFrom("notifications", "user_id");
+      await deleteFrom("org_chart_seat_assignments", "user_id");
+      await nullify("org_chart_seats", "assigned_user_id");
+      await tx.execute(sql`DELETE FROM "people_analyzer_ratings" WHERE "entry_id" IN (SELECT "id" FROM "people_analyzer_entries" WHERE "created_by" = ${userId} OR "user_id" = ${userId})`);
+      await deleteFrom("people_analyzer_entries", "created_by");
+      await deleteFrom("people_analyzer_entries", "user_id");
+      await tx.execute(sql`DELETE FROM "quarterly_discussions" WHERE "report_id" IN (SELECT "id" FROM "people_analyzer_reports" WHERE "created_by" = ${userId})`);
+      await nullify("people_analyzer_reports", "created_by");
+      await deleteFrom("personal_events", "user_id");
+      await deleteFrom("process_map_views", "user_id");
+      await nullify("quarterly_discussion_feedback", "submitted_by");
+      await nullify("quarterly_discussion_feedback", "subject_user_id");
+      await nullify("quarterly_discussions", "initiator_id");
+      await nullify("quarterly_discussions", "participant_id");
+      await deleteFrom("quiz_responses", "respondent_id");
+      await nullify("quiz_templates", "created_by");
+      await nullify("quizzes", "created_by");
+      await nullify("recordings", "owner_id");
+      await nullify("rooms", "created_by");
+      await nullify("scorecard_entries", "created_by");
+      await nullify("scorecard_line_items", "owner_id");
+      await nullify("scorecards", "owner_id");
+      await deleteFrom("scratch_pad", "user_id");
+      await tx.execute(sql`DELETE FROM "stock_holdings" WHERE "portfolio_id" IN (SELECT "id" FROM "stock_portfolios" WHERE "user_id" = ${userId})`);
+      await tx.execute(sql`DELETE FROM "stock_transactions" WHERE "portfolio_id" IN (SELECT "id" FROM "stock_portfolios" WHERE "user_id" = ${userId})`);
+      await deleteFrom("stock_portfolios", "user_id");
+      await deleteFrom("team_activities", "user_id");
+      await deleteFrom("team_members", "user_id");
+      await deleteFrom("team_talk_comments", "user_id");
+      await nullify("team_talk_recordings", "creator_id");
+      await nullify("teams", "leader_id");
+      await deleteFrom("time_entries", "user_id");
+      await deleteFrom("todo_activities", "user_id");
+      await deleteFrom("todo_comments", "user_id");
+      await nullify("todo_files", "uploaded_by");
+      await nullify("todo_ice_ideas", "author_id");
+      await nullify("todo_template_assignments", "applied_by");
+      await deleteFrom("todo_votes", "user_id");
+      await nullify("todo_voting_options", "author_id");
+      await nullify("todos", "created_by");
+      await nullify("todos", "assignee_id");
+      await deleteFrom("user_badges", "user_id");
+      await deleteFrom("user_badges", "awarded_by");
+      await deleteFrom("user_companies", "user_id");
+      await deleteFrom("user_sessions", "user_id");
+      await deleteFrom("user_stocks", "user_id");
+      await deleteFrom("user_world_clocks", "user_id");
+      await nullify("vision_maps", "owner_id");
+      await deleteFrom("wallet_pass_registrations", "user_id");
+      await nullify("war_game_annual_seasons", "champion_user_id");
+      await deleteFrom("war_game_battle_results", "attacker_id");
+      await deleteFrom("war_game_battle_results", "defender_id");
+      await deleteFrom("war_game_orders", "user_id");
+      await deleteFrom("war_game_orders", "target_user_id");
+      await deleteFrom("war_game_player_countries", "user_id");
+      await deleteFrom("war_game_resource_awards", "user_id");
+      await deleteFrom("war_game_territory_ownership", "owner_id");
+
+      await tx.delete(users).where(eq(users.id, userId));
+    });
   }
 
   async deleteUserWithReassignment(userId: string, reassignToUserId: string): Promise<void> {
