@@ -15,7 +15,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
-import { ClipboardList, Plus, Eye, Trash2, Settings, BarChart3, X, Target, TrendingUp, DollarSign, Hash, Percent, Clock, CheckCircle, MoreHorizontal, User, GripVertical, ArrowDownAZ, ArrowUpAZ, Copy, Sparkles, RefreshCw, ChevronDown, ChevronUp } from "lucide-react";
+import { ClipboardList, Plus, Eye, Trash2, Settings, BarChart3, X, Target, TrendingUp, DollarSign, Hash, Percent, Clock, CheckCircle, MoreHorizontal, User, GripVertical, ArrowDownAZ, ArrowUpAZ, Copy, Sparkles, RefreshCw, ChevronDown, ChevronUp, Pencil } from "lucide-react";
 import { Scorecard, ScorecardLineItem, ScorecardEntry } from "@shared/schema";
 import { format, subDays, subWeeks, subMonths, startOfWeek, endOfWeek, startOfMonth, endOfMonth, startOfDay, endOfDay, startOfQuarter, endOfQuarter, startOfYear, endOfYear } from "date-fns";
 import { apiRequest } from "@/lib/queryClient";
@@ -318,6 +318,22 @@ export default function ScorecardsPage() {
   // Metric definition view state
   const [selectedMetricForDefinition, setSelectedMetricForDefinition] = useState<any>(null);
   
+  // Edit measurable state
+  const [showEditMeasurable, setShowEditMeasurable] = useState(false);
+  const [editingLineItem, setEditingLineItem] = useState<any>(null);
+  const [editFormData, setEditFormData] = useState({
+    title: "",
+    description: "",
+    ownerId: "",
+    unitType: "number",
+    periodInterval: "weekly",
+    orientationRule: "greater_than_or_equal",
+    goalValue: "",
+    showTotal: true,
+    showAverage: false,
+    showGoal: true,
+  });
+  
   // Drag and drop sensors for line items
   const lineItemSensors = useSensors(
     useSensor(PointerSensor),
@@ -567,6 +583,79 @@ export default function ScorecardsPage() {
       });
     },
   });
+
+  // Mutation to update line item (full edit)
+  const updateLineItemMutation = useMutation({
+    mutationFn: async ({ lineItemId, data }: { lineItemId: string; data: any }) => {
+      return await apiRequest("PATCH", `/api/scorecard-line-items/${lineItemId}`, data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/users/${user?.id}/scorecard-line-items`] });
+      queryClient.invalidateQueries({ queryKey: [`/api/scorecards`] });
+      queryClient.invalidateQueries({ queryKey: ['/api/company/all-scorecard-line-items'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/company/accessible-scorecard-line-items'] });
+      scorecards.forEach(sc => {
+        queryClient.invalidateQueries({ queryKey: [`/api/scorecards/${sc.id}/assignments`] });
+      });
+      setShowEditMeasurable(false);
+      setEditingLineItem(null);
+      toast({
+        title: "Success",
+        description: "Measurable updated successfully",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to update measurable",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleOpenEditMeasurable = (lineItem: any) => {
+    setEditingLineItem(lineItem);
+    setEditFormData({
+      title: lineItem.title || "",
+      description: lineItem.description || "",
+      ownerId: lineItem.ownerId || "",
+      unitType: lineItem.unitType || "number",
+      periodInterval: lineItem.periodInterval || "weekly",
+      orientationRule: lineItem.orientationRule || "greater_than_or_equal",
+      goalValue: lineItem.goalValue || "",
+      showTotal: lineItem.showTotal !== false,
+      showAverage: lineItem.showAverage === true,
+      showGoal: lineItem.showGoal !== false,
+    });
+    setShowEditMeasurable(true);
+  };
+
+  const handleSaveEditMeasurable = () => {
+    if (!editingLineItem) return;
+    if (!editFormData.title.trim()) {
+      toast({
+        title: "Error",
+        description: "Please enter a title",
+        variant: "destructive",
+      });
+      return;
+    }
+    updateLineItemMutation.mutate({
+      lineItemId: editingLineItem.id,
+      data: {
+        title: editFormData.title,
+        description: editFormData.description || null,
+        ownerId: editFormData.ownerId,
+        unitType: editFormData.unitType,
+        periodInterval: editFormData.periodInterval,
+        orientationRule: editFormData.orientationRule,
+        goalValue: editFormData.goalValue || null,
+        showTotal: editFormData.showTotal,
+        showAverage: editFormData.showAverage,
+        showGoal: editFormData.showGoal,
+      },
+    });
+  };
 
   // Mutation to update line item sort order
   const updateLineItemSortOrderMutation = useMutation({
@@ -2008,6 +2097,16 @@ export default function ScorecardsPage() {
                                       <DropdownMenuContent align="end">
                                         <DropdownMenuItem
                                           onClick={() => {
+                                            handleOpenEditMeasurable(assignment.lineItem);
+                                            setOpenDropdown(null);
+                                          }}
+                                          data-testid={`menu-edit-measurable-mobile-${assignment.id}`}
+                                        >
+                                          <Pencil className="h-4 w-4 mr-2" />
+                                          Edit Measurable
+                                        </DropdownMenuItem>
+                                        <DropdownMenuItem
+                                          onClick={() => {
                                             setSelectedAssignmentForOwnerChange(assignment);
                                             setShowChangeOwner(true);
                                             setOpenDropdown(null);
@@ -2362,6 +2461,16 @@ export default function ScorecardsPage() {
                                             </Button>
                                           </DropdownMenuTrigger>
                                           <DropdownMenuContent align="end">
+                                            <DropdownMenuItem
+                                              onClick={() => {
+                                                handleOpenEditMeasurable(assignment.lineItem);
+                                                setOpenDropdown(null);
+                                              }}
+                                              data-testid={`menu-edit-measurable-${assignment.id}`}
+                                            >
+                                              <Pencil className="h-4 w-4 mr-2" />
+                                              Edit Measurable
+                                            </DropdownMenuItem>
                                             <DropdownMenuItem
                                               onClick={() => {
                                                 setSelectedAssignmentForOwnerChange(assignment);
@@ -3300,6 +3409,189 @@ export default function ScorecardsPage() {
               </div>
             </div>
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Measurable Dialog */}
+      <Dialog open={showEditMeasurable} onOpenChange={setShowEditMeasurable}>
+        <DialogContent className="sm:max-w-[480px] max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Edit Measurable</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-5 py-2">
+            <div>
+              <Label htmlFor="edit-title">Title</Label>
+              <Input
+                id="edit-title"
+                placeholder="Enter measurable title"
+                value={editFormData.title}
+                onChange={(e) => setEditFormData({ ...editFormData, title: e.target.value })}
+                className="mt-1.5"
+              />
+            </div>
+
+            <div>
+              <Label htmlFor="edit-description">Description (Optional)</Label>
+              <Textarea
+                id="edit-description"
+                placeholder="Add a description"
+                value={editFormData.description}
+                onChange={(e) => setEditFormData({ ...editFormData, description: e.target.value })}
+                className="mt-1.5"
+                rows={3}
+              />
+            </div>
+
+            <div>
+              <Label htmlFor="edit-period">Period Interval</Label>
+              <Select
+                value={editFormData.periodInterval}
+                onValueChange={(value) => setEditFormData({ ...editFormData, periodInterval: value })}
+              >
+                <SelectTrigger className="mt-1.5">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="daily">Daily</SelectItem>
+                  <SelectItem value="weekly">Weekly</SelectItem>
+                  <SelectItem value="monthly">Monthly</SelectItem>
+                  <SelectItem value="quarterly">Quarterly</SelectItem>
+                  <SelectItem value="annual">Annual</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div>
+              <Label htmlFor="edit-owner">Owner</Label>
+              <Select
+                value={editFormData.ownerId}
+                onValueChange={(value) => setEditFormData({ ...editFormData, ownerId: value })}
+              >
+                <SelectTrigger className="mt-1.5">
+                  <SelectValue placeholder="Select owner" />
+                </SelectTrigger>
+                <SelectContent>
+                  {companyUsers.map((member: any) => (
+                    <SelectItem key={member.id} value={member.id}>
+                      <div className="flex items-center gap-2">
+                        <Avatar className="h-5 w-5">
+                          <AvatarImage src={`/api/avatar/${member.id}`} alt={member.name} />
+                          <AvatarFallback className="text-xs">
+                            {getUserInitials(member.name || 'Unknown')}
+                          </AvatarFallback>
+                        </Avatar>
+                        {member.name || 'Unknown User'}
+                      </div>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div>
+              <Label className="text-base font-semibold">Columns</Label>
+              <div className="space-y-3 mt-2">
+                <div className="flex items-start gap-3">
+                  <Checkbox
+                    id="edit-show-total"
+                    checked={editFormData.showTotal}
+                    onCheckedChange={(checked) => setEditFormData({ ...editFormData, showTotal: !!checked })}
+                  />
+                  <div>
+                    <Label htmlFor="edit-show-total" className="font-medium cursor-pointer">Show Total</Label>
+                    <p className="text-xs text-muted-foreground">This column shows the sum total of all the data points in this row.</p>
+                  </div>
+                </div>
+                <div className="flex items-start gap-3">
+                  <Checkbox
+                    id="edit-show-average"
+                    checked={editFormData.showAverage}
+                    onCheckedChange={(checked) => setEditFormData({ ...editFormData, showAverage: !!checked })}
+                  />
+                  <div>
+                    <Label htmlFor="edit-show-average" className="font-medium cursor-pointer">Show Average</Label>
+                    <p className="text-xs text-muted-foreground">This column shows the average of all the data points in this row.</p>
+                  </div>
+                </div>
+                <div className="flex items-start gap-3">
+                  <Checkbox
+                    id="edit-show-goal"
+                    checked={editFormData.showGoal}
+                    onCheckedChange={(checked) => setEditFormData({ ...editFormData, showGoal: !!checked })}
+                  />
+                  <div>
+                    <Label htmlFor="edit-show-goal" className="font-medium cursor-pointer">Show Goal</Label>
+                    <p className="text-xs text-muted-foreground">This column shows the intended goal of this measurable. You can choose to hide it for measurables you wish to just monitor.</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="border-t pt-4">
+              <Label className="text-base font-semibold">Goal</Label>
+              <div className="space-y-3 mt-3">
+                <div>
+                  <Label htmlFor="edit-unit">Unit</Label>
+                  <Select
+                    value={editFormData.unitType}
+                    onValueChange={(value) => setEditFormData({ ...editFormData, unitType: value })}
+                  >
+                    <SelectTrigger className="mt-1.5">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="number">Number</SelectItem>
+                      <SelectItem value="currency">Currency</SelectItem>
+                      <SelectItem value="percentage">Percentage</SelectItem>
+                      <SelectItem value="yes_no">Yes/No</SelectItem>
+                      <SelectItem value="time">Time</SelectItem>
+                      <SelectItem value="total">Total (default)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div>
+                  <Label htmlFor="edit-orientation">Orientation rule</Label>
+                  <Select
+                    value={editFormData.orientationRule}
+                    onValueChange={(value) => setEditFormData({ ...editFormData, orientationRule: value })}
+                  >
+                    <SelectTrigger className="mt-1.5">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="greater_than_or_equal">Greater than or equal to goal</SelectItem>
+                      <SelectItem value="less_than_or_equal">Less than or equal to goal</SelectItem>
+                      <SelectItem value="equal_to">Equal to goal</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div>
+                  <Label htmlFor="edit-goal-value">Value</Label>
+                  <Input
+                    id="edit-goal-value"
+                    placeholder="Enter goal value"
+                    value={editFormData.goalValue}
+                    onChange={(e) => setEditFormData({ ...editFormData, goalValue: e.target.value })}
+                    className="mt-1.5"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-3 pt-2">
+              <Button variant="outline" onClick={() => setShowEditMeasurable(false)}>
+                Cancel
+              </Button>
+              <Button
+                onClick={handleSaveEditMeasurable}
+                disabled={updateLineItemMutation.isPending}
+              >
+                {updateLineItemMutation.isPending ? "Updating..." : "Update Measurable"}
+              </Button>
+            </div>
+          </div>
         </DialogContent>
       </Dialog>
 
