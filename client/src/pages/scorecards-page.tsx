@@ -26,6 +26,7 @@ import { cn } from "@/lib/utils";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
 import { AllMeasurablesModal } from "@/components/all-measurables-modal";
+import { MeasurablePickerDialog } from "@/components/measurable-picker-dialog";
 import {
   DndContext,
   closestCenter,
