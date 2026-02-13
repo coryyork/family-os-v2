@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo, useCallback } from "react";
+import { useState, useEffect, useRef, useMemo, useCallback, memo, type ReactNode } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useLocation, Link } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -50,7 +50,7 @@ function SortableScorecardWrapper({
   children 
 }: { 
   scorecard: Scorecard; 
-  children: React.ReactNode;
+  children: ReactNode;
 }) {
   const {
     attributes,
@@ -90,7 +90,7 @@ function SortableLineItemRow({
   children 
 }: { 
   assignment: any; 
-  children: React.ReactNode;
+  children: ReactNode;
 }) {
   const {
     attributes,
@@ -130,7 +130,7 @@ function SortableMobileCard({
   children 
 }: { 
   assignment: any; 
-  children: React.ReactNode;
+  children: ReactNode;
 }) {
   const {
     attributes,
@@ -165,6 +165,137 @@ function SortableMobileCard({
     </div>
   );
 }
+
+const formatMetricValue = (value: number | string, unitType: string | null): string => {
+  const numValue = typeof value === 'string' ? parseFloat(value) : value;
+  if (isNaN(numValue)) return '—';
+  
+  switch (unitType) {
+    case 'currency':
+      return new Intl.NumberFormat('en-US', { 
+        style: 'currency', 
+        currency: 'USD',
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 0
+      }).format(numValue);
+    case 'percentage':
+      return `${numValue.toFixed(1).replace(/\.0$/, '')}%`;
+    default:
+      return new Intl.NumberFormat('en-US', {
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 2
+      }).format(numValue);
+  }
+};
+
+const formatCellDisplayValue = (value: string | number, unitType: string | null): string => {
+  if (value === '' || value === null || value === undefined) return '';
+  const numValue = typeof value === 'string' ? parseFloat(value) : value;
+  if (isNaN(numValue)) return String(value);
+  return formatMetricValue(numValue, unitType);
+};
+
+const isOnGoal = (value: string | number, goalValue: string | null, orientationRule: string | null): boolean | null => {
+  if (!goalValue || !orientationRule || value === '' || value === null || value === undefined) {
+    return null;
+  }
+  
+  const numValue = typeof value === 'string' ? parseFloat(value) : value;
+  const numGoal = parseFloat(goalValue);
+  
+  if (isNaN(numValue) || isNaN(numGoal)) {
+    return null;
+  }
+  
+  switch (orientationRule) {
+    case 'greater_than_or_equal':
+      return numValue >= numGoal;
+    case 'less_than_or_equal':
+      return numValue <= numGoal;
+    case 'equal_to':
+      return numValue === numGoal;
+    default:
+      return null;
+  }
+};
+
+const getInputClass = (value: string, goalValue: string | null, orientationRule: string | null): string => {
+  const onGoal = isOnGoal(value, goalValue, orientationRule);
+  
+  if (onGoal === null) {
+    return "h-9 text-center text-sm";
+  }
+  
+  if (onGoal) {
+    return "h-9 text-center text-sm bg-green-100 dark:bg-green-900/30 border-green-500 dark:border-green-600 text-green-900 dark:text-green-100 font-medium";
+  } else {
+    return "h-9 text-center text-sm bg-red-100 dark:bg-red-900/30 border-red-500 dark:border-red-600 text-red-900 dark:text-red-100 font-medium";
+  }
+};
+
+const MemoizedScorecardCell = memo(function MemoizedScorecardCell({
+  lineItemId, dateKey, value, unitType, goalValue, orientationRule,
+  isCalculated, isFormulaMetric, scorecardId, period,
+  onValueChange, isEditable, testIdPrefix, className: extraClassName
+}: {
+  lineItemId: string; dateKey: string; value: string;
+  unitType: string | null; goalValue: string | null; orientationRule: string | null;
+  isCalculated: boolean; isFormulaMetric: boolean;
+  scorecardId: string; period: string;
+  onValueChange: (lineItemId: string, dateKey: string, value: string, scorecardId: string, period: string) => void;
+  isEditable: boolean; testIdPrefix: string;
+  className?: string;
+}) {
+  const [localValue, setLocalValue] = useState(value);
+  const [isFocused, setIsFocused] = useState(false);
+
+  useEffect(() => {
+    if (!isFocused) {
+      setLocalValue(value);
+    }
+  }, [value, isFocused]);
+
+  const displayValue = isFocused || !localValue ? localValue : formatCellDisplayValue(localValue, unitType);
+
+  if (isCalculated) {
+    return (
+      <div 
+        className={cn(
+          "text-center text-sm min-h-[2rem] flex items-center justify-center rounded-md px-2",
+          getInputClass(value, goalValue, orientationRule).replace('h-9', ''),
+          "bg-muted/50",
+          extraClassName
+        )}
+        title={isFormulaMetric ? "Calculated from formula" : "Calculated from daily entries"}
+      >
+        {value ? formatCellDisplayValue(value, unitType) : '—'}
+      </div>
+    );
+  }
+
+  const baseClass = getInputClass(localValue, goalValue, orientationRule);
+  const inputClass = extraClassName ? baseClass.replace('h-9', '') : baseClass;
+
+  return (
+    <Input
+      type="text"
+      value={displayValue}
+      onChange={(e) => {
+        const rawValue = e.target.value;
+        const sanitized = rawValue.replace(/[^0-9.\-]/g, '');
+        setLocalValue(sanitized);
+        onValueChange(lineItemId, dateKey, sanitized, scorecardId, period);
+      }}
+      onFocus={() => setIsFocused(true)}
+      onBlur={() => setIsFocused(false)}
+      className={cn(inputClass, extraClassName)}
+      placeholder="0"
+      disabled={!isEditable}
+      readOnly={!isEditable}
+      data-testid={`${testIdPrefix}-${lineItemId}-${dateKey}`}
+    />
+  );
+});
 
 export default function ScorecardsPage() {
   const [location, setLocation] = useLocation();
@@ -285,9 +416,6 @@ export default function ScorecardsPage() {
 
   // Daily data state for each scorecard
   const [dailyData, setDailyData] = useState<{[key: string]: string}>({});
-  
-  // Track which cells are focused (for showing raw vs formatted values)
-  const [focusedCell, setFocusedCell] = useState<string | null>(null);
   
   // Debounced save for scorecard entries - use ref to store multiple timeouts per field
   const saveTimeoutsRef = useRef<Record<string, NodeJS.Timeout>>({});
@@ -455,6 +583,15 @@ export default function ScorecardsPage() {
     saveTimeoutsRef.current[fieldKey] = timeout;
   };
   
+  const handleCellValueChange = useCallback((lineItemId: string, dateKey: string, value: string, scorecardId: string, period: string) => {
+    const fieldKey = `${lineItemId}-${dateKey}`;
+    setDailyData(prev => ({
+      ...prev,
+      [fieldKey]: value
+    }));
+    debouncedSaveEntry(scorecardId, lineItemId, dateKey, value, period);
+  }, []);
+
   // Remove assignment mutation
   const removeAssignmentMutation = useMutation({
     mutationFn: async (assignmentId: string) => {
@@ -672,78 +809,6 @@ export default function ScorecardsPage() {
       case 'boolean': return <CheckCircle className="h-4 w-4" />;
       case 'ratio': return <TrendingUp className="h-4 w-4" />;
       default: return <Target className="h-4 w-4" />;
-    }
-  };
-
-  // Format metric value based on unit type
-  const formatMetricValue = (value: number | string, unitType: string | null): string => {
-    const numValue = typeof value === 'string' ? parseFloat(value) : value;
-    if (isNaN(numValue)) return '—';
-    
-    switch (unitType) {
-      case 'currency':
-        return new Intl.NumberFormat('en-US', { 
-          style: 'currency', 
-          currency: 'USD',
-          minimumFractionDigits: 0,
-          maximumFractionDigits: 0
-        }).format(numValue);
-      case 'percentage':
-        return `${numValue.toFixed(1).replace(/\.0$/, '')}%`;
-      default:
-        // For regular numbers, add thousands separators
-        return new Intl.NumberFormat('en-US', {
-          minimumFractionDigits: 0,
-          maximumFractionDigits: 2
-        }).format(numValue);
-    }
-  };
-
-  // Format display value for input cells (shows formatted when value exists)
-  const formatCellDisplayValue = (value: string | number, unitType: string | null): string => {
-    if (value === '' || value === null || value === undefined) return '';
-    const numValue = typeof value === 'string' ? parseFloat(value) : value;
-    if (isNaN(numValue)) return String(value);
-    return formatMetricValue(numValue, unitType);
-  };
-
-  // Goal comparison helper - checks if value meets goal based on orientation rule
-  const isOnGoal = (value: string | number, goalValue: string | null, orientationRule: string | null): boolean | null => {
-    if (!goalValue || !orientationRule || value === '' || value === null || value === undefined) {
-      return null; // No goal set or no value, so no color
-    }
-    
-    const numValue = typeof value === 'string' ? parseFloat(value) : value;
-    const numGoal = parseFloat(goalValue);
-    
-    if (isNaN(numValue) || isNaN(numGoal)) {
-      return null;
-    }
-    
-    switch (orientationRule) {
-      case 'greater_than_or_equal':
-        return numValue >= numGoal;
-      case 'less_than_or_equal':
-        return numValue <= numGoal;
-      case 'equal_to':
-        return numValue === numGoal;
-      default:
-        return null;
-    }
-  };
-
-  // Get input class based on goal achievement
-  const getInputClass = (value: string, goalValue: string | null, orientationRule: string | null): string => {
-    const onGoal = isOnGoal(value, goalValue, orientationRule);
-    
-    if (onGoal === null) {
-      return "h-9 text-center text-sm";
-    }
-    
-    if (onGoal) {
-      return "h-9 text-center text-sm bg-green-100 dark:bg-green-900/30 border-green-500 dark:border-green-600 text-green-900 dark:text-green-100 font-medium";
-    } else {
-      return "h-9 text-center text-sm bg-red-100 dark:bg-red-900/30 border-red-500 dark:border-red-600 text-red-900 dark:text-red-100 font-medium";
     }
   };
 
@@ -2037,7 +2102,10 @@ export default function ScorecardsPage() {
                         )}
                         
                         {/* Full Scorecard Table */}
-                        {assignments[scorecard.id]?.length > 0 ? (
+                        {(() => {
+                          const scorecardAssignments = assignments[scorecard.id] || [];
+                          const sortedAssignments = [...scorecardAssignments].sort((a: any, b: any) => (a.sortOrder || 0) - (b.sortOrder || 0));
+                          return scorecardAssignments.length > 0 ? (
                           <>
                             {/* Mobile view - visible only on small screens */}
                             <div className="md:hidden space-y-4">
@@ -2047,10 +2115,10 @@ export default function ScorecardsPage() {
                                 onDragEnd={(event) => handleLineItemDragEnd(event, scorecard.id)}
                               >
                                 <SortableContext
-                                  items={assignments[scorecard.id].sort((a: any, b: any) => (a.sortOrder || 0) - (b.sortOrder || 0)).map((a: any) => a.id)}
+                                  items={sortedAssignments.map((a: any) => a.id)}
                                   strategy={verticalListSortingStrategy}
                                 >
-                                  {assignments[scorecard.id].sort((a: any, b: any) => (a.sortOrder || 0) - (b.sortOrder || 0)).map((assignment: any) => (
+                                  {sortedAssignments.map((assignment: any) => (
                                     <SortableMobileCard key={assignment.id} assignment={assignment}>
                                       {/* Header with checkbox and title */}
                                       <div className="flex items-center justify-between">
@@ -2167,74 +2235,31 @@ export default function ScorecardsPage() {
 
                                   {/* Data input grid - latest 6 periods first */}
                                   <div className="grid grid-cols-2 gap-2">
-                                    {generateDatePeriods(scorecard.period, Math.min(6, periodCount)).map((period, periodIndex) => {
-                                      const entryKey = `${assignment.lineItem.id}-${period.dateKey}`;
+                                    {(periodsCache[scorecard.id] || generateDatePeriods(scorecard.period, periodCount)).slice(0, Math.min(6, periodCount)).map((period, periodIndex) => {
                                       const currentValue = getEntryValue(assignment.lineItem.id, period.dateKey);
-                                      
-                                      // Check if this is a calculated metric (pulse auto-calculated from daily entries, or formula-based)
                                       const isFormulaMetric = assignment.lineItem.isFormula && !assignment.lineItem.allowManualOverride;
                                       const isCalculated = isFormulaMetric || (assignment.lineItem.isPulse && assignment.lineItem.periodInterval !== 'daily');
-                                      
-                                      // Factory pattern: create a handler function with captured values to avoid closure issues
-                                      const handleChange = (lineItemId: string, dateKey: string) => (e: React.ChangeEvent<HTMLInputElement>) => {
-                                        // Sanitize input: allow only numeric values, decimals, and negative signs
-                                        const rawValue = e.target.value;
-                                        const value = rawValue.replace(/[^0-9.\-]/g, '');
-                                        const fieldKey = `${lineItemId}-${dateKey}`;
-                                        
-                                        // Update local state with explicit key
-                                        setDailyData(prev => ({
-                                          ...prev,
-                                          [fieldKey]: value
-                                        }));
-                                        
-                                        debouncedSaveEntry(
-                                          scorecard.id,
-                                          lineItemId,
-                                          dateKey,
-                                          value,
-                                          scorecard.period
-                                        );
-                                      };
                                       
                                       return (
                                         <div key={`${assignment.lineItem.id}-${period.dateKey}-mobile`} className="space-y-1 relative">
                                           <label className="text-xs text-muted-foreground">
                                             {period.displayDate}
                                           </label>
-                                          {(() => {
-                                            const cellKey = `${assignment.lineItem.id}-${period.dateKey}`;
-                                            const isFocused = focusedCell === cellKey;
-                                            const displayValue = isFocused || !currentValue ? currentValue : formatCellDisplayValue(currentValue, assignment.lineItem.unitType);
-                                            
-                                            return isCalculated ? (
-                                              <div 
-                                                className={cn(
-                                                  "text-center text-sm h-9 flex items-center justify-center rounded-md px-2 border",
-                                                  getInputClass(currentValue, assignment.lineItem.goalValue, assignment.lineItem.orientationRule).replace('h-9', ''),
-                                                  "bg-muted/50"
-                                                )}
-                                                title={isFormulaMetric ? "Calculated from formula" : "Calculated from daily entries"}
-                                              >
-                                                {currentValue ? formatCellDisplayValue(currentValue, assignment.lineItem.unitType) : '—'}
-                                              </div>
-                                            ) : (
-                                              <Input
-                                                type="text"
-                                                value={displayValue}
-                                                onChange={handleChange(assignment.lineItem.id, period.dateKey)}
-                                                onFocus={() => setFocusedCell(cellKey)}
-                                                onBlur={() => setFocusedCell(null)}
-                                                className={cn(
-                                                  getInputClass(currentValue, assignment.lineItem.goalValue, assignment.lineItem.orientationRule)
-                                                )}
-                                                placeholder="0"
-                                                disabled={assignment.lineItem.isEditable === false}
-                                                readOnly={assignment.lineItem.isEditable === false}
-                                                data-testid={`input-mobile-${assignment.lineItem.id}-${period.dateKey}`}
-                                              />
-                                            );
-                                          })()}
+                                          <MemoizedScorecardCell
+                                            lineItemId={assignment.lineItem.id}
+                                            dateKey={period.dateKey}
+                                            value={currentValue}
+                                            unitType={assignment.lineItem.unitType}
+                                            goalValue={assignment.lineItem.goalValue}
+                                            orientationRule={assignment.lineItem.orientationRule}
+                                            isCalculated={isCalculated}
+                                            isFormulaMetric={isFormulaMetric}
+                                            scorecardId={scorecard.id}
+                                            period={scorecard.period}
+                                            onValueChange={handleCellValueChange}
+                                            isEditable={assignment.lineItem.isEditable !== false}
+                                            testIdPrefix="input-mobile"
+                                          />
                                           {isCalculated && currentValue && (
                                             <div className="absolute top-6 right-1 w-2 h-2 bg-blue-500 rounded-full" 
                                                  title={isFormulaMetric ? "Calculated from formula" : "Auto-calculated from daily entries"} />
@@ -2306,11 +2331,11 @@ export default function ScorecardsPage() {
                                 onDragEnd={(event) => handleLineItemDragEnd(event, scorecard.id)}
                               >
                                 <SortableContext
-                                  items={assignments[scorecard.id].sort((a: any, b: any) => (a.sortOrder || 0) - (b.sortOrder || 0)).map((a: any) => a.id)}
+                                  items={sortedAssignments.map((a: any) => a.id)}
                                   strategy={verticalListSortingStrategy}
                                 >
                                   <tbody>
-                                    {assignments[scorecard.id].sort((a: any, b: any) => (a.sortOrder || 0) - (b.sortOrder || 0)).map((assignment: any) => (
+                                    {sortedAssignments.map((assignment: any) => (
                                       <SortableLineItemRow key={assignment.id} assignment={assignment}>
                                         <td className="p-3 text-center sticky left-[40px] z-20 bg-card group-hover:bg-muted/50">
                                           <Checkbox
@@ -2559,71 +2584,28 @@ export default function ScorecardsPage() {
                                     )}
                                     
                                     {(periodsCache[scorecard.id] || generateDatePeriods(scorecard.period, periodCount)).map((period, periodIndex) => {
-                                      const entryKey = `${assignment.lineItem.id}-${period.dateKey}`;
                                       const currentValue = getEntryValue(assignment.lineItem.id, period.dateKey);
-                                      
-                                      // Check if this is a calculated metric (pulse auto-calculated from daily entries, or formula-based)
                                       const isFormulaMetric = assignment.lineItem.isFormula && !assignment.lineItem.allowManualOverride;
                                       const isCalculated = isFormulaMetric || (assignment.lineItem.isPulse && assignment.lineItem.periodInterval !== 'daily');
                                       
-                                      // Factory pattern: create a handler function with captured values to avoid closure issues
-                                      const handleChange = (lineItemId: string, dateKey: string) => (e: React.ChangeEvent<HTMLInputElement>) => {
-                                        // Sanitize input: allow only numeric values, decimals, and negative signs
-                                        const rawValue = e.target.value;
-                                        const value = rawValue.replace(/[^0-9.\-]/g, '');
-                                        const fieldKey = `${lineItemId}-${dateKey}`;
-                                        
-                                        // Update local state with explicit key
-                                        setDailyData(prev => ({
-                                          ...prev,
-                                          [fieldKey]: value
-                                        }));
-                                        
-                                        // Auto-save after typing stops
-                                        debouncedSaveEntry(
-                                          scorecard.id,
-                                          lineItemId,
-                                          dateKey,
-                                          value,
-                                          scorecard.period
-                                        );
-                                      };
-                                      
                                       return (
                                         <td key={`${assignment.lineItem.id}-${period.dateKey}`} className="p-2 relative">
-                                          {(() => {
-                                            const cellKey = `${assignment.lineItem.id}-${period.dateKey}`;
-                                            const isFocused = focusedCell === cellKey;
-                                            const displayValue = isFocused || !currentValue ? currentValue : formatCellDisplayValue(currentValue, assignment.lineItem.unitType);
-                                            
-                                            return isCalculated ? (
-                                              <div 
-                                                className={cn(
-                                                  "text-center text-sm min-h-[2rem] flex items-center justify-center rounded-md px-2",
-                                                  getInputClass(currentValue, assignment.lineItem.goalValue, assignment.lineItem.orientationRule).replace('h-9', ''),
-                                                  "bg-muted/50"
-                                                )}
-                                                title={isFormulaMetric ? "Calculated from formula" : "Calculated from daily entries"}
-                                              >
-                                                {currentValue ? formatCellDisplayValue(currentValue, assignment.lineItem.unitType) : '—'}
-                                              </div>
-                                            ) : (
-                                              <Input
-                                                type="text"
-                                                value={displayValue}
-                                                onChange={handleChange(assignment.lineItem.id, period.dateKey)}
-                                                onFocus={() => setFocusedCell(cellKey)}
-                                                onBlur={() => setFocusedCell(null)}
-                                                className={cn(
-                                                  getInputClass(currentValue, assignment.lineItem.goalValue, assignment.lineItem.orientationRule).replace('h-9', 'w-full min-h-[2rem]')
-                                                )}
-                                                placeholder="0"
-                                                disabled={assignment.lineItem.isEditable === false}
-                                                readOnly={assignment.lineItem.isEditable === false}
-                                                data-testid={`input-${assignment.lineItem.id}-${period.dateKey}`}
-                                              />
-                                            );
-                                          })()}
+                                          <MemoizedScorecardCell
+                                            lineItemId={assignment.lineItem.id}
+                                            dateKey={period.dateKey}
+                                            value={currentValue}
+                                            unitType={assignment.lineItem.unitType}
+                                            goalValue={assignment.lineItem.goalValue}
+                                            orientationRule={assignment.lineItem.orientationRule}
+                                            isCalculated={isCalculated}
+                                            isFormulaMetric={isFormulaMetric}
+                                            scorecardId={scorecard.id}
+                                            period={scorecard.period}
+                                            onValueChange={handleCellValueChange}
+                                            isEditable={assignment.lineItem.isEditable !== false}
+                                            testIdPrefix="input"
+                                            className="w-full min-h-[2rem]"
+                                          />
                                           {isCalculated && currentValue && (
                                             <div className="absolute -top-1 -right-1 w-2 h-2 bg-blue-500 rounded-full" 
                                                  title={isFormulaMetric ? "Calculated from formula" : "Auto-calculated from daily entries"} />
@@ -2647,7 +2629,8 @@ export default function ScorecardsPage() {
                               Add measurables to start tracking data for this scorecard.
                             </p>
                           </div>
-                        )}
+                        );
+                        })()}
                       </CardContent>
                           </Card>
                         </SortableScorecardWrapper>
