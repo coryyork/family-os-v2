@@ -4,6 +4,8 @@ interface TabConnection {
   ws: WebSocket;
   lastActivity: number;
   isActive: boolean;
+  lastPong: number;
+  isAlive: boolean;
 }
 
 interface UserState {
@@ -27,11 +29,15 @@ class WebSocketBroadcaster {
   private readonly BROADCAST_DEBOUNCE_MS = 100;
 
   private readonly IDLE_TIMEOUT_MS = 5 * 60 * 1000;
+  private readonly PING_INTERVAL_MS = 30000;
+  private readonly PONG_TIMEOUT_MS = 10000;
   private idleCheckInterval: NodeJS.Timeout | null = null;
+  private pingInterval: NodeJS.Timeout | null = null;
   private onPresenceChange: PresenceChangeCallback | null = null;
 
   constructor() {
     this.startIdleChecker();
+    this.startPingInterval();
   }
 
   setPresenceChangeCallback(cb: PresenceChangeCallback) {
@@ -102,13 +108,54 @@ class WebSocketBroadcaster {
     return false;
   }
 
+  private startPingInterval() {
+    this.pingInterval = setInterval(() => {
+      const deadConnections: Array<{ userId: string; ws: WebSocket }> = [];
+
+      this.userStates.forEach((state) => {
+        state.tabs.forEach((tab) => {
+          if (!tab.isAlive) {
+            deadConnections.push({ userId: state.userId, ws: tab.ws });
+          } else {
+            tab.isAlive = false;
+            try {
+              if (tab.ws.readyState === WebSocket.OPEN) {
+                tab.ws.ping();
+              }
+            } catch {
+              deadConnections.push({ userId: state.userId, ws: tab.ws });
+            }
+          }
+        });
+      });
+
+      for (const { userId, ws } of deadConnections) {
+        console.log(`💀 [PRESENCE] Terminating dead connection for user ${userId} (no pong response)`);
+        try {
+          ws.terminate();
+        } catch {}
+        this.removeConnection(userId, ws);
+      }
+    }, this.PING_INTERVAL_MS);
+  }
+
   addConnection(userId: string, ws: WebSocket, companyId: string) {
     let state = this.userStates.get(userId);
     if (!state) {
       state = { userId, companyId, tabs: new Map() };
       this.userStates.set(userId, state);
     }
-    state.tabs.set(ws, { ws, lastActivity: Date.now(), isActive: true });
+    const now = Date.now();
+    state.tabs.set(ws, { ws, lastActivity: now, isActive: true, lastPong: now, isAlive: true });
+
+    ws.on('pong', () => {
+      const tab = state!.tabs.get(ws);
+      if (tab) {
+        tab.isAlive = true;
+        tab.lastPong = Date.now();
+      }
+    });
+
     console.log(`🔗 [WS] User ${userId} connected to company ${companyId} (${state.tabs.size} tab(s))`);
   }
 
