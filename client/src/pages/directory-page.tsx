@@ -8,6 +8,9 @@ import { useToast } from "@/hooks/use-toast";
 import { usePresence } from "@/hooks/use-presence";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
+import { MapContainer, TileLayer, Marker, Popup } from "react-leaflet";
+import L from "leaflet";
+import "leaflet/dist/leaflet.css";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -19,7 +22,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Search, Users, Mail, UserCheck, Crown, Plus, UserPlus, QrCode, Link, Copy, Check, Trash2, Clock, Circle, Key, ChevronsUpDown } from "lucide-react";
+import { Search, Users, Mail, UserCheck, Crown, Plus, UserPlus, QrCode, Link, Copy, Check, Trash2, Clock, Circle, Key, ChevronsUpDown, MapPin, ShieldAlert, Map } from "lucide-react";
 import { Loader2 } from "lucide-react";
 
 const inviteUserSchema = z.object({
@@ -646,6 +649,109 @@ export default function DirectoryPage() {
               </Card>
             </div>
 
+            {/* Admin-Only User Locations Map */}
+            {(user?.role === 'company_admin' || user?.role === 'super_admin') && (() => {
+              const usersWithLocation = filteredUsers.filter(
+                u => u.geoLatitude != null && u.geoLatitude !== '' && u.geoLongitude != null && u.geoLongitude !== '' && u.currentCity !== 'NO_PERMISSION'
+              );
+              
+              if (usersWithLocation.length === 0) return null;
+
+              const escapeHtml = (str: string) => {
+                const div = document.createElement('div');
+                div.textContent = str;
+                return div.innerHTML;
+              };
+
+              const createUserIcon = (u: User) => {
+                const borderColor = onlineUsers.has(u.id) ? '#22c55e' : '#9ca3af';
+                const initials = escapeHtml(getUserInitials(u.name));
+                return L.divIcon({
+                  className: 'custom-user-marker',
+                  html: `<div style="width:40px;height:40px;border-radius:50%;border:3px solid ${borderColor};overflow:hidden;background:#e5e7eb;box-shadow:0 2px 8px rgba(0,0,0,0.3);display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:600;color:#374151;">
+                    <img src="/api/avatar/${encodeURIComponent(u.id)}" style="width:100%;height:100%;object-fit:cover;position:absolute;top:0;left:0;" />
+                    <span style="position:relative;z-index:0;">${initials}</span>
+                  </div>`,
+                  iconSize: [40, 40],
+                  iconAnchor: [20, 20],
+                  popupAnchor: [0, -24],
+                });
+              };
+
+              const parseCoord = (val: string | null): number | null => {
+                if (val == null) return null;
+                const num = parseFloat(val);
+                return isFinite(num) ? num : null;
+              };
+
+              const validUsers = usersWithLocation.filter(u => {
+                const lat = parseCoord(u.geoLatitude);
+                const lng = parseCoord(u.geoLongitude);
+                return lat !== null && lng !== null;
+              });
+
+              const bounds = validUsers.map(u => [
+                parseFloat(u.geoLatitude!), parseFloat(u.geoLongitude!)
+              ] as [number, number]);
+
+              if (validUsers.length === 0) return null;
+
+              return (
+                <Card className="mb-4">
+                  <CardHeader className="pb-3">
+                    <div className="flex items-center space-x-2">
+                      <Map className="h-5 w-5 text-primary" />
+                      <CardTitle className="text-lg">Team Locations</CardTitle>
+                    </div>
+                    <CardDescription>
+                      {validUsers.length} user{validUsers.length !== 1 ? 's' : ''} with known locations
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <div style={{ height: '400px', borderRadius: '8px', overflow: 'hidden' }}>
+                      <MapContainer
+                        bounds={bounds.length > 1 ? L.latLngBounds(bounds) : undefined}
+                        center={bounds.length === 1 ? bounds[0] : [20, 0]}
+                        zoom={bounds.length === 1 ? 10 : 2}
+                        style={{ height: '100%', width: '100%' }}
+                        scrollWheelZoom={true}
+                      >
+                        <TileLayer
+                          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+                          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                        />
+                        {validUsers.map(u => (
+                          <Marker
+                            key={u.id}
+                            position={[parseFloat(u.geoLatitude!), parseFloat(u.geoLongitude!)]}
+                            icon={createUserIcon(u)}
+                          >
+                            <Popup>
+                              <div style={{ textAlign: 'center', minWidth: '120px' }}>
+                                <strong>{u.name}</strong>
+                                <br />
+                                <span style={{ fontSize: '12px', color: '#666' }}>
+                                  {u.currentCity}{u.currentCountry ? `, ${u.currentCountry}` : ''}
+                                </span>
+                                <br />
+                                <span style={{ 
+                                  fontSize: '11px', 
+                                  color: onlineUsers.has(u.id) ? '#22c55e' : '#9ca3af',
+                                  fontWeight: 600
+                                }}>
+                                  {onlineUsers.has(u.id) ? 'Online' : 'Offline'}
+                                </span>
+                              </div>
+                            </Popup>
+                          </Marker>
+                        ))}
+                      </MapContainer>
+                    </div>
+                  </CardContent>
+                </Card>
+              );
+            })()}
+
             {/* Users Grid */}
             {filteredUsers.length === 0 ? (
               <Card>
@@ -823,6 +929,28 @@ export default function DirectoryPage() {
                                       : 'No activity data'
                               }
                             </span>
+                          </div>
+
+                          {/* Location */}
+                          <div className="flex items-center space-x-2">
+                            {companyUser.currentCity === 'NO_PERMISSION' ? (
+                              <>
+                                <ShieldAlert className="h-3 w-3 text-red-500" />
+                                <span className="text-xs text-red-500 font-semibold">No Permission</span>
+                              </>
+                            ) : (companyUser.currentCity || companyUser.currentCountry) ? (
+                              <>
+                                <MapPin className="h-3 w-3 text-muted-foreground" />
+                                <span className="text-xs text-muted-foreground">
+                                  {companyUser.currentCity}{companyUser.currentCountry ? `, ${companyUser.currentCountry}` : ''}
+                                </span>
+                              </>
+                            ) : (
+                              <>
+                                <MapPin className="h-3 w-3 text-muted-foreground" />
+                                <span className="text-xs text-muted-foreground">Location unknown</span>
+                              </>
+                            )}
                           </div>
                         </div>
                       </CardContent>
