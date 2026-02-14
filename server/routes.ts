@@ -16982,6 +16982,24 @@ Example guided flow for adding a new seat:
           } else {
             webSocketBroadcaster.markIdle(userId, ws);
           }
+        } else if (data.type === 'geo_permission_denied' && userId && companyId) {
+          console.log(`📍 [GEO] User ${userId} denied geolocation permission`);
+          
+          await storage.updateUser(userId, {
+            currentCity: 'NO_PERMISSION',
+            currentCountry: null,
+            currentTimezone: data.timezone || null,
+            geoLatitude: null,
+            geoLongitude: null,
+          });
+          invalidateUserCache(userId);
+          
+          webSocketBroadcaster.broadcastCacheInvalidation(companyId, ['/api/companies/users'], {
+            userId,
+            action: 'city_update',
+            entityType: 'user',
+            entityId: userId,
+          });
         } else if (data.type === 'geo_location_update' && userId && companyId) {
           const { city, country, latitude, longitude, timezone, userAgent } = data;
           

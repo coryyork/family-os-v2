@@ -70,6 +70,8 @@ export function usePresence(): UsePresenceReturn {
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimeoutRef = useRef<number | null>(null);
   const heartbeatIntervalRef = useRef<number | null>(null);
+  const geoRetryIntervalRef = useRef<number | null>(null);
+  const geoGrantedRef = useRef<boolean>(false);
   const lastPongRef = useRef<number>(Date.now());
   const lastUserActivityRef = useRef<number>(Date.now());
   const isUserActiveRef = useRef<boolean>(true);
@@ -177,81 +179,81 @@ export function usePresence(): UsePresenceReturn {
           reconnectTimeoutRef.current = null;
         }
         
-        // Detect location using Browser Geolocation API + reverse geocoding
-        try {
+        const requestGeolocation = () => {
           const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
           
-          if (navigator.geolocation) {
-            navigator.geolocation.getCurrentPosition(
-              async (position) => {
-                const { latitude, longitude } = position.coords;
-                console.log(`📍 [GEO] Got coordinates: ${latitude}, ${longitude}`);
+          if (!navigator.geolocation) {
+            if (ws.readyState === WebSocket.OPEN) {
+              ws.send(JSON.stringify({ type: 'geo_permission_denied', timezone, timestamp: Date.now() }));
+            }
+            return;
+          }
+          
+          navigator.geolocation.getCurrentPosition(
+            async (position) => {
+              geoGrantedRef.current = true;
+              if (geoRetryIntervalRef.current) {
+                clearInterval(geoRetryIntervalRef.current);
+                geoRetryIntervalRef.current = null;
+              }
+              
+              const { latitude, longitude } = position.coords;
+              console.log(`📍 [GEO] Got coordinates: ${latitude}, ${longitude}`);
+              
+              try {
+                const response = await fetch(
+                  `https://nominatim.openstreetmap.org/reverse?lat=${latitude}&lon=${longitude}&format=json&zoom=10`,
+                  { headers: { 'Accept-Language': 'en' } }
+                );
+                const data = await response.json();
+                const city = data.address?.city || data.address?.town || data.address?.village || data.address?.municipality || data.address?.county || '';
+                const country = data.address?.country || '';
                 
-                try {
-                  const response = await fetch(
-                    `https://nominatim.openstreetmap.org/reverse?lat=${latitude}&lon=${longitude}&format=json&zoom=10`,
-                    { headers: { 'Accept-Language': 'en' } }
-                  );
-                  const data = await response.json();
-                  const city = data.address?.city || data.address?.town || data.address?.village || data.address?.municipality || data.address?.county || '';
-                  const country = data.address?.country || '';
-                  
-                  console.log(`📍 [GEO] Reverse geocoded: ${city}, ${country}`);
-                  
-                  if (ws.readyState === WebSocket.OPEN) {
-                    if (city || country) {
-                      ws.send(JSON.stringify({
-                        type: 'geo_location_update',
-                        city,
-                        country,
-                        latitude: latitude.toString(),
-                        longitude: longitude.toString(),
-                        timezone,
-                        userAgent: navigator.userAgent,
-                        timestamp: Date.now()
-                      }));
-                    } else {
-                      ws.send(JSON.stringify({ 
-                        type: 'timezone_update', 
-                        timezone,
-                        userAgent: navigator.userAgent,
-                        timestamp: Date.now() 
-                      }));
-                    }
-                  }
-                } catch (geoError) {
-                  console.warn('📍 [GEO] Reverse geocoding failed, falling back to timezone:', geoError);
-                  if (ws.readyState === WebSocket.OPEN) {
-                    ws.send(JSON.stringify({ 
-                      type: 'timezone_update', 
+                console.log(`📍 [GEO] Reverse geocoded: ${city}, ${country}`);
+                
+                if (ws.readyState === WebSocket.OPEN) {
+                  if (city || country) {
+                    ws.send(JSON.stringify({
+                      type: 'geo_location_update',
+                      city,
+                      country,
+                      latitude: latitude.toString(),
+                      longitude: longitude.toString(),
                       timezone,
                       userAgent: navigator.userAgent,
-                      timestamp: Date.now() 
+                      timestamp: Date.now()
                     }));
+                  } else {
+                    ws.send(JSON.stringify({ type: 'timezone_update', timezone, userAgent: navigator.userAgent, timestamp: Date.now() }));
                   }
                 }
-              },
-              (error) => {
-                console.warn('📍 [GEO] Geolocation denied/failed, falling back to timezone:', error.message);
+              } catch (geoError) {
+                console.warn('📍 [GEO] Reverse geocoding failed, falling back to timezone:', geoError);
                 if (ws.readyState === WebSocket.OPEN) {
-                  ws.send(JSON.stringify({ 
-                    type: 'timezone_update', 
-                    timezone,
-                    userAgent: navigator.userAgent,
-                    timestamp: Date.now() 
-                  }));
+                  ws.send(JSON.stringify({ type: 'timezone_update', timezone, userAgent: navigator.userAgent, timestamp: Date.now() }));
                 }
-              },
-              { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 }
-            );
-          } else {
-            ws.send(JSON.stringify({ 
-              type: 'timezone_update', 
-              timezone,
-              userAgent: navigator.userAgent,
-              timestamp: Date.now() 
-            }));
-          }
+              }
+            },
+            (error) => {
+              console.warn('📍 [GEO] Geolocation denied/failed:', error.message);
+              if (ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({ type: 'geo_permission_denied', timezone, timestamp: Date.now() }));
+              }
+              
+              if (!geoRetryIntervalRef.current) {
+                geoRetryIntervalRef.current = window.setInterval(() => {
+                  if (geoGrantedRef.current) return;
+                  console.log('📍 [GEO] Retrying geolocation request...');
+                  requestGeolocation();
+                }, 5 * 60 * 1000);
+              }
+            },
+            { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 }
+          );
+        };
+        
+        try {
+          requestGeolocation();
         } catch (error) {
           console.error('Failed to detect location:', error);
         }
@@ -345,7 +347,11 @@ export function usePresence(): UsePresenceReturn {
         console.log('WebSocket disconnected');
         setIsConnected(false);
         
-        // Clear heartbeat interval
+        if (geoRetryIntervalRef.current) {
+          clearInterval(geoRetryIntervalRef.current);
+          geoRetryIntervalRef.current = null;
+        }
+        
         if (heartbeatIntervalRef.current) {
           clearInterval(heartbeatIntervalRef.current);
           heartbeatIntervalRef.current = null;
@@ -381,6 +387,11 @@ export function usePresence(): UsePresenceReturn {
     if (heartbeatIntervalRef.current) {
       clearInterval(heartbeatIntervalRef.current);
       heartbeatIntervalRef.current = null;
+    }
+    
+    if (geoRetryIntervalRef.current) {
+      clearInterval(geoRetryIntervalRef.current);
+      geoRetryIntervalRef.current = null;
     }
     
     setIsConnected(false);
