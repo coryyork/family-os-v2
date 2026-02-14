@@ -1,28 +1,13 @@
-import { MapContainer, TileLayer, Marker, Popup } from "react-leaflet";
-import L from "leaflet";
-import "leaflet/dist/leaflet.css";
+import { useState, useCallback, useMemo } from "react";
+import { GoogleMap, useJsApiLoader, Marker, InfoWindow } from "@react-google-maps/api";
+import { useQuery } from "@tanstack/react-query";
 import { User } from "@shared/schema";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Map } from "lucide-react";
+import { Map, Loader2 } from "lucide-react";
 
 interface UserLocationsMapProps {
   users: User[];
   onlineUsers: Set<number>;
-}
-
-function getUserInitials(name: string): string {
-  if (!name) return "?";
-  const parts = name.trim().split(/\s+/);
-  if (parts.length >= 2) {
-    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-  }
-  return name.substring(0, 2).toUpperCase();
-}
-
-function escapeHtml(str: string): string {
-  const div = document.createElement('div');
-  div.textContent = str;
-  return div.innerHTML;
 }
 
 function parseCoord(val: string | null | undefined): number | null {
@@ -31,37 +16,100 @@ function parseCoord(val: string | null | undefined): number | null {
   return isFinite(num) ? num : null;
 }
 
-export default function UserLocationsMap({ users, onlineUsers }: UserLocationsMapProps) {
-  const usersWithLocation = users.filter(
-    u => u.geoLatitude != null && u.geoLatitude !== '' && u.geoLongitude != null && u.geoLongitude !== '' && u.currentCity !== 'NO_PERMISSION'
-  );
+const containerStyle = {
+  width: '100%',
+  height: '400px',
+  borderRadius: '8px',
+};
 
-  const validUsers = usersWithLocation.filter(u => {
-    const lat = parseCoord(u.geoLatitude);
-    const lng = parseCoord(u.geoLongitude);
-    return lat !== null && lng !== null;
+export default function UserLocationsMap({ users, onlineUsers }: UserLocationsMapProps) {
+  const [selectedUser, setSelectedUser] = useState<User | null>(null);
+
+  const { data: configData, isError: configError } = useQuery<{ apiKey: string }>({
+    queryKey: ["/api/config/google-maps-key"],
   });
+
+  const apiKey = configData?.apiKey || "";
+
+  const { isLoaded, loadError } = useJsApiLoader({
+    googleMapsApiKey: apiKey,
+  });
+
+  const validUsers = useMemo(() => {
+    return users.filter(u => {
+      if (u.currentCity === 'NO_PERMISSION') return false;
+      const lat = parseCoord(u.geoLatitude);
+      const lng = parseCoord(u.geoLongitude);
+      return lat !== null && lng !== null;
+    });
+  }, [users]);
+
+  const center = useMemo(() => {
+    if (validUsers.length === 0) return { lat: 20, lng: 0 };
+    if (validUsers.length === 1) {
+      return {
+        lat: parseFloat(validUsers[0].geoLatitude!),
+        lng: parseFloat(validUsers[0].geoLongitude!),
+      };
+    }
+    const avgLat = validUsers.reduce((sum, u) => sum + parseFloat(u.geoLatitude!), 0) / validUsers.length;
+    const avgLng = validUsers.reduce((sum, u) => sum + parseFloat(u.geoLongitude!), 0) / validUsers.length;
+    return { lat: avgLat, lng: avgLng };
+  }, [validUsers]);
+
+  const onMapLoad = useCallback((map: google.maps.Map) => {
+    if (validUsers.length > 1) {
+      const bounds = new google.maps.LatLngBounds();
+      validUsers.forEach(u => {
+        bounds.extend({
+          lat: parseFloat(u.geoLatitude!),
+          lng: parseFloat(u.geoLongitude!),
+        });
+      });
+      map.fitBounds(bounds, 50);
+    }
+  }, [validUsers]);
 
   if (validUsers.length === 0) return null;
 
-  const createUserIcon = (u: User) => {
-    const borderColor = onlineUsers.has(u.id) ? '#22c55e' : '#9ca3af';
-    const initials = escapeHtml(getUserInitials(u.name));
-    return L.divIcon({
-      className: 'custom-user-marker',
-      html: `<div style="width:40px;height:40px;border-radius:50%;border:3px solid ${borderColor};overflow:hidden;background:#e5e7eb;box-shadow:0 2px 8px rgba(0,0,0,0.3);display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:600;color:#374151;position:relative;">
-        <img src="/api/avatar/${encodeURIComponent(String(u.id))}" style="width:100%;height:100%;object-fit:cover;position:absolute;top:0;left:0;" />
-        <span style="position:relative;z-index:0;">${initials}</span>
-      </div>`,
-      iconSize: [40, 40],
-      iconAnchor: [20, 20],
-      popupAnchor: [0, -24],
-    });
-  };
+  if (configError || loadError) {
+    return (
+      <Card className="mb-4">
+        <CardHeader className="pb-3">
+          <div className="flex items-center space-x-2">
+            <Map className="h-5 w-5 text-primary" />
+            <CardTitle className="text-lg">Team Locations</CardTitle>
+          </div>
+        </CardHeader>
+        <CardContent>
+          <div className="text-center text-sm text-muted-foreground py-8">
+            Map could not be loaded. Please check the Google Maps API key configuration.
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
 
-  const bounds = validUsers.map(u => [
-    parseFloat(u.geoLatitude!), parseFloat(u.geoLongitude!)
-  ] as [number, number]);
+  if (!apiKey) {
+    return (
+      <Card className="mb-4">
+        <CardHeader className="pb-3">
+          <div className="flex items-center space-x-2">
+            <Map className="h-5 w-5 text-primary" />
+            <CardTitle className="text-lg">Team Locations</CardTitle>
+          </div>
+          <CardDescription>
+            {validUsers.length} user{validUsers.length !== 1 ? 's' : ''} with known locations
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="flex items-center justify-center" style={{ height: '400px' }}>
+            <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
 
   return (
     <Card className="mb-4">
@@ -75,45 +123,85 @@ export default function UserLocationsMap({ users, onlineUsers }: UserLocationsMa
         </CardDescription>
       </CardHeader>
       <CardContent>
-        <div style={{ height: '400px', borderRadius: '8px', overflow: 'hidden' }}>
-          <MapContainer
-            bounds={bounds.length > 1 ? L.latLngBounds(bounds) : undefined}
-            center={bounds.length === 1 ? bounds[0] : [20, 0]}
-            zoom={bounds.length === 1 ? 10 : 2}
-            style={{ height: '100%', width: '100%' }}
-            scrollWheelZoom={true}
+        {!isLoaded ? (
+          <div className="flex items-center justify-center" style={{ height: '400px' }}>
+            <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+          </div>
+        ) : (
+          <GoogleMap
+            mapContainerStyle={containerStyle}
+            center={center}
+            zoom={validUsers.length === 1 ? 10 : 2}
+            onLoad={onMapLoad}
+            options={{
+              disableDefaultUI: false,
+              zoomControl: true,
+              mapTypeControl: false,
+              streetViewControl: false,
+              fullscreenControl: true,
+            }}
           >
-            <TileLayer
-              attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-              url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-            />
             {validUsers.map(u => (
               <Marker
                 key={u.id}
-                position={[parseFloat(u.geoLatitude!), parseFloat(u.geoLongitude!)]}
-                icon={createUserIcon(u)}
-              >
-                <Popup>
-                  <div style={{ textAlign: 'center', minWidth: '120px' }}>
-                    <strong>{u.name}</strong>
-                    <br />
-                    <span style={{ fontSize: '12px', color: '#666' }}>
-                      {u.currentCity}{u.currentCountry ? `, ${u.currentCountry}` : ''}
-                    </span>
-                    <br />
-                    <span style={{ 
-                      fontSize: '11px', 
-                      color: onlineUsers.has(u.id) ? '#22c55e' : '#9ca3af',
-                      fontWeight: 600
-                    }}>
-                      {onlineUsers.has(u.id) ? 'Online' : 'Offline'}
-                    </span>
-                  </div>
-                </Popup>
-              </Marker>
+                position={{
+                  lat: parseFloat(u.geoLatitude!),
+                  lng: parseFloat(u.geoLongitude!),
+                }}
+                onClick={() => setSelectedUser(u)}
+                icon={{
+                  url: `/api/avatar/${encodeURIComponent(String(u.id))}`,
+                  scaledSize: new google.maps.Size(40, 40),
+                }}
+              />
             ))}
-          </MapContainer>
-        </div>
+
+            {selectedUser && (
+              <InfoWindow
+                position={{
+                  lat: parseFloat(selectedUser.geoLatitude!),
+                  lng: parseFloat(selectedUser.geoLongitude!),
+                }}
+                onCloseClick={() => setSelectedUser(null)}
+              >
+                <div style={{ textAlign: 'center', minWidth: '120px', padding: '4px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '6px' }}>
+                    <div style={{
+                      width: '48px',
+                      height: '48px',
+                      borderRadius: '50%',
+                      border: `3px solid ${onlineUsers.has(selectedUser.id) ? '#22c55e' : '#9ca3af'}`,
+                      overflow: 'hidden',
+                      background: '#e5e7eb',
+                    }}>
+                      <img
+                        src={`/api/avatar/${encodeURIComponent(String(selectedUser.id))}`}
+                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                        alt={selectedUser.name}
+                        onError={(e) => {
+                          (e.target as HTMLImageElement).style.display = 'none';
+                        }}
+                      />
+                    </div>
+                  </div>
+                  <strong style={{ fontSize: '14px' }}>{selectedUser.name}</strong>
+                  <br />
+                  <span style={{ fontSize: '12px', color: '#666' }}>
+                    {selectedUser.currentCity}{selectedUser.currentCountry ? `, ${selectedUser.currentCountry}` : ''}
+                  </span>
+                  <br />
+                  <span style={{
+                    fontSize: '11px',
+                    color: onlineUsers.has(selectedUser.id) ? '#22c55e' : '#9ca3af',
+                    fontWeight: 600,
+                  }}>
+                    {onlineUsers.has(selectedUser.id) ? 'Online' : 'Offline'}
+                  </span>
+                </div>
+              </InfoWindow>
+            )}
+          </GoogleMap>
+        )}
       </CardContent>
     </Card>
   );

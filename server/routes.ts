@@ -344,6 +344,17 @@ export function registerRoutes(app: Express): Server {
     });
   });
 
+  app.get("/api/config/google-maps-key", (req: any, res: any) => {
+    if (!req.isAuthenticated()) {
+      return res.status(401).json({ message: "Authentication required" });
+    }
+    const key = process.env.GOOGLE_MAPS_API_KEY;
+    if (!key) {
+      return res.status(500).json({ message: "Google Maps API key is not configured" });
+    }
+    res.json({ apiKey: key });
+  });
+
   // Middleware to ensure user is authenticated
   const requireAuth = (req: any, res: any, next: any) => {
     if (!req.isAuthenticated()) {
