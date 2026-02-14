@@ -544,7 +544,7 @@ function SidebarContent({
               <SelectItem value="ALL" data-testid="team-option-all">
                 <span className="font-medium">🏢 All Teams</span>
               </SelectItem>
-              {teams.map((team) => (
+              {(teams ?? []).map((team) => (
                 <SelectItem key={team.id} value={team.id} data-testid={`team-option-${team.id}`}>
                   {team.name}
                 </SelectItem>
@@ -758,7 +758,7 @@ function SidebarContent({
                 <SelectValue placeholder="Select organization" />
               </SelectTrigger>
               <SelectContent>
-                {companies.map((company) => (
+                {(companies ?? []).map((company) => (
                   <SelectItem key={company.id} value={company.id}>
                     {company.name}
                   </SelectItem>
