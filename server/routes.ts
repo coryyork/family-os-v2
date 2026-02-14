@@ -7862,6 +7862,32 @@ export function registerRoutes(app: Express): Server {
       } catch (activityError) {
         console.error('Failed to create milestone addition activity:', activityError);
       }
+
+      // Send notification and email for milestone-linked todo assignment
+      if (assigneeId && milestone.linkedTodoId && primaryTeamId) {
+        console.log(`🔔 Milestone todo assigned to ${assigneeId}, sending notification...`);
+        try {
+          const { notifyTodoAssignment } = await import('./email');
+          await notifyTodoAssignment(
+            assigneeId,
+            milestone.linkedTodoId,
+            `[Milestone] ${title.trim()}`,
+            req.user!.name,
+            primaryTeamId,
+            req.user!.companyId,
+            dueDate ? new Date(dueDate).toISOString() : undefined,
+            false,
+            storage
+          );
+
+          if (isWalletPassConfigured()) {
+            const walletSent = await sendPassUpdateNotification(assigneeId);
+            console.log(`📲 Milestone todo assignment wallet notification result: ${walletSent ? 'SUCCESS' : 'FAILED'}`);
+          }
+        } catch (emailError) {
+          console.error('❌ Failed to send milestone todo assignment notification:', emailError);
+        }
+      }
       
       res.status(201).json(milestone);
     } catch (error) {
@@ -8052,6 +8078,39 @@ export function registerRoutes(app: Express): Server {
           await Promise.all(activityPromises);
         } catch (activityError) {
           console.error('Failed to create milestone update activity:', activityError);
+        }
+      }
+
+      // Send notification and email when milestone todo is assigned or reassigned
+      if (updates.assigneeId !== undefined && updates.assigneeId !== originalMilestone.assigneeId) {
+        const newAssigneeId = updates.assigneeId;
+        const linkedTodoId = milestone.linkedTodoId || originalMilestone.linkedTodoId;
+        const todoTitle = `[Milestone] ${milestone.title || originalMilestone.title}`;
+        const isReassignment = !!originalMilestone.assigneeId;
+
+        if (newAssigneeId && linkedTodoId && primaryTeamId) {
+          console.log(`🔔 Milestone ${isReassignment ? 'reassigned' : 'assigned'} to ${newAssigneeId}, sending notification...`);
+          try {
+            const { notifyTodoAssignment } = await import('./email');
+            await notifyTodoAssignment(
+              newAssigneeId,
+              linkedTodoId,
+              todoTitle,
+              req.user!.name,
+              primaryTeamId,
+              req.user!.companyId,
+              milestone.dueDate?.toISOString?.() || originalMilestone.dueDate?.toISOString?.() || undefined,
+              isReassignment,
+              storage
+            );
+
+            if (isWalletPassConfigured()) {
+              const walletSent = await sendPassUpdateNotification(newAssigneeId);
+              console.log(`📲 Milestone todo ${isReassignment ? 'reassignment' : 'assignment'} wallet notification result: ${walletSent ? 'SUCCESS' : 'FAILED'}`);
+            }
+          } catch (emailError) {
+            console.error(`❌ Failed to send milestone todo ${isReassignment ? 'reassignment' : 'assignment'} notification:`, emailError);
+          }
         }
       }
       
