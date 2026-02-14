@@ -179,16 +179,37 @@ export function usePresence(): UsePresenceReturn {
           reconnectTimeoutRef.current = null;
         }
         
-        const requestGeolocation = () => {
-          const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-          
-          if (!navigator.geolocation) {
-            if (ws.readyState === WebSocket.OPEN) {
-              ws.send(JSON.stringify({ type: 'geo_permission_denied', timezone, timestamp: Date.now() }));
+        const GEO_CACHE_KEY = 'geo_location_cache';
+        const GEO_CACHE_DURATION = 24 * 60 * 60 * 1000;
+
+        const getCachedLocation = () => {
+          try {
+            const cached = localStorage.getItem(GEO_CACHE_KEY);
+            if (!cached) return null;
+            const parsed = JSON.parse(cached);
+            if (Date.now() - parsed.timestamp < GEO_CACHE_DURATION) {
+              return parsed;
             }
-            return;
+            localStorage.removeItem(GEO_CACHE_KEY);
+          } catch {}
+          return null;
+        };
+
+        const setCachedLocation = (city: string, country: string, latitude: string, longitude: string) => {
+          try {
+            localStorage.setItem(GEO_CACHE_KEY, JSON.stringify({ city, country, latitude, longitude, timestamp: Date.now() }));
+          } catch {}
+        };
+
+        const sendNoPermission = () => {
+          const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: 'geo_permission_denied', timezone, timestamp: Date.now() }));
           }
-          
+        };
+
+        const fetchAndSendLocation = () => {
+          const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
           navigator.geolocation.getCurrentPosition(
             async (position) => {
               geoGrantedRef.current = true;
@@ -196,10 +217,10 @@ export function usePresence(): UsePresenceReturn {
                 clearInterval(geoRetryIntervalRef.current);
                 geoRetryIntervalRef.current = null;
               }
-              
+
               const { latitude, longitude } = position.coords;
               console.log(`📍 [GEO] Got coordinates: ${latitude}, ${longitude}`);
-              
+
               try {
                 const response = await fetch(
                   `https://nominatim.openstreetmap.org/reverse?lat=${latitude}&lon=${longitude}&format=json&zoom=10`,
@@ -208,27 +229,31 @@ export function usePresence(): UsePresenceReturn {
                 const data = await response.json();
                 const city = data.address?.city || data.address?.town || data.address?.village || data.address?.municipality || data.address?.county || '';
                 const country = data.address?.country || '';
-                
+
                 console.log(`📍 [GEO] Reverse geocoded: ${city}, ${country}`);
-                
-                if (ws.readyState === WebSocket.OPEN) {
-                  if (city || country) {
+
+                if (city || country) {
+                  setCachedLocation(city, country, latitude.toString(), longitude.toString());
+                  if (ws.readyState === WebSocket.OPEN) {
                     ws.send(JSON.stringify({
                       type: 'geo_location_update',
-                      city,
-                      country,
+                      city, country,
                       latitude: latitude.toString(),
                       longitude: longitude.toString(),
                       timezone,
                       userAgent: navigator.userAgent,
                       timestamp: Date.now()
                     }));
-                  } else {
+                  }
+                } else {
+                  setCachedLocation('', '', latitude.toString(), longitude.toString());
+                  if (ws.readyState === WebSocket.OPEN) {
                     ws.send(JSON.stringify({ type: 'timezone_update', timezone, userAgent: navigator.userAgent, timestamp: Date.now() }));
                   }
                 }
               } catch (geoError) {
-                console.warn('📍 [GEO] Reverse geocoding failed, falling back to timezone:', geoError);
+                console.warn('📍 [GEO] Reverse geocoding failed, caching coords and falling back to timezone:', geoError);
+                setCachedLocation('', '', latitude.toString(), longitude.toString());
                 if (ws.readyState === WebSocket.OPEN) {
                   ws.send(JSON.stringify({ type: 'timezone_update', timezone, userAgent: navigator.userAgent, timestamp: Date.now() }));
                 }
@@ -236,24 +261,75 @@ export function usePresence(): UsePresenceReturn {
             },
             (error) => {
               console.warn('📍 [GEO] Geolocation denied/failed:', error.message);
-              if (ws.readyState === WebSocket.OPEN) {
-                ws.send(JSON.stringify({ type: 'geo_permission_denied', timezone, timestamp: Date.now() }));
-              }
-              
-              if (!geoRetryIntervalRef.current) {
-                geoRetryIntervalRef.current = window.setInterval(() => {
-                  if (geoGrantedRef.current) return;
-                  console.log('📍 [GEO] Retrying geolocation request...');
-                  requestGeolocation();
-                }, 5 * 60 * 1000);
-              }
+              sendNoPermission();
+              startGeoRetry();
             },
             { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 }
           );
         };
-        
+
+        const startGeoRetry = () => {
+          if (!geoRetryIntervalRef.current) {
+            geoRetryIntervalRef.current = window.setInterval(() => {
+              if (geoGrantedRef.current) return;
+              console.log('📍 [GEO] Retrying geolocation request...');
+              initGeolocation();
+            }, 5 * 60 * 1000);
+          }
+        };
+
+        const initGeolocation = async () => {
+          if (!navigator.geolocation) {
+            sendNoPermission();
+            startGeoRetry();
+            return;
+          }
+
+          const cached = getCachedLocation();
+          if (cached) {
+            geoGrantedRef.current = true;
+            const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+            if (cached.city || cached.country) {
+              console.log(`📍 [GEO] Using cached location: ${cached.city}, ${cached.country}`);
+              if (ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({
+                  type: 'geo_location_update',
+                  city: cached.city,
+                  country: cached.country,
+                  latitude: cached.latitude,
+                  longitude: cached.longitude,
+                  timezone,
+                  userAgent: navigator.userAgent,
+                  timestamp: Date.now()
+                }));
+              }
+            } else {
+              console.log(`📍 [GEO] Using cached permission (no city/country), sending timezone`);
+              if (ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({ type: 'timezone_update', timezone, userAgent: navigator.userAgent, timestamp: Date.now() }));
+              }
+            }
+            return;
+          }
+
+          try {
+            const permResult = await navigator.permissions.query({ name: 'geolocation' });
+            if (permResult.state === 'granted') {
+              fetchAndSendLocation();
+            } else {
+              sendNoPermission();
+              startGeoRetry();
+              if (permResult.state === 'prompt') {
+                fetchAndSendLocation();
+              }
+            }
+          } catch {
+            fetchAndSendLocation();
+          }
+        };
+
         try {
-          requestGeolocation();
+          initGeolocation();
         } catch (error) {
           console.error('Failed to detect location:', error);
         }
