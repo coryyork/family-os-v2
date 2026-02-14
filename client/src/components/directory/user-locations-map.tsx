@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo } from "react";
+import { useState, useCallback, useMemo, useEffect, useRef } from "react";
 import { GoogleMap, useJsApiLoader, Marker, InfoWindow } from "@react-google-maps/api";
 import { useQuery } from "@tanstack/react-query";
 import { User } from "@shared/schema";
@@ -31,6 +31,75 @@ const containerStyle = {
   borderRadius: '8px',
 };
 
+const MARKER_SIZE = 44;
+const BORDER_WIDTH = 3;
+
+function createCircularMarkerIcon(avatarUrl: string, isOnline: boolean): Promise<string> {
+  return new Promise((resolve) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = MARKER_SIZE;
+    canvas.height = MARKER_SIZE;
+    const ctx = canvas.getContext('2d')!;
+    const center = MARKER_SIZE / 2;
+    const outerRadius = MARKER_SIZE / 2;
+    const innerRadius = outerRadius - BORDER_WIDTH;
+
+    ctx.beginPath();
+    ctx.arc(center, center, outerRadius, 0, Math.PI * 2);
+    ctx.fillStyle = isOnline ? '#22c55e' : '#9ca3af';
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(center, center, innerRadius, 0, Math.PI * 2);
+    ctx.fillStyle = '#e5e7eb';
+    ctx.fill();
+
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(center, center, innerRadius, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.drawImage(img, BORDER_WIDTH, BORDER_WIDTH, innerRadius * 2, innerRadius * 2);
+      ctx.restore();
+      resolve(canvas.toDataURL());
+    };
+    img.onerror = () => {
+      resolve(canvas.toDataURL());
+    };
+    img.src = avatarUrl;
+  });
+}
+
+function useCircularMarkerIcons(users: User[], onlineUsers: Set<number>) {
+  const [icons, setIcons] = useState<Record<string, string>>({});
+  const prevKeyRef = useRef<string>('');
+
+  const cacheKey = users.map(u => `${u.id}:${onlineUsers.has(u.id)}`).join(',');
+
+  useEffect(() => {
+    if (cacheKey === prevKeyRef.current) return;
+    prevKeyRef.current = cacheKey;
+
+    let cancelled = false;
+    Promise.all(
+      users.map(async (u) => {
+        const url = `/api/avatar/${encodeURIComponent(String(u.id))}`;
+        const dataUrl = await createCircularMarkerIcon(url, onlineUsers.has(u.id));
+        return [String(u.id), dataUrl] as [string, string];
+      })
+    ).then((entries) => {
+      if (!cancelled) {
+        setIcons(Object.fromEntries(entries));
+      }
+    });
+    return () => { cancelled = true; };
+  }, [cacheKey, users, onlineUsers]);
+
+  return icons;
+}
+
 function GoogleMapInner({ users, onlineUsers, apiKey }: UserLocationsMapProps & { apiKey: string }) {
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
 
@@ -39,6 +108,7 @@ function GoogleMapInner({ users, onlineUsers, apiKey }: UserLocationsMapProps & 
   });
 
   const validUsers = useMemo(() => getValidUsers(users), [users]);
+  const markerIcons = useCircularMarkerIcons(validUsers, onlineUsers);
 
   const center = useMemo(() => {
     if (validUsers.length === 0) return { lat: 20, lng: 0 };
@@ -96,20 +166,24 @@ function GoogleMapInner({ users, onlineUsers, apiKey }: UserLocationsMapProps & 
         fullscreenControl: true,
       }}
     >
-      {validUsers.map(u => (
-        <Marker
-          key={u.id}
-          position={{
-            lat: parseFloat(u.geoLatitude!),
-            lng: parseFloat(u.geoLongitude!),
-          }}
-          onClick={() => setSelectedUser(u)}
-          icon={{
-            url: `/api/avatar/${encodeURIComponent(String(u.id))}`,
-            scaledSize: new google.maps.Size(40, 40),
-          }}
-        />
-      ))}
+      {validUsers.map(u => {
+        const iconUrl = markerIcons[String(u.id)];
+        return (
+          <Marker
+            key={u.id}
+            position={{
+              lat: parseFloat(u.geoLatitude!),
+              lng: parseFloat(u.geoLongitude!),
+            }}
+            onClick={() => setSelectedUser(u)}
+            icon={iconUrl ? {
+              url: iconUrl,
+              scaledSize: new google.maps.Size(MARKER_SIZE, MARKER_SIZE),
+              anchor: new google.maps.Point(MARKER_SIZE / 2, MARKER_SIZE / 2),
+            } : undefined}
+          />
+        );
+      })}
 
       {selectedUser && (
         <InfoWindow
