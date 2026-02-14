@@ -17,6 +17,7 @@ import { PWAInstallPrompt } from "@/components/pwa-install-prompt";
 import { useAI } from "@/contexts/ai-context";
 import { useEffect } from "react";
 import { HelmetProvider } from 'react-helmet-async';
+import { useVersionCheck } from "@/hooks/use-version-check";
 import { ErrorBoundary } from "@/components/error-boundary";
 import NotFound from "@/pages/not-found";
 import AuthPage from "@/pages/auth-page";
@@ -162,7 +163,8 @@ function Router() {
 }
 
 function App() {
-  // Add global error handler for unhandled promise rejections
+  useVersionCheck();
+
   useEffect(() => {
     const handleUnhandledRejection = (event: PromiseRejectionEvent) => {
       console.error('Unhandled promise rejection:', event.reason);

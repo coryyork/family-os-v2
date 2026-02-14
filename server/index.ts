@@ -172,6 +172,15 @@ async function setupServingAsync(app: Express, server: any, environment: string)
       log('✓ Vite development server ready');
     } else {
       log('📁 Setting up static file serving...');
+      app.use((req, res, next) => {
+        const accept = req.headers.accept || '';
+        if (accept.includes('text/html') || req.path === '/' || !req.path.includes('.')) {
+          res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+          res.set('Pragma', 'no-cache');
+          res.set('Expires', '0');
+        }
+        next();
+      });
       serveStatic(app);
       log('✓ Static file serving ready');
     }
@@ -231,6 +240,21 @@ process.on('SIGTERM', () => {
 const app = express();
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
+
+const APP_VERSION = Date.now().toString();
+
+app.use((req, res, next) => {
+  if (req.path.startsWith("/api")) {
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.set('Pragma', 'no-cache');
+    res.set('Expires', '0');
+  }
+  next();
+});
+
+app.get('/api/version', (_req, res) => {
+  res.json({ version: APP_VERSION });
+});
 
 app.use((req, res, next) => {
   const start = Date.now();
