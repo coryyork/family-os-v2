@@ -71,6 +71,8 @@ export function usePresence(): UsePresenceReturn {
   const reconnectTimeoutRef = useRef<number | null>(null);
   const heartbeatIntervalRef = useRef<number | null>(null);
   const lastPongRef = useRef<number>(Date.now());
+  const lastUserActivityRef = useRef<number>(Date.now());
+  const isUserActiveRef = useRef<boolean>(true);
 
   const connect = async () => {
     if (!user?.id || !user?.companyId || wsRef.current?.readyState === WebSocket.OPEN) {
@@ -189,13 +191,18 @@ export function usePresence(): UsePresenceReturn {
           console.error('Failed to send timezone:', error);
         }
         
-        // Start heartbeat for mobile stability (every 25 seconds)
         heartbeatIntervalRef.current = window.setInterval(() => {
           if (ws.readyState === WebSocket.OPEN) {
-            ws.send(JSON.stringify({ type: 'ping', timestamp: Date.now() }));
+            const now = Date.now();
+            const isActive = (now - lastUserActivityRef.current) < 5 * 60 * 1000;
             
-            // Check if we've missed a pong (timeout after 10 seconds)
-            if (Date.now() - lastPongRef.current > 35000) {
+            if (isActive !== isUserActiveRef.current) {
+              isUserActiveRef.current = isActive;
+            }
+            
+            ws.send(JSON.stringify({ type: 'ping', timestamp: now, isActive }));
+            
+            if (now - lastPongRef.current > 35000) {
               console.warn('🔔 [PRESENCE] Heartbeat timeout, reconnecting...');
               ws.close(1000, 'Heartbeat timeout');
             }
@@ -239,6 +246,9 @@ export function usePresence(): UsePresenceReturn {
             
             // Log the successful cache invalidation
             console.log(`✅ [CACHE] Successfully invalidated ${cacheData.queryKeys.length} queries for ${cacheData.metadata.entityType} ${cacheData.metadata.action} by user ${cacheData.metadata.userId}`);
+          } else if (data.type === 'presence_sync') {
+            const syncData = data as InitialPresence;
+            setOnlineUsers(new Set(syncData.onlineUsers));
           } else if (data.type === 'zero_presence') {
             const zeroData = data as ZeroPresenceMessage;
             console.log('🤖 [ZERO] Received Zero presence update:', zeroData);
@@ -311,6 +321,36 @@ export function usePresence(): UsePresenceReturn {
     setIsConnected(false);
     setOnlineUsers(new Set());
   };
+
+  useEffect(() => {
+    const markActive = () => {
+      lastUserActivityRef.current = Date.now();
+      if (!isUserActiveRef.current && wsRef.current?.readyState === WebSocket.OPEN) {
+        isUserActiveRef.current = true;
+        wsRef.current.send(JSON.stringify({ type: 'activity', isActive: true, timestamp: Date.now() }));
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        if (wsRef.current?.readyState === WebSocket.OPEN) {
+          isUserActiveRef.current = false;
+          wsRef.current.send(JSON.stringify({ type: 'activity', isActive: false, timestamp: Date.now() }));
+        }
+      } else {
+        markActive();
+      }
+    };
+
+    const events = ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart', 'click'] as const;
+    events.forEach(evt => window.addEventListener(evt, markActive, { passive: true }));
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      events.forEach(evt => window.removeEventListener(evt, markActive));
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, []);
 
   // Auto-connect when user is available
   useEffect(() => {

@@ -1,9 +1,15 @@
 import { WebSocket } from 'ws';
 
-interface ConnectedUser {
+interface TabConnection {
   ws: WebSocket;
+  lastActivity: number;
+  isActive: boolean;
+}
+
+interface UserState {
   userId: string;
   companyId: string;
+  tabs: Map<WebSocket, TabConnection>;
 }
 
 interface PendingBroadcast {
@@ -12,26 +18,124 @@ interface PendingBroadcast {
   timeout: NodeJS.Timeout;
 }
 
+type PresenceChangeCallback = (userId: string, isOnline: boolean) => void;
+
 class WebSocketBroadcaster {
-  private connectedUsers = new Map<string, ConnectedUser>();
+  private userStates = new Map<string, UserState>();
   
-  // Throttling: batch cache invalidation broadcasts per company
   private pendingBroadcasts = new Map<string, PendingBroadcast>();
-  private readonly BROADCAST_DEBOUNCE_MS = 100; // Batch broadcasts within 100ms
+  private readonly BROADCAST_DEBOUNCE_MS = 100;
 
-  // Register a new WebSocket connection
+  private readonly IDLE_TIMEOUT_MS = 5 * 60 * 1000;
+  private idleCheckInterval: NodeJS.Timeout | null = null;
+  private onPresenceChange: PresenceChangeCallback | null = null;
+
+  constructor() {
+    this.startIdleChecker();
+  }
+
+  setPresenceChangeCallback(cb: PresenceChangeCallback) {
+    this.onPresenceChange = cb;
+  }
+
+  private startIdleChecker() {
+    let resyncCounter = 0;
+    this.idleCheckInterval = setInterval(() => {
+      const now = Date.now();
+      this.userStates.forEach((state) => {
+        const wasActive = this.isUserActive(state);
+        state.tabs.forEach((tab) => {
+          if (tab.isActive && (now - tab.lastActivity) > this.IDLE_TIMEOUT_MS) {
+            tab.isActive = false;
+          }
+        });
+        const isNowActive = this.isUserActive(state);
+        if (wasActive && !isNowActive) {
+          console.log(`😴 [PRESENCE] User ${state.userId} went idle (no activity for 5 min)`);
+          this.broadcastPresenceUpdate(state.companyId, state.userId, false);
+          this.onPresenceChange?.(state.userId, false);
+        }
+      });
+      
+      resyncCounter++;
+      if (resyncCounter >= 2) {
+        resyncCounter = 0;
+        this.broadcastPresenceResync();
+      }
+    }, 30000);
+  }
+
+  private broadcastPresenceResync() {
+    const companySets = new Map<string, string[]>();
+    this.userStates.forEach((state) => {
+      if (!companySets.has(state.companyId)) {
+        companySets.set(state.companyId, []);
+      }
+      if (this.isUserActive(state)) {
+        companySets.get(state.companyId)!.push(state.userId);
+      }
+    });
+    
+    companySets.forEach((activeUsers, companyId) => {
+      const message = JSON.stringify({
+        type: 'presence_sync',
+        onlineUsers: activeUsers,
+        timestamp: new Date().toISOString()
+      });
+      
+      this.userStates.forEach((state) => {
+        if (state.companyId === companyId) {
+          state.tabs.forEach((tab) => {
+            if (tab.ws.readyState === WebSocket.OPEN) {
+              tab.ws.send(message);
+            }
+          });
+        }
+      });
+    });
+  }
+
+  private isUserActive(state: UserState): boolean {
+    for (const tab of state.tabs.values()) {
+      if (tab.isActive) return true;
+    }
+    return false;
+  }
+
   addConnection(userId: string, ws: WebSocket, companyId: string) {
-    this.connectedUsers.set(userId, { ws, userId, companyId });
-    console.log(`🔗 [WS] User ${userId} connected to company ${companyId}`);
+    let state = this.userStates.get(userId);
+    if (!state) {
+      state = { userId, companyId, tabs: new Map() };
+      this.userStates.set(userId, state);
+    }
+    state.tabs.set(ws, { ws, lastActivity: Date.now(), isActive: true });
+    console.log(`🔗 [WS] User ${userId} connected to company ${companyId} (${state.tabs.size} tab(s))`);
   }
 
-  // Remove a WebSocket connection
-  removeConnection(userId: string) {
-    this.connectedUsers.delete(userId);
-    console.log(`🔌 [WS] User ${userId} disconnected`);
+  removeConnection(userId: string, ws: WebSocket) {
+    const state = this.userStates.get(userId);
+    if (!state) return;
+    
+    const wasActive = this.isUserActive(state);
+    state.tabs.delete(ws);
+    
+    if (state.tabs.size === 0) {
+      this.userStates.delete(userId);
+      console.log(`🔌 [WS] User ${userId} disconnected (all tabs closed)`);
+      if (wasActive) {
+        this.broadcastPresenceUpdate(state.companyId, userId, false);
+        this.onPresenceChange?.(userId, false);
+      }
+    } else {
+      console.log(`🔌 [WS] User ${userId} closed a tab (${state.tabs.size} tab(s) remaining)`);
+      const isNowActive = this.isUserActive(state);
+      if (wasActive && !isNowActive) {
+        this.broadcastPresenceUpdate(state.companyId, userId, false);
+        this.onPresenceChange?.(userId, false);
+      }
+    }
   }
 
-  // Broadcast presence updates (existing functionality)
   broadcastPresenceUpdate(companyId: string, userId: string, isOnline: boolean) {
     const message = JSON.stringify({
       type: 'presence_update',
@@ -40,15 +144,17 @@ class WebSocketBroadcaster {
       timestamp: new Date().toISOString()
     });
     
-    this.connectedUsers.forEach(({ ws, companyId: userCompanyId }) => {
-      if (userCompanyId === companyId && ws.readyState === WebSocket.OPEN) {
-        ws.send(message);
+    this.userStates.forEach((state) => {
+      if (state.companyId === companyId) {
+        state.tabs.forEach((tab) => {
+          if (tab.ws.readyState === WebSocket.OPEN) {
+            tab.ws.send(message);
+          }
+        });
       }
     });
   }
 
-  // Broadcast cache invalidation messages with throttling/batching
-  // Multiple invalidations within BROADCAST_DEBOUNCE_MS are batched together
   broadcastCacheInvalidation(companyId: string, queryKeys: string[], context?: { 
     userId?: string; 
     action?: string; 
@@ -58,12 +164,9 @@ class WebSocketBroadcaster {
     const pending = this.pendingBroadcasts.get(companyId);
     
     if (pending) {
-      // Add to existing pending broadcast
       queryKeys.forEach(key => pending.queryKeys.add(key));
       if (context) pending.contexts.push(context);
-      // Don't reset timeout - let it fire on schedule
     } else {
-      // Create new pending broadcast
       const newPending: PendingBroadcast = {
         queryKeys: new Set(queryKeys),
         contexts: context ? [context] : [],
@@ -73,7 +176,6 @@ class WebSocketBroadcaster {
     }
   }
   
-  // Flush pending broadcasts for a company
   private flushBroadcast(companyId: string) {
     const pending = this.pendingBroadcasts.get(companyId);
     if (!pending) return;
@@ -91,32 +193,94 @@ class WebSocketBroadcaster {
     console.log(`🔄 [CACHE] Broadcasting ${queryKeys.length} cache invalidations to company ${companyId}:`, queryKeys);
     
     let messagesSent = 0;
-    this.connectedUsers.forEach(({ ws, companyId: userCompanyId }) => {
-      if (userCompanyId === companyId && ws.readyState === WebSocket.OPEN) {
-        ws.send(message);
-        messagesSent++;
+    this.userStates.forEach((state) => {
+      if (state.companyId === companyId) {
+        state.tabs.forEach((tab) => {
+          if (tab.ws.readyState === WebSocket.OPEN) {
+            tab.ws.send(message);
+            messagesSent++;
+          }
+        });
       }
     });
     
     console.log(`📡 [CACHE] Sent cache invalidation to ${messagesSent} connected users`);
   }
 
-  // Get connection count for debugging
+  updateActivity(userId: string, ws?: WebSocket): boolean {
+    const state = this.userStates.get(userId);
+    if (!state) return false;
+    
+    const wasActive = this.isUserActive(state);
+    
+    if (ws) {
+      const tab = state.tabs.get(ws);
+      if (tab) {
+        tab.lastActivity = Date.now();
+        tab.isActive = true;
+      }
+    } else {
+      state.tabs.forEach((tab) => {
+        tab.lastActivity = Date.now();
+        tab.isActive = true;
+      });
+    }
+    
+    if (!wasActive) {
+      console.log(`🟢 [PRESENCE] User ${userId} became active again`);
+      this.broadcastPresenceUpdate(state.companyId, userId, true);
+      this.onPresenceChange?.(userId, true);
+      return true;
+    }
+    return false;
+  }
+
+  markIdle(userId: string, ws?: WebSocket) {
+    const state = this.userStates.get(userId);
+    if (!state) return;
+    
+    const wasActive = this.isUserActive(state);
+    
+    if (ws) {
+      const tab = state.tabs.get(ws);
+      if (tab) {
+        tab.isActive = false;
+      }
+    } else {
+      state.tabs.forEach((tab) => {
+        tab.isActive = false;
+      });
+    }
+    
+    const isNowActive = this.isUserActive(state);
+    if (wasActive && !isNowActive) {
+      console.log(`😴 [PRESENCE] User ${userId} reported idle (all tabs inactive)`);
+      this.broadcastPresenceUpdate(state.companyId, userId, false);
+      this.onPresenceChange?.(userId, false);
+    }
+  }
+
   getConnectionCount(companyId?: string): number {
     if (companyId) {
-      return Array.from(this.connectedUsers.values()).filter(user => user.companyId === companyId).length;
+      let count = 0;
+      this.userStates.forEach((state) => {
+        if (state.companyId === companyId) count++;
+      });
+      return count;
     }
-    return this.connectedUsers.size;
+    return this.userStates.size;
   }
 
-  // Get all connected user IDs for a company
   getConnectedUsers(companyId: string): string[] {
-    return Array.from(this.connectedUsers.values())
-      .filter(user => user.companyId === companyId)
-      .map(user => user.userId);
+    const result: string[] = [];
+    this.userStates.forEach((state) => {
+      if (state.companyId === companyId && this.isUserActive(state)) {
+        result.push(state.userId);
+      }
+    });
+    return result;
   }
 
-  // Broadcast Zero AI presence state to meeting participants
   broadcastZeroPresence(companyId: string, sessionId: string, data: {
     isPresent: boolean;
     state: 'idle' | 'listening' | 'thinking' | 'suggesting';
@@ -132,17 +296,20 @@ class WebSocketBroadcaster {
     console.log(`🤖 [ZERO] Broadcasting Zero presence to company ${companyId}:`, data);
     
     let messagesSent = 0;
-    this.connectedUsers.forEach(({ ws, companyId: userCompanyId }) => {
-      if (userCompanyId === companyId && ws.readyState === WebSocket.OPEN) {
-        ws.send(message);
-        messagesSent++;
+    this.userStates.forEach((state) => {
+      if (state.companyId === companyId) {
+        state.tabs.forEach((tab) => {
+          if (tab.ws.readyState === WebSocket.OPEN) {
+            tab.ws.send(message);
+            messagesSent++;
+          }
+        });
       }
     });
     
     console.log(`📡 [ZERO] Sent Zero presence to ${messagesSent} connected users`);
   }
 
-  // Broadcast new AI suggestion to meeting participants
   broadcastAISuggestion(companyId: string, sessionId: string, suggestion: {
     id: string;
     type: string;
@@ -158,13 +325,16 @@ class WebSocketBroadcaster {
     
     console.log(`💡 [ZERO] Broadcasting AI suggestion to company ${companyId}`);
     
-    this.connectedUsers.forEach(({ ws, companyId: userCompanyId }) => {
-      if (userCompanyId === companyId && ws.readyState === WebSocket.OPEN) {
-        ws.send(message);
+    this.userStates.forEach((state) => {
+      if (state.companyId === companyId) {
+        state.tabs.forEach((tab) => {
+          if (tab.ws.readyState === WebSocket.OPEN) {
+            tab.ws.send(message);
+          }
+        });
       }
     });
   }
 }
 
-// Export singleton instance
 export const webSocketBroadcaster = new WebSocketBroadcaster();

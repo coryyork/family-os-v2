@@ -16929,29 +16929,25 @@ Example guided flow for adding a new seat:
   const wss = new WebSocketServer({ noServer: true });
   console.log('WebSocket server (presence) initialized with manual upgrade handling');
   
+  webSocketBroadcaster.setPresenceChangeCallback((userId: string, isOnline: boolean) => {
+    storage.updateUserPresence(userId, isOnline).catch(console.error);
+  });
   
   // Track connected users (using centralized broadcaster)
   const connectedUsers = new Map<string, { ws: WebSocket; userId: string; companyId: string }>();
   
   wss.on('connection', (ws, req) => {
-    // For now, we'll handle authentication via query params
-    // In production, you might want to use proper session handling
     const url = new URL(req.url!, `http://${req.headers.host}`);
     const userId = url.searchParams.get('userId');
     const companyId = url.searchParams.get('companyId');
     
     if (userId && companyId) {
-      // Get list of currently online users BEFORE adding the new user
-      const existingOnlineUsers = webSocketBroadcaster.getConnectedUsers(companyId);
+      const wasAlreadyActive = webSocketBroadcaster.getConnectedUsers(companyId).includes(userId);
       
       connectedUsers.set(userId, { ws, userId, companyId });
       webSocketBroadcaster.addConnection(userId, ws, companyId);
       
-      // Update user online status in database
-      storage.updateUserPresence(userId, true).catch(console.error);
-      
-      // Send the new user the list of all currently online users (including themselves)
-      const allOnlineUsers = [...existingOnlineUsers, userId];
+      const allOnlineUsers = webSocketBroadcaster.getConnectedUsers(companyId);
       const initialPresenceMessage = JSON.stringify({
         type: 'initial_presence',
         onlineUsers: allOnlineUsers,
@@ -16960,8 +16956,10 @@ Example guided flow for adding a new seat:
       ws.send(initialPresenceMessage);
       console.log(`📤 [PRESENCE] Sent initial presence to ${userId}: ${allOnlineUsers.length} users online`);
       
-      // Broadcast presence update to all users in the same company
-      webSocketBroadcaster.broadcastPresenceUpdate(companyId, userId, true);
+      if (!wasAlreadyActive) {
+        storage.updateUserPresence(userId, true).catch(console.error);
+        webSocketBroadcaster.broadcastPresenceUpdate(companyId, userId, true);
+      }
       
       console.log(`User ${userId} connected to WebSocket`);
     }
@@ -16972,9 +16970,18 @@ Example guided flow for adding a new seat:
         const data = JSON.parse(message.toString());
         
         if (data.type === 'ping') {
-          // Respond to iOS mobile heartbeat ping with pong
           ws.send(JSON.stringify({ type: 'pong', timestamp: Date.now() }));
-          console.log('💓 [PRESENCE] Heartbeat ping received, pong sent');
+          if (userId && data.isActive !== false) {
+            webSocketBroadcaster.updateActivity(userId, ws);
+          } else if (userId && data.isActive === false) {
+            webSocketBroadcaster.markIdle(userId, ws);
+          }
+        } else if (data.type === 'activity' && userId) {
+          if (data.isActive) {
+            webSocketBroadcaster.updateActivity(userId, ws);
+          } else {
+            webSocketBroadcaster.markIdle(userId, ws);
+          }
         } else if (data.type === 'timezone_update' && userId && companyId) {
           // Handle timezone update from client
           const { timezone, userAgent } = data;
@@ -17021,15 +17028,9 @@ Example guided flow for adding a new seat:
     ws.on('close', () => {
       if (userId && companyId) {
         connectedUsers.delete(userId);
-        webSocketBroadcaster.removeConnection(userId);
+        webSocketBroadcaster.removeConnection(userId, ws);
         
-        // Update user offline status in database
-        storage.updateUserPresence(userId, false).catch(console.error);
-        
-        // Broadcast presence update to all users in the same company
-        webSocketBroadcaster.broadcastPresenceUpdate(companyId, userId, false);
-        
-        console.log(`User ${userId} disconnected from WebSocket`);
+        console.log(`User ${userId} closed a WebSocket tab`);
       }
     });
     
