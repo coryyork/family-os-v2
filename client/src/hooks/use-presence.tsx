@@ -177,18 +177,83 @@ export function usePresence(): UsePresenceReturn {
           reconnectTimeoutRef.current = null;
         }
         
-        // Send browser timezone to server for location inference
+        // Detect location using Browser Geolocation API + reverse geocoding
         try {
           const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-          ws.send(JSON.stringify({ 
-            type: 'timezone_update', 
-            timezone,
-            userAgent: navigator.userAgent,
-            timestamp: Date.now() 
-          }));
-          console.log('📍 [PRESENCE] Sent timezone:', timezone);
+          
+          if (navigator.geolocation) {
+            navigator.geolocation.getCurrentPosition(
+              async (position) => {
+                const { latitude, longitude } = position.coords;
+                console.log(`📍 [GEO] Got coordinates: ${latitude}, ${longitude}`);
+                
+                try {
+                  const response = await fetch(
+                    `https://nominatim.openstreetmap.org/reverse?lat=${latitude}&lon=${longitude}&format=json&zoom=10`,
+                    { headers: { 'Accept-Language': 'en' } }
+                  );
+                  const data = await response.json();
+                  const city = data.address?.city || data.address?.town || data.address?.village || data.address?.municipality || data.address?.county || '';
+                  const country = data.address?.country || '';
+                  
+                  console.log(`📍 [GEO] Reverse geocoded: ${city}, ${country}`);
+                  
+                  if (ws.readyState === WebSocket.OPEN) {
+                    if (city || country) {
+                      ws.send(JSON.stringify({
+                        type: 'geo_location_update',
+                        city,
+                        country,
+                        latitude: latitude.toString(),
+                        longitude: longitude.toString(),
+                        timezone,
+                        userAgent: navigator.userAgent,
+                        timestamp: Date.now()
+                      }));
+                    } else {
+                      ws.send(JSON.stringify({ 
+                        type: 'timezone_update', 
+                        timezone,
+                        userAgent: navigator.userAgent,
+                        timestamp: Date.now() 
+                      }));
+                    }
+                  }
+                } catch (geoError) {
+                  console.warn('📍 [GEO] Reverse geocoding failed, falling back to timezone:', geoError);
+                  if (ws.readyState === WebSocket.OPEN) {
+                    ws.send(JSON.stringify({ 
+                      type: 'timezone_update', 
+                      timezone,
+                      userAgent: navigator.userAgent,
+                      timestamp: Date.now() 
+                    }));
+                  }
+                }
+              },
+              (error) => {
+                console.warn('📍 [GEO] Geolocation denied/failed, falling back to timezone:', error.message);
+                if (ws.readyState === WebSocket.OPEN) {
+                  ws.send(JSON.stringify({ 
+                    type: 'timezone_update', 
+                    timezone,
+                    userAgent: navigator.userAgent,
+                    timestamp: Date.now() 
+                  }));
+                }
+              },
+              { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 }
+            );
+          } else {
+            ws.send(JSON.stringify({ 
+              type: 'timezone_update', 
+              timezone,
+              userAgent: navigator.userAgent,
+              timestamp: Date.now() 
+            }));
+          }
         } catch (error) {
-          console.error('Failed to send timezone:', error);
+          console.error('Failed to detect location:', error);
         }
         
         heartbeatIntervalRef.current = window.setInterval(() => {

@@ -16982,34 +16982,60 @@ Example guided flow for adding a new seat:
           } else {
             webSocketBroadcaster.markIdle(userId, ws);
           }
+        } else if (data.type === 'geo_location_update' && userId && companyId) {
+          const { city, country, latitude, longitude, timezone, userAgent } = data;
+          
+          console.log(`📍 [GEO] User ${userId} location: ${city}, ${country} (${latitude}, ${longitude})`);
+          
+          await storage.updateUser(userId, {
+            currentCity: city || null,
+            currentCountry: country || null,
+            currentTimezone: timezone || null,
+            geoLatitude: latitude || null,
+            geoLongitude: longitude || null,
+          });
+          invalidateUserCache(userId);
+          
+          await storage.createUserSession({
+            userId,
+            companyId,
+            browserTimezone: timezone || null,
+            inferredCity: city || null,
+            userAgent: userAgent || null,
+            ipAddress: null,
+          });
+          
+          webSocketBroadcaster.broadcastPresenceUpdate(companyId, userId, true);
+          
+          webSocketBroadcaster.broadcastCacheInvalidation(companyId, ['/api/companies/users'], {
+            userId,
+            action: 'city_update',
+            entityType: 'user',
+            entityId: userId,
+          });
         } else if (data.type === 'timezone_update' && userId && companyId) {
-          // Handle timezone update from client
           const { timezone, userAgent } = data;
           const city = timezoneToCity(timezone);
           
-          console.log(`📍 [PRESENCE] User ${userId} timezone: ${timezone} -> ${city}`);
+          console.log(`📍 [PRESENCE] User ${userId} timezone fallback: ${timezone} -> ${city}`);
           
-          // Update user's current city and timezone
           await storage.updateUser(userId, {
             currentCity: city,
             currentTimezone: timezone,
           });
           invalidateUserCache(userId);
           
-          // Log session
           await storage.createUserSession({
             userId,
             companyId,
             browserTimezone: timezone,
             inferredCity: city,
             userAgent: userAgent || null,
-            ipAddress: null, // Could be extracted from request headers
+            ipAddress: null,
           });
           
-          // Broadcast the updated presence info to company users
           webSocketBroadcaster.broadcastPresenceUpdate(companyId, userId, true);
           
-          // Also broadcast cache invalidation so all clients refetch user data with new city
           webSocketBroadcaster.broadcastCacheInvalidation(companyId, ['/api/companies/users'], {
             userId,
             action: 'city_update',

@@ -62,7 +62,7 @@ export default function OnlinePresenceWidget() {
               <div
                 key={user.id}
                 className="flex flex-col items-center gap-1 p-2 rounded-lg hover:bg-muted/50 transition-colors"
-                title={`${getDisplayName(user)}${user.currentCity ? ` - ${user.currentCity}` : ''}`}
+                title={`${getDisplayName(user)}${user.currentCity ? ` - ${user.currentCity}${user.currentCountry ? `, ${user.currentCountry}` : ''}` : ''}`}
               >
                 <div className="relative">
                   <Avatar className="h-10 w-10 border-2 border-green-500">
@@ -79,10 +79,10 @@ export default function OnlinePresenceWidget() {
                 <span className="text-xs text-center max-w-[70px] truncate font-medium">
                   {getFirstName(user)}
                 </span>
-                {user.currentCity && (
-                  <span className="text-[10px] text-muted-foreground flex items-center gap-0.5">
-                    <MapPin className="h-2.5 w-2.5" />
-                    {user.currentCity}
+                {(user.currentCity || user.currentCountry) && (
+                  <span className="text-[10px] text-muted-foreground flex items-center gap-0.5 max-w-[90px] truncate">
+                    <MapPin className="h-2.5 w-2.5 shrink-0" />
+                    {user.currentCity}{user.currentCountry ? `, ${user.currentCountry}` : ''}
                   </span>
                 )}
               </div>

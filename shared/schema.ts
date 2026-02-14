@@ -80,8 +80,11 @@ export const users = pgTable("users", {
   limitlessApiKey: text("limitless_api_key"), // Limitless AI pendant API key
   limitlessLastProcessedAt: timestamp("limitless_last_processed_at"), // Last time Limitless transcripts were processed for this user
   limitlessTeamId: varchar("limitless_team_id").references(() => teams.id, { onDelete: "set null" }), // Default team for Limitless-created todos/issues
-  currentCity: text("current_city"), // Inferred city from browser timezone
+  currentCity: text("current_city"), // Detected city from browser geolocation
+  currentCountry: text("current_country"), // Detected country from browser geolocation
   currentTimezone: text("current_timezone"), // Current browser timezone (IANA format)
+  geoLatitude: text("geo_latitude"), // Last detected GPS latitude
+  geoLongitude: text("geo_longitude"), // Last detected GPS longitude
   createdAt: timestamp("created_at").defaultNow(),
 });
 
