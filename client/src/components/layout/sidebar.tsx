@@ -95,6 +95,7 @@ const getExecuteSection = (overdueTodosCount: number = 0, openIssuesCount: numbe
 
 // Section 3: STRATEGIZE - Goals, metrics, and planning
 const getStrategizeSection = () => [
+  { name: "Integrator", icon: Shield, href: "/integrator", count: null },
   { name: "Insights", icon: LineChartIcon, href: "/insights", count: null },
   { name: "3-Year Vision Map", icon: TrendingUp, href: "/vision-map", count: null },
   { name: "Preloaded Year", icon: Calendar, href: "/preloaded-year", count: null },

@@ -31,6 +31,7 @@ import { googleCalendarService } from "./google-calendar-service";
 import { handleIncomingSMS, sendSMS } from "./twilio-sms-service";
 import { handleVoiceWebSocket } from "./voice-proxy";
 import { sessionMiddleware } from "./auth";
+import { generateIntegratorReport, getIntegratorSnapshot } from "./integrator-report";
 import { 
   parseSendGridInboundParse, 
   extractTokenFromEmail, 
@@ -351,6 +352,7 @@ export function registerRoutes(app: Express): Server {
     }
     res.json({ apiKey: key });
   });
+
 
   // Middleware to ensure user is authenticated
   const requireAuth = (req: any, res: any, next: any) => {
@@ -5751,8 +5753,119 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
-  // Get goals for current user from all their teams (filtered by active company)
-  // Company admins see all non-private team goals + private team goals only if they're members
+  app.get("/api/integrator/snapshot", requireAuth, async (req, res, next) => {
+    try {
+      const companyId = req.user!.companyId;
+      const snapshot = await getIntegratorSnapshot(companyId);
+      res.json(snapshot);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/integrator/report", requireAuth, async (req, res, next) => {
+    try {
+      const companyId = req.user!.companyId;
+      const report = await generateIntegratorReport(companyId);
+      res.json(report);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/integrator/meeting-prep/:teamId", requireAuth, async (req, res, next) => {
+    try {
+      const { teamId } = req.params;
+      const companyId = req.user!.companyId;
+      const userId = req.user!.id;
+
+      const team = await storage.getTeam(teamId);
+      if (!team) return res.status(404).json({ error: "Team not found" });
+
+      const [teamTodos, teamGoals, teamIssues, members] = await Promise.all([
+        storage.getTodosByTeam(teamId),
+        storage.getGoalsByTeam(teamId),
+        storage.getIssuesByTeam(teamId),
+        storage.getTeamMembers(teamId),
+      ]);
+
+      const now = new Date();
+      const overdueTodos = teamTodos.filter((t: any) => !t.completed && t.dueDate && new Date(t.dueDate) < now);
+      const recentlyCompleted = teamTodos.filter((t: any) => {
+        if (!t.completed || !t.completedAt) return false;
+        const completedDate = new Date(t.completedAt);
+        const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+        return completedDate >= weekAgo;
+      });
+
+      const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+      const staleGoals = teamGoals.filter((g: any) => {
+        if (g.status === 'completed') return false;
+        const updated = g.updatedAt ? new Date(g.updatedAt) : null;
+        return !updated || updated < sevenDaysAgo;
+      });
+
+      const openIssues = teamIssues.filter((i: any) => i.status !== 'closed' && i.status !== 'resolved');
+
+      const memberUsers = await Promise.all(
+        members.map(async (m: any) => {
+          const u = await storage.getUser(m.userId);
+          return u ? { id: u.id, name: u.name } : null;
+        })
+      );
+      const memberNames = memberUsers.filter(Boolean).map((u: any) => u.name);
+
+      const briefing = {
+        teamName: team.name,
+        generatedAt: now.toISOString(),
+        summary: {
+          totalOpenTodos: teamTodos.filter((t: any) => !t.completed).length,
+          overdueTodos: overdueTodos.length,
+          recentlyCompleted: recentlyCompleted.length,
+          activeGoals: teamGoals.filter((g: any) => g.status !== 'completed').length,
+          staleGoals: staleGoals.length,
+          openIssues: openIssues.length,
+          teamMembers: memberNames.length,
+        },
+        attentionItems: [
+          ...overdueTodos.slice(0, 5).map((t: any) => ({
+            type: 'overdue_todo' as const,
+            title: t.title,
+            assignee: memberUsers.find((u: any) => u?.id === t.assigneeId)?.name || 'Unassigned',
+            dueDate: t.dueDate,
+          })),
+          ...staleGoals.slice(0, 5).map((g: any) => ({
+            type: 'stale_goal' as const,
+            title: g.title,
+            assignee: memberUsers.find((u: any) => u?.id === g.ownerId)?.name || 'Unassigned',
+            lastUpdated: g.updatedAt,
+          })),
+          ...openIssues.slice(0, 5).map((i: any) => ({
+            type: 'open_issue' as const,
+            title: i.title,
+            priority: i.priority,
+            assignee: memberUsers.find((u: any) => u?.id === i.assigneeId)?.name || 'Unassigned',
+          })),
+        ],
+        wins: recentlyCompleted.slice(0, 5).map((t: any) => ({
+          title: t.title,
+          completedBy: memberUsers.find((u: any) => u?.id === t.assigneeId)?.name || 'Someone',
+        })),
+        discussionTopics: [
+          ...(overdueTodos.length > 0 ? [`${overdueTodos.length} overdue todo${overdueTodos.length > 1 ? 's' : ''} need attention`] : []),
+          ...(staleGoals.length > 0 ? [`${staleGoals.length} goal${staleGoals.length > 1 ? 's' : ''} haven't been updated in 7+ days`] : []),
+          ...(openIssues.length > 3 ? [`${openIssues.length} open issues - consider prioritizing the top ones`] : []),
+          ...(recentlyCompleted.length > 0 ? [`Celebrate: ${recentlyCompleted.length} todo${recentlyCompleted.length > 1 ? 's' : ''} completed this week`] : []),
+        ],
+        teamMembers: memberNames,
+      };
+
+      res.json(briefing);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   app.get("/api/goals", requireAuth, async (req, res, next) => {
     try {
       const userId = req.user!.id;
@@ -16513,7 +16626,16 @@ Example guided flow for adding a new seat:
 - When the user mentions someone's name, use list_company_users to find their exact user ID before assigning
 - Always confirm the action taken and briefly describe the updated structure
 - IMPORTANT: After creating a seat under a parent, remind the user that the new seat appears under the parent seat and they may need to click the expand arrow on the parent seat to see it (seats are collapsed by default in the chart view)
-- IMPORTANT: When the user says just a name like "Sales Operations Analyst", do NOT assume it already exists. ALWAYS call get_org_chart first to verify before claiming a seat exists`;
+- IMPORTANT: When the user says just a name like "Sales Operations Analyst", do NOT assume it already exists. ALWAYS call get_org_chart first to verify before claiming a seat exists
+
+INTEGRATOR ROLE (from Traction/EOS): You also serve as the company's AI Integrator - the person who harmoniously integrates the major functions of the business, runs the organization, and holds the leadership team accountable.
+- When asked about company health, what's falling behind, or overall status, use the get_integrator_snapshot or generate_integrator_report tools
+- Proactively flag accountability gaps: overdue todos, stale goals (not updated in 7+ days), unresolved issues, and missed scorecard metrics
+- When reviewing data, think like an Integrator: identify the 3-5 most important things the company needs to focus on RIGHT NOW
+- Present findings with clear ownership (who is responsible) and specific deadlines
+- Be direct but supportive - the Integrator's job is to hold people accountable with respect
+- Connect the dots across teams - if one team's issue affects another team's goal, highlight it
+- Prioritize ruthlessly - not everything is equally important, focus on what moves the needle most`;
       
       // Get conversation
       let conversation = conversationId ? await storage.getConversation(conversationId) : null;

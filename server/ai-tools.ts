@@ -7,6 +7,7 @@ import { eq } from "drizzle-orm";
 import { toZonedTime, fromZonedTime } from 'date-fns-tz';
 import { googleCalendarService } from './google-calendar-service';
 import { getTeamGoalAnalytics, getGoalAnalysis, generateTeamGoalAISummary, generateGoalAIAnalysis } from './goal-analytics';
+import { getIntegratorSnapshot, generateIntegratorReport } from './integrator-report';
 
 function classifyGmailError(error: any): string {
   const msg = (error?.message || '').toLowerCase();
@@ -4682,6 +4683,127 @@ export const aiToolFunctions: ToolFunction[] = [
         return {
           success: false,
           message: "Failed to retrieve goal analytics. Please try again."
+        };
+      }
+    }
+  },
+  {
+    name: "get_integrator_snapshot",
+    description: "Get an Integrator-style company health snapshot showing overdue todos, stale goals, open issues, scorecard on/off track metrics, and pulse participation across ALL teams. Use when user asks about overall company health, team accountability, what's falling behind, or wants an Integrator-level view of the organization.",
+    parameters: {
+      type: "object",
+      properties: {},
+      required: []
+    },
+    execute: async (_params: any, context: { userId: string; companyId: string }) => {
+      try {
+        const snapshot = await getIntegratorSnapshot(context.companyId);
+        return {
+          success: true,
+          ...snapshot
+        };
+      } catch (error) {
+        console.error("Error in get_integrator_snapshot:", error);
+        return {
+          success: false,
+          message: "Failed to retrieve integrator snapshot. Please try again."
+        };
+      }
+    }
+  },
+  {
+    name: "get_meeting_prep",
+    description: "Generate a meeting prep briefing for a specific team. Shows overdue todos, stale goals, open issues, recent wins, and suggested discussion topics. Use when user asks to prepare for a meeting, wants a team briefing, or asks 'what should we discuss in our meeting?'",
+    parameters: {
+      type: "object",
+      properties: {
+        teamId: { type: "string", description: "The team ID to generate the meeting prep for. Use list_teams first if needed." }
+      },
+      required: ["teamId"]
+    },
+    execute: async (params: any, context: { userId: string; companyId: string }) => {
+      try {
+        const team = await storage.getTeam(params.teamId);
+        if (!team) return { success: false, message: "Team not found" };
+
+        const [teamTodos, teamGoals, teamIssues, members] = await Promise.all([
+          storage.getTodosByTeam(params.teamId),
+          storage.getGoalsByTeam(params.teamId),
+          storage.getIssuesByTeam(params.teamId),
+          storage.getTeamMembers(params.teamId),
+        ]);
+
+        const now = new Date();
+        const overdueTodos = teamTodos.filter((t: any) => !t.completed && t.dueDate && new Date(t.dueDate) < now);
+        const recentlyCompleted = teamTodos.filter((t: any) => {
+          if (!t.completed || !t.completedAt) return false;
+          return new Date(t.completedAt) >= new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+        });
+        const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+        const staleGoals = teamGoals.filter((g: any) => g.status !== 'completed' && (!g.updatedAt || new Date(g.updatedAt) < sevenDaysAgo));
+        const openIssues = teamIssues.filter((i: any) => i.status !== 'closed' && i.status !== 'resolved');
+
+        const memberUsers = await Promise.all(members.map(async (m: any) => {
+          const u = await storage.getUser(m.userId);
+          return u ? { id: u.id, name: u.name } : null;
+        }));
+
+        return {
+          success: true,
+          teamName: team.name,
+          openTodos: teamTodos.filter((t: any) => !t.completed).length,
+          overdueTodos: overdueTodos.slice(0, 5).map((t: any) => ({
+            title: t.title,
+            assignee: memberUsers.find((u: any) => u?.id === t.assigneeId)?.name || 'Unassigned',
+            dueDate: t.dueDate,
+          })),
+          staleGoals: staleGoals.slice(0, 5).map((g: any) => ({
+            title: g.title,
+            owner: memberUsers.find((u: any) => u?.id === g.ownerId)?.name || 'Unassigned',
+          })),
+          openIssues: openIssues.slice(0, 5).map((i: any) => ({
+            title: i.title,
+            priority: i.priority,
+            assignee: memberUsers.find((u: any) => u?.id === i.assigneeId)?.name || 'Unassigned',
+          })),
+          recentWins: recentlyCompleted.slice(0, 5).map((t: any) => ({
+            title: t.title,
+            completedBy: memberUsers.find((u: any) => u?.id === t.assigneeId)?.name || 'Someone',
+          })),
+          suggestedTopics: [
+            ...(overdueTodos.length > 0 ? [`${overdueTodos.length} overdue todos need attention`] : []),
+            ...(staleGoals.length > 0 ? [`${staleGoals.length} goals haven't been updated in 7+ days`] : []),
+            ...(openIssues.length > 3 ? [`${openIssues.length} open issues - consider prioritizing`] : []),
+            ...(recentlyCompleted.length > 0 ? [`Celebrate: ${recentlyCompleted.length} todos completed this week`] : []),
+          ],
+          message: `Meeting prep for ${team.name}: ${overdueTodos.length} overdue todos, ${staleGoals.length} stale goals, ${openIssues.length} open issues, ${recentlyCompleted.length} recent wins.`,
+        };
+      } catch (error) {
+        console.error("Error in get_meeting_prep:", error);
+        return { success: false, message: "Failed to generate meeting prep. Please try again." };
+      }
+    }
+  },
+  {
+    name: "generate_integrator_report",
+    description: "Generate a full AI-powered Integrator report with health score (0-100), team-by-team breakdown, priority action items, risks, and wins. This is a comprehensive company-wide analysis. Use when user asks for a detailed health report, wants AI analysis of company performance, or requests Integrator-level recommendations.",
+    parameters: {
+      type: "object",
+      properties: {},
+      required: []
+    },
+    execute: async (_params: any, context: { userId: string; companyId: string }) => {
+      try {
+        const report = await generateIntegratorReport(context.companyId);
+        return {
+          success: true,
+          ...report
+        };
+      } catch (error) {
+        console.error("Error in generate_integrator_report:", error);
+        return {
+          success: false,
+          message: "Failed to generate integrator report. Please try again."
         };
       }
     }
