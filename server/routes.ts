@@ -344,10 +344,7 @@ export function registerRoutes(app: Express): Server {
     });
   });
 
-  app.get("/api/config/google-maps-key", (req: any, res: any) => {
-    if (!req.isAuthenticated()) {
-      return res.status(401).json({ message: "Authentication required" });
-    }
+  app.get("/api/config/google-maps-key", (_req: any, res: any) => {
     const key = process.env.GOOGLE_MAPS_API_KEY;
     if (!key) {
       return res.status(500).json({ message: "Google Maps API key is not configured" });
@@ -17055,13 +17052,15 @@ Example guided flow for adding a new seat:
         } else if (data.type === 'geo_permission_denied' && userId && companyId) {
           console.log(`📍 [GEO] User ${userId} denied geolocation permission`);
           
-          await storage.updateUser(userId, {
-            currentCity: 'NO_PERMISSION',
-            currentCountry: null,
+          const existingUser = await storage.getUser(userId);
+          const updateData: any = {
             currentTimezone: data.timezone || null,
-            geoLatitude: null,
-            geoLongitude: null,
-          });
+          };
+          if (!existingUser?.geoLatitude || !existingUser?.geoLongitude) {
+            updateData.currentCity = 'NO_PERMISSION';
+            updateData.currentCountry = null;
+          }
+          await storage.updateUser(userId, updateData);
           invalidateUserCache(userId);
           
           webSocketBroadcaster.broadcastCacheInvalidation(companyId, ['/api/companies/users'], {
