@@ -8,8 +8,11 @@ import { useToast } from "@/hooks/use-toast";
 import { usePresence } from "@/hooks/use-presence";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
+import { ErrorBoundary } from "@/components/error-boundary";
 
-const UserLocationsMap = lazy(() => import("@/components/directory/user-locations-map"));
+const UserLocationsMap = lazy(() => import("@/components/directory/user-locations-map").catch(() => {
+  return { default: () => <div className="mb-4 p-4 rounded-lg bg-muted text-center text-sm text-muted-foreground">Map could not be loaded. Please reload the page.</div> };
+}));
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -650,9 +653,11 @@ export default function DirectoryPage() {
 
             {/* Admin-Only User Locations Map */}
             {(user?.role === 'company_admin' || user?.role === 'super_admin') && (
-              <Suspense fallback={<div className="mb-4 h-[400px] rounded-lg bg-muted animate-pulse" />}>
-                <UserLocationsMap users={filteredUsers} onlineUsers={onlineUsers} />
-              </Suspense>
+              <ErrorBoundary fallback={<div className="mb-4 p-4 rounded-lg bg-muted text-center text-sm text-muted-foreground">Map could not be loaded. Please reload the page.</div>}>
+                <Suspense fallback={<div className="mb-4 h-[400px] rounded-lg bg-muted animate-pulse" />}>
+                  <UserLocationsMap users={filteredUsers} onlineUsers={onlineUsers} />
+                </Suspense>
+              </ErrorBoundary>
             )}
 
             {/* Users Grid */}
