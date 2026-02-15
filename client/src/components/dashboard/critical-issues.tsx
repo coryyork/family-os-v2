@@ -44,11 +44,11 @@ const getPriorityBorderColor = (priority: string) => {
 
 const getPriorityLabel = (priority: string) => {
   switch (priority) {
-    case "1": return "Critical";
-    case "2": return "High";
-    case "3": return "Medium";
-    case "4": return "Low";
-    case "5": return "Level 5";
+    case "1": return "#1";
+    case "2": return "#2";
+    case "3": return "#3";
+    case "4": return "#4";
+    case "5": return "#5";
     default: return "Not Set";
   }
 };
