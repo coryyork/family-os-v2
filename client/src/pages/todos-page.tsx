@@ -119,6 +119,13 @@ export default function TodosPage() {
   const [selectedDueDate, setSelectedDueDate] = useState<Date | undefined>(undefined);
   const [selectedDueTime, setSelectedDueTime] = useState<string>("12:00");
   
+  const ITEMS_PER_PAGE = 30;
+  const [displayLimit, setDisplayLimit] = useState(ITEMS_PER_PAGE);
+  
+  useEffect(() => {
+    setDisplayLimit(ITEMS_PER_PAGE);
+  }, [searchQuery, statusFilter, priorityFilter, selectedUserIds, showArchived, sortBy, sortDirection, groupBy, effectiveTeamId]);
+  
   // Quick todo time picker state (matching universal-new-item-dialog)
   const [quickTodoSelectedTime, setQuickTodoSelectedTime] = useState<{
     hours: string;
@@ -1156,8 +1163,17 @@ export default function TodosPage() {
                   </Card>
                 ) : (groupBy === "owner" || groupBy === "team") && groupedTodos ? (
                   /* Grouped View */
+                  (() => {
+                    let itemsRendered = 0;
+                    return (
                   <div className="space-y-6">
-                    {sortedGroupNames.map((groupName) => (
+                    {sortedGroupNames.map((groupName) => {
+                      if (itemsRendered >= displayLimit) return null;
+                      const groupItems = groupedTodos[groupName];
+                      const remaining = displayLimit - itemsRendered;
+                      const itemsToShow = groupItems.slice(0, remaining);
+                      itemsRendered += itemsToShow.length;
+                      return (
                       <div key={groupName} className="space-y-1">
                         <div className="flex items-center gap-2 px-4 py-2 bg-muted/50 rounded-t-lg border-b">
                           {groupBy === "team" ? (
@@ -1167,11 +1183,11 @@ export default function TodosPage() {
                           )}
                           <span className="font-semibold text-sm">{groupName}</span>
                           <Badge variant="secondary" className="text-xs">
-                            {groupedTodos[groupName].length}
+                            {groupItems.length}
                           </Badge>
                         </div>
                         <div className="space-y-1">
-                          {groupedTodos[groupName].map((todo) => {
+                          {itemsToShow.map((todo) => {
                             const isOverdue = todo.dueDate && new Date(todo.dueDate) < new Date() && todo.status !== "completed";
                             const assignee = teamMembers?.find((m: User) => m.id === todo.assigneeId);
                             
@@ -1366,12 +1382,26 @@ export default function TodosPage() {
                           })}
                         </div>
                       </div>
-                    ))}
+                      );
+                    })}
+                    {filteredAndSortedTodos.length > displayLimit && (
+                      <div className="flex justify-center pt-4 pb-2">
+                        <Button
+                          variant="outline"
+                          onClick={() => setDisplayLimit(prev => prev + ITEMS_PER_PAGE)}
+                          className="w-full max-w-xs"
+                        >
+                          Load More ({filteredAndSortedTodos.length - displayLimit} remaining)
+                        </Button>
+                      </div>
+                    )}
                   </div>
+                    );
+                  })()
                 ) : (
                   /* Flat View */
                   <div className="space-y-1">
-                    {filteredAndSortedTodos.map((todo) => {
+                    {filteredAndSortedTodos.slice(0, displayLimit).map((todo) => {
                       const isOverdue = todo.dueDate && new Date(todo.dueDate) < new Date() && todo.status !== "completed";
                       const assignee = teamMembers?.find((m: User) => m.id === todo.assigneeId);
                       
@@ -1580,6 +1610,17 @@ export default function TodosPage() {
                         </div>
                       );
                     })}
+                    {filteredAndSortedTodos.length > displayLimit && (
+                      <div className="flex justify-center pt-4 pb-2">
+                        <Button
+                          variant="outline"
+                          onClick={() => setDisplayLimit(prev => prev + ITEMS_PER_PAGE)}
+                          className="w-full max-w-xs"
+                        >
+                          Load More ({filteredAndSortedTodos.length - displayLimit} remaining)
+                        </Button>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
