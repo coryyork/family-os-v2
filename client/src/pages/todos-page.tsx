@@ -394,9 +394,7 @@ export default function TodosPage() {
   const filteredAndSortedTodos = sortTodos(
     todos?.filter(todo => {
       const matchesSearch = todo.title.toLowerCase().includes(searchQuery.toLowerCase());
-      const matchesStatus = statusFilter === "all" || 
-                           (statusFilter === "completed" && todo.status === "completed") ||
-                           (statusFilter === "pending" && todo.status !== "completed");
+      const matchesStatus = statusFilter === "all" || todo.status === statusFilter;
       const matchesPriority = priorityFilter === "all" || todo.priority === priorityFilter;
       const matchesArchiveView = showArchived 
         ? ((todo as any).archived === true)
@@ -568,6 +566,11 @@ export default function TodosPage() {
                   >
                     <Filter className="h-4 w-4" />
                     Sort & Filter
+                    {(statusFilter !== "all" || priorityFilter !== "all") && (
+                      <Badge variant="secondary" className="ml-1 h-5 px-1.5 text-[10px]">
+                        {[statusFilter !== "all", priorityFilter !== "all"].filter(Boolean).length}
+                      </Badge>
+                    )}
                     <ChevronDown className="h-3 w-3" />
                   </Button>
                 </PopoverTrigger>
@@ -617,6 +620,22 @@ export default function TodosPage() {
                         <SelectContent>
                           <SelectItem value="none">None</SelectItem>
                           <SelectItem value="owner">Owner</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div>
+                      <label className="text-xs font-medium text-muted-foreground mb-1 block">Status</label>
+                      <Select value={statusFilter} onValueChange={setStatusFilter}>
+                        <SelectTrigger className="w-full h-8 text-xs">
+                          <SelectValue placeholder="Filter by status" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="all">All Statuses</SelectItem>
+                          <SelectItem value="not_started">Not Started</SelectItem>
+                          <SelectItem value="in_progress">In Progress</SelectItem>
+                          <SelectItem value="completed">Completed</SelectItem>
+                          <SelectItem value="on_hold">On Hold</SelectItem>
+                          <SelectItem value="blocked">Blocked</SelectItem>
                         </SelectContent>
                       </Select>
                     </div>
