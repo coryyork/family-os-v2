@@ -139,7 +139,7 @@ export default function TodosPage() {
 
   // Handle successful todo creation from dialog
   const handleTodoCreated = (type: string, todo: any) => {
-    queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "todos"] });
+    queryClient.invalidateQueries({ queryKey: ["/api/teams", effectiveTeamId, "todos"] });
     toast({
       title: "Success",
       description: `Todo created successfully${sourceIssue ? ` from issue "${sourceIssue.title}"` : ''}`,
@@ -152,16 +152,19 @@ export default function TodosPage() {
     queryKey: ["/api/teams"],
   });
 
-  // Fetch todos for selected team
+  const effectiveTeamId = selectedTeamId || "ALL";
+
+  // Fetch todos for selected team (or all teams when none selected)
   const { data: todos, isLoading: todosLoading } = useQuery<Todo[]>({
-    queryKey: ["/api/teams", selectedTeamId, "todos"],
-    enabled: !!selectedTeamId,
+    queryKey: ["/api/teams", effectiveTeamId, "todos"],
   });
 
   // Fetch team members for assignee selection
   const { data: teamMembers } = useQuery<User[]>({
-    queryKey: ["/api/teams", selectedTeamId, "members"],
-    enabled: !!selectedTeamId,
+    queryKey: selectedTeamId
+      ? ["/api/teams", selectedTeamId, "members"]
+      : ["/api/companies", user?.companyId, "users"],
+    enabled: !!selectedTeamId || !!user?.companyId,
   });
 
   // Set team from source issue when available
@@ -260,7 +263,7 @@ export default function TodosPage() {
       return await res.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "todos"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", effectiveTeamId, "todos"] });
       enhancedTodoForm.reset({
         title: "",
         assigneeId: user?.id || "",
@@ -284,7 +287,7 @@ export default function TodosPage() {
       return await res.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "todos"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", effectiveTeamId, "todos"] });
       setEditingField(null);
       toast({
         title: "Success",
@@ -299,7 +302,7 @@ export default function TodosPage() {
       return await res.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "todos"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", effectiveTeamId, "todos"] });
       toast({
         title: "Success",
         description: "Todo deleted successfully",
@@ -318,7 +321,7 @@ export default function TodosPage() {
       return await res.json();
     },
     onSuccess: (result) => {
-      queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "todos"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", effectiveTeamId, "todos"] });
       toast({
         title: "Success",
         description: `Archived ${result.count} completed todo${result.count !== 1 ? 's' : ''}`,
@@ -512,7 +515,7 @@ export default function TodosPage() {
                   </div>
                   
                   <div className="flex items-center space-x-3">
-                    {!showArchived && filteredAndSortedTodos.some(todo => todo.status === 'completed') && (
+                    {!showArchived && selectedTeamId && filteredAndSortedTodos.some(todo => todo.status === 'completed') && (
                       <Button
                         onClick={() => archiveCompletedTodosMutation.mutate()}
                         disabled={archiveCompletedTodosMutation.isPending}
@@ -633,10 +636,10 @@ export default function TodosPage() {
               </Popover>
             </div>
 
-            {selectedTeamId ? (
+            {(selectedTeamId || effectiveTeamId === "ALL") ? (
               <div className="space-y-4">
                 {/* Quick Todo - Collapsible */}
-                {!showArchived && (
+                {!showArchived && selectedTeamId && (
                   <Collapsible open={quickTodoExpanded} onOpenChange={setQuickTodoExpanded}>
                     <Card className="border-dashed border-2 border-muted-foreground/20 bg-muted/10 hover:bg-muted/20 transition-colors">
                       <CollapsibleTrigger asChild>
@@ -1462,7 +1465,7 @@ export default function TodosPage() {
         isOpen={showNewRecurringTodoDialog}
         onClose={() => setShowNewRecurringTodoDialog(false)}
         onSuccess={(type, item) => {
-          queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "todos"] });
+          queryClient.invalidateQueries({ queryKey: ["/api/teams", effectiveTeamId, "todos"] });
           queryClient.invalidateQueries({ queryKey: ["/api/recurring-todos"] });
           toast({
             title: "Success",
