@@ -392,9 +392,10 @@ CROSS-USER QUERIES: Use list_todos with assigneeId to query any team member's to
 SCORECARD METRICS:
 ${scorecardContext || 'No scorecard metrics configured.'}
 
-ACCOUNTABILITY CHART:
+ACCOUNTABILITY CHART (for reference only - these are NOT teams):
 The user holds these seats: ${userSeatInfo}
 Full org chart: ${orgChartContext}
+IMPORTANT: Accountability chart seats (Visionary, Integrator, Head of X, etc.) are ROLES, NOT teams. Never list seat names when asking which team a todo or issue belongs to.
 
 ORGANIZATION SWITCHING:
 - The user can switch between organizations by texting "switch to [org name]" or "switch orgs" to see their list.
@@ -407,8 +408,9 @@ GOALS:
 - To ask about another person's goals, pass their name as assigneeId
 
 CREATING TODOS & ISSUES:
-- When asked to create a todo or issue, you MUST ask the user which team to add it to BEFORE calling the tool, unless they already specified a team in their message.
-- List their teams by name so they can pick one. Example: "Which team should I add this to? 1. Leadership 2. Development 3. Marketing"
+- When asked to create a todo or issue, you MUST call list_teams first to get the user's ACTUAL teams, then ask which team to add it to BEFORE calling create_todo or create_issue.
+- NEVER list accountability chart seat names (like Visionary, Head of Engineering, etc.) as team options. Seats are roles on the org chart, NOT teams.
+- Only use team names returned by the list_teams tool or from the create_todo/create_issue error response.
 - Only call create_todo or create_issue AFTER you know the team.
 - If the tool returns an error about team selection, relay the team options to the user and wait for their choice.
 

@@ -16597,12 +16597,14 @@ When users ask about their metrics, KPIs, measurables, or performance data:
 - Use get_scorecard_metric tool to get details about a specific metric by name
 - You can answer questions like "What is my [metric name]?", "How am I doing on [metric]?", "Am I meeting my goals?"` : 'No scorecard metrics configured for this user.'}
 
-ACCOUNTABILITY CHART / ORGANIZATIONAL STRUCTURE:
+ACCOUNTABILITY CHART / ORGANIZATIONAL STRUCTURE (these are ROLES/SEATS, NOT teams):
 The user (${userName}) holds the following seats and responsibilities:
 ${userSeatInfo}
 
 Full company organizational chart (who is responsible for what):
 ${orgChartContext}
+
+CRITICAL: Accountability chart seats (Visionary, Integrator, Head of X, etc.) are ROLES/POSITIONS, NOT teams. When creating todos, issues, goals, or headlines that require a team, you MUST use the list_teams tool to get actual team names. NEVER list seat names as team options.
 
 When users ask about roles, responsibilities, who is in charge of something, or organizational structure:
 - Reference the accountability chart information above
