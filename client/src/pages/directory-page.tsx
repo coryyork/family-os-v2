@@ -24,7 +24,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Search, Users, Mail, UserCheck, Crown, Plus, UserPlus, QrCode, Link, Copy, Check, Trash2, Clock, Circle, Key, ChevronsUpDown, MapPin, ShieldAlert, Map } from "lucide-react";
+import { Search, Users, Mail, UserCheck, Crown, Plus, UserPlus, QrCode, Link, Copy, Check, Trash2, Clock, Circle, Key, ChevronsUpDown, MapPin, ShieldAlert, Map, Phone } from "lucide-react";
 import { Loader2 } from "lucide-react";
 
 const inviteUserSchema = z.object({
@@ -723,6 +723,14 @@ export default function DirectoryPage() {
                                 {companyUser.username}
                               </CardDescription>
                             </div>
+                            {companyUser.phoneNumber && (
+                              <div className="flex items-center space-x-1 mt-0.5">
+                                <Phone className="h-3 w-3 text-muted-foreground" />
+                                <CardDescription className="truncate text-sm" data-testid={`text-user-phone-${index}`}>
+                                  {companyUser.phoneNumber}
+                                </CardDescription>
+                              </div>
+                            )}
                           </div>
                         </div>
                       </CardHeader>

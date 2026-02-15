@@ -357,6 +357,48 @@ export default function ProfilePage() {
 
                 {/* Overview Tab */}
                 <TabsContent value="overview" className="space-y-6">
+                  <Card className="mb-0">
+                    <CardHeader>
+                      <CardTitle className="flex items-center gap-2">
+                        <Mail className="h-5 w-5" />
+                        Contact Details
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                        <div className="flex items-center gap-3 p-3 bg-muted/50 rounded-lg">
+                          <Mail className="h-5 w-5 text-primary flex-shrink-0" />
+                          <div className="min-w-0">
+                            <p className="text-xs text-muted-foreground">Email</p>
+                            <a href={`mailto:${profileUser.username}`} className="text-sm font-medium truncate block hover:underline">
+                              {profileUser.username}
+                            </a>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-3 p-3 bg-muted/50 rounded-lg">
+                          <Phone className="h-5 w-5 text-primary flex-shrink-0" />
+                          <div className="min-w-0">
+                            <p className="text-xs text-muted-foreground">Phone</p>
+                            {profileUser.phoneNumber ? (
+                              <a href={`tel:${profileUser.phoneNumber}`} className="text-sm font-medium truncate block hover:underline">
+                                {profileUser.phoneNumber}
+                              </a>
+                            ) : (
+                              <p className="text-sm text-muted-foreground italic">Not provided</p>
+                            )}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-3 p-3 bg-muted/50 rounded-lg">
+                          <Building2 className="h-5 w-5 text-primary flex-shrink-0" />
+                          <div className="min-w-0">
+                            <p className="text-xs text-muted-foreground">Role</p>
+                            <p className="text-sm font-medium">{formatRole(profileUser.role)}</p>
+                          </div>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+
                   <div className="grid lg:grid-cols-2 gap-6">
                     {/* Recent Activity */}
                     <Card>
