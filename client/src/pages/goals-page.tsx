@@ -31,7 +31,7 @@ interface GoalWithMilestones extends Goal {
 }
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
-import { Target, Search, Plus, Calendar, User as UserIcon, CheckCircle2, Circle, Trash2, Eye, ChevronDown, ChevronRight, Building2, TrendingUp, Filter, Sparkles, RefreshCw, List, CalendarDays, FileText, Edit, X, Settings, Copy, Flag } from "lucide-react";
+import { Target, Search, Plus, Calendar, User as UserIcon, Users, CheckCircle2, Circle, Trash2, Eye, ChevronDown, ChevronRight, Building2, TrendingUp, Filter, Sparkles, RefreshCw, List, CalendarDays, FileText, Edit, X, Settings, Copy, Flag } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -42,6 +42,8 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { format, differenceInDays } from "date-fns";
 import UniversalNewItemDialog from "@/components/forms/universal-new-item-dialog";
 import GoalsCalendarView from "@/components/goals/goals-calendar-view";
+import { Checkbox } from "@/components/ui/checkbox";
+import { cn } from "@/lib/utils";
 
 const statusOptions = [
   { value: "on_track", label: "On Track", color: "bg-cyan-500", textColor: "text-cyan-700" },
@@ -576,6 +578,10 @@ export default function GoalsPage() {
   const [expandedGoals, setExpandedGoals] = useState<Record<string, boolean>>({});
   const [collapsedCompanySection, setCollapsedCompanySection] = useState<boolean>(true);
   const [filtersExpanded, setFiltersExpanded] = useState<boolean>(false);
+  const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
+  const [userSearchQuery, setUserSearchQuery] = useState<string>("");
+  const GOALS_PER_PAGE = 30;
+  const [displayLimit, setDisplayLimit] = useState(GOALS_PER_PAGE);
   const [aiSummaryExpanded, setAiSummaryExpanded] = useState<boolean>(false);
   const [aiSummary, setAiSummary] = useState<string>("");
   const [aiSummaryGeneratedAt, setAiSummaryGeneratedAt] = useState<Date | null>(null);
@@ -1155,7 +1161,8 @@ export default function GoalsPage() {
         ? isArchived // Show only archived goals
         : !isArchived; // Show only non-archived goals (includes undefined/null archived values)
       
-      return matchesSearch && matchesStatus && matchesPriority && matchesArchiveView;
+      const matchesUser = selectedUserIds.length === 0 || (goal.assigneeId && selectedUserIds.includes(goal.assigneeId));
+      return matchesSearch && matchesStatus && matchesPriority && matchesArchiveView && matchesUser;
     });
 
     // Apply sorting
@@ -1190,6 +1197,10 @@ export default function GoalsPage() {
       }
     });
   })();
+
+  useEffect(() => {
+    setDisplayLimit(GOALS_PER_PAGE);
+  }, [searchQuery, statusFilter, priorityFilter, selectedUserIds, showArchived, sortBy, selectedTeamId]);
 
   // Count goals in terminal states (completed, failed, cancelled) that are not yet archived
   const archivableGoalsCount = goals?.filter(goal => 
@@ -1386,6 +1397,11 @@ export default function GoalsPage() {
                   >
                     <Filter className="h-3 w-3" />
                     Filter
+                    {(statusFilter !== "all" || priorityFilter !== "all" || selectedUserIds.length > 0) && (
+                      <Badge variant="secondary" className="h-4 px-1 text-[10px]">
+                        {[statusFilter !== "all", priorityFilter !== "all", selectedUserIds.length > 0].filter(Boolean).length}
+                      </Badge>
+                    )}
                     <ChevronDown className="h-3 w-3" />
                   </Button>
                 </PopoverTrigger>
@@ -1438,6 +1454,84 @@ export default function GoalsPage() {
                         </SelectContent>
                       </Select>
                     </div>
+                    {selectedTeamId === "ALL" && allCompanyMembers && allCompanyMembers.length > 0 && (
+                      <div>
+                        <label className="text-xs font-medium text-muted-foreground mb-1 block">Filter by People</label>
+                        <Popover>
+                          <PopoverTrigger asChild>
+                            <Button variant="outline" size="sm" className="w-full h-8 text-xs gap-2 justify-start">
+                              <Users className="h-3.5 w-3.5" />
+                              {selectedUserIds.length === 0 
+                                ? "All People" 
+                                : `${selectedUserIds.length} ${selectedUserIds.length === 1 ? 'person' : 'people'} selected`}
+                            </Button>
+                          </PopoverTrigger>
+                          <PopoverContent className="w-72 p-0" align="start">
+                            <div className="p-2 border-b">
+                              <Input
+                                placeholder="Search people..."
+                                className="h-8 text-xs"
+                                value={userSearchQuery}
+                                onChange={(e) => setUserSearchQuery(e.target.value)}
+                              />
+                            </div>
+                            <div className="max-h-60 overflow-y-auto p-1">
+                              {allCompanyMembers
+                                .filter(member => {
+                                  if (!userSearchQuery) return true;
+                                  const name = (member.name || `${member.firstName || ''} ${member.lastName || ''}`.trim() || '').toLowerCase();
+                                  return name.includes(userSearchQuery.toLowerCase());
+                                })
+                                .map((member) => {
+                                  const memberName = member.name || `${member.firstName || ''} ${member.lastName || ''}`.trim() || 'Unknown';
+                                  return (
+                                    <div
+                                      key={member.id}
+                                      className={cn(
+                                        "flex items-center gap-2 px-2 py-1.5 rounded-sm cursor-pointer text-xs hover:bg-accent",
+                                        selectedUserIds.includes(member.id) && "bg-accent"
+                                      )}
+                                      onClick={() => {
+                                        setSelectedUserIds(prev => 
+                                          prev.includes(member.id)
+                                            ? prev.filter(id => id !== member.id)
+                                            : [...prev, member.id]
+                                        );
+                                      }}
+                                    >
+                                      <Checkbox
+                                        checked={selectedUserIds.includes(member.id)}
+                                        className="h-3.5 w-3.5"
+                                      />
+                                      <Avatar className="h-5 w-5">
+                                        {member.profilePhotoPath && (
+                                          <AvatarImage src={`/api/files/${encodeURIComponent(member.profilePhotoPath)}`} />
+                                        )}
+                                        <AvatarFallback className="text-[9px]">
+                                          {memberName.split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2)}
+                                        </AvatarFallback>
+                                      </Avatar>
+                                      <span className="truncate">{memberName}</span>
+                                    </div>
+                                  );
+                                })}
+                            </div>
+                            {selectedUserIds.length > 0 && (
+                              <div className="p-2 border-t">
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className="w-full h-7 text-xs"
+                                  onClick={() => setSelectedUserIds([])}
+                                >
+                                  Clear selection
+                                </Button>
+                              </div>
+                            )}
+                          </PopoverContent>
+                        </Popover>
+                      </div>
+                    )}
                   </div>
                 </PopoverContent>
               </Popover>
@@ -2293,6 +2387,28 @@ export default function GoalsPage() {
                         <div className="flex items-center gap-2">
                           <span className="font-semibold text-lg">{group.owner.name}</span>
                           <span className="text-muted-foreground font-medium">{group.goals.length}</span>
+                          {(() => {
+                            const overdueCount = group.goals.filter(
+                              (g) => g.dueDate && new Date(g.dueDate) < new Date() && g.status !== "completed" && g.status !== "cancelled"
+                            ).length;
+                            const offTrackCount = group.goals.filter(
+                              (g) => g.status === "off_track"
+                            ).length;
+                            return (
+                              <>
+                                {overdueCount > 0 && (
+                                  <Badge variant="destructive" className="text-xs">
+                                    {overdueCount} overdue
+                                  </Badge>
+                                )}
+                                {offTrackCount > 0 && (
+                                  <Badge className="text-xs bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400 border-amber-200 dark:border-amber-800 hover:bg-amber-100">
+                                    {offTrackCount} off track
+                                  </Badge>
+                                )}
+                              </>
+                            );
+                          })()}
                         </div>
                       </div>
                       <div className="flex items-center gap-1">
@@ -2726,7 +2842,7 @@ export default function GoalsPage() {
             </div>
           ) : (
             // Flat list view
-            filteredGoals.map((goal) => {
+            filteredGoals.slice(0, displayLimit).map((goal) => {
               const statusOption = getStatusOption(goal.status || "on_track");
               const priorityOption = getPriorityOption((goal as any).priority || "personal");
               
@@ -2753,6 +2869,17 @@ export default function GoalsPage() {
                 />
               );
             })
+          )}
+          {!groupByOwner && filteredGoals.length > displayLimit && (
+            <div className="flex justify-center py-4">
+              <Button
+                variant="outline"
+                onClick={() => setDisplayLimit(prev => prev + GOALS_PER_PAGE)}
+                className="w-full max-w-md"
+              >
+                Load More ({filteredGoals.length - displayLimit} remaining)
+              </Button>
+            </div>
           )}
                 </div>
           </>
