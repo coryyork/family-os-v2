@@ -31,8 +31,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem } from "@/components/ui/command";
 import { Calendar as CalendarComponent } from "@/components/ui/calendar";
-import { ArrowLeft, Calendar, User, Target, CheckCircle, Circle, Edit, Trash2, Save, X, Upload, File, Download, X as XIcon, Loader2, Library, Timer, MoreHorizontal, RefreshCw, Archive, Share2 } from "lucide-react";
-import { format, addDays, addWeeks, nextMonday, setHours, setMinutes } from "date-fns";
+import { ArrowLeft, Calendar, User, Target, CheckCircle, Circle, Edit, Trash2, Save, X, Upload, File, Download, X as XIcon, Loader2, Library, Timer, MoreHorizontal, RefreshCw, Archive, Share2, AlertCircle, Clock } from "lucide-react";
+import { format, addDays, addWeeks, nextMonday, setHours, setMinutes, differenceInDays, differenceInHours } from "date-fns";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -1092,13 +1092,43 @@ export default function TodoDetailsPage() {
                 <Badge variant={priorityDisplay.variant}>{priorityDisplay.text}</Badge>
                 <Badge variant="outline" className="capitalize">{todo.status?.replace('_', ' ')}</Badge>
                 {todo.dueDate && (
-                  <div className="flex items-center gap-1 text-muted-foreground">
+                  <div className={cn(
+                    "flex items-center gap-1",
+                    todo.dueDate && new Date(todo.dueDate) < new Date() && todo.status !== "completed" 
+                      ? "text-red-600 font-medium" 
+                      : "text-muted-foreground"
+                  )}>
+                    {todo.dueDate && new Date(todo.dueDate) < new Date() && todo.status !== "completed" && (
+                      <AlertCircle className="h-3 w-3" />
+                    )}
                     <Clock className="h-3 w-3" />
                     <span className="text-xs">{format(new Date(todo.dueDate), 'MMM d, yyyy')}</span>
                   </div>
                 )}
               </div>
             </div>
+
+            {/* Overdue Banner */}
+            {todo.dueDate && new Date(todo.dueDate) < new Date() && todo.status !== "completed" && (
+              <div className="bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800 rounded-lg p-4 flex items-center gap-3">
+                <div className="bg-red-100 dark:bg-red-900/50 rounded-full p-2">
+                  <AlertCircle className="h-5 w-5 text-red-600 dark:text-red-400" />
+                </div>
+                <div>
+                  <div className="font-semibold text-red-700 dark:text-red-400 text-sm">OVERDUE</div>
+                  <div className="text-red-600 dark:text-red-400 text-xs">
+                    {(() => {
+                      const days = differenceInDays(new Date(), new Date(todo.dueDate!));
+                      if (days === 0) {
+                        const hours = differenceInHours(new Date(), new Date(todo.dueDate!));
+                        return `${hours} hour${hours !== 1 ? 's' : ''} past due`;
+                      }
+                      return `${days} day${days !== 1 ? 's' : ''} past due`;
+                    })()}
+                  </div>
+                </div>
+              </div>
+            )}
 
             {/* Description */}
             {todo.description && (
@@ -1331,7 +1361,12 @@ export default function TodoDetailsPage() {
                       <div className="flex items-center gap-3">
                         <Calendar className="h-4 w-4 text-muted-foreground" />
                         <div className="flex-1">
-                          <div className="text-sm font-medium text-muted-foreground mb-1">Due Date</div>
+                          <div className={cn(
+                            "text-sm font-medium mb-1",
+                            todo.dueDate && new Date(todo.dueDate) < new Date() && todo.status !== "completed"
+                              ? "text-red-600 dark:text-red-400"
+                              : "text-muted-foreground"
+                          )}>Due Date</div>
                           {isEditingDates ? (
                             <div className="flex items-center gap-1">
                               <Popover open={dueDatePopoverOpen} onOpenChange={setDueDatePopoverOpen}>
@@ -1429,7 +1464,18 @@ export default function TodoDetailsPage() {
                               className="h-8 p-0 text-sm font-normal hover:bg-muted justify-start"
                             >
                               {todo.dueDate ? (
-                                <span>{format(new Date(todo.dueDate), "MMM dd 'at' h:mm a")}</span>
+                                <span className={cn(
+                                  todo.dueDate && new Date(todo.dueDate) < new Date() && todo.status !== "completed" && "text-red-600 dark:text-red-400 font-medium"
+                                )}>
+                                  {format(new Date(todo.dueDate), "MMM dd 'at' h:mm a")}
+                                  {new Date(todo.dueDate) < new Date() && todo.status !== "completed" && (
+                                    <span className="ml-1 text-xs">
+                                      ({differenceInDays(new Date(), new Date(todo.dueDate)) === 0
+                                        ? `${differenceInHours(new Date(), new Date(todo.dueDate))}h overdue`
+                                        : `${differenceInDays(new Date(), new Date(todo.dueDate))}d overdue`})
+                                    </span>
+                                  )}
+                                </span>
                               ) : (
                                 <span className="text-muted-foreground">Set due date</span>
                               )}
