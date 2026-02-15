@@ -28,7 +28,9 @@ import {
   ChevronDown,
   ChevronRight,
   Filter,
-  ListTodo
+  ListTodo,
+  Users,
+  X
 } from "lucide-react";
 
 import { useAuth } from "@/hooks/use-auth";
@@ -88,6 +90,8 @@ export default function TodosPage() {
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [priorityFilter, setPriorityFilter] = useState<string>("all");
+  const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
+  const [userSearchQuery, setUserSearchQuery] = useState<string>("");
   const [showArchived, setShowArchived] = useState<boolean>(false);
   
   // Sorting state
@@ -166,6 +170,13 @@ export default function TodosPage() {
       : ["/api/companies", user?.companyId, "users"],
     enabled: !!selectedTeamId || !!user?.companyId,
   });
+
+  // Clear user filter when switching away from All Teams
+  useEffect(() => {
+    if (effectiveTeamId !== "ALL") {
+      setSelectedUserIds([]);
+    }
+  }, [effectiveTeamId]);
 
   // Set team from source issue when available
   useEffect(() => {
@@ -396,11 +407,12 @@ export default function TodosPage() {
       const matchesSearch = todo.title.toLowerCase().includes(searchQuery.toLowerCase());
       const matchesStatus = statusFilter === "all" || todo.status === statusFilter;
       const matchesPriority = priorityFilter === "all" || todo.priority === priorityFilter;
+      const matchesUser = selectedUserIds.length === 0 || (todo.assigneeId && selectedUserIds.includes(todo.assigneeId));
       const matchesArchiveView = showArchived 
         ? ((todo as any).archived === true)
         : ((todo as any).archived !== true);
       
-      return matchesSearch && matchesStatus && matchesPriority && matchesArchiveView;
+      return matchesSearch && matchesStatus && matchesPriority && matchesUser && matchesArchiveView;
     }) || []
   );
 
@@ -566,9 +578,9 @@ export default function TodosPage() {
                   >
                     <Filter className="h-4 w-4" />
                     Sort & Filter
-                    {(statusFilter !== "all" || priorityFilter !== "all") && (
+                    {(statusFilter !== "all" || priorityFilter !== "all" || selectedUserIds.length > 0) && (
                       <Badge variant="secondary" className="ml-1 h-5 px-1.5 text-[10px]">
-                        {[statusFilter !== "all", priorityFilter !== "all"].filter(Boolean).length}
+                        {[statusFilter !== "all", priorityFilter !== "all", selectedUserIds.length > 0].filter(Boolean).length}
                       </Badge>
                     )}
                     <ChevronDown className="h-3 w-3" />
@@ -654,6 +666,106 @@ export default function TodosPage() {
                 </PopoverContent>
               </Popover>
             </div>
+
+            {/* User filter - shown when All Teams is selected */}
+            {effectiveTeamId === "ALL" && allUsers && allUsers.length > 0 && (
+              <div className="space-y-2">
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <Button variant="outline" size="sm" className="h-9 text-xs gap-2">
+                      <Users className="h-4 w-4" />
+                      {selectedUserIds.length === 0 
+                        ? "Filter by People" 
+                        : `${selectedUserIds.length} ${selectedUserIds.length === 1 ? 'person' : 'people'} selected`}
+                      <ChevronDown className="h-3 w-3" />
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-72 p-0" align="start">
+                    <div className="p-2 border-b">
+                      <Input
+                        placeholder="Search people..."
+                        className="h-8 text-xs"
+                        value={userSearchQuery}
+                        onChange={(e) => setUserSearchQuery(e.target.value)}
+                      />
+                    </div>
+                    <div className="max-h-60 overflow-y-auto p-1">
+                      {allUsers
+                        .filter(member => {
+                          if (!userSearchQuery) return true;
+                          const name = (member.fullName || member.username || '').toLowerCase();
+                          return name.includes(userSearchQuery.toLowerCase());
+                        })
+                        .map((member) => (
+                        <div
+                          key={member.id}
+                          className={cn(
+                            "flex items-center gap-2 px-2 py-1.5 rounded-sm cursor-pointer text-xs hover:bg-accent",
+                            selectedUserIds.includes(member.id) && "bg-accent"
+                          )}
+                          onClick={() => {
+                            setSelectedUserIds(prev => 
+                              prev.includes(member.id)
+                                ? prev.filter(id => id !== member.id)
+                                : [...prev, member.id]
+                            );
+                          }}
+                        >
+                          <Checkbox
+                            checked={selectedUserIds.includes(member.id)}
+                            className="h-3.5 w-3.5"
+                          />
+                          <Avatar className="h-5 w-5">
+                            <AvatarImage src={member.avatarUrl || undefined} />
+                            <AvatarFallback className="text-[9px]">
+                              {(member.fullName || member.username || "?").split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2)}
+                            </AvatarFallback>
+                          </Avatar>
+                          <span className="truncate">{member.fullName || member.username}</span>
+                        </div>
+                      ))}
+                    </div>
+                    {selectedUserIds.length > 0 && (
+                      <div className="p-2 border-t">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="w-full h-7 text-xs"
+                          onClick={() => setSelectedUserIds([])}
+                        >
+                          Clear selection
+                        </Button>
+                      </div>
+                    )}
+                  </PopoverContent>
+                </Popover>
+                {selectedUserIds.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {selectedUserIds.map(uid => {
+                      const u = allUsers.find(m => m.id === uid);
+                      if (!u) return null;
+                      return (
+                        <Badge key={uid} variant="secondary" className="text-xs gap-1 pr-1">
+                          <Avatar className="h-4 w-4">
+                            <AvatarImage src={u.avatarUrl || undefined} />
+                            <AvatarFallback className="text-[8px]">
+                              {(u.fullName || u.username || "?").split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2)}
+                            </AvatarFallback>
+                          </Avatar>
+                          {u.fullName || u.username}
+                          <button
+                            onClick={() => setSelectedUserIds(prev => prev.filter(id => id !== uid))}
+                            className="ml-0.5 rounded-full hover:bg-muted-foreground/20 p-0.5"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </Badge>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
 
             {(selectedTeamId || effectiveTeamId === "ALL") ? (
               <div className="space-y-4">
