@@ -122,10 +122,6 @@ export default function TodosPage() {
   const ITEMS_PER_PAGE = 30;
   const [displayLimit, setDisplayLimit] = useState(ITEMS_PER_PAGE);
   
-  useEffect(() => {
-    setDisplayLimit(ITEMS_PER_PAGE);
-  }, [searchQuery, statusFilter, priorityFilter, selectedUserIds, showArchived, sortBy, sortDirection, groupBy, effectiveTeamId]);
-  
   // Quick todo time picker state (matching universal-new-item-dialog)
   const [quickTodoSelectedTime, setQuickTodoSelectedTime] = useState<{
     hours: string;
@@ -164,6 +160,10 @@ export default function TodosPage() {
   });
 
   const effectiveTeamId = selectedTeamId || "ALL";
+
+  useEffect(() => {
+    setDisplayLimit(ITEMS_PER_PAGE);
+  }, [searchQuery, statusFilter, priorityFilter, selectedUserIds, showArchived, sortBy, sortDirection, groupBy, effectiveTeamId]);
 
   // Fetch todos for selected team (or all teams when none selected)
   const { data: todos, isLoading: todosLoading } = useQuery<Todo[]>({
@@ -455,6 +455,23 @@ export default function TodosPage() {
 
   const groupedTodos = groupedTodosData?.groups ?? null;
   const sortedGroupNames = groupedTodosData?.groupNames ?? [];
+
+  const limitedGroupedTodos = useMemo(() => {
+    if (!groupedTodos) return null;
+    let itemsRendered = 0;
+    const result: Record<string, typeof filteredAndSortedTodos> = {};
+    const visibleGroups: string[] = [];
+    for (const groupName of sortedGroupNames) {
+      if (itemsRendered >= displayLimit) break;
+      const groupItems = groupedTodos[groupName];
+      const remaining = displayLimit - itemsRendered;
+      const itemsToShow = groupItems.slice(0, remaining);
+      result[groupName] = itemsToShow;
+      visibleGroups.push(groupName);
+      itemsRendered += itemsToShow.length;
+    }
+    return { groups: result, visibleGroupNames: visibleGroups };
+  }, [groupedTodos, sortedGroupNames, displayLimit, filteredAndSortedTodos]);
 
   // Map numeric priority to display text and badge variant
   const getPriorityDisplay = (priority: string) => {
@@ -1161,18 +1178,12 @@ export default function TodosPage() {
                       }
                     </p>
                   </Card>
-                ) : (groupBy === "owner" || groupBy === "team") && groupedTodos ? (
+                ) : (groupBy === "owner" || groupBy === "team") && limitedGroupedTodos ? (
                   /* Grouped View */
-                  (() => {
-                    let itemsRendered = 0;
-                    return (
                   <div className="space-y-6">
-                    {sortedGroupNames.map((groupName) => {
-                      if (itemsRendered >= displayLimit) return null;
-                      const groupItems = groupedTodos[groupName];
-                      const remaining = displayLimit - itemsRendered;
-                      const itemsToShow = groupItems.slice(0, remaining);
-                      itemsRendered += itemsToShow.length;
+                    {limitedGroupedTodos.visibleGroupNames.map((groupName) => {
+                      const itemsToShow = limitedGroupedTodos.groups[groupName];
+                      const totalInGroup = groupedTodos?.[groupName]?.length ?? 0;
                       return (
                       <div key={groupName} className="space-y-1">
                         <div className="flex items-center gap-2 px-4 py-2 bg-muted/50 rounded-t-lg border-b">
@@ -1183,7 +1194,7 @@ export default function TodosPage() {
                           )}
                           <span className="font-semibold text-sm">{groupName}</span>
                           <Badge variant="secondary" className="text-xs">
-                            {groupItems.length}
+                            {totalInGroup}
                           </Badge>
                         </div>
                         <div className="space-y-1">
@@ -1396,8 +1407,6 @@ export default function TodosPage() {
                       </div>
                     )}
                   </div>
-                    );
-                  })()
                 ) : (
                   /* Flat View */
                   <div className="space-y-1">
