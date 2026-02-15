@@ -1240,10 +1240,12 @@ export default function TodosPage() {
                                 </div>
 
                                 {assignee && (
-                                  <Avatar className="h-6 w-6 flex-shrink-0 mt-0.5 sm:mt-0" title={assignee.fullName || assignee.username || ''}>
-                                    <AvatarImage src={assignee.avatarUrl || undefined} />
+                                  <Avatar className="h-6 w-6 flex-shrink-0 mt-0.5 sm:mt-0" title={assignee.name || ''}>
+                                    {assignee.profilePhotoPath && (
+                                      <AvatarImage src={`/api/files/${encodeURIComponent(assignee.profilePhotoPath)}`} />
+                                    )}
                                     <AvatarFallback className="text-[9px]">
-                                      {(assignee.fullName || assignee.username || "?").split(' ').map((w: string) => w[0]).join('').toUpperCase().slice(0, 2)}
+                                      {(assignee.name || "?").split(' ').map((w: string) => w[0]).join('').toUpperCase().slice(0, 2)}
                                     </AvatarFallback>
                                   </Avatar>
                                 )}
@@ -1461,10 +1463,12 @@ export default function TodosPage() {
                           </div>
 
                           {assignee && (
-                            <Avatar className="h-6 w-6 flex-shrink-0 mt-0.5 sm:mt-0" title={assignee.fullName || assignee.username || ''}>
-                              <AvatarImage src={assignee.avatarUrl || undefined} />
+                            <Avatar className="h-6 w-6 flex-shrink-0 mt-0.5 sm:mt-0" title={assignee.name || ''}>
+                              {assignee.profilePhotoPath && (
+                                <AvatarImage src={`/api/files/${encodeURIComponent(assignee.profilePhotoPath)}`} />
+                              )}
                               <AvatarFallback className="text-[9px]">
-                                {(assignee.fullName || assignee.username || "?").split(' ').map((w: string) => w[0]).join('').toUpperCase().slice(0, 2)}
+                                {(assignee.name || "?").split(' ').map((w: string) => w[0]).join('').toUpperCase().slice(0, 2)}
                               </AvatarFallback>
                             </Avatar>
                           )}
