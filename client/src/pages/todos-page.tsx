@@ -1239,6 +1239,15 @@ export default function TodosPage() {
                                   )}
                                 </div>
 
+                                {assignee && (
+                                  <Avatar className="h-6 w-6 flex-shrink-0 mt-0.5 sm:mt-0" title={assignee.fullName || assignee.username || ''}>
+                                    <AvatarImage src={assignee.avatarUrl || undefined} />
+                                    <AvatarFallback className="text-[9px]">
+                                      {(assignee.fullName || assignee.username || "?").split(' ').map((w: string) => w[0]).join('').toUpperCase().slice(0, 2)}
+                                    </AvatarFallback>
+                                  </Avatar>
+                                )}
+
                                 {/* Todo content - title and metadata */}
                                 <div 
                                   className="flex-1 min-w-0 cursor-pointer"
@@ -1450,6 +1459,15 @@ export default function TodosPage() {
                               <Circle className="h-5 w-5 text-muted-foreground hover:text-primary" />
                             )}
                           </div>
+
+                          {assignee && (
+                            <Avatar className="h-6 w-6 flex-shrink-0 mt-0.5 sm:mt-0" title={assignee.fullName || assignee.username || ''}>
+                              <AvatarImage src={assignee.avatarUrl || undefined} />
+                              <AvatarFallback className="text-[9px]">
+                                {(assignee.fullName || assignee.username || "?").split(' ').map((w: string) => w[0]).join('').toUpperCase().slice(0, 2)}
+                              </AvatarFallback>
+                            </Avatar>
+                          )}
 
                           {/* Todo content - title and metadata */}
                           <div 
