@@ -8313,7 +8313,8 @@ export function registerRoutes(app: Express): Server {
       
       if (teamId === "ALL") {
         // Check if user is admin for full access or regular user for their own todos
-        const userCompanyLink = await storage.getUserCompanyLink(userId, userCompanyId);
+        const userCompanyLinks = await storage.getUserCompanyLinks(userId);
+        const userCompanyLink = userCompanyLinks.find(link => link.company.id === userCompanyId);
         const isCompanyAdmin = userCompanyLink?.role === "company_admin";
         const isSuperAdmin = req.user?.role === "super_admin";
         
