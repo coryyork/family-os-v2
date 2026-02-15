@@ -1139,7 +1139,7 @@ export default function GoalsPage() {
       member = allCompanyMembers.find(m => m.id === assigneeId);
     }
     if (member?.profilePhotoPath) {
-      return `/api/files/${encodeURIComponent(member.profilePhotoPath)}`;
+      return member.profilePhotoPath;
     }
     return undefined;
   };
@@ -1294,7 +1294,7 @@ export default function GoalsPage() {
         owner: {
           id: member.id,
           name: member.name || `${member.firstName || ''} ${member.lastName || ''}`.trim() || 'Unknown',
-          profilePhoto: member.profilePhotoPath ? `/api/files/${encodeURIComponent(member.profilePhotoPath)}` : null
+          profilePhoto: member.profilePhotoPath || null
         },
         goals: []
       };
@@ -1505,7 +1505,7 @@ export default function GoalsPage() {
                                       />
                                       <Avatar className="h-5 w-5">
                                         {member.profilePhotoPath && (
-                                          <AvatarImage src={`/api/files/${encodeURIComponent(member.profilePhotoPath)}`} />
+                                          <AvatarImage src={member.profilePhotoPath} />
                                         )}
                                         <AvatarFallback className="text-[9px]">
                                           {memberName.split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2)}
@@ -1762,7 +1762,7 @@ export default function GoalsPage() {
                                         {/* Assignee Avatar */}
                                         <Avatar className="h-6 w-6 flex-shrink-0">
                                           {assignee?.profilePhoto ? (
-                                            <AvatarImage src={`/api/files/${encodeURIComponent(assignee.profilePhoto)}`} alt={assigneeName} />
+                                            <AvatarImage src={assignee.profilePhoto} alt={assigneeName} />
                                           ) : null}
                                           <AvatarFallback className="text-xs bg-indigo-100 text-indigo-700 dark:bg-indigo-900 dark:text-indigo-300">
                                             {assigneeName.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2)}

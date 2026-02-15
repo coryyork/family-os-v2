@@ -1242,7 +1242,7 @@ export default function TodosPage() {
                                 {assignee && (
                                   <Avatar className="h-6 w-6 flex-shrink-0 mt-0.5 sm:mt-0" title={assignee.name || ''}>
                                     {assignee.profilePhotoPath && (
-                                      <AvatarImage src={`/api/files/${encodeURIComponent(assignee.profilePhotoPath)}`} />
+                                      <AvatarImage src={assignee.profilePhotoPath} />
                                     )}
                                     <AvatarFallback className="text-[9px]">
                                       {(assignee.name || "?").split(' ').map((w: string) => w[0]).join('').toUpperCase().slice(0, 2)}
@@ -1465,7 +1465,7 @@ export default function TodosPage() {
                           {assignee && (
                             <Avatar className="h-6 w-6 flex-shrink-0 mt-0.5 sm:mt-0" title={assignee.name || ''}>
                               {assignee.profilePhotoPath && (
-                                <AvatarImage src={`/api/files/${encodeURIComponent(assignee.profilePhotoPath)}`} />
+                                <AvatarImage src={assignee.profilePhotoPath} />
                               )}
                               <AvatarFallback className="text-[9px]">
                                 {(assignee.name || "?").split(' ').map((w: string) => w[0]).join('').toUpperCase().slice(0, 2)}
