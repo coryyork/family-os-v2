@@ -34,7 +34,40 @@ const containerStyle = {
 const MARKER_SIZE = 44;
 const BORDER_WIDTH = 3;
 
-function createCircularMarkerIcon(avatarUrl: string, isOnline: boolean): Promise<string> {
+const INITIALS_COLORS = [
+  '#6366f1', '#8b5cf6', '#ec4899', '#ef4444', '#f97316',
+  '#eab308', '#22c55e', '#14b8a6', '#06b6d4', '#3b82f6',
+];
+
+function getInitialsColor(name: string): string {
+  let hash = 0;
+  for (let i = 0; i < name.length; i++) {
+    hash = name.charCodeAt(i) + ((hash << 5) - hash);
+  }
+  return INITIALS_COLORS[Math.abs(hash) % INITIALS_COLORS.length];
+}
+
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/);
+  if (parts.length >= 2) return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  return (parts[0]?.[0] || '?').toUpperCase();
+}
+
+function drawInitialsFallback(ctx: CanvasRenderingContext2D, name: string, center: number, innerRadius: number) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(center, center, innerRadius, 0, Math.PI * 2);
+  ctx.fillStyle = getInitialsColor(name);
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.font = `bold ${Math.round(innerRadius * 0.9)}px -apple-system, BlinkMacSystemFont, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(getInitials(name), center, center + 1);
+  ctx.restore();
+}
+
+function createCircularMarkerIcon(avatarUrl: string, isOnline: boolean, userName: string): Promise<string> {
   return new Promise((resolve) => {
     const canvas = document.createElement('canvas');
     canvas.width = MARKER_SIZE;
@@ -49,30 +82,65 @@ function createCircularMarkerIcon(avatarUrl: string, isOnline: boolean): Promise
     ctx.fillStyle = isOnline ? '#22c55e' : '#9ca3af';
     ctx.fill();
 
-    ctx.beginPath();
-    ctx.arc(center, center, innerRadius, 0, Math.PI * 2);
-    ctx.fillStyle = '#e5e7eb';
-    ctx.fill();
-
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => {
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(center, center, innerRadius, 0, Math.PI * 2);
-      ctx.clip();
-      ctx.drawImage(img, BORDER_WIDTH, BORDER_WIDTH, innerRadius * 2, innerRadius * 2);
-      ctx.restore();
-      resolve(canvas.toDataURL());
-    };
-    img.onerror = () => {
-      resolve(canvas.toDataURL());
-    };
-    img.src = avatarUrl;
+    fetch(avatarUrl, { credentials: 'include' })
+      .then(res => {
+        if (!res.ok) throw new Error('Avatar fetch failed');
+        return res.blob();
+      })
+      .then(blob => {
+        const objectUrl = URL.createObjectURL(blob);
+        const img = new Image();
+        img.onload = () => {
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(center, center, innerRadius, 0, Math.PI * 2);
+          ctx.clip();
+          ctx.drawImage(img, BORDER_WIDTH, BORDER_WIDTH, innerRadius * 2, innerRadius * 2);
+          ctx.restore();
+          URL.revokeObjectURL(objectUrl);
+          resolve(canvas.toDataURL());
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(objectUrl);
+          drawInitialsFallback(ctx, userName, center, innerRadius);
+          resolve(canvas.toDataURL());
+        };
+        img.src = objectUrl;
+      })
+      .catch(() => {
+        drawInitialsFallback(ctx, userName, center, innerRadius);
+        resolve(canvas.toDataURL());
+      });
   });
 }
 
+function createSyncInitialsIcon(userName: string, isOnline: boolean): string {
+  const canvas = document.createElement('canvas');
+  canvas.width = MARKER_SIZE;
+  canvas.height = MARKER_SIZE;
+  const ctx = canvas.getContext('2d')!;
+  const center = MARKER_SIZE / 2;
+  const outerRadius = MARKER_SIZE / 2;
+  const innerRadius = outerRadius - BORDER_WIDTH;
+
+  ctx.beginPath();
+  ctx.arc(center, center, outerRadius, 0, Math.PI * 2);
+  ctx.fillStyle = isOnline ? '#22c55e' : '#9ca3af';
+  ctx.fill();
+
+  drawInitialsFallback(ctx, userName, center, innerRadius);
+  return canvas.toDataURL();
+}
+
 function useCircularMarkerIcons(users: User[], onlineUsers: Set<number>) {
+  const initialsIcons = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const u of users) {
+      map[String(u.id)] = createSyncInitialsIcon(u.name, onlineUsers.has(u.id));
+    }
+    return map;
+  }, [users, onlineUsers]);
+
   const [icons, setIcons] = useState<Record<string, string>>({});
   const prevKeyRef = useRef<string>('');
 
@@ -86,7 +154,7 @@ function useCircularMarkerIcons(users: User[], onlineUsers: Set<number>) {
     Promise.all(
       users.map(async (u) => {
         const url = `/api/avatar/${encodeURIComponent(String(u.id))}`;
-        const dataUrl = await createCircularMarkerIcon(url, onlineUsers.has(u.id));
+        const dataUrl = await createCircularMarkerIcon(url, onlineUsers.has(u.id), u.name);
         return [String(u.id), dataUrl] as [string, string];
       })
     ).then((entries) => {
@@ -97,7 +165,15 @@ function useCircularMarkerIcons(users: User[], onlineUsers: Set<number>) {
     return () => { cancelled = true; };
   }, [cacheKey, users, onlineUsers]);
 
-  return icons;
+  const merged = useMemo(() => {
+    const result: Record<string, string> = { ...initialsIcons };
+    for (const [key, val] of Object.entries(icons)) {
+      if (val) result[key] = val;
+    }
+    return result;
+  }, [initialsIcons, icons]);
+
+  return merged;
 }
 
 function GoogleMapInner({ users, onlineUsers, apiKey }: UserLocationsMapProps & { apiKey: string }) {
