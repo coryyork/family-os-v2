@@ -1196,6 +1196,16 @@ export default function TodosPage() {
                           <Badge variant="secondary" className="text-xs">
                             {totalInGroup}
                           </Badge>
+                          {(() => {
+                            const overdueCount = (groupedTodos?.[groupName] ?? []).filter(
+                              (t) => t.dueDate && new Date(t.dueDate) < new Date() && t.status !== "completed"
+                            ).length;
+                            return overdueCount > 0 ? (
+                              <Badge variant="destructive" className="text-xs">
+                                {overdueCount} overdue
+                              </Badge>
+                            ) : null;
+                          })()}
                         </div>
                         <div className="space-y-1">
                           {itemsToShow.map((todo) => {
