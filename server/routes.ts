@@ -11217,6 +11217,40 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
     }
   });
 
+  app.put("/api/admin/users/:userId/phone", requireAuth, async (req, res, next) => {
+    try {
+      if (req.user!.role !== 'company_admin' && req.user!.role !== 'super_admin') {
+        return res.status(403).json({ error: "Only company admins can update other users' phone numbers" });
+      }
+
+      const { userId } = req.params;
+      const { phoneNumber } = req.body;
+
+      if (phoneNumber !== null && phoneNumber !== '') {
+        if (typeof phoneNumber !== 'string') {
+          return res.status(400).json({ error: "Invalid phone number format" });
+        }
+        const cleanPhone = phoneNumber.replace(/\D/g, '');
+        if (cleanPhone.length < 10 || cleanPhone.length > 15) {
+          return res.status(400).json({ error: "Please enter a valid phone number (10-15 digits)" });
+        }
+      }
+
+      const targetUser = await storage.getUser(userId);
+      if (!targetUser || targetUser.companyId !== req.user!.companyId) {
+        return res.status(404).json({ error: "User not found" });
+      }
+
+      await storage.updateUser(userId, { phoneNumber: phoneNumber || null });
+      invalidateUserCache(userId);
+
+      res.json({ message: "Phone number updated successfully" });
+    } catch (error) {
+      console.error('Error updating user phone number (admin):', error);
+      next(error);
+    }
+  });
+
   // Serve profile photos
   app.get("/objects/:objectPath(*)", async (req, res, next) => {
     try {

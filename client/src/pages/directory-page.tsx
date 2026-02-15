@@ -24,7 +24,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Search, Users, Mail, UserCheck, Crown, Plus, UserPlus, QrCode, Link, Copy, Check, Trash2, Clock, Circle, Key, ChevronsUpDown, MapPin, ShieldAlert, Map, Phone } from "lucide-react";
+import { Search, Users, Mail, UserCheck, Crown, Plus, UserPlus, QrCode, Link, Copy, Check, Trash2, Clock, Circle, Key, ChevronsUpDown, MapPin, ShieldAlert, Map, Phone, Pencil, X } from "lucide-react";
 import { Loader2 } from "lucide-react";
 
 const inviteUserSchema = z.object({
@@ -233,6 +233,32 @@ export default function DirectoryPage() {
       toast({
         title: "Error",
         description: error.message || "Failed to update user role",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const [editingPhoneUserId, setEditingPhoneUserId] = useState<string | null>(null);
+  const [editingPhoneValue, setEditingPhoneValue] = useState("");
+
+  const updatePhoneMutation = useMutation({
+    mutationFn: async ({ userId, phoneNumber }: { userId: string; phoneNumber: string }) => {
+      const res = await apiRequest("PUT", `/api/admin/users/${userId}/phone`, { phoneNumber });
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/companies", user?.companyId, "users"] });
+      setEditingPhoneUserId(null);
+      setEditingPhoneValue("");
+      toast({
+        title: "Success",
+        description: "Phone number updated successfully",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to update phone number",
         variant: "destructive",
       });
     },
@@ -723,12 +749,76 @@ export default function DirectoryPage() {
                                 {companyUser.username}
                               </CardDescription>
                             </div>
-                            {companyUser.phoneNumber && (
-                              <div className="flex items-center space-x-1 mt-0.5">
+                            {editingPhoneUserId === companyUser.id ? (
+                              <div className="flex items-center space-x-1 mt-0.5" onClick={(e) => e.stopPropagation()}>
+                                <Phone className="h-3 w-3 text-muted-foreground flex-shrink-0" />
+                                <Input
+                                  value={editingPhoneValue}
+                                  onChange={(e) => setEditingPhoneValue(e.target.value)}
+                                  placeholder="+1 555 123 4567"
+                                  className="h-6 text-xs w-[160px] px-1.5"
+                                  autoFocus
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') {
+                                      updatePhoneMutation.mutate({ userId: companyUser.id, phoneNumber: editingPhoneValue });
+                                    }
+                                    if (e.key === 'Escape') {
+                                      setEditingPhoneUserId(null);
+                                      setEditingPhoneValue("");
+                                    }
+                                  }}
+                                />
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className="h-5 w-5 p-0"
+                                  disabled={updatePhoneMutation.isPending}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    updatePhoneMutation.mutate({ userId: companyUser.id, phoneNumber: editingPhoneValue });
+                                  }}
+                                >
+                                  <Check className="h-3 w-3 text-green-600" />
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className="h-5 w-5 p-0"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setEditingPhoneUserId(null);
+                                    setEditingPhoneValue("");
+                                  }}
+                                >
+                                  <X className="h-3 w-3 text-muted-foreground" />
+                                </Button>
+                              </div>
+                            ) : (
+                              <div className="flex items-center space-x-1 mt-0.5 group/phone">
                                 <Phone className="h-3 w-3 text-muted-foreground" />
-                                <CardDescription className="truncate text-sm" data-testid={`text-user-phone-${index}`}>
-                                  {companyUser.phoneNumber}
-                                </CardDescription>
+                                {companyUser.phoneNumber ? (
+                                  <CardDescription className="truncate text-sm" data-testid={`text-user-phone-${index}`}>
+                                    {companyUser.phoneNumber}
+                                  </CardDescription>
+                                ) : (
+                                  <CardDescription className="text-xs italic text-muted-foreground/60">
+                                    No phone
+                                  </CardDescription>
+                                )}
+                                {(user?.role === "company_admin" || user?.role === "super_admin") && (
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className="h-4 w-4 p-0 opacity-0 group-hover/phone:opacity-100 transition-opacity"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setEditingPhoneUserId(companyUser.id);
+                                      setEditingPhoneValue(companyUser.phoneNumber || "");
+                                    }}
+                                  >
+                                    <Pencil className="h-2.5 w-2.5 text-muted-foreground" />
+                                  </Button>
+                                )}
                               </div>
                             )}
                           </div>
