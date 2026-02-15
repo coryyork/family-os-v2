@@ -420,19 +420,26 @@ export default function TodosPage() {
   // Groups are ordered based on the first appearance in filteredAndSortedTodos
   // This preserves the sort order - e.g., if sorting by due date asc, 
   // the owner with the earliest due date todo appears first
-  const groupedTodosData = groupBy === "owner" 
+  const getTeamName = (teamId: string | null) => {
+    if (!teamId) return "No Team";
+    const team = teams?.find(t => t.id === teamId);
+    return team?.name || "Unknown Team";
+  };
+
+  const groupedTodosData = (groupBy === "owner" || groupBy === "team")
     ? (() => {
         const groups: Record<string, Todo[]> = {};
         const orderedGroupNames: string[] = [];
         
-        // Build groups preserving the order from filteredAndSortedTodos
         filteredAndSortedTodos.forEach(todo => {
-          const ownerName = getAssigneeName(todo.assigneeId);
-          if (!groups[ownerName]) {
-            groups[ownerName] = [];
-            orderedGroupNames.push(ownerName);
+          const groupKey = groupBy === "owner" 
+            ? getAssigneeName(todo.assigneeId)
+            : getTeamName(todo.teamId);
+          if (!groups[groupKey]) {
+            groups[groupKey] = [];
+            orderedGroupNames.push(groupKey);
           }
-          groups[ownerName].push(todo);
+          groups[groupKey].push(todo);
         });
         
         return { groups, groupNames: orderedGroupNames };
@@ -632,6 +639,7 @@ export default function TodosPage() {
                         <SelectContent>
                           <SelectItem value="none">None</SelectItem>
                           <SelectItem value="owner">Owner</SelectItem>
+                          <SelectItem value="team">Team</SelectItem>
                         </SelectContent>
                       </Select>
                     </div>
@@ -1146,20 +1154,24 @@ export default function TodosPage() {
                       }
                     </p>
                   </Card>
-                ) : groupBy === "owner" && groupedTodos ? (
-                  /* Grouped by Owner View */
+                ) : (groupBy === "owner" || groupBy === "team") && groupedTodos ? (
+                  /* Grouped View */
                   <div className="space-y-6">
-                    {sortedGroupNames.map((ownerName) => (
-                      <div key={ownerName} className="space-y-1">
+                    {sortedGroupNames.map((groupName) => (
+                      <div key={groupName} className="space-y-1">
                         <div className="flex items-center gap-2 px-4 py-2 bg-muted/50 rounded-t-lg border-b">
-                          <UserIcon className="h-4 w-4 text-muted-foreground" />
-                          <span className="font-semibold text-sm">{ownerName}</span>
+                          {groupBy === "team" ? (
+                            <Users className="h-4 w-4 text-muted-foreground" />
+                          ) : (
+                            <UserIcon className="h-4 w-4 text-muted-foreground" />
+                          )}
+                          <span className="font-semibold text-sm">{groupName}</span>
                           <Badge variant="secondary" className="text-xs">
-                            {groupedTodos[ownerName].length}
+                            {groupedTodos[groupName].length}
                           </Badge>
                         </div>
                         <div className="space-y-1">
-                          {groupedTodos[ownerName].map((todo) => {
+                          {groupedTodos[groupName].map((todo) => {
                             const isOverdue = todo.dueDate && new Date(todo.dueDate) < new Date() && todo.status !== "completed";
                             const assignee = teamMembers?.find((m: User) => m.id === todo.assigneeId);
                             
