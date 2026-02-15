@@ -15,6 +15,7 @@ interface VoiceSession {
   clientWs: WebSocket;
   openaiWs: WebSocket | null;
   hasActiveResponse: boolean;
+  responseEndTime: number;
   heartbeatInterval: NodeJS.Timeout | null;
   lastPongTime: number;
   sessionStartTime: number;
@@ -29,6 +30,8 @@ interface VoiceSession {
   turnDetectionConfig: any;
   selectedVoice: string;
 }
+
+const SERVER_POST_RESPONSE_COOLDOWN_MS = 500;
 
 const CORE_VOICE_TOOLS = new Set([
   'list_todos', 'create_todo', 'find_and_close_todo', 'find_and_update_todo', 'update_todo',
@@ -279,6 +282,7 @@ export async function handleVoiceWebSocket(clientWs: WebSocket, request: any, us
     clientWs,
     openaiWs: null,
     hasActiveResponse: false,
+    responseEndTime: 0,
     heartbeatInterval: null,
     lastPongTime: Date.now(),
     sessionStartTime: Date.now(),
@@ -707,9 +711,9 @@ CONVERSATION GUIDELINES:
             console.error(`❌ Error sending audio to client:`, sendErr);
           }
         } else if (message.type === 'response.done') {
-          // Response completed - clear active flag
           session.hasActiveResponse = false;
-          console.log('✅ Response completed - clearing active flag');
+          session.responseEndTime = Date.now();
+          console.log('✅ Response completed - clearing active flag, cooldown started');
         } else if (message.type === 'response.output_audio.done' || message.type === 'response.audio.done') {
           clientWs.send(JSON.stringify({
             type: 'speech_stopped'
@@ -934,8 +938,15 @@ CONVERSATION GUIDELINES:
           return; // Don't forward pong to OpenAI
         }
         
-        // Track when audio is being appended and set up silence detection timer
         if (message.type === 'input_audio_buffer.append') {
+          if (session.hasActiveResponse) {
+            return;
+          }
+          const timeSinceResponseEnd = session.responseEndTime > 0 ? (Date.now() - session.responseEndTime) : Infinity;
+          if (timeSinceResponseEnd < SERVER_POST_RESPONSE_COOLDOWN_MS) {
+            return;
+          }
+          
           session.hasUncommittedAudio = true;
           session.lastAudioTime = Date.now();
           const audioLen = message.audio?.length || 0;

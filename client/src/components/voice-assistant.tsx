@@ -90,18 +90,24 @@ export function VoiceAssistant() {
   const nextPlayTimeRef = useRef<number>(0);
   const activeAudioSourcesRef = useRef<AudioBufferSourceNode[]>([]);
   const isConnectingRef = useRef<boolean>(false);
-  const isMutedRef = useRef<boolean>(false); // Ref to track mute state for audio processor callback
-  const isSpeakingRef = useRef<boolean>(false); // Ref to track AI speaking state for audio processor callback
-  const sessionReadyRef = useRef<boolean>(false); // Track when OpenAI session is fully configured
-  const reconnectAttemptRef = useRef<number>(0); // Track reconnection attempts
+  const isMutedRef = useRef<boolean>(false);
+  const isSpeakingRef = useRef<boolean>(false);
+  const sessionReadyRef = useRef<boolean>(false);
+  const reconnectAttemptRef = useRef<number>(0);
   const maxReconnectAttempts = 3;
   const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const sessionStartTimeRef = useRef<number>(Date.now());
+  const aiSpeechEndTimeRef = useRef<number>(0);
+  const POST_SPEECH_COOLDOWN_MS = 600;
   
-  // Helper to update both state and ref for isSpeaking
   const updateIsSpeaking = (value: boolean) => {
+    const wasSpeaking = isSpeakingRef.current;
     setIsSpeaking(value);
     isSpeakingRef.current = value;
+    if (wasSpeaking && !value) {
+      aiSpeechEndTimeRef.current = Date.now();
+      console.log('🔇 AI stopped speaking - post-speech cooldown started');
+    }
   };
   
   // Sync mute ref with context state
@@ -335,105 +341,91 @@ export function VoiceAssistant() {
       
       let audioChunksSent = 0;
       let lastInterruptTime = 0;
-      let audioBufferQueue: Float32Array[] = []; // Buffer queue for batching audio before commit
-      const MIN_BUFFER_DURATION_MS = 120; // Ensure at least 120ms of audio before commit
+      let audioBufferQueue: Float32Array[] = [];
+      const MIN_BUFFER_DURATION_MS = 120;
       
-      // Interrupt cooldown prevents rapid false interruptions from background noise
-      // Desktop: 300ms allows quick intentional interrupts
-      // Mobile: 400ms for responsive interruptions while filtering noise
-      const INTERRUPT_COOLDOWN = isMobileDevice ? 400 : 300;
+      const INTERRUPT_COOLDOWN = isMobileDevice ? 500 : 400;
       
-      // Minimum sustained speech duration before triggering interruption (filters brief ambient sounds)
-      const MIN_SPEECH_DURATION_MS = 150;
-      // Hangover duration - keep streaming audio for this long after speech ends (allows natural pauses)
+      const MIN_SPEECH_DURATION_MS = 300;
       const SPEECH_HANGOVER_MS = 400;
       let speechStartTime: number | null = null;
       let lastSpeechTime: number | null = null;
       let isSustainedSpeech = false;
       
-      // Debug counter for audio processor activity
       let processorCallCount = 0;
       
       processorRef.current.onaudioprocess = (e) => {
         processorCallCount++;
-        // Log every 100 calls to confirm processor is running
         if (processorCallCount % 100 === 1) {
-          console.log(`🔄 Audio processor running (call #${processorCallCount}), muted: ${isMutedRef.current}, sessionReady: ${sessionReadyRef.current}, wsState: ${wsRef.current?.readyState}`);
+          console.log(`🔄 Audio processor running (call #${processorCallCount}), muted: ${isMutedRef.current}, speaking: ${isSpeakingRef.current}, sessionReady: ${sessionReadyRef.current}`);
         }
         
-        // Skip audio processing if muted
         if (isMutedRef.current) {
-          return; // Don't send any audio when muted
+          return;
         }
         
-        // Wait for OpenAI session to be fully ready before sending audio
         if (!sessionReadyRef.current) {
-          return; // Session not ready yet
+          return;
         }
         
         if (wsRef.current?.readyState === WebSocket.OPEN) {
           const inputData = e.inputBuffer.getChannelData(0);
           
-          // Client-side voice activity detection (VAD) for instant interruption
-          // Calculate RMS (Root Mean Square) to detect voice energy
           let sumSquares = 0;
           for (let i = 0; i < inputData.length; i++) {
             sumSquares += inputData[i] * inputData[i];
           }
           const rms = Math.sqrt(sumSquares / inputData.length);
           
-          // RMS threshold for voice activity detection - higher values = less sensitive to background noise
-          // Desktop: 0.15 allows responsive interruption while filtering ambient noise
-          // Mobile: 0.20 higher threshold to filter ambient sounds
-          const RMS_THRESHOLD = isMobileDevice ? 0.20 : 0.15;
+          const INTERRUPT_RMS_THRESHOLD = isMobileDevice ? 0.45 : 0.35;
           
           const now = Date.now();
+          const aiCurrentlySpeaking = isSpeakingRef.current || activeAudioSourcesRef.current.length > 0;
           
-          // Track sustained speech duration to filter brief ambient sounds
-          if (rms > RMS_THRESHOLD) {
-            if (speechStartTime === null) {
-              speechStartTime = now;
-            }
-            lastSpeechTime = now;
-            // Only consider it sustained speech after MIN_SPEECH_DURATION_MS
-            if (now - speechStartTime >= MIN_SPEECH_DURATION_MS) {
-              isSustainedSpeech = true;
-            }
-          } else {
-            // Use hangover window - keep streaming for brief pauses during natural speech
-            if (lastSpeechTime !== null && (now - lastSpeechTime) < SPEECH_HANGOVER_MS) {
-              // Still within hangover window, keep sustained speech active
+          const timeSinceAIStopped = aiSpeechEndTimeRef.current > 0 ? (now - aiSpeechEndTimeRef.current) : Infinity;
+          const inPostSpeechCooldown = timeSinceAIStopped < POST_SPEECH_COOLDOWN_MS;
+          
+          if (aiCurrentlySpeaking) {
+            if (rms > INTERRUPT_RMS_THRESHOLD) {
+              if (speechStartTime === null) {
+                speechStartTime = now;
+              }
+              lastSpeechTime = now;
+              if (now - speechStartTime >= MIN_SPEECH_DURATION_MS) {
+                isSustainedSpeech = true;
+              }
             } else {
-              // Hangover expired, reset speech tracking
-              speechStartTime = null;
-              lastSpeechTime = null;
-              isSustainedSpeech = false;
+              if (lastSpeechTime !== null && (now - lastSpeechTime) < SPEECH_HANGOVER_MS) {
+              } else {
+                speechStartTime = null;
+                lastSpeechTime = null;
+                isSustainedSpeech = false;
+              }
+            }
+            
+            if (isSustainedSpeech && (now - lastInterruptTime) > INTERRUPT_COOLDOWN) {
+              console.log(`🚫 CLIENT INTERRUPT: User speaking over AI (RMS: ${rms.toFixed(4)}, threshold: ${INTERRUPT_RMS_THRESHOLD}) - stopping audio`);
+              stopAllAudio();
+              updateIsSpeaking(false);
+              lastInterruptTime = now;
+            }
+            
+            return;
+          }
+          
+          if (inPostSpeechCooldown) {
+            if (rms > INTERRUPT_RMS_THRESHOLD) {
+              console.log(`🎤 Strong voice during post-speech cooldown (RMS: ${rms.toFixed(4)}), ending cooldown early`);
+              aiSpeechEndTimeRef.current = 0;
+            } else {
+              return;
             }
           }
           
-          // If user is speaking (sustained speech) AND AI is currently speaking
-          // Immediately stop local playback (don't wait for server)
-          if (isSustainedSpeech && 
-              (isSpeaking || activeAudioSourcesRef.current.length > 0) &&
-              (now - lastInterruptTime) > INTERRUPT_COOLDOWN) {
-            console.log(`🚫 CLIENT INTERRUPT: User speaking (RMS: ${rms.toFixed(4)}, threshold: ${RMS_THRESHOLD}) - stopping audio locally`);
-            stopAllAudio();
-            updateIsSpeaking(false);
-            // Let server-side VAD handle response cancellation naturally after collecting enough audio
-            lastInterruptTime = now;
-          }
+          speechStartTime = null;
+          lastSpeechTime = null;
+          isSustainedSpeech = false;
           
-          // Echo prevention: Don't send audio while AI is speaking UNLESS user is trying to speak
-          // We use a lower threshold here to allow early speech detection to reach the server
-          if (isSpeakingRef.current && !isSustainedSpeech && rms < RMS_THRESHOLD) {
-            return; // AI is speaking and no voice activity detected - don't send echo
-          }
-          
-          // When AI is NOT speaking, send ALL audio to OpenAI and let server-side VAD
-          // handle speech detection. Server VAD is more accurate than client-side RMS filtering.
-          // Only gate audio when AI IS speaking (echo prevention above).
-          
-          // Add to buffer queue for batching (helps prevent empty buffer commits on mobile)
           audioBufferQueue.push(new Float32Array(inputData));
           
           // Calculate total buffer duration
