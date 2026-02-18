@@ -80,6 +80,8 @@ import AccountsPage from "@/pages/accounts-page";
 import MyAccountsPage from "@/pages/my-accounts-page";
 import AccountsSettingsPage from "@/pages/accounts-settings-page";
 import IntegratorPage from "@/pages/integrator-page";
+import ApiKeysPage from "@/pages/api-keys-page";
+import ApiDocsPage from "@/pages/api-docs-page";
 
 function Router() {
   const { user } = useAuth();
@@ -142,6 +144,8 @@ function Router() {
         <ProtectedRoute path="/accounts/settings" component={AccountsSettingsPage} />
         <ProtectedRoute path="/accounts" component={AccountsPage} />
         <ProtectedRoute path="/integrator" component={IntegratorPage} />
+        <ProtectedRoute path="/api-keys" component={ApiKeysPage} />
+        <ProtectedRoute path="/api-docs" component={ApiDocsPage} />
         <ProtectedRoute path="/profile/:userId" component={ProfilePage} />
         <Route path="/install" component={InstallPage} />
         <Route path="/team-invite/:teamId" component={TeamInvitePage} />

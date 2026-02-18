@@ -28,6 +28,7 @@ import { ObjectPermission } from "./objectAcl";
 import OpenAI from "openai";
 import { getToolDefinitions, executeTool } from "./ai-tools";
 import { googleCalendarService } from "./google-calendar-service";
+import { registerApiV1Routes } from "./api-v1-routes";
 import { handleIncomingSMS, sendSMS } from "./twilio-sms-service";
 import { handleVoiceWebSocket } from "./voice-proxy";
 import { sessionMiddleware } from "./auth";
@@ -325,6 +326,9 @@ export function registerRoutes(app: Express): Server {
   
   // Setup authentication routes
   setupAuth(app);
+
+  // Register public API v1 routes (API key authenticated)
+  registerApiV1Routes(app);
 
   // Health check endpoint for deployment readiness verification
   app.get("/health", (req, res) => {

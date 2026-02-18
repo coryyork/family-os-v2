@@ -1,0 +1,1036 @@
+import type { Express, Request, Response, NextFunction } from "express";
+import { storage } from "./storage";
+import { db } from "./db";
+import { eq, and, inArray, desc, sql, or, isNull } from "drizzle-orm";
+import {
+  apiKeys, users, teams, teamMembers, companies, todos, issues, goals, goalMilestones,
+  headlines, orgChartSeats, orgChartRoles, orgChartSeatAssignments, rooms, recordings,
+  goalTeams
+} from "@shared/schema";
+import { z } from "zod";
+import { createHash, randomBytes, timingSafeEqual } from "crypto";
+import { googleCalendarService } from "./google-calendar-service";
+
+declare global {
+  namespace Express {
+    interface Request {
+      apiKey?: {
+        id: string;
+        companyId: string;
+        permissions: string[] | null;
+      };
+    }
+  }
+}
+
+function hashApiKey(key: string): string {
+  return createHash("sha256").update(key).digest("hex");
+}
+
+function generateApiKey(): { fullKey: string; prefix: string; hash: string } {
+  const raw = randomBytes(32).toString("hex");
+  const fullKey = `dz_${raw}`;
+  const prefix = fullKey.substring(0, 11);
+  const hash = hashApiKey(fullKey);
+  return { fullKey, prefix, hash };
+}
+
+async function apiKeyAuth(req: Request, res: Response, next: NextFunction) {
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith("Bearer ")) {
+    return res.status(401).json({ error: "Missing or invalid Authorization header. Use: Bearer <api_key>" });
+  }
+
+  const key = authHeader.slice(7);
+  const keyHash = hashApiKey(key);
+
+  const [apiKeyRecord] = await db
+    .select()
+    .from(apiKeys)
+    .where(and(eq(apiKeys.keyHash, keyHash), eq(apiKeys.isActive, true)));
+
+  if (!apiKeyRecord) {
+    return res.status(401).json({ error: "Invalid API key" });
+  }
+
+  if (apiKeyRecord.expiresAt && new Date(apiKeyRecord.expiresAt) < new Date()) {
+    return res.status(401).json({ error: "API key has expired" });
+  }
+
+  db.update(apiKeys)
+    .set({ lastUsedAt: new Date() })
+    .where(eq(apiKeys.id, apiKeyRecord.id))
+    .execute()
+    .catch(() => {});
+
+  req.apiKey = {
+    id: apiKeyRecord.id,
+    companyId: apiKeyRecord.companyId,
+    permissions: apiKeyRecord.permissions,
+  };
+
+  next();
+}
+
+function requirePermission(permission: "read" | "write") {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const perms = req.apiKey?.permissions;
+    if (!perms || !perms.includes(permission)) {
+      return res.status(403).json({ error: `API key does not have '${permission}' permission` });
+    }
+    next();
+  };
+}
+
+function sanitizeUser(u: any) {
+  const { password, limitlessApiKey, passwordResetToken, passwordResetExpiresAt, inboundEmailTokenHash, ...safe } = u;
+  return safe;
+}
+
+export function registerApiV1Routes(app: Express) {
+
+  // ─── API Key Management (session-authenticated, for company admins) ────────
+
+  app.post("/api/v1/keys", async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      if (!req.isAuthenticated?.() || !req.user) {
+        return res.status(401).json({ error: "Login required to manage API keys" });
+      }
+      const user = req.user as any;
+      if (user.role !== "company_admin") {
+        return res.status(403).json({ error: "Only company admins can create API keys" });
+      }
+
+      const bodySchema = z.object({
+        name: z.string().min(1).max(100),
+        permissions: z.array(z.enum(["read", "write"])).min(1, "At least one permission is required").default(["read", "write"]),
+      });
+      const body = bodySchema.parse(req.body);
+
+      const { fullKey, prefix, hash } = generateApiKey();
+
+      const [created] = await db
+        .insert(apiKeys)
+        .values({
+          companyId: user.companyId,
+          name: body.name,
+          keyHash: hash,
+          keyPrefix: prefix,
+          permissions: body.permissions,
+          createdBy: user.id,
+        })
+        .returning();
+
+      res.status(201).json({
+        id: created.id,
+        name: created.name,
+        key: fullKey,
+        keyPrefix: prefix,
+        permissions: created.permissions,
+        message: "Save this key now — it won't be shown again.",
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/v1/keys", async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      if (!req.isAuthenticated?.() || !req.user) {
+        return res.status(401).json({ error: "Login required" });
+      }
+      const user = req.user as any;
+      if (user.role !== "company_admin") {
+        return res.status(403).json({ error: "Only company admins can view API keys" });
+      }
+
+      const keys = await db
+        .select({
+          id: apiKeys.id,
+          name: apiKeys.name,
+          keyPrefix: apiKeys.keyPrefix,
+          permissions: apiKeys.permissions,
+          isActive: apiKeys.isActive,
+          lastUsedAt: apiKeys.lastUsedAt,
+          createdAt: apiKeys.createdAt,
+          expiresAt: apiKeys.expiresAt,
+        })
+        .from(apiKeys)
+        .where(eq(apiKeys.companyId, user.companyId))
+        .orderBy(desc(apiKeys.createdAt));
+
+      res.json(keys);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.delete("/api/v1/keys/:keyId", async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      if (!req.isAuthenticated?.() || !req.user) {
+        return res.status(401).json({ error: "Login required" });
+      }
+      const user = req.user as any;
+      if (user.role !== "company_admin") {
+        return res.status(403).json({ error: "Only company admins can revoke API keys" });
+      }
+
+      const [updated] = await db
+        .update(apiKeys)
+        .set({ isActive: false })
+        .where(and(eq(apiKeys.id, req.params.keyId), eq(apiKeys.companyId, user.companyId)))
+        .returning();
+
+      if (!updated) {
+        return res.status(404).json({ error: "API key not found" });
+      }
+
+      res.json({ message: "API key revoked" });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // ─── All API v1 data routes (API-key authenticated) ────────────────────────
+
+  const router = app.route.bind(app);
+
+  // ─── TODOS ─────────────────────────────────────────────────────────────────
+
+  app.get("/api/v1/todos", apiKeyAuth, requirePermission("read"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyId = req.apiKey!.companyId;
+      const { teamId, assigneeId, status, limit: limitStr, offset: offsetStr } = req.query;
+
+      const companyTeams = await db.select({ id: teams.id }).from(teams).where(eq(teams.companyId, companyId));
+      const teamIds = companyTeams.map(t => t.id);
+
+      if (teamIds.length === 0) return res.json([]);
+
+      let conditions: any[] = [inArray(todos.teamId, teamIds)];
+      if (teamId) conditions.push(eq(todos.teamId, teamId as string));
+      if (assigneeId) conditions.push(eq(todos.assigneeId, assigneeId as string));
+      if (status) conditions.push(eq(todos.status, status as any));
+
+      const limit = Math.min(parseInt(limitStr as string) || 100, 500);
+      const offset = parseInt(offsetStr as string) || 0;
+
+      const result = await db
+        .select()
+        .from(todos)
+        .where(and(...conditions))
+        .orderBy(desc(todos.createdAt))
+        .limit(limit)
+        .offset(offset);
+
+      res.json(result);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/v1/todos/:id", apiKeyAuth, requirePermission("read"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyId = req.apiKey!.companyId;
+      const [todo] = await db.select().from(todos).where(eq(todos.id, req.params.id));
+      if (!todo) return res.status(404).json({ error: "Todo not found" });
+
+      const [team] = await db.select().from(teams).where(eq(teams.id, todo.teamId));
+      if (!team || team.companyId !== companyId) return res.status(404).json({ error: "Todo not found" });
+
+      res.json(todo);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/v1/todos", apiKeyAuth, requirePermission("write"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyId = req.apiKey!.companyId;
+      const bodySchema = z.object({
+        title: z.string().min(1),
+        description: z.string().optional(),
+        teamId: z.string(),
+        assigneeId: z.string().optional(),
+        priority: z.enum(["1", "2", "3", "4", "5"]).optional().default("3"),
+        status: z.enum(["not_started", "in_progress", "completed", "on_hold", "blocked"]).optional(),
+        dueDate: z.string().optional(),
+        startDate: z.string().optional(),
+      });
+      const body = bodySchema.parse(req.body);
+
+      const [team] = await db.select().from(teams).where(eq(teams.id, body.teamId));
+      if (!team || team.companyId !== companyId) {
+        return res.status(400).json({ error: "Team not found or does not belong to your company" });
+      }
+
+      const creatorId = body.assigneeId || (await db.select({ id: users.id }).from(users).where(eq(users.companyId, companyId)).limit(1))[0]?.id;
+      if (!creatorId) return res.status(400).json({ error: "No valid user found for createdBy" });
+
+      const [created] = await db.insert(todos).values({
+        title: body.title,
+        description: body.description,
+        teamId: body.teamId,
+        assigneeId: body.assigneeId,
+        createdBy: creatorId,
+        priority: body.priority as any,
+        status: body.status as any,
+        dueDate: body.dueDate ? new Date(body.dueDate) : undefined,
+        startDate: body.startDate ? new Date(body.startDate) : undefined,
+      }).returning();
+
+      res.status(201).json(created);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.patch("/api/v1/todos/:id", apiKeyAuth, requirePermission("write"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyId = req.apiKey!.companyId;
+      const [existing] = await db.select().from(todos).where(eq(todos.id, req.params.id));
+      if (!existing) return res.status(404).json({ error: "Todo not found" });
+
+      const [team] = await db.select().from(teams).where(eq(teams.id, existing.teamId));
+      if (!team || team.companyId !== companyId) return res.status(404).json({ error: "Todo not found" });
+
+      const bodySchema = z.object({
+        title: z.string().min(1).optional(),
+        description: z.string().optional().nullable(),
+        assigneeId: z.string().optional().nullable(),
+        priority: z.enum(["1", "2", "3", "4", "5"]).optional(),
+        status: z.enum(["not_started", "in_progress", "completed", "on_hold", "blocked"]).optional(),
+        dueDate: z.string().optional().nullable(),
+        startDate: z.string().optional().nullable(),
+      });
+      const body = bodySchema.parse(req.body);
+
+      const updateData: any = {};
+      if (body.title !== undefined) updateData.title = body.title;
+      if (body.description !== undefined) updateData.description = body.description;
+      if (body.assigneeId !== undefined) updateData.assigneeId = body.assigneeId;
+      if (body.priority !== undefined) updateData.priority = body.priority;
+      if (body.status !== undefined) updateData.status = body.status;
+      if (body.dueDate !== undefined) updateData.dueDate = body.dueDate ? new Date(body.dueDate) : null;
+      if (body.startDate !== undefined) updateData.startDate = body.startDate ? new Date(body.startDate) : null;
+
+      const [updated] = await db.update(todos).set(updateData).where(eq(todos.id, req.params.id)).returning();
+      res.json(updated);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // ─── ISSUES ────────────────────────────────────────────────────────────────
+
+  app.get("/api/v1/issues", apiKeyAuth, requirePermission("read"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyId = req.apiKey!.companyId;
+      const { teamId, assigneeId, status, limit: limitStr, offset: offsetStr } = req.query;
+
+      const companyTeams = await db.select({ id: teams.id }).from(teams).where(eq(teams.companyId, companyId));
+      const teamIds = companyTeams.map(t => t.id);
+      if (teamIds.length === 0) return res.json([]);
+
+      let conditions: any[] = [inArray(issues.teamId, teamIds)];
+      if (teamId) conditions.push(eq(issues.teamId, teamId as string));
+      if (assigneeId) conditions.push(eq(issues.assigneeId, assigneeId as string));
+      if (status) conditions.push(eq(issues.status, status as any));
+
+      const limit = Math.min(parseInt(limitStr as string) || 100, 500);
+      const offset = parseInt(offsetStr as string) || 0;
+
+      const result = await db
+        .select()
+        .from(issues)
+        .where(and(...conditions))
+        .orderBy(desc(issues.createdAt))
+        .limit(limit)
+        .offset(offset);
+
+      res.json(result);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/v1/issues/:id", apiKeyAuth, requirePermission("read"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyId = req.apiKey!.companyId;
+      const [issue] = await db.select().from(issues).where(eq(issues.id, req.params.id));
+      if (!issue) return res.status(404).json({ error: "Issue not found" });
+
+      const [team] = await db.select().from(teams).where(eq(teams.id, issue.teamId));
+      if (!team || team.companyId !== companyId) return res.status(404).json({ error: "Issue not found" });
+
+      res.json(issue);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/v1/issues", apiKeyAuth, requirePermission("write"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyId = req.apiKey!.companyId;
+      const bodySchema = z.object({
+        title: z.string().min(1),
+        description: z.string().optional(),
+        teamId: z.string(),
+        assigneeId: z.string().optional(),
+        priority: z.enum(["1", "2", "3", "4", "5"]).optional(),
+        status: z.enum(["open", "in_progress", "resolved", "cancelled"]).optional(),
+        issueType: z.enum(["short_term", "long_term"]).optional(),
+        dueDate: z.string().optional(),
+      });
+      const body = bodySchema.parse(req.body);
+
+      const [team] = await db.select().from(teams).where(eq(teams.id, body.teamId));
+      if (!team || team.companyId !== companyId) {
+        return res.status(400).json({ error: "Team not found or does not belong to your company" });
+      }
+
+      const reporterId = body.assigneeId || (await db.select({ id: users.id }).from(users).where(eq(users.companyId, companyId)).limit(1))[0]?.id;
+
+      const [created] = await db.insert(issues).values({
+        title: body.title,
+        description: body.description,
+        teamId: body.teamId,
+        assigneeId: body.assigneeId,
+        reporterId: reporterId,
+        priority: body.priority as any,
+        status: body.status as any,
+        issueType: body.issueType as any,
+        dueDate: body.dueDate ? new Date(body.dueDate) : undefined,
+      }).returning();
+
+      res.status(201).json(created);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.patch("/api/v1/issues/:id", apiKeyAuth, requirePermission("write"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyId = req.apiKey!.companyId;
+      const [existing] = await db.select().from(issues).where(eq(issues.id, req.params.id));
+      if (!existing) return res.status(404).json({ error: "Issue not found" });
+
+      const [team] = await db.select().from(teams).where(eq(teams.id, existing.teamId));
+      if (!team || team.companyId !== companyId) return res.status(404).json({ error: "Issue not found" });
+
+      const bodySchema = z.object({
+        title: z.string().min(1).optional(),
+        description: z.string().optional().nullable(),
+        assigneeId: z.string().optional().nullable(),
+        priority: z.enum(["1", "2", "3", "4", "5"]).optional(),
+        status: z.enum(["open", "in_progress", "resolved", "cancelled"]).optional(),
+        issueType: z.enum(["short_term", "long_term"]).optional(),
+        dueDate: z.string().optional().nullable(),
+      });
+      const body = bodySchema.parse(req.body);
+
+      const updateData: any = {};
+      if (body.title !== undefined) updateData.title = body.title;
+      if (body.description !== undefined) updateData.description = body.description;
+      if (body.assigneeId !== undefined) updateData.assigneeId = body.assigneeId;
+      if (body.priority !== undefined) updateData.priority = body.priority;
+      if (body.status !== undefined) updateData.status = body.status;
+      if (body.issueType !== undefined) updateData.issueType = body.issueType;
+      if (body.dueDate !== undefined) updateData.dueDate = body.dueDate ? new Date(body.dueDate) : null;
+
+      const [updated] = await db.update(issues).set(updateData).where(eq(issues.id, req.params.id)).returning();
+      res.json(updated);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // ─── HEADLINES ─────────────────────────────────────────────────────────────
+
+  app.get("/api/v1/headlines", apiKeyAuth, requirePermission("read"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyId = req.apiKey!.companyId;
+      const companyTeams = await db.select({ id: teams.id }).from(teams).where(eq(teams.companyId, companyId));
+      const teamIds = companyTeams.map(t => t.id);
+      if (teamIds.length === 0) return res.json([]);
+
+      const allHeadlines = await db.select().from(headlines).orderBy(desc(headlines.createdAt));
+      const filtered = allHeadlines.filter(h =>
+        h.teamIds && h.teamIds.some(tid => teamIds.includes(tid))
+      );
+
+      res.json(filtered);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/v1/headlines/:id", apiKeyAuth, requirePermission("read"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyId = req.apiKey!.companyId;
+      const [headline] = await db.select().from(headlines).where(eq(headlines.id, req.params.id));
+      if (!headline) return res.status(404).json({ error: "Headline not found" });
+
+      const companyTeams = await db.select({ id: teams.id }).from(teams).where(eq(teams.companyId, companyId));
+      const teamIds = companyTeams.map(t => t.id);
+      const hasAccess = headline.teamIds?.some(tid => teamIds.includes(tid));
+      if (!hasAccess) return res.status(404).json({ error: "Headline not found" });
+
+      res.json(headline);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/v1/headlines", apiKeyAuth, requirePermission("write"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyId = req.apiKey!.companyId;
+      const bodySchema = z.object({
+        title: z.string().min(1),
+        description: z.string().optional(),
+        teamIds: z.array(z.string()).min(1),
+        status: z.enum(["active", "done", "archived"]).optional(),
+      });
+      const body = bodySchema.parse(req.body);
+
+      const companyTeams = await db.select({ id: teams.id }).from(teams).where(eq(teams.companyId, companyId));
+      const validTeamIds = companyTeams.map(t => t.id);
+      const invalidTeams = body.teamIds.filter(tid => !validTeamIds.includes(tid));
+      if (invalidTeams.length > 0) {
+        return res.status(400).json({ error: `Invalid team IDs: ${invalidTeams.join(", ")}` });
+      }
+
+      const creatorId = (await db.select({ id: users.id }).from(users).where(eq(users.companyId, companyId)).limit(1))[0]?.id;
+      if (!creatorId) return res.status(400).json({ error: "No valid user found" });
+
+      const [created] = await db.insert(headlines).values({
+        title: body.title,
+        description: body.description,
+        teamIds: body.teamIds,
+        status: body.status || "active",
+        createdBy: creatorId,
+      }).returning();
+
+      res.status(201).json(created);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.patch("/api/v1/headlines/:id", apiKeyAuth, requirePermission("write"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyId = req.apiKey!.companyId;
+      const [existing] = await db.select().from(headlines).where(eq(headlines.id, req.params.id));
+      if (!existing) return res.status(404).json({ error: "Headline not found" });
+
+      const companyTeams = await db.select({ id: teams.id }).from(teams).where(eq(teams.companyId, companyId));
+      const teamIds = companyTeams.map(t => t.id);
+      const hasAccess = existing.teamIds?.some(tid => teamIds.includes(tid));
+      if (!hasAccess) return res.status(404).json({ error: "Headline not found" });
+
+      const bodySchema = z.object({
+        title: z.string().min(1).optional(),
+        description: z.string().optional().nullable(),
+        status: z.enum(["active", "done", "archived"]).optional(),
+      });
+      const body = bodySchema.parse(req.body);
+
+      const updateData: any = {};
+      if (body.title !== undefined) updateData.title = body.title;
+      if (body.description !== undefined) updateData.description = body.description;
+      if (body.status !== undefined) updateData.status = body.status;
+      updateData.updatedAt = new Date();
+
+      const [updated] = await db.update(headlines).set(updateData).where(eq(headlines.id, req.params.id)).returning();
+      res.json(updated);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // ─── GOALS ─────────────────────────────────────────────────────────────────
+
+  app.get("/api/v1/goals", apiKeyAuth, requirePermission("read"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyId = req.apiKey!.companyId;
+      const { teamId, assigneeId, status, limit: limitStr, offset: offsetStr } = req.query;
+
+      const companyTeams = await db.select({ id: teams.id }).from(teams).where(eq(teams.companyId, companyId));
+      const teamIds = companyTeams.map(t => t.id);
+      if (teamIds.length === 0) return res.json([]);
+
+      let conditions: any[] = [];
+      if (teamId) {
+        conditions.push(eq(goals.teamId, teamId as string));
+      }
+      if (assigneeId) conditions.push(eq(goals.assigneeId, assigneeId as string));
+      if (status) conditions.push(eq(goals.status, status as any));
+
+      const limit = Math.min(parseInt(limitStr as string) || 100, 500);
+      const offset = parseInt(offsetStr as string) || 0;
+
+      const allGoals = await db
+        .select()
+        .from(goals)
+        .where(conditions.length > 0 ? and(...conditions) : undefined)
+        .orderBy(desc(goals.createdAt))
+        .limit(limit)
+        .offset(offset);
+
+      const filteredGoals = allGoals.filter(g => {
+        if (g.teamId && teamIds.includes(g.teamId)) return true;
+        return false;
+      });
+
+      const goalIds = filteredGoals.map(g => g.id);
+      const multiTeamGoals = goalIds.length > 0
+        ? await db.select().from(goalTeams).where(inArray(goalTeams.goalId, goalIds))
+        : [];
+
+      const goalsWithTeams = filteredGoals.map(g => ({
+        ...g,
+        teamIds: multiTeamGoals.filter(gt => gt.goalId === g.id).map(gt => gt.teamId),
+      }));
+
+      res.json(goalsWithTeams);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/v1/goals/:id", apiKeyAuth, requirePermission("read"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyId = req.apiKey!.companyId;
+      const [goal] = await db.select().from(goals).where(eq(goals.id, req.params.id));
+      if (!goal) return res.status(404).json({ error: "Goal not found" });
+
+      if (goal.teamId) {
+        const [team] = await db.select().from(teams).where(eq(teams.id, goal.teamId));
+        if (!team || team.companyId !== companyId) return res.status(404).json({ error: "Goal not found" });
+      }
+
+      const milestones = await db.select().from(goalMilestones).where(eq(goalMilestones.goalId, goal.id));
+      const goalTeamRows = await db.select().from(goalTeams).where(eq(goalTeams.goalId, goal.id));
+
+      res.json({ ...goal, milestones, teamIds: goalTeamRows.map(gt => gt.teamId) });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/v1/goals", apiKeyAuth, requirePermission("write"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyId = req.apiKey!.companyId;
+      const bodySchema = z.object({
+        title: z.string().min(1),
+        description: z.string().optional(),
+        teamId: z.string(),
+        assigneeId: z.string().optional(),
+        status: z.enum(["on_track", "off_track", "completed", "failed", "cancelled", "archived"]).optional(),
+        priority: z.enum(["company", "team", "personal"]).optional(),
+        dueDate: z.string().optional(),
+        startDate: z.string().optional(),
+        progress: z.number().min(0).max(100).optional(),
+      });
+      const body = bodySchema.parse(req.body);
+
+      const [team] = await db.select().from(teams).where(eq(teams.id, body.teamId));
+      if (!team || team.companyId !== companyId) {
+        return res.status(400).json({ error: "Team not found or does not belong to your company" });
+      }
+
+      const [created] = await db.insert(goals).values({
+        title: body.title,
+        description: body.description,
+        teamId: body.teamId,
+        assigneeId: body.assigneeId,
+        status: body.status as any,
+        priority: body.priority as any,
+        dueDate: body.dueDate ? new Date(body.dueDate) : undefined,
+        startDate: body.startDate ? new Date(body.startDate) : undefined,
+        progress: body.progress,
+      }).returning();
+
+      res.status(201).json(created);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.patch("/api/v1/goals/:id", apiKeyAuth, requirePermission("write"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyId = req.apiKey!.companyId;
+      const [existing] = await db.select().from(goals).where(eq(goals.id, req.params.id));
+      if (!existing) return res.status(404).json({ error: "Goal not found" });
+
+      if (existing.teamId) {
+        const [team] = await db.select().from(teams).where(eq(teams.id, existing.teamId));
+        if (!team || team.companyId !== companyId) return res.status(404).json({ error: "Goal not found" });
+      }
+
+      const bodySchema = z.object({
+        title: z.string().min(1).optional(),
+        description: z.string().optional().nullable(),
+        assigneeId: z.string().optional().nullable(),
+        status: z.enum(["on_track", "off_track", "completed", "failed", "cancelled", "archived"]).optional(),
+        priority: z.enum(["company", "team", "personal"]).optional(),
+        dueDate: z.string().optional().nullable(),
+        startDate: z.string().optional().nullable(),
+        progress: z.number().min(0).max(100).optional(),
+      });
+      const body = bodySchema.parse(req.body);
+
+      const updateData: any = {};
+      if (body.title !== undefined) updateData.title = body.title;
+      if (body.description !== undefined) updateData.description = body.description;
+      if (body.assigneeId !== undefined) updateData.assigneeId = body.assigneeId;
+      if (body.status !== undefined) updateData.status = body.status;
+      if (body.priority !== undefined) updateData.priority = body.priority;
+      if (body.dueDate !== undefined) updateData.dueDate = body.dueDate ? new Date(body.dueDate) : null;
+      if (body.startDate !== undefined) updateData.startDate = body.startDate ? new Date(body.startDate) : null;
+      if (body.progress !== undefined) updateData.progress = body.progress;
+      updateData.updatedAt = new Date();
+
+      const [updated] = await db.update(goals).set(updateData).where(eq(goals.id, req.params.id)).returning();
+      res.json(updated);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // ─── MILESTONES ────────────────────────────────────────────────────────────
+
+  app.get("/api/v1/goals/:goalId/milestones", apiKeyAuth, requirePermission("read"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyId = req.apiKey!.companyId;
+      const [goal] = await db.select().from(goals).where(eq(goals.id, req.params.goalId));
+      if (!goal) return res.status(404).json({ error: "Goal not found" });
+
+      if (goal.teamId) {
+        const [team] = await db.select().from(teams).where(eq(teams.id, goal.teamId));
+        if (!team || team.companyId !== companyId) return res.status(404).json({ error: "Goal not found" });
+      }
+
+      const milestones = await db.select().from(goalMilestones).where(eq(goalMilestones.goalId, req.params.goalId));
+      res.json(milestones);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/v1/goals/:goalId/milestones", apiKeyAuth, requirePermission("write"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyId = req.apiKey!.companyId;
+      const [goal] = await db.select().from(goals).where(eq(goals.id, req.params.goalId));
+      if (!goal) return res.status(404).json({ error: "Goal not found" });
+
+      if (goal.teamId) {
+        const [team] = await db.select().from(teams).where(eq(teams.id, goal.teamId));
+        if (!team || team.companyId !== companyId) return res.status(404).json({ error: "Goal not found" });
+      }
+
+      const bodySchema = z.object({
+        title: z.string().min(1),
+        description: z.string().optional(),
+        dueDate: z.string().optional(),
+        assigneeId: z.string().optional(),
+        completed: z.boolean().optional(),
+      });
+      const body = bodySchema.parse(req.body);
+
+      const [created] = await db.insert(goalMilestones).values({
+        goalId: req.params.goalId,
+        title: body.title,
+        description: body.description,
+        dueDate: body.dueDate ? new Date(body.dueDate) : undefined,
+        assigneeId: body.assigneeId,
+        completed: body.completed,
+      }).returning();
+
+      res.status(201).json(created);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.patch("/api/v1/milestones/:id", apiKeyAuth, requirePermission("write"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyId = req.apiKey!.companyId;
+      const [milestone] = await db.select().from(goalMilestones).where(eq(goalMilestones.id, req.params.id));
+      if (!milestone) return res.status(404).json({ error: "Milestone not found" });
+
+      const [goal] = await db.select().from(goals).where(eq(goals.id, milestone.goalId));
+      if (!goal) return res.status(404).json({ error: "Milestone not found" });
+
+      if (goal.teamId) {
+        const [team] = await db.select().from(teams).where(eq(teams.id, goal.teamId));
+        if (!team || team.companyId !== companyId) return res.status(404).json({ error: "Milestone not found" });
+      }
+
+      const bodySchema = z.object({
+        title: z.string().min(1).optional(),
+        description: z.string().optional().nullable(),
+        dueDate: z.string().optional().nullable(),
+        assigneeId: z.string().optional().nullable(),
+        completed: z.boolean().optional(),
+      });
+      const body = bodySchema.parse(req.body);
+
+      const updateData: any = {};
+      if (body.title !== undefined) updateData.title = body.title;
+      if (body.description !== undefined) updateData.description = body.description;
+      if (body.dueDate !== undefined) updateData.dueDate = body.dueDate ? new Date(body.dueDate) : null;
+      if (body.assigneeId !== undefined) updateData.assigneeId = body.assigneeId;
+      if (body.completed !== undefined) {
+        updateData.completed = body.completed;
+        updateData.completedAt = body.completed ? new Date() : null;
+      }
+      updateData.updatedAt = new Date();
+
+      const [updated] = await db.update(goalMilestones).set(updateData).where(eq(goalMilestones.id, req.params.id)).returning();
+      res.json(updated);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // ─── DIRECTORY (Users) ─────────────────────────────────────────────────────
+
+  app.get("/api/v1/users", apiKeyAuth, requirePermission("read"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyId = req.apiKey!.companyId;
+      const allUsers = await db.select().from(users).where(eq(users.companyId, companyId));
+      res.json(allUsers.map(sanitizeUser));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/v1/users/:id", apiKeyAuth, requirePermission("read"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyId = req.apiKey!.companyId;
+      const [user] = await db.select().from(users).where(and(eq(users.id, req.params.id), eq(users.companyId, companyId)));
+      if (!user) return res.status(404).json({ error: "User not found" });
+      res.json(sanitizeUser(user));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // ─── TEAMS & MEMBERS ──────────────────────────────────────────────────────
+
+  app.get("/api/v1/teams", apiKeyAuth, requirePermission("read"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyId = req.apiKey!.companyId;
+      const allTeams = await db.select().from(teams).where(eq(teams.companyId, companyId));
+      res.json(allTeams);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/v1/teams/:teamId/members", apiKeyAuth, requirePermission("read"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyId = req.apiKey!.companyId;
+      const [team] = await db.select().from(teams).where(and(eq(teams.id, req.params.teamId), eq(teams.companyId, companyId)));
+      if (!team) return res.status(404).json({ error: "Team not found" });
+
+      const members = await db
+        .select({ user: users })
+        .from(teamMembers)
+        .innerJoin(users, eq(teamMembers.userId, users.id))
+        .where(eq(teamMembers.teamId, req.params.teamId));
+
+      res.json(members.map(m => sanitizeUser(m.user)));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // ─── ACCOUNTABILITY CHART ─────────────────────────────────────────────────
+
+  app.get("/api/v1/accountability-chart", apiKeyAuth, requirePermission("read"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyId = req.apiKey!.companyId;
+
+      const seats = await db.select().from(orgChartSeats).where(eq(orgChartSeats.companyId, companyId));
+      const seatIds = seats.map(s => s.id);
+
+      const roles = seatIds.length > 0
+        ? await db.select().from(orgChartRoles).where(inArray(orgChartRoles.seatId, seatIds))
+        : [];
+
+      const assignments = seatIds.length > 0
+        ? await db.select().from(orgChartSeatAssignments).where(inArray(orgChartSeatAssignments.seatId, seatIds))
+        : [];
+
+      const assignedUserIds = [...new Set(assignments.map(a => a.userId).filter(Boolean))];
+      const assignedUsers = assignedUserIds.length > 0
+        ? await db.select().from(users).where(inArray(users.id, assignedUserIds as string[]))
+        : [];
+
+      const seatsWithDetails = seats.map(seat => ({
+        ...seat,
+        roles: roles.filter(r => r.seatId === seat.id),
+        assignments: assignments.filter(a => a.seatId === seat.id).map(a => ({
+          ...a,
+          user: assignedUsers.find(u => u.id === a.userId) ? sanitizeUser(assignedUsers.find(u => u.id === a.userId)!) : null,
+        })),
+      }));
+
+      res.json(seatsWithDetails);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // ─── MEETING RECORDINGS ───────────────────────────────────────────────────
+
+  app.get("/api/v1/rooms", apiKeyAuth, requirePermission("read"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyId = req.apiKey!.companyId;
+      const companyTeams = await db.select({ id: teams.id }).from(teams).where(eq(teams.companyId, companyId));
+      const teamIds = companyTeams.map(t => t.id);
+
+      const companyUsers = await db.select({ id: users.id }).from(users).where(eq(users.companyId, companyId));
+      const userIds = companyUsers.map(u => u.id);
+
+      const allRooms = await db.select().from(rooms);
+      const filtered = allRooms.filter(r =>
+        (r.teamId && teamIds.includes(r.teamId)) || userIds.includes(r.createdBy)
+      );
+
+      res.json(filtered);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/v1/rooms/:roomId/recordings", apiKeyAuth, requirePermission("read"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyId = req.apiKey!.companyId;
+      const [room] = await db.select().from(rooms).where(eq(rooms.id, req.params.roomId));
+      if (!room) return res.status(404).json({ error: "Room not found" });
+
+      if (room.teamId) {
+        const [team] = await db.select().from(teams).where(eq(teams.id, room.teamId));
+        if (!team || team.companyId !== companyId) return res.status(404).json({ error: "Room not found" });
+      } else {
+        const [owner] = await db.select().from(users).where(eq(users.id, room.createdBy));
+        if (!owner || owner.companyId !== companyId) return res.status(404).json({ error: "Room not found" });
+      }
+
+      const recs = await db.select().from(recordings).where(eq(recordings.roomId, req.params.roomId)).orderBy(desc(recordings.createdAt));
+      res.json(recs);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // ─── CALENDAR EVENTS (Google Calendar) ─────────────────────────────────────
+
+  app.get("/api/v1/calendar/events", apiKeyAuth, requirePermission("read"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyId = req.apiKey!.companyId;
+      const { userId, timeMin, timeMax } = req.query;
+
+      if (!userId) {
+        return res.status(400).json({ error: "userId query parameter is required" });
+      }
+
+      const [user] = await db.select().from(users).where(and(eq(users.id, userId as string), eq(users.companyId, companyId)));
+      if (!user) return res.status(404).json({ error: "User not found" });
+
+      try {
+        const startDate = timeMin ? new Date(timeMin as string) : new Date();
+        const endDate = timeMax ? new Date(timeMax as string) : new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+        const events = await googleCalendarService.getEvents(userId as string, startDate, endDate);
+        res.json(events);
+      } catch (err: any) {
+        if (err.message?.includes("not connected")) {
+          return res.status(400).json({ error: "User has not connected Google Calendar" });
+        }
+        throw err;
+      }
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/v1/calendar/events", apiKeyAuth, requirePermission("write"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyId = req.apiKey!.companyId;
+      const bodySchema = z.object({
+        userId: z.string(),
+        summary: z.string().min(1),
+        description: z.string().optional(),
+        startDateTime: z.string(),
+        endDateTime: z.string(),
+        attendees: z.array(z.string()).optional(),
+        location: z.string().optional(),
+      });
+      const body = bodySchema.parse(req.body);
+
+      const [user] = await db.select().from(users).where(and(eq(users.id, body.userId), eq(users.companyId, companyId)));
+      if (!user) return res.status(404).json({ error: "User not found" });
+
+      try {
+        const event = await googleCalendarService.createEvent(body.userId, {
+          summary: body.summary,
+          description: body.description,
+          start: { dateTime: body.startDateTime },
+          end: { dateTime: body.endDateTime },
+          attendees: body.attendees?.map(email => ({ email })),
+          location: body.location,
+        });
+        res.status(201).json(event);
+      } catch (err: any) {
+        if (err.message?.includes("not connected")) {
+          return res.status(400).json({ error: "User has not connected Google Calendar" });
+        }
+        throw err;
+      }
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.patch("/api/v1/calendar/events/:eventId", apiKeyAuth, requirePermission("write"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyId = req.apiKey!.companyId;
+      const bodySchema = z.object({
+        userId: z.string(),
+        summary: z.string().optional(),
+        description: z.string().optional().nullable(),
+        startDateTime: z.string().optional(),
+        endDateTime: z.string().optional(),
+        attendees: z.array(z.string()).optional(),
+        location: z.string().optional().nullable(),
+      });
+      const body = bodySchema.parse(req.body);
+
+      const [user] = await db.select().from(users).where(and(eq(users.id, body.userId), eq(users.companyId, companyId)));
+      if (!user) return res.status(404).json({ error: "User not found" });
+
+      try {
+        const updatePayload: any = {};
+        if (body.summary) updatePayload.summary = body.summary;
+        if (body.description !== undefined) updatePayload.description = body.description;
+        if (body.startDateTime) updatePayload.start = { dateTime: body.startDateTime };
+        if (body.endDateTime) updatePayload.end = { dateTime: body.endDateTime };
+        if (body.attendees) updatePayload.attendees = body.attendees.map(email => ({ email }));
+        if (body.location !== undefined) updatePayload.location = body.location;
+
+        const event = await googleCalendarService.updateEvent(body.userId, req.params.eventId, updatePayload);
+        res.json(event);
+      } catch (err: any) {
+        if (err.message?.includes("not connected")) {
+          return res.status(400).json({ error: "User has not connected Google Calendar" });
+        }
+        throw err;
+      }
+    } catch (error) {
+      next(error);
+    }
+  });
+}

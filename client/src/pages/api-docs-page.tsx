@@ -1,0 +1,502 @@
+import { useState } from "react";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Book, ChevronDown, ChevronRight, Key, Copy, ExternalLink } from "lucide-react";
+import Sidebar from "@/components/layout/sidebar";
+import Header from "@/components/layout/header";
+import { useAuth } from "@/hooks/use-auth";
+import { useToast } from "@/hooks/use-toast";
+import { Link } from "wouter";
+
+interface Endpoint {
+  method: "GET" | "POST" | "PATCH" | "DELETE";
+  path: string;
+  description: string;
+  queryParams?: { name: string; type: string; required?: boolean; description: string }[];
+  bodyParams?: { name: string; type: string; required?: boolean; description: string }[];
+  exampleResponse?: string;
+}
+
+interface EndpointGroup {
+  name: string;
+  description: string;
+  endpoints: Endpoint[];
+}
+
+const methodColors: Record<string, string> = {
+  GET: "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300",
+  POST: "bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-300",
+  PATCH: "bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-300",
+  DELETE: "bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-300",
+};
+
+const apiGroups: EndpointGroup[] = [
+  {
+    name: "Todos",
+    description: "Create, read, and update todos across your teams",
+    endpoints: [
+      {
+        method: "GET",
+        path: "/api/v1/todos",
+        description: "List todos for your company",
+        queryParams: [
+          { name: "teamId", type: "string", description: "Filter by team ID" },
+          { name: "assigneeId", type: "string", description: "Filter by assignee user ID" },
+          { name: "status", type: "string", description: "Filter by status: not_started, in_progress, completed, on_hold, blocked" },
+          { name: "limit", type: "number", description: "Max results (default 100, max 500)" },
+          { name: "offset", type: "number", description: "Pagination offset" },
+        ],
+        exampleResponse: `[{
+  "id": "abc-123",
+  "title": "Review Q1 report",
+  "status": "in_progress",
+  "priority": "2",
+  "teamId": "team-456",
+  "assigneeId": "user-789",
+  "dueDate": "2026-03-15T00:00:00.000Z",
+  "createdAt": "2026-02-01T10:00:00.000Z"
+}]`,
+      },
+      {
+        method: "GET",
+        path: "/api/v1/todos/:id",
+        description: "Get a single todo by ID",
+      },
+      {
+        method: "POST",
+        path: "/api/v1/todos",
+        description: "Create a new todo",
+        bodyParams: [
+          { name: "title", type: "string", required: true, description: "Todo title" },
+          { name: "description", type: "string", description: "Todo description" },
+          { name: "teamId", type: "string", required: true, description: "Team ID to assign to" },
+          { name: "assigneeId", type: "string", description: "User ID to assign" },
+          { name: "priority", type: "string", description: "Priority: 1-5 (1=highest)" },
+          { name: "status", type: "string", description: "Status: not_started, in_progress, completed, on_hold, blocked" },
+          { name: "dueDate", type: "string", description: "Due date (ISO 8601)" },
+        ],
+      },
+      {
+        method: "PATCH",
+        path: "/api/v1/todos/:id",
+        description: "Update an existing todo",
+        bodyParams: [
+          { name: "title", type: "string", description: "Updated title" },
+          { name: "description", type: "string", description: "Updated description" },
+          { name: "assigneeId", type: "string", description: "Updated assignee" },
+          { name: "priority", type: "string", description: "Updated priority (1-5)" },
+          { name: "status", type: "string", description: "Updated status" },
+          { name: "dueDate", type: "string", description: "Updated due date (ISO 8601 or null)" },
+        ],
+      },
+    ],
+  },
+  {
+    name: "Issues",
+    description: "Track and manage issues across teams",
+    endpoints: [
+      {
+        method: "GET",
+        path: "/api/v1/issues",
+        description: "List issues for your company",
+        queryParams: [
+          { name: "teamId", type: "string", description: "Filter by team ID" },
+          { name: "assigneeId", type: "string", description: "Filter by assignee" },
+          { name: "status", type: "string", description: "Filter: open, in_progress, resolved, cancelled" },
+          { name: "limit", type: "number", description: "Max results (default 100, max 500)" },
+          { name: "offset", type: "number", description: "Pagination offset" },
+        ],
+      },
+      { method: "GET", path: "/api/v1/issues/:id", description: "Get a single issue" },
+      {
+        method: "POST",
+        path: "/api/v1/issues",
+        description: "Create a new issue",
+        bodyParams: [
+          { name: "title", type: "string", required: true, description: "Issue title" },
+          { name: "description", type: "string", description: "Issue description" },
+          { name: "teamId", type: "string", required: true, description: "Team ID" },
+          { name: "assigneeId", type: "string", description: "Assignee user ID" },
+          { name: "priority", type: "string", description: "Priority: 1-5" },
+          { name: "status", type: "string", description: "Status: open, in_progress, resolved, cancelled" },
+          { name: "issueType", type: "string", description: "Type: short_term or long_term" },
+          { name: "dueDate", type: "string", description: "Due date (ISO 8601)" },
+        ],
+      },
+      {
+        method: "PATCH",
+        path: "/api/v1/issues/:id",
+        description: "Update an existing issue",
+        bodyParams: [
+          { name: "title", type: "string", description: "Updated title" },
+          { name: "description", type: "string", description: "Updated description" },
+          { name: "assigneeId", type: "string", description: "Updated assignee" },
+          { name: "priority", type: "string", description: "Updated priority" },
+          { name: "status", type: "string", description: "Updated status" },
+          { name: "dueDate", type: "string", description: "Updated due date" },
+        ],
+      },
+    ],
+  },
+  {
+    name: "Headlines",
+    description: "Share news and updates across teams",
+    endpoints: [
+      { method: "GET", path: "/api/v1/headlines", description: "List headlines for your company" },
+      { method: "GET", path: "/api/v1/headlines/:id", description: "Get a single headline" },
+      {
+        method: "POST",
+        path: "/api/v1/headlines",
+        description: "Create a new headline",
+        bodyParams: [
+          { name: "title", type: "string", required: true, description: "Headline title" },
+          { name: "description", type: "string", description: "Headline description" },
+          { name: "teamIds", type: "string[]", required: true, description: "Array of team IDs to share with" },
+          { name: "status", type: "string", description: "Status: active, done, archived" },
+        ],
+      },
+      {
+        method: "PATCH",
+        path: "/api/v1/headlines/:id",
+        description: "Update a headline",
+        bodyParams: [
+          { name: "title", type: "string", description: "Updated title" },
+          { name: "description", type: "string", description: "Updated description" },
+          { name: "status", type: "string", description: "Updated status" },
+        ],
+      },
+    ],
+  },
+  {
+    name: "Goals",
+    description: "Manage goals and track progress",
+    endpoints: [
+      {
+        method: "GET",
+        path: "/api/v1/goals",
+        description: "List goals for your company",
+        queryParams: [
+          { name: "teamId", type: "string", description: "Filter by team" },
+          { name: "assigneeId", type: "string", description: "Filter by assignee" },
+          { name: "status", type: "string", description: "Filter: on_track, off_track, completed, failed, cancelled, archived" },
+          { name: "limit", type: "number", description: "Max results" },
+          { name: "offset", type: "number", description: "Pagination offset" },
+        ],
+      },
+      { method: "GET", path: "/api/v1/goals/:id", description: "Get a single goal with its milestones" },
+      {
+        method: "POST",
+        path: "/api/v1/goals",
+        description: "Create a new goal",
+        bodyParams: [
+          { name: "title", type: "string", required: true, description: "Goal title" },
+          { name: "description", type: "string", description: "Goal description" },
+          { name: "teamId", type: "string", required: true, description: "Team ID" },
+          { name: "assigneeId", type: "string", description: "Owner user ID" },
+          { name: "status", type: "string", description: "Status" },
+          { name: "priority", type: "string", description: "Priority: company, team, personal" },
+          { name: "dueDate", type: "string", description: "Due date (ISO 8601)" },
+          { name: "progress", type: "number", description: "Progress 0-100" },
+        ],
+      },
+      {
+        method: "PATCH",
+        path: "/api/v1/goals/:id",
+        description: "Update an existing goal",
+        bodyParams: [
+          { name: "title", type: "string", description: "Updated title" },
+          { name: "description", type: "string", description: "Updated description" },
+          { name: "status", type: "string", description: "Updated status" },
+          { name: "progress", type: "number", description: "Updated progress" },
+          { name: "dueDate", type: "string", description: "Updated due date" },
+        ],
+      },
+    ],
+  },
+  {
+    name: "Milestones",
+    description: "Manage milestones within goals",
+    endpoints: [
+      { method: "GET", path: "/api/v1/goals/:goalId/milestones", description: "List milestones for a goal" },
+      {
+        method: "POST",
+        path: "/api/v1/goals/:goalId/milestones",
+        description: "Create a new milestone",
+        bodyParams: [
+          { name: "title", type: "string", required: true, description: "Milestone title" },
+          { name: "description", type: "string", description: "Description" },
+          { name: "dueDate", type: "string", description: "Due date (ISO 8601)" },
+          { name: "assigneeId", type: "string", description: "Assignee user ID" },
+          { name: "completed", type: "boolean", description: "Completion status" },
+        ],
+      },
+      {
+        method: "PATCH",
+        path: "/api/v1/milestones/:id",
+        description: "Update a milestone",
+        bodyParams: [
+          { name: "title", type: "string", description: "Updated title" },
+          { name: "completed", type: "boolean", description: "Mark as completed" },
+          { name: "dueDate", type: "string", description: "Updated due date" },
+          { name: "assigneeId", type: "string", description: "Updated assignee" },
+        ],
+      },
+    ],
+  },
+  {
+    name: "Directory (Users)",
+    description: "Read company user directory",
+    endpoints: [
+      { method: "GET", path: "/api/v1/users", description: "List all users in your company" },
+      { method: "GET", path: "/api/v1/users/:id", description: "Get a single user profile" },
+    ],
+  },
+  {
+    name: "Teams & Members",
+    description: "Read team structures and memberships",
+    endpoints: [
+      { method: "GET", path: "/api/v1/teams", description: "List all teams in your company" },
+      { method: "GET", path: "/api/v1/teams/:teamId/members", description: "List members of a team" },
+    ],
+  },
+  {
+    name: "Accountability Chart",
+    description: "Read org chart seats, roles, and assignments",
+    endpoints: [
+      {
+        method: "GET",
+        path: "/api/v1/accountability-chart",
+        description: "Get full accountability chart with seats, roles, and user assignments",
+        exampleResponse: `[{
+  "id": "seat-123",
+  "title": "CEO",
+  "parentSeatId": null,
+  "roles": [{ "title": "Strategic direction" }],
+  "assignments": [{ "userId": "user-1", "user": { "name": "Jane" } }]
+}]`,
+      },
+    ],
+  },
+  {
+    name: "Meeting Recordings",
+    description: "Access video rooms and their recordings",
+    endpoints: [
+      { method: "GET", path: "/api/v1/rooms", description: "List video rooms for your company" },
+      { method: "GET", path: "/api/v1/rooms/:roomId/recordings", description: "List recordings for a room" },
+    ],
+  },
+  {
+    name: "Calendar Events",
+    description: "Read and manage Google Calendar events for users who have connected their calendar",
+    endpoints: [
+      {
+        method: "GET",
+        path: "/api/v1/calendar/events",
+        description: "List calendar events for a user",
+        queryParams: [
+          { name: "userId", type: "string", required: true, description: "User ID (must have Google Calendar connected)" },
+          { name: "timeMin", type: "string", description: "Start time filter (ISO 8601)" },
+          { name: "timeMax", type: "string", description: "End time filter (ISO 8601)" },
+        ],
+      },
+      {
+        method: "POST",
+        path: "/api/v1/calendar/events",
+        description: "Create a calendar event",
+        bodyParams: [
+          { name: "userId", type: "string", required: true, description: "User whose calendar to add to" },
+          { name: "summary", type: "string", required: true, description: "Event title" },
+          { name: "description", type: "string", description: "Event description" },
+          { name: "startDateTime", type: "string", required: true, description: "Start time (ISO 8601)" },
+          { name: "endDateTime", type: "string", required: true, description: "End time (ISO 8601)" },
+          { name: "attendees", type: "string[]", description: "Array of email addresses" },
+          { name: "location", type: "string", description: "Event location" },
+        ],
+      },
+      {
+        method: "PATCH",
+        path: "/api/v1/calendar/events/:eventId",
+        description: "Update a calendar event",
+        bodyParams: [
+          { name: "userId", type: "string", required: true, description: "User whose calendar contains the event" },
+          { name: "summary", type: "string", description: "Updated title" },
+          { name: "startDateTime", type: "string", description: "Updated start time" },
+          { name: "endDateTime", type: "string", description: "Updated end time" },
+          { name: "attendees", type: "string[]", description: "Updated attendees" },
+          { name: "location", type: "string", description: "Updated location" },
+        ],
+      },
+    ],
+  },
+];
+
+function EndpointCard({ endpoint }: { endpoint: Endpoint }) {
+  const [isOpen, setIsOpen] = useState(false);
+  const { toast } = useToast();
+
+  const copyToClipboard = (text: string) => {
+    navigator.clipboard.writeText(text);
+    toast({ title: "Copied to clipboard" });
+  };
+
+  return (
+    <Collapsible open={isOpen} onOpenChange={setIsOpen}>
+      <CollapsibleTrigger className="w-full">
+        <div className="flex items-center gap-3 p-3 hover:bg-muted/50 rounded-lg transition-colors text-left">
+          {isOpen ? <ChevronDown className="h-4 w-4 text-muted-foreground flex-shrink-0" /> : <ChevronRight className="h-4 w-4 text-muted-foreground flex-shrink-0" />}
+          <Badge className={`${methodColors[endpoint.method]} text-xs font-mono px-2 py-0.5 flex-shrink-0`}>
+            {endpoint.method}
+          </Badge>
+          <code className="text-sm font-mono flex-1 truncate">{endpoint.path}</code>
+          <span className="text-xs text-muted-foreground hidden sm:block">{endpoint.description}</span>
+        </div>
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <div className="ml-10 mr-3 mb-4 space-y-3">
+          <p className="text-sm text-muted-foreground">{endpoint.description}</p>
+
+          {endpoint.queryParams && endpoint.queryParams.length > 0 && (
+            <div>
+              <h5 className="text-xs font-semibold uppercase text-muted-foreground mb-2">Query Parameters</h5>
+              <div className="space-y-1">
+                {endpoint.queryParams.map((p) => (
+                  <div key={p.name} className="flex items-start gap-2 text-sm">
+                    <code className="bg-muted px-1.5 py-0.5 rounded text-xs font-mono">{p.name}</code>
+                    <span className="text-muted-foreground text-xs">({p.type})</span>
+                    {p.required && <Badge variant="destructive" className="text-[10px] px-1 py-0">required</Badge>}
+                    <span className="text-xs text-muted-foreground">{p.description}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {endpoint.bodyParams && endpoint.bodyParams.length > 0 && (
+            <div>
+              <h5 className="text-xs font-semibold uppercase text-muted-foreground mb-2">Request Body (JSON)</h5>
+              <div className="space-y-1">
+                {endpoint.bodyParams.map((p) => (
+                  <div key={p.name} className="flex items-start gap-2 text-sm">
+                    <code className="bg-muted px-1.5 py-0.5 rounded text-xs font-mono">{p.name}</code>
+                    <span className="text-muted-foreground text-xs">({p.type})</span>
+                    {p.required && <Badge variant="destructive" className="text-[10px] px-1 py-0">required</Badge>}
+                    <span className="text-xs text-muted-foreground">{p.description}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {endpoint.exampleResponse && (
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <h5 className="text-xs font-semibold uppercase text-muted-foreground">Example Response</h5>
+                <Button variant="ghost" size="sm" className="h-6 px-2" onClick={() => copyToClipboard(endpoint.exampleResponse!)}>
+                  <Copy className="h-3 w-3" />
+                </Button>
+              </div>
+              <pre className="bg-muted rounded-lg p-3 text-xs font-mono overflow-x-auto whitespace-pre">
+                {endpoint.exampleResponse}
+              </pre>
+            </div>
+          )}
+        </div>
+      </CollapsibleContent>
+    </Collapsible>
+  );
+}
+
+export default function ApiDocsPage() {
+  const { user } = useAuth();
+  const { toast } = useToast();
+  const baseUrl = typeof window !== "undefined" ? window.location.origin : "";
+
+  const curlExample = `curl -H "Authorization: Bearer dz_YOUR_API_KEY" \\
+  ${baseUrl}/api/v1/todos`;
+
+  return (
+    <div className="flex min-h-screen">
+      <Sidebar />
+      <div className="flex-1 flex flex-col">
+        <Header />
+        <main className="flex-1 p-4 md:p-6 overflow-y-auto">
+          <div className="max-w-4xl mx-auto space-y-6">
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="flex items-center gap-2">
+                  <Book className="h-6 w-6 text-primary" />
+                  <h1 className="text-2xl font-bold">API Documentation</h1>
+                  <Badge variant="outline" className="text-xs">v1</Badge>
+                </div>
+                <p className="text-muted-foreground mt-1">
+                  Integrate Day Zero with your external tools and workflows
+                </p>
+              </div>
+              {user?.role === "company_admin" && (
+                <Link href="/api-keys">
+                  <Button variant="outline" size="sm">
+                    <Key className="h-4 w-4 mr-1" />
+                    Manage Keys
+                  </Button>
+                </Link>
+              )}
+            </div>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-lg">Authentication</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <p className="text-sm text-muted-foreground">
+                  All API requests require a Bearer token in the Authorization header. Company admins can generate API keys from the{" "}
+                  <Link href="/api-keys" className="text-primary underline">API Keys page</Link>.
+                </p>
+                <div className="bg-muted rounded-lg p-3 relative">
+                  <pre className="text-xs font-mono overflow-x-auto whitespace-pre">{curlExample}</pre>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="absolute top-2 right-2 h-6 w-6 p-0"
+                    onClick={() => {
+                      navigator.clipboard.writeText(curlExample);
+                      toast({ title: "Copied" });
+                    }}
+                  >
+                    <Copy className="h-3 w-3" />
+                  </Button>
+                </div>
+                <div className="text-xs text-muted-foreground space-y-1">
+                  <p><strong>Permissions:</strong> API keys can have <code className="bg-muted px-1 rounded">read</code> and/or <code className="bg-muted px-1 rounded">write</code> permissions.</p>
+                  <p><strong>Rate Limits:</strong> All endpoints are scoped to your company. Standard rate limits apply.</p>
+                  <p><strong>Responses:</strong> All responses are JSON. Errors return <code className="bg-muted px-1 rounded">{`{ "error": "message" }`}</code></p>
+                  <p><strong>Pagination:</strong> List endpoints support <code className="bg-muted px-1 rounded">limit</code> (max 500) and <code className="bg-muted px-1 rounded">offset</code> query parameters.</p>
+                  <p><strong>Dates:</strong> All dates are ISO 8601 format (e.g., <code className="bg-muted px-1 rounded">2026-03-15T00:00:00.000Z</code>).</p>
+                </div>
+              </CardContent>
+            </Card>
+
+            {apiGroups.map((group) => (
+              <Card key={group.name}>
+                <CardHeader className="pb-2">
+                  <div>
+                    <CardTitle className="text-lg">{group.name}</CardTitle>
+                    <p className="text-sm text-muted-foreground">{group.description}</p>
+                  </div>
+                </CardHeader>
+                <CardContent className="pt-0">
+                  <div className="divide-y">
+                    {group.endpoints.map((endpoint) => (
+                      <EndpointCard key={`${endpoint.method}-${endpoint.path}`} endpoint={endpoint} />
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </main>
+      </div>
+    </div>
+  );
+}

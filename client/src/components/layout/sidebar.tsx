@@ -40,7 +40,8 @@ import {
   Radio,
   Building2,
   Briefcase,
-  Gamepad2
+  Gamepad2,
+  Key
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -141,6 +142,7 @@ const getCollaborateSection = (activeRoomsCount: number = 0, totalPeopleInRooms:
 // Section 4: SETTINGS - Configuration
 const getSettingsSection = () => [
   { name: "Settings", icon: Settings, href: "/settings" },
+  { name: "API", icon: Key, href: "/api-docs" },
 ];
 
 const SIDEBAR_COLLAPSED_KEY = "sidebar-collapsed";
