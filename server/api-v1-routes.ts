@@ -5,7 +5,7 @@ import { eq, and, inArray, desc, sql, or, isNull } from "drizzle-orm";
 import {
   apiKeys, users, teams, teamMembers, companies, todos, issues, goals, goalMilestones,
   headlines, orgChartSeats, orgChartRoles, orgChartSeatAssignments, rooms, recordings,
-  goalTeams
+  goalTeams, scorecards, scorecardLineItems, scorecardLineItemAssignments, scorecardEntries
 } from "@shared/schema";
 import { z } from "zod";
 import { createHash, randomBytes, timingSafeEqual } from "crypto";
@@ -80,6 +80,18 @@ function requirePermission(permission: "read" | "write") {
     }
     next();
   };
+}
+
+async function verifyCompanyOwnership(companyId: string, opts: { teamId?: string | null; ownerId?: string | null }): Promise<boolean> {
+  if (opts.teamId) {
+    const [team] = await db.select().from(teams).where(eq(teams.id, opts.teamId));
+    if (team && team.companyId === companyId) return true;
+  }
+  if (opts.ownerId) {
+    const [owner] = await db.select().from(users).where(eq(users.id, opts.ownerId));
+    if (owner && owner.companyId === companyId) return true;
+  }
+  return false;
 }
 
 function sanitizeUser(u: any) {
@@ -1029,6 +1041,421 @@ export function registerApiV1Routes(app: Express) {
         }
         throw err;
       }
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // ─── SCORECARDS ────────────────────────────────────────────────────────────
+
+  app.get("/api/v1/scorecards", apiKeyAuth, requirePermission("read"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyId = req.apiKey!.companyId;
+      const { teamId, ownerId, period, limit: limitStr, offset: offsetStr } = req.query;
+
+      const companyTeams = await db.select({ id: teams.id }).from(teams).where(eq(teams.companyId, companyId));
+      const teamIds = companyTeams.map(t => t.id);
+      const companyUsers = await db.select({ id: users.id }).from(users).where(eq(users.companyId, companyId));
+      const companyUserIds = companyUsers.map(u => u.id);
+      if (teamIds.length === 0 && companyUserIds.length === 0) return res.json([]);
+
+      let conditions: any[] = [
+        or(
+          teamIds.length > 0 ? inArray(scorecards.teamId, teamIds) : undefined,
+          companyUserIds.length > 0 ? inArray(scorecards.ownerId, companyUserIds) : undefined
+        )!
+      ];
+      if (teamId) conditions.push(eq(scorecards.teamId, teamId as string));
+      if (ownerId) conditions.push(eq(scorecards.ownerId, ownerId as string));
+      if (period) conditions.push(eq(scorecards.period, period as any));
+
+      const limit = Math.min(parseInt(limitStr as string) || 100, 500);
+      const offset = parseInt(offsetStr as string) || 0;
+
+      const result = await db
+        .select()
+        .from(scorecards)
+        .where(and(...conditions))
+        .orderBy(desc(scorecards.createdAt))
+        .limit(limit)
+        .offset(offset);
+
+      res.json(result);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/v1/scorecards/:id", apiKeyAuth, requirePermission("read"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyId = req.apiKey!.companyId;
+      const [scorecard] = await db.select().from(scorecards).where(eq(scorecards.id, req.params.id));
+      if (!scorecard) return res.status(404).json({ error: "Scorecard not found" });
+
+      const isOwned = await verifyCompanyOwnership(companyId, { teamId: scorecard.teamId, ownerId: scorecard.ownerId });
+      if (!isOwned) return res.status(404).json({ error: "Scorecard not found" });
+
+      const companyTeams = await db.select({ id: teams.id }).from(teams).where(eq(teams.companyId, companyId));
+      const teamIds = companyTeams.map(t => t.id);
+      const companyUsers2 = await db.select({ id: users.id }).from(users).where(eq(users.companyId, companyId));
+      const companyUserIds = companyUsers2.map(u => u.id);
+
+      const assignments = await db.select().from(scorecardLineItemAssignments).where(eq(scorecardLineItemAssignments.scorecardId, scorecard.id));
+      const lineItemIds = assignments.map(a => a.lineItemId);
+      const lineItems = lineItemIds.length > 0
+        ? await db.select().from(scorecardLineItems).where(inArray(scorecardLineItems.id, lineItemIds))
+        : [];
+
+      const filteredLineItems = lineItems.filter(li =>
+        (li.teamId && teamIds.includes(li.teamId)) || companyUserIds.includes(li.ownerId)
+      );
+
+      const sortedLineItems = assignments
+        .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
+        .map(a => filteredLineItems.find(li => li.id === a.lineItemId))
+        .filter(Boolean);
+
+      res.json({ ...scorecard, metrics: sortedLineItems });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/v1/scorecards", apiKeyAuth, requirePermission("write"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyId = req.apiKey!.companyId;
+      const bodySchema = z.object({
+        name: z.string().min(1),
+        description: z.string().optional(),
+        teamId: z.string(),
+        ownerId: z.string(),
+        period: z.enum(["daily", "weekly", "monthly", "quarterly", "annual"]),
+        goalId: z.string().optional(),
+      });
+      const body = bodySchema.parse(req.body);
+
+      const [team] = await db.select().from(teams).where(eq(teams.id, body.teamId));
+      if (!team || team.companyId !== companyId) {
+        return res.status(400).json({ error: "Team not found or does not belong to your company" });
+      }
+
+      const [owner] = await db.select().from(users).where(and(eq(users.id, body.ownerId), eq(users.companyId, companyId)));
+      if (!owner) return res.status(400).json({ error: "Owner user not found in your company" });
+
+      const [created] = await db.insert(scorecards).values({
+        name: body.name,
+        description: body.description,
+        teamId: body.teamId,
+        ownerId: body.ownerId,
+        period: body.period,
+        goalId: body.goalId,
+      }).returning();
+
+      res.status(201).json(created);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.patch("/api/v1/scorecards/:id", apiKeyAuth, requirePermission("write"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyId = req.apiKey!.companyId;
+      const [existing] = await db.select().from(scorecards).where(eq(scorecards.id, req.params.id));
+      if (!existing) return res.status(404).json({ error: "Scorecard not found" });
+
+      const isOwned = await verifyCompanyOwnership(companyId, { teamId: existing.teamId, ownerId: existing.ownerId });
+      if (!isOwned) return res.status(404).json({ error: "Scorecard not found" });
+
+      const bodySchema = z.object({
+        name: z.string().min(1).optional(),
+        description: z.string().optional().nullable(),
+        ownerId: z.string().optional(),
+        period: z.enum(["daily", "weekly", "monthly", "quarterly", "annual"]).optional(),
+        isActive: z.boolean().optional(),
+      });
+      const body = bodySchema.parse(req.body);
+
+      if (body.ownerId !== undefined) {
+        const [newOwner] = await db.select().from(users).where(and(eq(users.id, body.ownerId), eq(users.companyId, companyId)));
+        if (!newOwner) return res.status(400).json({ error: "Owner user not found in your company" });
+      }
+
+      const updateData: any = {};
+      if (body.name !== undefined) updateData.name = body.name;
+      if (body.description !== undefined) updateData.description = body.description;
+      if (body.ownerId !== undefined) updateData.ownerId = body.ownerId;
+      if (body.period !== undefined) updateData.period = body.period;
+      if (body.isActive !== undefined) updateData.isActive = body.isActive;
+      updateData.updatedAt = new Date();
+
+      const [updated] = await db.update(scorecards).set(updateData).where(eq(scorecards.id, req.params.id)).returning();
+      res.json(updated);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // ─── METRICS (Scorecard Line Items) ────────────────────────────────────────
+
+  app.get("/api/v1/metrics", apiKeyAuth, requirePermission("read"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyId = req.apiKey!.companyId;
+      const { teamId, ownerId, periodInterval, limit: limitStr, offset: offsetStr } = req.query;
+
+      const companyTeams = await db.select({ id: teams.id }).from(teams).where(eq(teams.companyId, companyId));
+      const teamIds = companyTeams.map(t => t.id);
+      const companyUsers = await db.select({ id: users.id }).from(users).where(eq(users.companyId, companyId));
+      const companyUserIds = companyUsers.map(u => u.id);
+      if (teamIds.length === 0 && companyUserIds.length === 0) return res.json([]);
+
+      let conditions: any[] = [
+        or(
+          teamIds.length > 0 ? inArray(scorecardLineItems.teamId, teamIds) : undefined,
+          companyUserIds.length > 0 ? inArray(scorecardLineItems.ownerId, companyUserIds) : undefined
+        )!
+      ];
+      if (teamId) conditions.push(eq(scorecardLineItems.teamId, teamId as string));
+      if (ownerId) conditions.push(eq(scorecardLineItems.ownerId, ownerId as string));
+      if (periodInterval) conditions.push(eq(scorecardLineItems.periodInterval, periodInterval as any));
+
+      const limit = Math.min(parseInt(limitStr as string) || 100, 500);
+      const offset = parseInt(offsetStr as string) || 0;
+
+      const result = await db
+        .select()
+        .from(scorecardLineItems)
+        .where(and(...conditions))
+        .orderBy(desc(scorecardLineItems.createdAt))
+        .limit(limit)
+        .offset(offset);
+
+      res.json(result);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/v1/metrics/:id", apiKeyAuth, requirePermission("read"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyId = req.apiKey!.companyId;
+      const [metric] = await db.select().from(scorecardLineItems).where(eq(scorecardLineItems.id, req.params.id));
+      if (!metric) return res.status(404).json({ error: "Metric not found" });
+
+      const isOwned = await verifyCompanyOwnership(companyId, { teamId: metric.teamId, ownerId: metric.ownerId });
+      if (!isOwned) return res.status(404).json({ error: "Metric not found" });
+
+      const { periodStart, periodEnd } = req.query;
+      let entryConditions: any[] = [eq(scorecardEntries.lineItemId, metric.id)];
+      if (periodStart) entryConditions.push(sql`${scorecardEntries.periodStart} >= ${new Date(periodStart as string)}`);
+      if (periodEnd) entryConditions.push(sql`${scorecardEntries.periodEnd} <= ${new Date(periodEnd as string)}`);
+
+      const entries = await db
+        .select()
+        .from(scorecardEntries)
+        .where(and(...entryConditions))
+        .orderBy(desc(scorecardEntries.periodStart));
+
+      res.json({ ...metric, entries });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/v1/metrics", apiKeyAuth, requirePermission("write"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyId = req.apiKey!.companyId;
+      const bodySchema = z.object({
+        title: z.string().min(1),
+        description: z.string().optional(),
+        teamId: z.string(),
+        ownerId: z.string(),
+        periodInterval: z.enum(["daily", "weekly", "monthly", "quarterly", "annual"]),
+        unitType: z.enum(["number", "currency", "percentage", "yes_no", "text"]).optional(),
+        orientationRule: z.enum(["greater_than_or_equal", "less_than_or_equal", "equal_to", "between"]).optional(),
+        goalValue: z.string().optional(),
+        source: z.string().optional(),
+        scorecardId: z.string().optional(),
+      });
+      const body = bodySchema.parse(req.body);
+
+      const [team] = await db.select().from(teams).where(eq(teams.id, body.teamId));
+      if (!team || team.companyId !== companyId) {
+        return res.status(400).json({ error: "Team not found or does not belong to your company" });
+      }
+
+      const [owner] = await db.select().from(users).where(and(eq(users.id, body.ownerId), eq(users.companyId, companyId)));
+      if (!owner) return res.status(400).json({ error: "Owner user not found in your company" });
+
+      const [created] = await db.insert(scorecardLineItems).values({
+        title: body.title,
+        description: body.description,
+        teamId: body.teamId,
+        ownerId: body.ownerId,
+        periodInterval: body.periodInterval,
+        unitType: body.unitType as any,
+        orientationRule: body.orientationRule as any,
+        goalValue: body.goalValue,
+        source: body.source,
+      }).returning();
+
+      if (body.scorecardId) {
+        const [sc] = await db.select().from(scorecards).where(eq(scorecards.id, body.scorecardId));
+        if (sc) {
+          const scOwned = await verifyCompanyOwnership(companyId, { teamId: sc.teamId, ownerId: sc.ownerId });
+          if (scOwned) {
+            await db.insert(scorecardLineItemAssignments).values({
+              scorecardId: body.scorecardId,
+              lineItemId: created.id,
+            });
+          }
+        }
+      }
+
+      res.status(201).json(created);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.patch("/api/v1/metrics/:id", apiKeyAuth, requirePermission("write"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyId = req.apiKey!.companyId;
+      const [existing] = await db.select().from(scorecardLineItems).where(eq(scorecardLineItems.id, req.params.id));
+      if (!existing) return res.status(404).json({ error: "Metric not found" });
+
+      const isOwned = await verifyCompanyOwnership(companyId, { teamId: existing.teamId, ownerId: existing.ownerId });
+      if (!isOwned) return res.status(404).json({ error: "Metric not found" });
+
+      const bodySchema = z.object({
+        title: z.string().min(1).optional(),
+        description: z.string().optional().nullable(),
+        ownerId: z.string().optional(),
+        unitType: z.enum(["number", "currency", "percentage", "yes_no", "text"]).optional(),
+        orientationRule: z.enum(["greater_than_or_equal", "less_than_or_equal", "equal_to", "between"]).optional(),
+        goalValue: z.string().optional().nullable(),
+        source: z.string().optional().nullable(),
+        isActive: z.boolean().optional(),
+      });
+      const body = bodySchema.parse(req.body);
+
+      if (body.ownerId !== undefined) {
+        const [newOwner] = await db.select().from(users).where(and(eq(users.id, body.ownerId), eq(users.companyId, companyId)));
+        if (!newOwner) return res.status(400).json({ error: "Owner user not found in your company" });
+      }
+
+      const updateData: any = {};
+      if (body.title !== undefined) updateData.title = body.title;
+      if (body.description !== undefined) updateData.description = body.description;
+      if (body.ownerId !== undefined) updateData.ownerId = body.ownerId;
+      if (body.unitType !== undefined) updateData.unitType = body.unitType;
+      if (body.orientationRule !== undefined) updateData.orientationRule = body.orientationRule;
+      if (body.goalValue !== undefined) updateData.goalValue = body.goalValue;
+      if (body.source !== undefined) updateData.source = body.source;
+      if (body.isActive !== undefined) updateData.isActive = body.isActive;
+      updateData.updatedAt = new Date();
+
+      const [updated] = await db.update(scorecardLineItems).set(updateData).where(eq(scorecardLineItems.id, req.params.id)).returning();
+      res.json(updated);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // ─── SCORECARD ENTRIES (Data Points) ───────────────────────────────────────
+
+  app.get("/api/v1/scorecards/:id/entries", apiKeyAuth, requirePermission("read"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyId = req.apiKey!.companyId;
+      const [scorecard] = await db.select().from(scorecards).where(eq(scorecards.id, req.params.id));
+      if (!scorecard) return res.status(404).json({ error: "Scorecard not found" });
+
+      const isOwned = await verifyCompanyOwnership(companyId, { teamId: scorecard.teamId, ownerId: scorecard.ownerId });
+      if (!isOwned) return res.status(404).json({ error: "Scorecard not found" });
+
+      const { periodStart, periodEnd, limit: limitStr, offset: offsetStr } = req.query;
+
+      let conditions: any[] = [eq(scorecardEntries.scorecardId, scorecard.id)];
+      if (periodStart) conditions.push(sql`${scorecardEntries.periodStart} >= ${new Date(periodStart as string)}`);
+      if (periodEnd) conditions.push(sql`${scorecardEntries.periodEnd} <= ${new Date(periodEnd as string)}`);
+
+      const limit = Math.min(parseInt(limitStr as string) || 500, 1000);
+      const offset = parseInt(offsetStr as string) || 0;
+
+      const entries = await db
+        .select()
+        .from(scorecardEntries)
+        .where(and(...conditions))
+        .orderBy(desc(scorecardEntries.periodStart))
+        .limit(limit)
+        .offset(offset);
+
+      res.json(entries);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/v1/metrics/:metricId/entries", apiKeyAuth, requirePermission("write"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyId = req.apiKey!.companyId;
+      const [metric] = await db.select().from(scorecardLineItems).where(eq(scorecardLineItems.id, req.params.metricId));
+      if (!metric) return res.status(404).json({ error: "Metric not found" });
+
+      const isOwned = await verifyCompanyOwnership(companyId, { teamId: metric.teamId, ownerId: metric.ownerId });
+      if (!isOwned) return res.status(404).json({ error: "Metric not found" });
+
+      const bodySchema = z.object({
+        value: z.string(),
+        notes: z.string().optional(),
+        periodStart: z.string(),
+        periodEnd: z.string(),
+        scorecardId: z.string().optional(),
+      });
+      const body = bodySchema.parse(req.body);
+
+      const creatorId = metric.ownerId;
+
+      const [created] = await db.insert(scorecardEntries).values({
+        lineItemId: req.params.metricId,
+        scorecardId: body.scorecardId,
+        value: body.value,
+        notes: body.notes,
+        periodStart: new Date(body.periodStart),
+        periodEnd: new Date(body.periodEnd),
+        createdBy: creatorId,
+      }).returning();
+
+      res.status(201).json(created);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.patch("/api/v1/entries/:id", apiKeyAuth, requirePermission("write"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyId = req.apiKey!.companyId;
+      const [entry] = await db.select().from(scorecardEntries).where(eq(scorecardEntries.id, req.params.id));
+      if (!entry) return res.status(404).json({ error: "Entry not found" });
+
+      const [metric] = await db.select().from(scorecardLineItems).where(eq(scorecardLineItems.id, entry.lineItemId));
+      if (!metric) return res.status(404).json({ error: "Entry not found" });
+
+      const isOwned = await verifyCompanyOwnership(companyId, { teamId: metric.teamId, ownerId: metric.ownerId });
+      if (!isOwned) return res.status(404).json({ error: "Entry not found" });
+
+      const bodySchema = z.object({
+        value: z.string().optional(),
+        notes: z.string().optional().nullable(),
+      });
+      const body = bodySchema.parse(req.body);
+
+      const updateData: any = {};
+      if (body.value !== undefined) updateData.value = body.value;
+      if (body.notes !== undefined) updateData.notes = body.notes;
+      updateData.updatedAt = new Date();
+
+      const [updated] = await db.update(scorecardEntries).set(updateData).where(eq(scorecardEntries.id, req.params.id)).returning();
+      res.json(updated);
     } catch (error) {
       next(error);
     }

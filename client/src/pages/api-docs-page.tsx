@@ -262,6 +262,172 @@ const apiGroups: EndpointGroup[] = [
     ],
   },
   {
+    name: "Scorecards",
+    description: "Manage scorecards for tracking team and individual performance",
+    endpoints: [
+      {
+        method: "GET",
+        path: "/api/v1/scorecards",
+        description: "List scorecards for your company",
+        queryParams: [
+          { name: "teamId", type: "string", description: "Filter by team" },
+          { name: "ownerId", type: "string", description: "Filter by owner user ID" },
+          { name: "period", type: "string", description: "Filter by period: daily, weekly, monthly, quarterly, annual" },
+          { name: "limit", type: "number", description: "Max results (default 100, max 500)" },
+          { name: "offset", type: "number", description: "Pagination offset" },
+        ],
+      },
+      {
+        method: "GET",
+        path: "/api/v1/scorecards/:id",
+        description: "Get a scorecard with its assigned metrics",
+        exampleResponse: `{
+  "id": "sc-123",
+  "name": "Weekly Sales Scorecard",
+  "period": "weekly",
+  "teamId": "team-456",
+  "ownerId": "user-789",
+  "metrics": [
+    { "id": "m-1", "title": "Revenue", "goalValue": "10000", "unitType": "currency" },
+    { "id": "m-2", "title": "Calls Made", "goalValue": "50", "unitType": "number" }
+  ]
+}`,
+      },
+      {
+        method: "POST",
+        path: "/api/v1/scorecards",
+        description: "Create a new scorecard",
+        bodyParams: [
+          { name: "name", type: "string", required: true, description: "Scorecard name" },
+          { name: "description", type: "string", description: "Scorecard description" },
+          { name: "teamId", type: "string", required: true, description: "Team ID" },
+          { name: "ownerId", type: "string", required: true, description: "Owner user ID" },
+          { name: "period", type: "string", required: true, description: "Period: daily, weekly, monthly, quarterly, annual" },
+          { name: "goalId", type: "string", description: "Link to a goal (optional)" },
+        ],
+      },
+      {
+        method: "PATCH",
+        path: "/api/v1/scorecards/:id",
+        description: "Update a scorecard",
+        bodyParams: [
+          { name: "name", type: "string", description: "Updated name" },
+          { name: "description", type: "string", description: "Updated description" },
+          { name: "ownerId", type: "string", description: "Updated owner" },
+          { name: "period", type: "string", description: "Updated period" },
+          { name: "isActive", type: "boolean", description: "Active status" },
+        ],
+      },
+    ],
+  },
+  {
+    name: "Metrics",
+    description: "Manage scorecard metrics (line items) that track measurable data",
+    endpoints: [
+      {
+        method: "GET",
+        path: "/api/v1/metrics",
+        description: "List metrics for your company",
+        queryParams: [
+          { name: "teamId", type: "string", description: "Filter by team" },
+          { name: "ownerId", type: "string", description: "Filter by owner" },
+          { name: "periodInterval", type: "string", description: "Filter: daily, weekly, monthly, quarterly, annual" },
+          { name: "limit", type: "number", description: "Max results (default 100, max 500)" },
+          { name: "offset", type: "number", description: "Pagination offset" },
+        ],
+      },
+      {
+        method: "GET",
+        path: "/api/v1/metrics/:id",
+        description: "Get a metric with its data entries",
+        queryParams: [
+          { name: "periodStart", type: "string", description: "Filter entries from this date (ISO 8601)" },
+          { name: "periodEnd", type: "string", description: "Filter entries until this date (ISO 8601)" },
+        ],
+        exampleResponse: `{
+  "id": "m-1",
+  "title": "Weekly Revenue",
+  "ownerId": "user-789",
+  "periodInterval": "weekly",
+  "unitType": "currency",
+  "goalValue": "10000",
+  "entries": [
+    { "id": "e-1", "value": "12500", "periodStart": "2026-02-10", "periodEnd": "2026-02-16" },
+    { "id": "e-2", "value": "9800", "periodStart": "2026-02-03", "periodEnd": "2026-02-09" }
+  ]
+}`,
+      },
+      {
+        method: "POST",
+        path: "/api/v1/metrics",
+        description: "Create a new metric",
+        bodyParams: [
+          { name: "title", type: "string", required: true, description: "Metric title" },
+          { name: "description", type: "string", description: "Description" },
+          { name: "teamId", type: "string", required: true, description: "Team ID" },
+          { name: "ownerId", type: "string", required: true, description: "Owner user ID" },
+          { name: "periodInterval", type: "string", required: true, description: "Period: daily, weekly, monthly, quarterly, annual" },
+          { name: "unitType", type: "string", description: "Unit: number, currency, percentage, yes_no, text" },
+          { name: "orientationRule", type: "string", description: "Rule: greater_than_or_equal, less_than_or_equal, equal_to, between" },
+          { name: "goalValue", type: "string", description: "Target value" },
+          { name: "source", type: "string", description: "Data source (e.g., CRM, manual)" },
+          { name: "scorecardId", type: "string", description: "Auto-assign to a scorecard" },
+        ],
+      },
+      {
+        method: "PATCH",
+        path: "/api/v1/metrics/:id",
+        description: "Update a metric",
+        bodyParams: [
+          { name: "title", type: "string", description: "Updated title" },
+          { name: "description", type: "string", description: "Updated description" },
+          { name: "ownerId", type: "string", description: "Updated owner" },
+          { name: "unitType", type: "string", description: "Updated unit type" },
+          { name: "goalValue", type: "string", description: "Updated target value" },
+          { name: "isActive", type: "boolean", description: "Active status" },
+        ],
+      },
+    ],
+  },
+  {
+    name: "Scorecard Entries",
+    description: "Read and write data entries (values) for metrics",
+    endpoints: [
+      {
+        method: "GET",
+        path: "/api/v1/scorecards/:id/entries",
+        description: "List data entries for a scorecard's metrics",
+        queryParams: [
+          { name: "periodStart", type: "string", description: "Filter from date (ISO 8601)" },
+          { name: "periodEnd", type: "string", description: "Filter to date (ISO 8601)" },
+          { name: "limit", type: "number", description: "Max results (default 500, max 1000)" },
+          { name: "offset", type: "number", description: "Pagination offset" },
+        ],
+      },
+      {
+        method: "POST",
+        path: "/api/v1/metrics/:metricId/entries",
+        description: "Add a new data entry for a metric",
+        bodyParams: [
+          { name: "value", type: "string", required: true, description: "The metric value" },
+          { name: "notes", type: "string", description: "Notes about this entry" },
+          { name: "periodStart", type: "string", required: true, description: "Period start date (ISO 8601)" },
+          { name: "periodEnd", type: "string", required: true, description: "Period end date (ISO 8601)" },
+          { name: "scorecardId", type: "string", description: "Scorecard ID to associate with" },
+        ],
+      },
+      {
+        method: "PATCH",
+        path: "/api/v1/entries/:id",
+        description: "Update a data entry",
+        bodyParams: [
+          { name: "value", type: "string", description: "Updated value" },
+          { name: "notes", type: "string", description: "Updated notes" },
+        ],
+      },
+    ],
+  },
+  {
     name: "Accountability Chart",
     description: "Read org chart seats, roles, and assignments",
     endpoints: [
