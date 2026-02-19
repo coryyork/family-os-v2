@@ -1562,6 +1562,9 @@ export class DatabaseStorage implements IStorage {
       // Delete issue activities
       await tx.delete(issueActivities).where(eq(issueActivities.userId, userId));
       
+      // Delete goal activities
+      await tx.delete(goalActivities).where(eq(goalActivities.userId, userId));
+      
       // Delete time entries
       await tx.delete(timeEntries).where(eq(timeEntries.userId, userId));
       
