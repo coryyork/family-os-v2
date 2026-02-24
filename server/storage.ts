@@ -557,7 +557,9 @@ export interface IStorage {
   setSeatAssignments(seatId: string, userIds: string[]): Promise<void>;
 
   // Accountability Chart Drafts methods
-  getAccountabilityChartDrafts(companyId: string): Promise<any[]>;
+  getAccountabilityChartDrafts(companyId: string, userId: string): Promise<any[]>;
+  canUserAccessDraft(draftId: string, userId: string): Promise<{ hasAccess: boolean; permission: string | null }>;
+
   getAccountabilityChartDraft(id: string): Promise<any | undefined>;
   getAccountabilityChartDraftByToken(token: string): Promise<any | undefined>;
   createAccountabilityChartDraft(draft: any): Promise<any>;
@@ -7769,7 +7771,12 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Accountability Chart Drafts methods
-  async getAccountabilityChartDrafts(companyId: string): Promise<any[]> {
+  async getAccountabilityChartDrafts(companyId: string, userId: string): Promise<any[]> {
+    const sharedDraftIds = db
+      .select({ draftId: draftUserShares.draftId })
+      .from(draftUserShares)
+      .where(eq(draftUserShares.userId, userId));
+
     const drafts = await db
       .select({
         draft: accountabilityChartDrafts,
@@ -7780,13 +7787,42 @@ export class DatabaseStorage implements IStorage {
       })
       .from(accountabilityChartDrafts)
       .leftJoin(users, eq(accountabilityChartDrafts.createdById, users.id))
-      .where(eq(accountabilityChartDrafts.companyId, companyId))
+      .where(and(
+        eq(accountabilityChartDrafts.companyId, companyId),
+        or(
+          eq(accountabilityChartDrafts.createdById, userId),
+          inArray(accountabilityChartDrafts.id, sharedDraftIds)
+        )
+      ))
       .orderBy(desc(accountabilityChartDrafts.updatedAt));
     
     return drafts.map(d => ({
       ...d.draft,
       createdBy: d.createdBy
     }));
+  }
+
+  async canUserAccessDraft(draftId: string, userId: string): Promise<{ hasAccess: boolean; permission: string | null }> {
+    const draft = await this.getAccountabilityChartDraft(draftId);
+    if (!draft) return { hasAccess: false, permission: null };
+
+    if (draft.createdById === userId) {
+      return { hasAccess: true, permission: 'owner' };
+    }
+
+    const [share] = await db
+      .select()
+      .from(draftUserShares)
+      .where(and(
+        eq(draftUserShares.draftId, draftId),
+        eq(draftUserShares.userId, userId)
+      ));
+
+    if (share) {
+      return { hasAccess: true, permission: share.permission };
+    }
+
+    return { hasAccess: false, permission: null };
   }
 
   async getAccountabilityChartDraft(id: string): Promise<any | undefined> {

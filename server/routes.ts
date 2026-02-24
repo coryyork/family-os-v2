@@ -14437,22 +14437,24 @@ Keep the tone professional but conversational. Be specific about which metrics y
   // Accountability Chart Drafts API Routes
   // ========================================
 
-  // Get all drafts for a company
+  // Get all drafts the current user can access (created by them or shared with them)
   app.get("/api/accountability-drafts", requireAuth, async (req, res, next) => {
     try {
       const companyId = req.user!.companyId;
-      const drafts = await storage.getAccountabilityChartDrafts(companyId);
+      const userId = req.user!.id;
+      const drafts = await storage.getAccountabilityChartDrafts(companyId, userId);
       res.json(drafts);
     } catch (error) {
       next(error);
     }
   });
 
-  // Get a single draft by ID
+  // Get a single draft by ID (only if user is creator or has been shared with)
   app.get("/api/accountability-drafts/:id", requireAuth, async (req, res, next) => {
     try {
       const { id } = req.params;
       const companyId = req.user!.companyId;
+      const userId = req.user!.id;
       
       const draft = await storage.getAccountabilityChartDraft(id);
       if (!draft) {
@@ -14460,6 +14462,11 @@ Keep the tone professional but conversational. Be specific about which metrics y
       }
       
       if (draft.companyId !== companyId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      const { hasAccess } = await storage.canUserAccessDraft(id, userId);
+      if (!hasAccess) {
         return res.status(403).json({ message: "Access denied" });
       }
       
@@ -14501,11 +14508,12 @@ Keep the tone professional but conversational. Be specific about which metrics y
     }
   });
 
-  // Update a draft
+  // Update a draft (owner or shared users with 'edit' permission)
   app.patch("/api/accountability-drafts/:id", requireAuth, async (req, res, next) => {
     try {
       const { id } = req.params;
       const companyId = req.user!.companyId;
+      const userId = req.user!.id;
       
       const draft = await storage.getAccountabilityChartDraft(id);
       if (!draft) {
@@ -14513,6 +14521,11 @@ Keep the tone professional but conversational. Be specific about which metrics y
       }
       
       if (draft.companyId !== companyId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      const { hasAccess, permission } = await storage.canUserAccessDraft(id, userId);
+      if (!hasAccess || (permission !== 'owner' && permission !== 'edit')) {
         return res.status(403).json({ message: "Access denied" });
       }
       
@@ -14523,11 +14536,12 @@ Keep the tone professional but conversational. Be specific about which metrics y
     }
   });
 
-  // Delete a draft
+  // Delete a draft (only the creator can delete)
   app.delete("/api/accountability-drafts/:id", requireAuth, async (req, res, next) => {
     try {
       const { id } = req.params;
       const companyId = req.user!.companyId;
+      const userId = req.user!.id;
       
       const draft = await storage.getAccountabilityChartDraft(id);
       if (!draft) {
@@ -14536,6 +14550,10 @@ Keep the tone professional but conversational. Be specific about which metrics y
       
       if (draft.companyId !== companyId) {
         return res.status(403).json({ message: "Access denied" });
+      }
+
+      if (draft.createdById !== userId) {
+        return res.status(403).json({ message: "Only the draft creator can delete it" });
       }
       
       await storage.deleteAccountabilityChartDraft(id);
@@ -14545,11 +14563,12 @@ Keep the tone professional but conversational. Be specific about which metrics y
     }
   });
 
-  // Publish a draft (replace live chart with draft)
+  // Publish a draft (only the creator can publish)
   app.post("/api/accountability-drafts/:id/publish", requireAuth, async (req, res, next) => {
     try {
       const { id } = req.params;
       const companyId = req.user!.companyId;
+      const userId = req.user!.id;
       
       const draft = await storage.getAccountabilityChartDraft(id);
       if (!draft) {
@@ -14558,6 +14577,10 @@ Keep the tone professional but conversational. Be specific about which metrics y
       
       if (draft.companyId !== companyId) {
         return res.status(403).json({ message: "Access denied" });
+      }
+
+      if (draft.createdById !== userId) {
+        return res.status(403).json({ message: "Only the draft creator can publish it" });
       }
       
       await storage.publishDraft(id, companyId);
@@ -14567,11 +14590,12 @@ Keep the tone professional but conversational. Be specific about which metrics y
     }
   });
 
-  // Generate/toggle share link for a draft
+  // Generate/toggle share link for a draft (only the creator can manage sharing)
   app.post("/api/accountability-drafts/:id/share", requireAuth, async (req, res, next) => {
     try {
       const { id } = req.params;
       const companyId = req.user!.companyId;
+      const userId = req.user!.id;
       const { permission } = req.body; // 'view' or 'edit' or null to remove sharing
       
       const draft = await storage.getAccountabilityChartDraft(id);
@@ -14581,6 +14605,10 @@ Keep the tone professional but conversational. Be specific about which metrics y
       
       if (draft.companyId !== companyId) {
         return res.status(403).json({ message: "Access denied" });
+      }
+
+      if (draft.createdById !== userId) {
+        return res.status(403).json({ message: "Only the draft creator can manage sharing" });
       }
       
       let shareToken = draft.shareToken;
@@ -14618,11 +14646,12 @@ Keep the tone professional but conversational. Be specific about which metrics y
     }
   });
 
-  // Get all users a draft is shared with (internal sharing)
+  // Get all users a draft is shared with (only the creator can see shares)
   app.get("/api/accountability-drafts/:id/user-shares", requireAuth, async (req, res, next) => {
     try {
       const { id } = req.params;
       const companyId = req.user!.companyId;
+      const userId = req.user!.id;
       
       const draft = await storage.getAccountabilityChartDraft(id);
       if (!draft) {
@@ -14632,6 +14661,10 @@ Keep the tone professional but conversational. Be specific about which metrics y
       if (draft.companyId !== companyId) {
         return res.status(403).json({ message: "Access denied" });
       }
+
+      if (draft.createdById !== userId) {
+        return res.status(403).json({ message: "Only the draft creator can manage sharing" });
+      }
       
       const shares = await storage.getDraftShares(id);
       res.json(shares);
@@ -14640,7 +14673,7 @@ Keep the tone professional but conversational. Be specific about which metrics y
     }
   });
 
-  // Share a draft with internal users
+  // Share a draft with internal users (only the creator can share)
   app.post("/api/accountability-drafts/:id/user-shares", requireAuth, async (req, res, next) => {
     try {
       const { id } = req.params;
@@ -14655,6 +14688,10 @@ Keep the tone professional but conversational. Be specific about which metrics y
       
       if (draft.companyId !== companyId) {
         return res.status(403).json({ message: "Access denied" });
+      }
+
+      if (draft.createdById !== sharedById) {
+        return res.status(403).json({ message: "Only the draft creator can share it" });
       }
       
       // Validate all target users belong to the same company
@@ -14678,11 +14715,12 @@ Keep the tone professional but conversational. Be specific about which metrics y
     }
   });
 
-  // Remove a user's share access to a draft
+  // Remove a user's share access to a draft (only the creator can revoke)
   app.delete("/api/accountability-drafts/:id/user-shares/:userId", requireAuth, async (req, res, next) => {
     try {
       const { id, userId } = req.params;
       const companyId = req.user!.companyId;
+      const currentUserId = req.user!.id;
       
       const draft = await storage.getAccountabilityChartDraft(id);
       if (!draft) {
@@ -14691,6 +14729,10 @@ Keep the tone professional but conversational. Be specific about which metrics y
       
       if (draft.companyId !== companyId) {
         return res.status(403).json({ message: "Access denied" });
+      }
+
+      if (draft.createdById !== currentUserId) {
+        return res.status(403).json({ message: "Only the draft creator can manage sharing" });
       }
       
       await storage.unshareDraftWithUser(id, userId);
@@ -14700,11 +14742,12 @@ Keep the tone professional but conversational. Be specific about which metrics y
     }
   });
 
-  // Update a user's share permission
+  // Update a user's share permission (only the creator can update)
   app.patch("/api/accountability-drafts/:id/user-shares/:userId", requireAuth, async (req, res, next) => {
     try {
       const { id, userId } = req.params;
       const companyId = req.user!.companyId;
+      const currentUserId = req.user!.id;
       const { permission } = req.body;
       
       const draft = await storage.getAccountabilityChartDraft(id);
@@ -14714,6 +14757,10 @@ Keep the tone professional but conversational. Be specific about which metrics y
       
       if (draft.companyId !== companyId) {
         return res.status(403).json({ message: "Access denied" });
+      }
+
+      if (draft.createdById !== currentUserId) {
+        return res.status(403).json({ message: "Only the draft creator can manage sharing" });
       }
       
       const updated = await storage.updateDraftSharePermission(id, userId, permission);
@@ -14728,9 +14775,15 @@ Keep the tone professional but conversational. Be specific about which metrics y
     try {
       const { draftId } = req.params;
       const companyId = req.user!.companyId;
+      const userId = req.user!.id;
       
       const draft = await storage.getAccountabilityChartDraft(draftId);
       if (!draft || draft.companyId !== companyId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      const { hasAccess, permission } = await storage.canUserAccessDraft(draftId, userId);
+      if (!hasAccess || (permission !== 'owner' && permission !== 'edit')) {
         return res.status(403).json({ message: "Access denied" });
       }
       
@@ -14748,9 +14801,15 @@ Keep the tone professional but conversational. Be specific about which metrics y
     try {
       const { draftId, seatId } = req.params;
       const companyId = req.user!.companyId;
+      const userId = req.user!.id;
       
       const draft = await storage.getAccountabilityChartDraft(draftId);
       if (!draft || draft.companyId !== companyId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      const { hasAccess, permission } = await storage.canUserAccessDraft(draftId, userId);
+      if (!hasAccess || (permission !== 'owner' && permission !== 'edit')) {
         return res.status(403).json({ message: "Access denied" });
       }
       
@@ -14765,9 +14824,15 @@ Keep the tone professional but conversational. Be specific about which metrics y
     try {
       const { draftId, seatId } = req.params;
       const companyId = req.user!.companyId;
+      const userId = req.user!.id;
       
       const draft = await storage.getAccountabilityChartDraft(draftId);
       if (!draft || draft.companyId !== companyId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      const { hasAccess, permission } = await storage.canUserAccessDraft(draftId, userId);
+      if (!hasAccess || (permission !== 'owner' && permission !== 'edit')) {
         return res.status(403).json({ message: "Access denied" });
       }
       
@@ -14783,9 +14848,15 @@ Keep the tone professional but conversational. Be specific about which metrics y
     try {
       const { draftId, seatId } = req.params;
       const companyId = req.user!.companyId;
+      const userId = req.user!.id;
       
       const draft = await storage.getAccountabilityChartDraft(draftId);
       if (!draft || draft.companyId !== companyId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      const { hasAccess, permission } = await storage.canUserAccessDraft(draftId, userId);
+      if (!hasAccess || (permission !== 'owner' && permission !== 'edit')) {
         return res.status(403).json({ message: "Access denied" });
       }
       
@@ -14803,9 +14874,15 @@ Keep the tone professional but conversational. Be specific about which metrics y
     try {
       const { draftId, roleId } = req.params;
       const companyId = req.user!.companyId;
+      const userId = req.user!.id;
       
       const draft = await storage.getAccountabilityChartDraft(draftId);
       if (!draft || draft.companyId !== companyId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      const { hasAccess, permission } = await storage.canUserAccessDraft(draftId, userId);
+      if (!hasAccess || (permission !== 'owner' && permission !== 'edit')) {
         return res.status(403).json({ message: "Access denied" });
       }
       
@@ -14820,9 +14897,15 @@ Keep the tone professional but conversational. Be specific about which metrics y
     try {
       const { draftId, roleId } = req.params;
       const companyId = req.user!.companyId;
+      const userId = req.user!.id;
       
       const draft = await storage.getAccountabilityChartDraft(draftId);
       if (!draft || draft.companyId !== companyId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      const { hasAccess, permission } = await storage.canUserAccessDraft(draftId, userId);
+      if (!hasAccess || (permission !== 'owner' && permission !== 'edit')) {
         return res.status(403).json({ message: "Access denied" });
       }
       
