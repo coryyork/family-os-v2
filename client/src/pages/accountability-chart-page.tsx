@@ -16,6 +16,8 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Switch } from "@/components/ui/switch";
+import { Checkbox } from "@/components/ui/checkbox";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { useToast } from "@/hooks/use-toast";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
@@ -43,6 +45,17 @@ interface Draft {
 
 interface SharedDraft extends Draft {
   sharePermission: string;
+}
+
+interface DraftUserShare {
+  id: string;
+  draftId: string;
+  userId: string;
+  sharedById: string;
+  permission: string;
+  sharedAt: string;
+  user: { id: string; name: string; email: string };
+  sharedBy: { id: string; name: string };
 }
 
 // Extended seat interface with relations
@@ -92,6 +105,12 @@ export default function AccountabilityChartPage() {
   const [newDraftDescription, setNewDraftDescription] = useState("");
   const [copyFromLive, setCopyFromLive] = useState(false);
 
+  // Share with users state
+  const [isUserShareDialogOpen, setIsUserShareDialogOpen] = useState(false);
+  const [shareDraft, setShareDraft] = useState<Draft | null>(null);
+  const [selectedUsers, setSelectedUsers] = useState<string[]>([]);
+  const [userSharePermission, setUserSharePermission] = useState<string>("view");
+
   // Fetch org chart data for current user's company
   const { data: orgChart, isLoading } = useQuery<SeatWithDetails[]>({
     queryKey: ["/api/org-chart", user?.companyId],
@@ -114,6 +133,12 @@ export default function AccountabilityChartPage() {
   const { data: sharedWithMe, isLoading: sharedLoading } = useQuery<SharedDraft[]>({
     queryKey: ["/api/accountability-drafts/shared-with-me"],
     enabled: activeTab === "drafts",
+  });
+
+  // Fetch current shares for the selected draft (when share dialog is open)
+  const { data: draftShares } = useQuery<DraftUserShare[]>({
+    queryKey: ["/api/accountability-drafts", shareDraft?.id, "user-shares"],
+    enabled: !!shareDraft && isUserShareDialogOpen,
   });
   
   // Helper function to build hierarchical structure (defined before useMemo that uses it)
@@ -215,6 +240,67 @@ export default function AccountabilityChartPage() {
       toast({ title: "Failed to delete draft", variant: "destructive" });
     },
   });
+
+  // Share draft with users mutations
+  const shareWithUsersMutation = useMutation({
+    mutationFn: async ({ draftId, userIds, permission }: { draftId: string; userIds: string[]; permission: string }) => {
+      const res = await apiRequest("POST", `/api/accountability-drafts/${draftId}/user-shares`, { userIds, permission });
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/accountability-drafts", shareDraft?.id, "user-shares"] });
+      toast({ title: "Draft shared with selected users" });
+      setSelectedUsers([]);
+    },
+    onError: () => {
+      toast({ title: "Failed to share with users", variant: "destructive" });
+    },
+  });
+
+  const unshareWithUserMutation = useMutation({
+    mutationFn: async ({ draftId, userId }: { draftId: string; userId: string }) => {
+      await apiRequest("DELETE", `/api/accountability-drafts/${draftId}/user-shares/${userId}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/accountability-drafts", shareDraft?.id, "user-shares"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/accountability-drafts/shared-with-me"] });
+      toast({ title: "Access removed" });
+    },
+    onError: () => {
+      toast({ title: "Failed to remove access", variant: "destructive" });
+    },
+  });
+
+  const openUserShareDialog = (draft: Draft) => {
+    setShareDraft(draft);
+    setSelectedUsers([]);
+    setUserSharePermission("view");
+    setIsUserShareDialogOpen(true);
+  };
+
+  const handleShareWithUsers = () => {
+    if (!shareDraft || selectedUsers.length === 0) return;
+    shareWithUsersMutation.mutate({
+      draftId: shareDraft.id,
+      userIds: selectedUsers,
+      permission: userSharePermission,
+    });
+  };
+
+  const toggleUserSelection = (userId: string) => {
+    setSelectedUsers(prev =>
+      prev.includes(userId) ? prev.filter(id => id !== userId) : [...prev, userId]
+    );
+  };
+
+  const getAvailableUsersForShare = () => {
+    if (!companyUsers) return [];
+    const sharedUserIds = draftShares?.map(s => s.userId) || [];
+    return companyUsers.filter(u =>
+      u.id !== shareDraft?.createdById &&
+      !sharedUserIds.includes(u.id)
+    );
+  };
 
   // Create seat mutation
   const createSeatMutation = useMutation({
@@ -1142,6 +1228,13 @@ export default function AccountabilityChartPage() {
                                 <Edit className="w-4 h-4 mr-2" />
                                 Edit Chart
                               </DropdownMenuItem>
+                              <DropdownMenuItem onClick={(e) => {
+                                e.stopPropagation();
+                                openUserShareDialog(draft);
+                              }}>
+                                <UserPlus className="w-4 h-4 mr-2" />
+                                Share with Users
+                              </DropdownMenuItem>
                               <DropdownMenuSeparator />
                               <AlertDialog>
                                 <AlertDialogTrigger asChild>
@@ -1609,6 +1702,107 @@ export default function AccountabilityChartPage() {
         selectedTeamId={selectedTeamId}
         defaultAssigneeId={issueCreationSeat?.assignedUserId || undefined}
       />
+
+      {/* Share Draft with Users Dialog */}
+      <Dialog open={isUserShareDialogOpen} onOpenChange={setIsUserShareDialogOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Share with Team Members</DialogTitle>
+            <DialogDescription>
+              Select users from your organization to share this draft with
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div>
+              <Label>Permission Level</Label>
+              <Select value={userSharePermission} onValueChange={setUserSharePermission}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="view">View Only</SelectItem>
+                  <SelectItem value="edit">Can Edit</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            {draftShares && draftShares.length > 0 && (
+              <div>
+                <Label className="text-sm text-muted-foreground mb-2 block">Currently shared with</Label>
+                <div className="space-y-2 max-h-32 overflow-y-auto">
+                  {draftShares.map((share) => (
+                    <div key={share.id} className="flex items-center justify-between p-2 bg-gray-50 dark:bg-gray-800 rounded">
+                      <div className="flex items-center gap-2">
+                        <Avatar className="w-6 h-6">
+                          <AvatarFallback className="text-xs">{share.user.name?.charAt(0) || 'U'}</AvatarFallback>
+                        </Avatar>
+                        <div>
+                          <div className="text-sm font-medium">{share.user.name}</div>
+                          <div className="text-xs text-muted-foreground">{share.permission === 'edit' ? 'Can Edit' : 'View Only'}</div>
+                        </div>
+                      </div>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => unshareWithUserMutation.mutate({ draftId: shareDraft!.id, userId: share.userId })}
+                        disabled={unshareWithUserMutation.isPending}
+                      >
+                        <X className="w-4 h-4" />
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div>
+              <Label className="text-sm text-muted-foreground mb-2 block">Add team members</Label>
+              <ScrollArea className="h-48 border rounded-lg p-2">
+                {getAvailableUsersForShare().length === 0 ? (
+                  <div className="text-sm text-muted-foreground text-center py-4">
+                    No more users available to share with
+                  </div>
+                ) : (
+                  <div className="space-y-1">
+                    {getAvailableUsersForShare().map((compUser) => (
+                      <div
+                        key={compUser.id}
+                        className={`flex items-center gap-3 p-2 rounded cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-800 ${
+                          selectedUsers.includes(compUser.id) ? 'bg-blue-50 dark:bg-blue-900/20' : ''
+                        }`}
+                        onClick={() => toggleUserSelection(compUser.id)}
+                      >
+                        <Checkbox
+                          checked={selectedUsers.includes(compUser.id)}
+                          onCheckedChange={() => toggleUserSelection(compUser.id)}
+                        />
+                        <Avatar className="w-8 h-8">
+                          <AvatarFallback>{compUser.name?.charAt(0) || 'U'}</AvatarFallback>
+                        </Avatar>
+                        <div>
+                          <div className="text-sm font-medium">{compUser.name}</div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </ScrollArea>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsUserShareDialogOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={handleShareWithUsers}
+              disabled={selectedUsers.length === 0 || shareWithUsersMutation.isPending}
+            >
+              <UserPlus className="w-4 h-4 mr-2" />
+              {shareWithUsersMutation.isPending ? "Sharing..." : `Share with ${selectedUsers.length} user${selectedUsers.length !== 1 ? 's' : ''}`}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
