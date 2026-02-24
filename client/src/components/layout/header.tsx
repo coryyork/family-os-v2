@@ -58,7 +58,7 @@ export default function Header({ teams = [], selectedTeamId, onTeamChange, user,
           <>
             <div className="hidden lg:flex flex-shrink-0">
               <div>
-                <h1 className="text-lg sm:text-2xl font-bold text-card-foreground whitespace-nowrap">
+                <h1 className="text-[17px] sm:text-[23px] font-bold text-card-foreground whitespace-nowrap">
                   {title || "Team Dashboard"}
                 </h1>
                 <p className="text-sm text-muted-foreground mt-0.5 whitespace-nowrap">
