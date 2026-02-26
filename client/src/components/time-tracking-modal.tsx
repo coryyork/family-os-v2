@@ -107,9 +107,10 @@ export function TimeTrackingModal({ todoId, todoTitle, children }: TimeTrackingM
     mutationFn: async () => {
       return apiRequest('POST', `/api/todos/${todoId}/timer/stop`);
     },
-    onSuccess: () => {
+    onSuccess: async () => {
       toast({ title: "Timer stopped and time logged" });
-      queryClient.invalidateQueries({ queryKey: ['/api/timer/active'] });
+      await queryClient.invalidateQueries({ queryKey: ['/api/timer/active'] });
+      await queryClient.refetchQueries({ queryKey: ['/api/timer/active'] });
       queryClient.invalidateQueries({ queryKey: [`/api/todos/${todoId}/time-entries`] });
       queryClient.invalidateQueries({ queryKey: [`/api/todos/${todoId}/total-time`] });
       queryClient.invalidateQueries({ queryKey: [`/api/todos/${todoId}/active-timers`] });
