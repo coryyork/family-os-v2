@@ -9779,7 +9779,7 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
   app.get("/api/timer/active", requireAuth, async (req, res, next) => {
     try {
       const activeTimer = await storage.getActiveTimer(req.user!.id);
-      res.json(activeTimer);
+      res.json(activeTimer ?? null);
     } catch (error) {
       next(error);
     }
