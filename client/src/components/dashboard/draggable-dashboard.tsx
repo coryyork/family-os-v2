@@ -33,6 +33,7 @@ import { useToast } from "@/hooks/use-toast";
 import WorldClocks from "./world-clocks";
 import TrophyShelf from "./trophy-shelf";
 import ActiveTimers from "./active-timers";
+import TodayWork from "./today-work";
 import TeamActivity from "./team-activity";
 import TeamMemberTodos from "./team-member-todos";
 import MyTodos from "./my-todos";
@@ -88,38 +89,40 @@ const DEFAULT_WIDGETS: WidgetConfig[] = [
   { id: "online-presence", name: "Who's Online", visible: true, colSpan: 4, order: 0 },
   { id: "world-clocks", name: "World Clocks", visible: true, colSpan: 4, order: 1 },
   { id: "active-timers", name: "Active Timers", visible: true, colSpan: 4, order: 2 },
-  { id: "trophy-shelf", name: "Trophy Shelf", visible: true, colSpan: 4, order: 3 },
-  { id: "team-activity", name: "Team Activity", visible: true, colSpan: 2, order: 4 },
-  { id: "my-todos", name: "My Todos", visible: true, colSpan: 2, order: 5 },
-  { id: "activity-ring", name: "Activity Ring Challenge", visible: false, colSpan: 2, order: 6 },
-  { id: "recent-goals", name: "Recent Goals", visible: true, colSpan: 2, order: 7 },
-  { id: "time-boxing", name: "TimeBoxing", visible: false, colSpan: 2, order: 8 },
-  { id: "my-issues", name: "My Assigned Issues", visible: true, colSpan: 2, order: 9 },
-  { id: "team-member-todos", name: "Team Member Todos", visible: true, colSpan: 4, order: 10 },
-  { id: "calendar", name: "Calendar", visible: true, colSpan: 4, order: 11 },
-  { id: "scorecard", name: "Scorecard Metrics", visible: true, colSpan: 4, order: 12 },
-  { id: "world-at-work", name: "World at Work", visible: false, colSpan: 2, order: 13 },
-  { id: "writing-pad", name: "Writing Pad", visible: false, colSpan: 2, order: 14 },
-  { id: "headlines", name: "Headlines", visible: false, colSpan: 2, order: 15 },
+  { id: "today-work", name: "Today's Work", visible: true, colSpan: 4, order: 3 },
+  { id: "trophy-shelf", name: "Trophy Shelf", visible: true, colSpan: 4, order: 4 },
+  { id: "team-activity", name: "Team Activity", visible: true, colSpan: 2, order: 5 },
+  { id: "my-todos", name: "My Todos", visible: true, colSpan: 2, order: 6 },
+  { id: "activity-ring", name: "Activity Ring Challenge", visible: false, colSpan: 2, order: 7 },
+  { id: "recent-goals", name: "Recent Goals", visible: true, colSpan: 2, order: 8 },
+  { id: "time-boxing", name: "TimeBoxing", visible: false, colSpan: 2, order: 9 },
+  { id: "my-issues", name: "My Assigned Issues", visible: true, colSpan: 2, order: 10 },
+  { id: "team-member-todos", name: "Team Member Todos", visible: true, colSpan: 4, order: 11 },
+  { id: "calendar", name: "Calendar", visible: true, colSpan: 4, order: 12 },
+  { id: "scorecard", name: "Scorecard Metrics", visible: true, colSpan: 4, order: 13 },
+  { id: "world-at-work", name: "World at Work", visible: false, colSpan: 2, order: 14 },
+  { id: "writing-pad", name: "Writing Pad", visible: false, colSpan: 2, order: 15 },
+  { id: "headlines", name: "Headlines", visible: false, colSpan: 2, order: 16 },
 ];
 
 const DEFAULT_MOBILE_WIDGETS: MobileWidgetConfig[] = [
   { id: "online-presence", name: "Who's Online", visible: true, order: 0 },
   { id: "world-clocks", name: "World Clocks", visible: true, order: 1 },
   { id: "active-timers", name: "Active Timers", visible: true, order: 2 },
-  { id: "trophy-shelf", name: "Trophy Shelf", visible: true, order: 3 },
-  { id: "team-activity", name: "Team Activity", visible: true, order: 4 },
-  { id: "my-todos", name: "My Todos", visible: true, order: 5 },
-  { id: "activity-ring", name: "Activity Ring Challenge", visible: false, order: 6 },
-  { id: "recent-goals", name: "Recent Goals", visible: true, order: 7 },
-  { id: "time-boxing", name: "TimeBoxing", visible: false, order: 8 },
-  { id: "my-issues", name: "My Assigned Issues", visible: true, order: 9 },
-  { id: "team-member-todos", name: "Team Member Todos", visible: true, order: 10 },
-  { id: "calendar", name: "Calendar", visible: true, order: 11 },
-  { id: "scorecard", name: "Scorecard Metrics", visible: true, order: 12 },
-  { id: "world-at-work", name: "World at Work", visible: false, order: 13 },
-  { id: "writing-pad", name: "Writing Pad", visible: false, order: 14 },
-  { id: "headlines", name: "Headlines", visible: false, order: 15 },
+  { id: "today-work", name: "Today's Work", visible: true, order: 3 },
+  { id: "trophy-shelf", name: "Trophy Shelf", visible: true, order: 4 },
+  { id: "team-activity", name: "Team Activity", visible: true, order: 5 },
+  { id: "my-todos", name: "My Todos", visible: true, order: 6 },
+  { id: "activity-ring", name: "Activity Ring Challenge", visible: false, order: 7 },
+  { id: "recent-goals", name: "Recent Goals", visible: true, order: 8 },
+  { id: "time-boxing", name: "TimeBoxing", visible: false, order: 9 },
+  { id: "my-issues", name: "My Assigned Issues", visible: true, order: 10 },
+  { id: "team-member-todos", name: "Team Member Todos", visible: true, order: 11 },
+  { id: "calendar", name: "Calendar", visible: true, order: 12 },
+  { id: "scorecard", name: "Scorecard Metrics", visible: true, order: 13 },
+  { id: "world-at-work", name: "World at Work", visible: false, order: 14 },
+  { id: "writing-pad", name: "Writing Pad", visible: false, order: 15 },
+  { id: "headlines", name: "Headlines", visible: false, order: 16 },
 ];
 
 interface LegacyWidgetConfig {
@@ -234,6 +237,8 @@ const WidgetComponent = ({ widgetId, teamId = "ALL" }: { widgetId: string; teamI
       return <TrophyShelf />;
     case "active-timers":
       return <ActiveTimers />;
+    case "today-work":
+      return <TodayWork />;
     case "team-activity":
       return <TeamActivity teamId={teamId} />;
     case "team-member-todos":
