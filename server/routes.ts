@@ -9831,7 +9831,12 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
   // Get time entries for current user
   app.get("/api/time-entries", requireAuth, async (req, res, next) => {
     try {
-      const timeEntries = await storage.getTimeEntriesByUser(req.user!.id);
+      const { startDate, endDate } = req.query;
+      const timeEntries = await storage.getTimeEntriesByUser(
+        req.user!.id,
+        startDate as string | undefined,
+        endDate as string | undefined
+      );
       res.json(timeEntries);
     } catch (error) {
       next(error);

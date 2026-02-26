@@ -24,6 +24,14 @@ interface ActiveTimer {
   pausedDuration?: number;
 }
 
+interface TodayEntry {
+  id: string;
+  todoId: string;
+  duration: number;
+  isRunning: boolean;
+  todo: { id: string; title: string } | null;
+}
+
 export default function ActiveTimers() {
   const [currentTime, setCurrentTime] = useState(new Date());
   const { user } = useAuth();
@@ -55,15 +63,25 @@ export default function ActiveTimers() {
     queryKey: [`/api/users/${user?.id}/active-timers`],
     enabled: !!user?.id,
     refetchInterval: () => {
-      // Only check isEditingForm to avoid DOM focus interference
-      if (isEditingForm) {
-        return false;
-      }
-      return 15000; // Poll every 15 seconds when not editing
+      if (isEditingForm) return false;
+      return 15000;
     },
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: false,
-    staleTime: 10000, // Data is fresh for 10 seconds
+    staleTime: 10000,
+  });
+
+  // Today's date string for filtering
+  const todayStr = format(new Date(), 'yyyy-MM-dd');
+
+  // Get today's completed time entries when no active timers
+  const { data: todayEntries = [] } = useQuery<TodayEntry[]>({
+    queryKey: ['/api/time-entries', todayStr],
+    queryFn: () =>
+      fetch(`/api/time-entries?startDate=${todayStr}&endDate=${todayStr}`, { credentials: 'include' })
+        .then(r => r.json()),
+    enabled: !!user?.id && activeTimers.length === 0,
+    staleTime: 30000,
   });
 
   // Stop timer mutation
@@ -73,6 +91,7 @@ export default function ActiveTimers() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [`/api/users/${user?.id}/active-timers`] });
+      queryClient.invalidateQueries({ queryKey: ['/api/time-entries', todayStr] });
       queryClient.invalidateQueries({ queryKey: ['/api/todos'] });
       toast({
         title: "Timer stopped",
@@ -148,12 +167,10 @@ export default function ActiveTimers() {
     const start = new Date(timer.startTime);
     let diff = Math.floor((currentTime.getTime() - start.getTime()) / 1000);
     
-    // Subtract paused duration
     if (timer.pausedDuration) {
       diff -= timer.pausedDuration;
     }
     
-    // If currently paused, also subtract time since pause started
     if (timer.isPaused && timer.pausedAt) {
       const pausedTime = Math.floor((currentTime.getTime() - new Date(timer.pausedAt).getTime()) / 1000);
       diff -= pausedTime;
@@ -197,8 +214,81 @@ export default function ActiveTimers() {
     );
   }
 
-  if (!activeTimers || activeTimers.length === 0) {
-    return null;
+  // Build today's task summary from completed entries
+  const completedEntries = todayEntries.filter(e => !e.isRunning && (e.duration || 0) > 0);
+  const taskMap = new Map<string, { title: string; todoId: string; totalSeconds: number }>();
+  for (const entry of completedEntries) {
+    const key = entry.todoId || 'unknown';
+    const existing = taskMap.get(key);
+    if (existing) {
+      existing.totalSeconds += entry.duration || 0;
+    } else {
+      taskMap.set(key, {
+        todoId: entry.todoId,
+        title: entry.todo?.title || 'Unknown task',
+        totalSeconds: entry.duration || 0,
+      });
+    }
+  }
+  const taskSummary = Array.from(taskMap.values()).sort((a, b) => b.totalSeconds - a.totalSeconds);
+  const totalSecondsToday = taskSummary.reduce((sum, t) => sum + t.totalSeconds, 0);
+
+  // No active timers — show Today's Work if there are completed entries, otherwise nothing
+  if (activeTimers.length === 0) {
+    if (taskSummary.length === 0) return null;
+
+    return (
+      <Collapsible open={isExpanded} onOpenChange={setIsExpanded}>
+        <Card className={isExpanded ? "" : "h-fit"}>
+          <CardHeader className="py-3 sm:py-4">
+            <CollapsibleTrigger asChild>
+              <button
+                className="flex items-center justify-between gap-2 hover:bg-accent/50 active:bg-accent/70 transition-colors cursor-pointer w-full min-h-[44px] -mx-2 px-2 rounded-md"
+              >
+                <CardTitle className="flex items-center gap-2 text-base sm:text-lg">
+                  <Clock className="h-5 w-5 text-blue-500" />
+                  Today's Work
+                  <Badge variant="secondary" className="text-xs">
+                    {formatTime(totalSecondsToday)} total
+                  </Badge>
+                </CardTitle>
+                <div className="flex items-center justify-center h-8 w-8 rounded-full bg-muted/50">
+                  {isExpanded ? (
+                    <ChevronUp className="h-5 w-5 text-muted-foreground" />
+                  ) : (
+                    <ChevronDown className="h-5 w-5 text-muted-foreground" />
+                  )}
+                </div>
+              </button>
+            </CollapsibleTrigger>
+          </CardHeader>
+          <CollapsibleContent>
+            <CardContent>
+              <div className="space-y-2">
+                {taskSummary.map((task) => (
+                  <div
+                    key={task.todoId}
+                    className="flex items-center justify-between p-3 border rounded-lg bg-gradient-to-r from-blue-50/50 to-indigo-50/50 dark:from-blue-900/10 dark:to-indigo-900/10"
+                  >
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                      <div className="w-2 h-2 rounded-full bg-blue-400 flex-shrink-0"></div>
+                      <Link href={`/todos/${task.todoId}`} className="min-w-0 flex-1">
+                        <span className="text-sm font-medium hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer transition-colors hover:underline underline-offset-4 break-words">
+                          {task.title}
+                        </span>
+                      </Link>
+                    </div>
+                    <span className="text-sm font-mono font-semibold text-blue-600 dark:text-blue-400 flex-shrink-0 ml-3">
+                      {formatTime(task.totalSeconds)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </CollapsibleContent>
+        </Card>
+      </Collapsible>
+    );
   }
 
   return (

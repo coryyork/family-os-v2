@@ -5453,7 +5453,20 @@ export class DatabaseStorage implements IStorage {
     return results.map(r => ({ ...r.timeEntry, user: r.user }));
   }
 
-  async getTimeEntriesByUser(userId: string): Promise<(TimeEntry & { todo: { id: string; title: string } | null })[]> {
+  async getTimeEntriesByUser(userId: string, startDate?: string, endDate?: string): Promise<(TimeEntry & { todo: { id: string; title: string } | null })[]> {
+    const conditions: any[] = [eq(timeEntries.userId, userId)];
+
+    if (startDate) {
+      const start = new Date(startDate);
+      start.setHours(0, 0, 0, 0);
+      conditions.push(gte(timeEntries.startTime, start));
+    }
+    if (endDate) {
+      const end = new Date(endDate);
+      end.setHours(23, 59, 59, 999);
+      conditions.push(lte(timeEntries.startTime, end));
+    }
+
     const results = await db
       .select({
         timeEntry: timeEntries,
@@ -5464,7 +5477,7 @@ export class DatabaseStorage implements IStorage {
       })
       .from(timeEntries)
       .leftJoin(todos, eq(timeEntries.todoId, todos.id))
-      .where(eq(timeEntries.userId, userId))
+      .where(and(...conditions))
       .orderBy(desc(timeEntries.startTime));
     
     return results.map(r => ({ 
