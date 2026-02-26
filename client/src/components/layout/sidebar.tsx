@@ -90,7 +90,8 @@ const getExecuteSection = (overdueTodosCount: number = 0, openIssuesCount: numbe
     href: "/timesheets",
     children: [
       { name: "Timesheets", icon: Clock, href: "/timesheets" },
-      { name: "All Trackers", icon: Users, href: "/timesheets/all-trackers", adminOnly: true }
+      { name: "All Trackers", icon: Users, href: "/timesheets/all-trackers", adminOnly: true },
+      { name: "User Dashboard", icon: BarChart2, href: "/admin/users-dashboard", adminOnly: true }
     ]
   },
 ];
@@ -126,7 +127,6 @@ const getCollaborateSection = (activeRoomsCount: number = 0, totalPeopleInRooms:
   { name: "Directory", icon: Users, href: "/directory" },
   { name: "People Analyzer", icon: Users, href: "/people-analyzer" },
   { name: "Badges", icon: Award, href: "/badges", adminOnly: true },
-  { name: "User Dashboard", icon: BarChart2, href: "/admin/users-dashboard", adminOnly: true },
   { name: "Limitless", icon: Headphones, href: "/limitless", requiresLimitless: true },
   { 
     name: "Games", 
