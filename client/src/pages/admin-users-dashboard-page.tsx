@@ -4,18 +4,20 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
-import { Users, Clock, CheckSquare, BarChart2, ChevronDown, ChevronRight, ListTodo } from "lucide-react";
+import {
+  Users, Clock, CheckSquare, BarChart2,
+  ChevronDown, ChevronRight, ListTodo, Search,
+} from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
+import { format, parseISO } from "date-fns";
 import {
-  startOfDay,
-  endOfDay,
-  startOfWeek,
-  endOfWeek,
-  startOfMonth,
-  endOfMonth,
+  startOfDay, endOfDay,
+  startOfWeek, endOfWeek,
+  startOfMonth, endOfMonth,
 } from "date-fns";
 
 interface UserSummary {
@@ -33,14 +35,16 @@ interface TimeEntry {
   id: string;
   todoId: string;
   userId: string;
+  startTime?: string | null;
   duration?: number;
   todo?: { title: string; goalId?: string | null; issueId?: string | null } | null;
 }
 
-interface TaskSummary {
+interface TaskGroup {
   todoId: string;
   title: string;
   totalTime: number;
+  entries: { id: string; date: string; duration: number }[];
 }
 
 type Period = "today" | "this_week" | "this_month" | "all_time";
@@ -97,16 +101,27 @@ function UserTasksRow({ userId, queryString }: { userId: string; queryString: st
     },
   });
 
-  const tasks: TaskSummary[] = useMemo(() => {
-    const map = new Map<string, TaskSummary>();
+  const taskGroups: TaskGroup[] = useMemo(() => {
+    const map = new Map<string, TaskGroup>();
     for (const entry of entries) {
       if (!entry.todoId) continue;
       const title = entry.todo?.title || "Untitled Task";
+      const duration = entry.duration || 0;
+      const dateStr = entry.startTime
+        ? format(parseISO(entry.startTime), "MMM d, yyyy")
+        : "Unknown date";
+
       const existing = map.get(entry.todoId);
       if (existing) {
-        existing.totalTime += entry.duration || 0;
+        existing.totalTime += duration;
+        existing.entries.push({ id: entry.id, date: dateStr, duration });
       } else {
-        map.set(entry.todoId, { todoId: entry.todoId, title, totalTime: entry.duration || 0 });
+        map.set(entry.todoId, {
+          todoId: entry.todoId,
+          title,
+          totalTime: duration,
+          entries: [{ id: entry.id, date: dateStr, duration }],
+        });
       }
     }
     return Array.from(map.values()).sort((a, b) => b.totalTime - a.totalTime);
@@ -115,40 +130,40 @@ function UserTasksRow({ userId, queryString }: { userId: string; queryString: st
   return (
     <tr>
       <td colSpan={6} className="px-0 pb-0 pt-0">
-        <div className="bg-muted/20 border-t border-b mx-0 px-16 py-3">
+        <div className="bg-muted/20 border-t border-b px-16 py-3">
           {isLoading ? (
             <p className="text-xs text-muted-foreground py-2">Loading tasks...</p>
-          ) : tasks.length === 0 ? (
+          ) : taskGroups.length === 0 ? (
             <p className="text-xs text-muted-foreground py-2">No time entries found for this period.</p>
           ) : (
-            <table className="w-full text-xs">
-              <thead>
-                <tr className="text-muted-foreground">
-                  <th className="text-left py-1.5 pr-4 font-medium w-2/3">Task</th>
-                  <th className="text-left py-1.5 font-medium">Time Logged</th>
-                </tr>
-              </thead>
-              <tbody>
-                {tasks.map((task) => (
-                  <tr key={task.todoId} className="border-t border-border/40">
-                    <td className="py-2 pr-4">
-                      <div className="flex items-center gap-1.5">
-                        <ListTodo className="h-3 w-3 text-muted-foreground shrink-0" />
-                        <span className="truncate max-w-xs">{task.title}</span>
-                      </div>
-                    </td>
-                    <td className="py-2">
-                      <div className="flex items-center gap-1">
-                        <Clock className="h-3 w-3 text-muted-foreground" />
-                        <span className={task.totalTime > 0 ? "font-medium" : "text-muted-foreground"}>
-                          {formatDuration(task.totalTime)}
+            <div className="space-y-3">
+              {taskGroups.map((task) => (
+                <div key={task.todoId}>
+                  <div className="flex items-center justify-between py-1">
+                    <div className="flex items-center gap-1.5 text-xs font-medium">
+                      <ListTodo className="h-3 w-3 text-muted-foreground shrink-0" />
+                      <span>{task.title}</span>
+                    </div>
+                    <span className="text-xs font-semibold text-foreground">
+                      {formatDuration(task.totalTime)} total
+                    </span>
+                  </div>
+                  <div className="ml-5 border-l border-border/50 pl-3 space-y-0.5">
+                    {task.entries.map((e) => (
+                      <div key={e.id} className="flex items-center justify-between text-xs text-muted-foreground py-0.5">
+                        <div className="flex items-center gap-1.5">
+                          <Clock className="h-2.5 w-2.5" />
+                          <span>{e.date}</span>
+                        </div>
+                        <span className={e.duration > 0 ? "text-foreground" : ""}>
+                          {formatDuration(e.duration)}
                         </span>
                       </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
           )}
         </div>
       </td>
@@ -160,6 +175,7 @@ export default function AdminUsersDashboardPage() {
   const { user } = useAuth();
   const [period, setPeriod] = useState<Period>("this_week");
   const [expandedUsers, setExpandedUsers] = useState<Set<string>>(new Set());
+  const [search, setSearch] = useState("");
 
   const dateRange = useMemo(() => getDateRange(period), [period]);
 
@@ -179,6 +195,14 @@ export default function AdminUsersDashboardPage() {
   });
 
   const isAdmin = user?.role === "company_admin" || user?.role === "super_admin";
+
+  const filteredUsers = useMemo(() => {
+    if (!search.trim()) return userSummaries;
+    const q = search.toLowerCase();
+    return userSummaries.filter(
+      (u) => u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q)
+    );
+  }, [userSummaries, search]);
 
   const totalTime = useMemo(() => userSummaries.reduce((sum, u) => sum + u.totalTime, 0), [userSummaries]);
   const totalTasks = useMemo(() => userSummaries.reduce((sum, u) => sum + u.totalTasks, 0), [userSummaries]);
@@ -283,16 +307,29 @@ export default function AdminUsersDashboardPage() {
             {/* Per-user table */}
             <Card>
               <CardHeader className="pb-3">
-                <CardTitle className="flex items-center gap-2 text-base">
-                  <BarChart2 className="h-4 w-4" />
-                  Users
-                </CardTitle>
+                <div className="flex items-center justify-between gap-4">
+                  <CardTitle className="flex items-center gap-2 text-base">
+                    <BarChart2 className="h-4 w-4" />
+                    Users
+                  </CardTitle>
+                  <div className="relative w-64">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+                    <Input
+                      placeholder="Search users..."
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                      className="pl-8 h-8 text-sm"
+                    />
+                  </div>
+                </div>
               </CardHeader>
               <CardContent className="p-0">
                 {isLoading ? (
                   <div className="p-8 text-center text-muted-foreground">Loading...</div>
-                ) : userSummaries.length === 0 ? (
-                  <div className="p-8 text-center text-muted-foreground">No users found.</div>
+                ) : filteredUsers.length === 0 ? (
+                  <div className="p-8 text-center text-muted-foreground">
+                    {search ? `No users matching "${search}"` : "No users found."}
+                  </div>
                 ) : (
                   <div className="overflow-x-auto">
                     <table className="w-full text-sm">
@@ -307,7 +344,7 @@ export default function AdminUsersDashboardPage() {
                         </tr>
                       </thead>
                       <tbody>
-                        {userSummaries.map((u, idx) => {
+                        {filteredUsers.map((u, idx) => {
                           const pct = u.totalTasks > 0 ? Math.round((u.completedTasks / u.totalTasks) * 100) : 0;
                           const isExpanded = expandedUsers.has(u.id);
                           return (
