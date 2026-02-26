@@ -6615,6 +6615,76 @@ export function registerRoutes(app: Express): Server {
     }
   });
   
+  // Get per-user summary for company admin dashboard (one row per user)
+  app.get("/api/admin/users-summary", requireAuth, async (req, res, next) => {
+    try {
+      if (req.user!.role !== 'company_admin' && req.user!.role !== 'super_admin') {
+        return res.status(403).json({ error: "Only company administrators can access this resource" });
+      }
+
+      const companyId = req.user!.companyId;
+      const { startDate, endDate } = req.query;
+
+      const filters: { startDate?: string; endDate?: string } = {};
+      if (startDate && typeof startDate === 'string') filters.startDate = startDate;
+      if (endDate && typeof endDate === 'string') filters.endDate = endDate;
+
+      // 1. Get all users in the company
+      const companyUsers = await storage.getUsersByCompany(companyId);
+
+      // 2. Get all time entries for the company (scoped by company, optionally date-filtered)
+      const allEntries = await storage.getAllTimeEntries(companyId, filters);
+
+      // 3. Query all todos assigned to company users within the company (all-time counts)
+      const userIds = companyUsers.map(u => u.id);
+      let todosQuery;
+      if (userIds.length > 0) {
+        todosQuery = await db
+          .select({ assigneeId: todos.assigneeId, status: todos.status })
+          .from(todos)
+          .innerJoin(teams, eq(todos.teamId, teams.id))
+          .where(and(
+            eq(teams.companyId, companyId),
+            inArray(todos.assigneeId, userIds),
+          ));
+      } else {
+        todosQuery = [];
+      }
+
+      // 4. Aggregate per user
+      const timeByUser: Record<string, number> = {};
+      for (const entry of allEntries) {
+        if (entry.userId && entry.duration) {
+          timeByUser[entry.userId] = (timeByUser[entry.userId] || 0) + entry.duration;
+        }
+      }
+
+      const tasksByUser: Record<string, { total: number; completed: number }> = {};
+      for (const todo of todosQuery) {
+        if (!todo.assigneeId) continue;
+        if (!tasksByUser[todo.assigneeId]) tasksByUser[todo.assigneeId] = { total: 0, completed: 0 };
+        tasksByUser[todo.assigneeId].total++;
+        if (todo.status === 'completed') tasksByUser[todo.assigneeId].completed++;
+      }
+
+      // 5. Build one row per user
+      const result = companyUsers.map(u => ({
+        id: u.id,
+        name: u.name || `${u.firstName || ''} ${u.lastName || ''}`.trim() || u.email,
+        email: u.email,
+        profileImage: (u as any).profileImageUrl || (u as any).profilePhotoPath || null,
+        role: u.role,
+        totalTime: timeByUser[u.id] || 0,
+        totalTasks: tasksByUser[u.id]?.total || 0,
+        completedTasks: tasksByUser[u.id]?.completed || 0,
+      }));
+
+      res.json(result);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Get user's active timers
   app.get("/api/users/:userId/active-timers", requireAuth, async (req, res, next) => {
     try {

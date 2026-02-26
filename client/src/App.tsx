@@ -62,6 +62,7 @@ import InsightsPage from "@/pages/insights-page";
 import LimitlessPage from "@/pages/limitless-page";
 import LimitlessChatsPage from "@/pages/limitless-chats-page";
 import AdminAccountsPage from "@/pages/admin-accounts-page";
+import AdminUsersDashboardPage from "@/pages/admin-users-dashboard-page";
 import TrophyCasePage from "@/pages/trophy-case-page";
 import PublicVotePage from "@/pages/public-vote-page";
 import PublicQuizPage from "@/pages/public-quiz-page";
@@ -133,6 +134,7 @@ function Router() {
         <ProtectedRoute path="/limitless" component={LimitlessPage} />
         <ProtectedRoute path="/limitless/chats" component={LimitlessChatsPage} />
         <ProtectedRoute path="/admin/accounts" component={AdminAccountsPage} />
+        <ProtectedRoute path="/admin/users-dashboard" component={AdminUsersDashboardPage} />
         <ProtectedRoute path="/settings" component={SettingsPage} />
         <ProtectedRoute path="/settings/ai" component={AISettingsPage} />
         <ProtectedRoute path="/trophy-case" component={TrophyCasePage} />

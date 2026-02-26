@@ -41,7 +41,8 @@ import {
   Building2,
   Briefcase,
   Gamepad2,
-  Key
+  Key,
+  BarChart2
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -125,6 +126,7 @@ const getCollaborateSection = (activeRoomsCount: number = 0, totalPeopleInRooms:
   { name: "Directory", icon: Users, href: "/directory" },
   { name: "People Analyzer", icon: Users, href: "/people-analyzer" },
   { name: "Badges", icon: Award, href: "/badges", adminOnly: true },
+  { name: "User Dashboard", icon: BarChart2, href: "/admin/users-dashboard", adminOnly: true },
   { name: "Limitless", icon: Headphones, href: "/limitless", requiresLimitless: true },
   { 
     name: "Games", 
