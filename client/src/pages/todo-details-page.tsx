@@ -880,6 +880,19 @@ export default function TodoDetailsPage() {
     return `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
   };
 
+  const formatDuration = (seconds: number): string => {
+    const hours = Math.floor(seconds / 3600);
+    const minutes = Math.floor((seconds % 3600) / 60);
+    const secs = seconds % 60;
+    if (hours > 0) {
+      return `${hours}h ${minutes}m`;
+    }
+    if (minutes > 0) {
+      return `${minutes}m`;
+    }
+    return `${secs}s`;
+  };
+
   // Check if there are any active timers for this todo
   const hasActiveTimers = activeTimers && activeTimers.length > 0;
 
@@ -1781,7 +1794,7 @@ export default function TodoDetailsPage() {
                             Track Time
                             {totalTimeData && totalTimeData.totalTime > 0 && (
                               <span className="ml-2 text-xs text-muted-foreground/70">
-                                ({Math.floor(totalTimeData.totalTime / 3600)}h {Math.floor((totalTimeData.totalTime % 3600) / 60)}m total)
+                                ({formatDuration(totalTimeData.totalTime)} total)
                               </span>
                             )}
                           </div>
@@ -1935,7 +1948,7 @@ export default function TodoDetailsPage() {
                                   {entry.isRunning ? (
                                     <Badge variant="secondary" className="animate-pulse">Running</Badge>
                                   ) : (
-                                    <span>{Math.floor((entry.duration || 0) / 3600)}h {Math.floor(((entry.duration || 0) % 3600) / 60)}m</span>
+                                    <span>{formatDuration(entry.duration || 0)}</span>
                                   )}
                                 </div>
                                 {/* Edit button - only show for user's own entries and non-running entries */}
