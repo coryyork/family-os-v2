@@ -5,7 +5,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
-import { Users, Clock, CheckSquare, BarChart2 } from "lucide-react";
+import { Users, Clock, CheckSquare, BarChart2, ChevronDown, ChevronRight, ListTodo } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
@@ -29,6 +29,20 @@ interface UserSummary {
   completedTasks: number;
 }
 
+interface TimeEntry {
+  id: string;
+  todoId: string;
+  userId: string;
+  duration?: number;
+  todo?: { title: string; goalId?: string | null; issueId?: string | null } | null;
+}
+
+interface TaskSummary {
+  todoId: string;
+  title: string;
+  totalTime: number;
+}
+
 type Period = "today" | "this_week" | "this_month" | "all_time";
 
 function formatDuration(seconds: number): string {
@@ -43,10 +57,7 @@ function formatDuration(seconds: number): string {
 function getDateRange(period: Period): { startDate?: string; endDate?: string } {
   const now = new Date();
   if (period === "today") {
-    return {
-      startDate: startOfDay(now).toISOString(),
-      endDate: endOfDay(now).toISOString(),
-    };
+    return { startDate: startOfDay(now).toISOString(), endDate: endOfDay(now).toISOString() };
   }
   if (period === "this_week") {
     return {
@@ -55,21 +66,13 @@ function getDateRange(period: Period): { startDate?: string; endDate?: string } 
     };
   }
   if (period === "this_month") {
-    return {
-      startDate: startOfMonth(now).toISOString(),
-      endDate: endOfMonth(now).toISOString(),
-    };
+    return { startDate: startOfMonth(now).toISOString(), endDate: endOfMonth(now).toISOString() };
   }
   return {};
 }
 
 function getInitials(name: string): string {
-  return name
-    .split(" ")
-    .map((n) => n[0])
-    .join("")
-    .toUpperCase()
-    .slice(0, 2);
+  return name.split(" ").map((n) => n[0]).join("").toUpperCase().slice(0, 2);
 }
 
 function RoleBadge({ role }: { role?: string }) {
@@ -83,9 +86,80 @@ function RoleBadge({ role }: { role?: string }) {
   return <Badge variant={config.variant} className="text-xs">{config.label}</Badge>;
 }
 
+function UserTasksRow({ userId, queryString }: { userId: string; queryString: string }) {
+  const { data: entries = [], isLoading } = useQuery<TimeEntry[]>({
+    queryKey: ["/api/timesheets", userId, queryString],
+    queryFn: async () => {
+      const sep = queryString ? "&" : "";
+      const res = await fetch(`/api/timesheets?userId=${userId}${sep}${queryString}`);
+      if (!res.ok) throw new Error("Failed to fetch");
+      return res.json();
+    },
+  });
+
+  const tasks: TaskSummary[] = useMemo(() => {
+    const map = new Map<string, TaskSummary>();
+    for (const entry of entries) {
+      if (!entry.todoId) continue;
+      const title = entry.todo?.title || "Untitled Task";
+      const existing = map.get(entry.todoId);
+      if (existing) {
+        existing.totalTime += entry.duration || 0;
+      } else {
+        map.set(entry.todoId, { todoId: entry.todoId, title, totalTime: entry.duration || 0 });
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => b.totalTime - a.totalTime);
+  }, [entries]);
+
+  return (
+    <tr>
+      <td colSpan={6} className="px-0 pb-0 pt-0">
+        <div className="bg-muted/20 border-t border-b mx-0 px-16 py-3">
+          {isLoading ? (
+            <p className="text-xs text-muted-foreground py-2">Loading tasks...</p>
+          ) : tasks.length === 0 ? (
+            <p className="text-xs text-muted-foreground py-2">No time entries found for this period.</p>
+          ) : (
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="text-muted-foreground">
+                  <th className="text-left py-1.5 pr-4 font-medium w-2/3">Task</th>
+                  <th className="text-left py-1.5 font-medium">Time Logged</th>
+                </tr>
+              </thead>
+              <tbody>
+                {tasks.map((task) => (
+                  <tr key={task.todoId} className="border-t border-border/40">
+                    <td className="py-2 pr-4">
+                      <div className="flex items-center gap-1.5">
+                        <ListTodo className="h-3 w-3 text-muted-foreground shrink-0" />
+                        <span className="truncate max-w-xs">{task.title}</span>
+                      </div>
+                    </td>
+                    <td className="py-2">
+                      <div className="flex items-center gap-1">
+                        <Clock className="h-3 w-3 text-muted-foreground" />
+                        <span className={task.totalTime > 0 ? "font-medium" : "text-muted-foreground"}>
+                          {formatDuration(task.totalTime)}
+                        </span>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      </td>
+    </tr>
+  );
+}
+
 export default function AdminUsersDashboardPage() {
   const { user } = useAuth();
   const [period, setPeriod] = useState<Period>("this_week");
+  const [expandedUsers, setExpandedUsers] = useState<Set<string>>(new Set());
 
   const dateRange = useMemo(() => getDateRange(period), [period]);
 
@@ -106,18 +180,18 @@ export default function AdminUsersDashboardPage() {
 
   const isAdmin = user?.role === "company_admin" || user?.role === "super_admin";
 
-  const totalTime = useMemo(
-    () => userSummaries.reduce((sum, u) => sum + u.totalTime, 0),
-    [userSummaries]
-  );
-  const totalTasks = useMemo(
-    () => userSummaries.reduce((sum, u) => sum + u.totalTasks, 0),
-    [userSummaries]
-  );
-  const totalCompleted = useMemo(
-    () => userSummaries.reduce((sum, u) => sum + u.completedTasks, 0),
-    [userSummaries]
-  );
+  const totalTime = useMemo(() => userSummaries.reduce((sum, u) => sum + u.totalTime, 0), [userSummaries]);
+  const totalTasks = useMemo(() => userSummaries.reduce((sum, u) => sum + u.totalTasks, 0), [userSummaries]);
+  const totalCompleted = useMemo(() => userSummaries.reduce((sum, u) => sum + u.completedTasks, 0), [userSummaries]);
+
+  function toggleUser(id: string) {
+    setExpandedUsers((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
 
   const periods: { value: Period; label: string }[] = [
     { value: "today", label: "Today" },
@@ -159,7 +233,7 @@ export default function AdminUsersDashboardPage() {
                   key={p.value}
                   variant={period === p.value ? "default" : "outline"}
                   size="sm"
-                  onClick={() => setPeriod(p.value)}
+                  onClick={() => { setPeriod(p.value); setExpandedUsers(new Set()); }}
                 >
                   {p.label}
                 </Button>
@@ -224,62 +298,76 @@ export default function AdminUsersDashboardPage() {
                     <table className="w-full text-sm">
                       <thead>
                         <tr className="border-b bg-muted/40">
-                          <th className="text-left px-6 py-3 font-medium text-muted-foreground">User</th>
-                          <th className="text-left px-6 py-3 font-medium text-muted-foreground">Role</th>
-                          <th className="text-left px-6 py-3 font-medium text-muted-foreground">Time Logged</th>
-                          <th className="text-left px-6 py-3 font-medium text-muted-foreground">Tasks</th>
-                          <th className="text-left px-6 py-3 font-medium text-muted-foreground w-48">Completion</th>
+                          <th className="w-8 px-3 py-3"></th>
+                          <th className="text-left px-4 py-3 font-medium text-muted-foreground">User</th>
+                          <th className="text-left px-4 py-3 font-medium text-muted-foreground">Role</th>
+                          <th className="text-left px-4 py-3 font-medium text-muted-foreground">Time Logged</th>
+                          <th className="text-left px-4 py-3 font-medium text-muted-foreground">Tasks</th>
+                          <th className="text-left px-4 py-3 font-medium text-muted-foreground w-44">Completion</th>
                         </tr>
                       </thead>
                       <tbody>
                         {userSummaries.map((u, idx) => {
-                          const pct =
-                            u.totalTasks > 0
-                              ? Math.round((u.completedTasks / u.totalTasks) * 100)
-                              : 0;
+                          const pct = u.totalTasks > 0 ? Math.round((u.completedTasks / u.totalTasks) * 100) : 0;
+                          const isExpanded = expandedUsers.has(u.id);
                           return (
-                            <tr
-                              key={u.id}
-                              className={`border-b last:border-0 hover:bg-muted/30 transition-colors ${idx % 2 === 0 ? "" : "bg-muted/10"}`}
-                            >
-                              <td className="px-6 py-4">
-                                <div className="flex items-center gap-3">
-                                  <Avatar className="h-8 w-8">
-                                    <AvatarImage src={u.profileImage || undefined} />
-                                    <AvatarFallback className="text-xs">
-                                      {getInitials(u.name)}
-                                    </AvatarFallback>
-                                  </Avatar>
-                                  <div>
-                                    <p className="font-medium leading-tight">{u.name}</p>
-                                    <p className="text-xs text-muted-foreground">{u.email}</p>
+                            <>
+                              <tr
+                                key={u.id}
+                                className={`border-b hover:bg-muted/30 transition-colors ${idx % 2 === 0 ? "" : "bg-muted/10"} ${isExpanded ? "bg-muted/20" : ""}`}
+                              >
+                                <td className="px-3 py-4">
+                                  <button
+                                    onClick={() => toggleUser(u.id)}
+                                    className="flex items-center justify-center w-6 h-6 rounded hover:bg-muted transition-colors text-muted-foreground"
+                                    aria-label={isExpanded ? "Collapse" : "Expand"}
+                                  >
+                                    {isExpanded
+                                      ? <ChevronDown className="h-4 w-4" />
+                                      : <ChevronRight className="h-4 w-4" />
+                                    }
+                                  </button>
+                                </td>
+                                <td className="px-4 py-4">
+                                  <div className="flex items-center gap-3">
+                                    <Avatar className="h-8 w-8">
+                                      <AvatarImage src={u.profileImage || undefined} />
+                                      <AvatarFallback className="text-xs">{getInitials(u.name)}</AvatarFallback>
+                                    </Avatar>
+                                    <div>
+                                      <p className="font-medium leading-tight">{u.name}</p>
+                                      <p className="text-xs text-muted-foreground">{u.email}</p>
+                                    </div>
                                   </div>
-                                </div>
-                              </td>
-                              <td className="px-6 py-4">
-                                <RoleBadge role={u.role} />
-                              </td>
-                              <td className="px-6 py-4">
-                                <div className="flex items-center gap-1.5">
-                                  <Clock className="h-3.5 w-3.5 text-muted-foreground" />
-                                  <span className={u.totalTime > 0 ? "font-medium" : "text-muted-foreground"}>
-                                    {formatDuration(u.totalTime)}
+                                </td>
+                                <td className="px-4 py-4">
+                                  <RoleBadge role={u.role} />
+                                </td>
+                                <td className="px-4 py-4">
+                                  <div className="flex items-center gap-1.5">
+                                    <Clock className="h-3.5 w-3.5 text-muted-foreground" />
+                                    <span className={u.totalTime > 0 ? "font-medium" : "text-muted-foreground"}>
+                                      {formatDuration(u.totalTime)}
+                                    </span>
+                                  </div>
+                                </td>
+                                <td className="px-4 py-4">
+                                  <span className={u.totalTasks > 0 ? "font-medium" : "text-muted-foreground"}>
+                                    {u.completedTasks}
+                                    <span className="text-muted-foreground font-normal"> / {u.totalTasks}</span>
                                   </span>
-                                </div>
-                              </td>
-                              <td className="px-6 py-4">
-                                <span className={u.totalTasks > 0 ? "font-medium" : "text-muted-foreground"}>
-                                  {u.completedTasks}
-                                  <span className="text-muted-foreground font-normal"> / {u.totalTasks}</span>
-                                </span>
-                              </td>
-                              <td className="px-6 py-4">
-                                <div className="flex items-center gap-2">
-                                  <Progress value={pct} className="h-2 flex-1" />
-                                  <span className="text-xs text-muted-foreground w-8 text-right">{pct}%</span>
-                                </div>
-                              </td>
-                            </tr>
+                                </td>
+                                <td className="px-4 py-4">
+                                  <div className="flex items-center gap-2">
+                                    <Progress value={pct} className="h-2 flex-1" />
+                                    <span className="text-xs text-muted-foreground w-8 text-right">{pct}%</span>
+                                  </div>
+                                </td>
+                              </tr>
+                              {isExpanded && (
+                                <UserTasksRow key={`tasks-${u.id}`} userId={u.id} queryString={queryString} />
+                              )}
+                            </>
                           );
                         })}
                       </tbody>
