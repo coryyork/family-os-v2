@@ -575,6 +575,11 @@ function SidebarContent({
               setExpandedMenus(prev => ({ ...prev, [item.name]: true }));
             }
 
+            // Auto-expand Timesheets menu when on any Timesheets child page
+            if (item.name === "Timesheets" && hasActiveChild && !isExpanded) {
+              setExpandedMenus(prev => ({ ...prev, [item.name]: true }));
+            }
+
             // Filter items based on permissions
             if ('adminOnly' in item && item.adminOnly && user?.role !== 'company_admin' && user?.role !== 'super_admin') {
               return null;
