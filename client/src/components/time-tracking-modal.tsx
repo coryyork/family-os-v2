@@ -266,44 +266,45 @@ export function TimeTrackingModal({ todoId, todoTitle, children }: TimeTrackingM
       <DialogTrigger asChild>
         {children}
       </DialogTrigger>
-      <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Clock className="h-5 w-5" />
+      <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
+        <DialogHeader className="pb-1">
+          <DialogTitle className="flex items-center gap-2 text-base">
+            <Clock className="h-4 w-4" />
             Time tracking for "{todoTitle}"
           </DialogTitle>
-          <DialogDescription>
+          <DialogDescription className="text-xs">
             Track your time with timers or add manual entries for this task.
             {totalTimeData && ` Total time tracked: ${formatDuration(totalTimeData.totalTime)}`}
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-6">
+        <div className="space-y-3">
           {/* Timer Section */}
-          <div className="p-4 border rounded-lg">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-semibold">Timer</h3>
+          <div className="p-3 border rounded-lg">
+            <div className="flex items-center justify-between mb-2">
+              <h3 className="text-sm font-semibold">Timer</h3>
               {isActiveTimerForThisTodo && (
                 <div className="flex items-center gap-2">
                   {activeTimer.isPaused && (
-                    <Badge variant="secondary">Paused</Badge>
+                    <Badge variant="secondary" className="text-xs">Paused</Badge>
                   )}
-                  <Badge variant={activeTimer.isPaused ? "secondary" : "destructive"} className={activeTimer.isPaused ? "" : "animate-pulse"}>
+                  <Badge variant={activeTimer.isPaused ? "secondary" : "destructive"} className={activeTimer.isPaused ? "text-xs" : "text-xs animate-pulse"}>
                     {formatRunningTimer(activeTimer.startTime)}
                   </Badge>
                 </div>
               )}
             </div>
             
-            <div className="space-y-4">
+            <div className="space-y-2">
               <div>
-                <Label htmlFor="timer-description">What are you working on?</Label>
+                <Label htmlFor="timer-description" className="text-xs">What are you working on?</Label>
                 <Textarea
                   id="timer-description"
                   placeholder="Enter description..."
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
-                  className="mt-1"
+                  className="mt-1 text-sm"
+                  rows={2}
                   disabled={isActiveTimerForThisTodo}
                 />
               </div>
@@ -313,10 +314,11 @@ export function TimeTrackingModal({ todoId, todoTitle, children }: TimeTrackingM
                   <Button
                     onClick={handleStartTimer}
                     disabled={startTimerMutation.isPending}
-                    className="flex items-center gap-2"
+                    size="sm"
+                    className="flex items-center gap-1.5"
                     data-testid="button-start-timer"
                   >
-                    <Play className="h-4 w-4" />
+                    <Play className="h-3.5 w-3.5" />
                     Start Timer
                   </Button>
                 ) : (
@@ -326,10 +328,11 @@ export function TimeTrackingModal({ todoId, todoTitle, children }: TimeTrackingM
                         onClick={handleResumeTimer}
                         disabled={resumeTimerMutation.isPending}
                         variant="default"
-                        className="flex items-center gap-2"
+                        size="sm"
+                        className="flex items-center gap-1.5"
                         data-testid="button-resume-timer"
                       >
-                        <Play className="h-4 w-4" />
+                        <Play className="h-3.5 w-3.5" />
                         Resume Timer
                       </Button>
                     ) : (
@@ -337,10 +340,11 @@ export function TimeTrackingModal({ todoId, todoTitle, children }: TimeTrackingM
                         onClick={handlePauseTimer}
                         disabled={pauseTimerMutation.isPending}
                         variant="secondary"
-                        className="flex items-center gap-2"
+                        size="sm"
+                        className="flex items-center gap-1.5"
                         data-testid="button-pause-timer"
                       >
-                        <Pause className="h-4 w-4" />
+                        <Pause className="h-3.5 w-3.5" />
                         Pause Timer
                       </Button>
                     )}
@@ -348,10 +352,11 @@ export function TimeTrackingModal({ todoId, todoTitle, children }: TimeTrackingM
                       onClick={handleStopTimer}
                       disabled={stopTimerMutation.isPending}
                       variant="destructive"
-                      className="flex items-center gap-2"
+                      size="sm"
+                      className="flex items-center gap-1.5"
                       data-testid="button-stop-timer"
                     >
-                      <Square className="h-4 w-4" />
+                      <Square className="h-3.5 w-3.5" />
                       Stop Timer
                     </Button>
                   </>
@@ -360,39 +365,39 @@ export function TimeTrackingModal({ todoId, todoTitle, children }: TimeTrackingM
             </div>
           </div>
 
-          <Separator />
-
           {/* Manual Time Entry */}
-          <div className="p-4 border rounded-lg">
-            <h3 className="text-lg font-semibold mb-4">Add Time Manually</h3>
+          <div className="p-3 border rounded-lg">
+            <h3 className="text-sm font-semibold mb-2">Add Time Manually</h3>
             
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-2 gap-3">
               <div>
-                <Label htmlFor="manual-time">Time Duration</Label>
+                <Label htmlFor="manual-time" className="text-xs">Time Duration</Label>
                 <Input
                   id="manual-time"
                   placeholder="e.g., 2h 30m, 1.5h, 90m"
                   value={manualTimeInput}
                   onChange={(e) => setManualTimeInput(e.target.value)}
+                  className="text-sm h-8 mt-0.5"
                   data-testid="input-manual-time"
                 />
-                <p className="text-xs text-muted-foreground mt-1">
+                <p className="text-xs text-muted-foreground mt-0.5">
                   Examples: 2h 30m, 1.5h, 90m
                 </p>
               </div>
               
               <div>
-                <Label>Date</Label>
+                <Label className="text-xs">Date</Label>
                 <Popover>
                   <PopoverTrigger asChild>
                     <Button
                       variant="outline"
+                      size="sm"
                       className={cn(
-                        "w-full justify-start text-left font-normal",
+                        "w-full justify-start text-left font-normal h-8 mt-0.5 text-xs",
                         !selectedDate && "text-muted-foreground"
                       )}
                     >
-                      <Calendar className="mr-2 h-4 w-4" />
+                      <Calendar className="mr-1.5 h-3.5 w-3.5" />
                       {selectedDate ? format(selectedDate, "MMM dd, yyyy") : "Select date"}
                     </Button>
                   </PopoverTrigger>
@@ -406,66 +411,68 @@ export function TimeTrackingModal({ todoId, todoTitle, children }: TimeTrackingM
                   </PopoverContent>
                 </Popover>
               </div>
-            </div>
 
-            <div className="mt-4 space-y-4">
               <div>
-                <Label htmlFor="start-time">Start Time</Label>
+                <Label htmlFor="start-time" className="text-xs">Start Time</Label>
                 <Input
                   id="start-time"
                   type="time"
                   value={startTime}
                   onChange={(e) => setStartTime(e.target.value)}
+                  className="text-sm h-8 mt-0.5"
                 />
               </div>
 
               <div>
-                <Label htmlFor="manual-description">Notes</Label>
+                <Label htmlFor="manual-description" className="text-xs">Notes</Label>
                 <Textarea
                   id="manual-description"
                   placeholder="What did you work on?"
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
+                  rows={2}
+                  className="text-sm mt-0.5"
                   data-testid="textarea-manual-description"
                 />
               </div>
-
-              <Button
-                onClick={handleAddManualTime}
-                disabled={addTimeEntryMutation.isPending}
-                className="w-full"
-                data-testid="button-add-manual-time"
-              >
-                Add Time Entry
-              </Button>
             </div>
+
+            <Button
+              onClick={handleAddManualTime}
+              disabled={addTimeEntryMutation.isPending}
+              size="sm"
+              className="w-full mt-3"
+              data-testid="button-add-manual-time"
+            >
+              Add Time Entry
+            </Button>
           </div>
 
           {/* Time Entries List */}
           {timeEntries.length > 0 && (
             <div>
-              <h3 className="text-lg font-semibold mb-4">Time Entries</h3>
-              <div className="space-y-2">
+              <h3 className="text-sm font-semibold mb-2">Time Entries</h3>
+              <div className="space-y-1.5">
                 {timeEntries.map((entry) => (
                   <div
                     key={entry.id}
-                    className="flex items-center justify-between p-3 border rounded-lg"
+                    className="flex items-center justify-between p-2 border rounded-lg"
                   >
-                    <div className="flex items-center gap-3">
-                      <div className="flex items-center gap-2">
-                        <User className="h-4 w-4 text-muted-foreground" />
-                        <span className="text-sm font-medium">{entry.user.name}</span>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <div className="flex items-center gap-1.5">
+                        <User className="h-3.5 w-3.5 text-muted-foreground" />
+                        <span className="text-xs font-medium">{entry.user.name}</span>
                       </div>
-                      <Badge variant="outline">
+                      <Badge variant="outline" className="text-xs">
                         {formatDuration(entry.duration || 0)}
                       </Badge>
-                      <span className="text-sm text-muted-foreground">
+                      <span className="text-xs text-muted-foreground">
                         {format(new Date(entry.startTime), "MMM dd, HH:mm")}
                         {entry.endTime && ` - ${format(new Date(entry.endTime), "HH:mm")}`}
                       </span>
                     </div>
                     {entry.description && (
-                      <p className="text-sm text-muted-foreground max-w-xs truncate">
+                      <p className="text-xs text-muted-foreground max-w-xs truncate">
                         {entry.description}
                       </p>
                     )}
