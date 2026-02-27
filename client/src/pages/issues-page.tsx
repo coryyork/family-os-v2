@@ -75,7 +75,7 @@ export default function IssuesPage() {
   const [quickIssuePriority, setQuickIssuePriority] = useState<string>("");
   const [quickIssueType, setQuickIssueType] = useState<string>("short_term");
   const [searchQuery, setSearchQuery] = useState<string>("");
-  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [statusFilter, setStatusFilter] = useState<string>("active");
   const [priorityFilter, setPriorityFilter] = useState<string>("all");
   const [issueTypeFilter, setIssueTypeFilter] = useState<string>("short_term");
   const [sortBy, setSortBy] = useState<string>("level-high-to-low");
