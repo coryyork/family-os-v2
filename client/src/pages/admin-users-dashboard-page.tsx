@@ -201,7 +201,7 @@ export default function AdminUsersDashboardPage() {
     if (!search.trim()) return userSummaries;
     const q = search.toLowerCase();
     return userSummaries.filter(
-      (u) => u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q)
+      (u) => (u.name?.toLowerCase() || '').includes(q) || (u.email?.toLowerCase() || '').includes(q)
     );
   }, [userSummaries, search]);
 
