@@ -2830,7 +2830,7 @@ export default function ScorecardsPage() {
                 </SelectTrigger>
                 <SelectContent>
                   {teamMembers.map((member) => (
-                    <SelectItem key={member.userId} value={member.userId}>
+                    <SelectItem key={member.id} value={member.id}>
                       {member.user?.name || member.name || 'Unknown User'}
                     </SelectItem>
                   ))}
