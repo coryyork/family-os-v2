@@ -1337,7 +1337,7 @@ const UniversalNewItemDialog = memo(({
                             </Button>
                           </FormControl>
                         </PopoverTrigger>
-                        <PopoverContent className="w-auto p-0" align="start">
+                        <PopoverContent className="w-[300px] p-0" align="start" sideOffset={4}>
                           <div className="space-y-3">
                             {/* Quick date buttons */}
                             <div className="p-3 border-b space-y-2">
