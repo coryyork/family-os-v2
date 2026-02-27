@@ -609,7 +609,7 @@ export default function TodoDetailsPage() {
   // Get active timers for this todo (all users)
   const { data: activeTimers = [] } = useQuery<any[]>({
     queryKey: [`/api/todos/${todoId}/active-timers`],
-    refetchInterval: 30000, // Refetch every 30 seconds to stay in sync
+    refetchInterval: 5000, // Refetch every 5 seconds to stay in sync
     enabled: !!todoId,
   });
 
@@ -870,10 +870,18 @@ export default function TodoDetailsPage() {
     return team ? team.name : "Unknown Team";
   };
 
-  // Format running timer duration
-  const formatRunningTimer = (startTime: string): string => {
-    const start = new Date(startTime);
-    const elapsed = Math.floor((currentTime.getTime() - start.getTime()) / 1000);
+  // Format running timer duration (pause-aware)
+  const formatRunningTimer = (timer: any): string => {
+    const start = new Date(timer.startTime);
+    let elapsed = Math.floor((currentTime.getTime() - start.getTime()) / 1000);
+    if (timer.pausedDuration) {
+      elapsed -= timer.pausedDuration;
+    }
+    if (timer.isPaused && timer.pausedAt) {
+      const pausedTime = Math.floor((currentTime.getTime() - new Date(timer.pausedAt).getTime()) / 1000);
+      elapsed -= pausedTime;
+    }
+    elapsed = Math.max(0, elapsed);
     const hours = Math.floor(elapsed / 3600);
     const minutes = Math.floor((elapsed % 3600) / 60);
     const seconds = elapsed % 60;
@@ -1809,8 +1817,8 @@ export default function TodoDetailsPage() {
                               </Button>
                             </TimeTrackingModal>
                             {hasActiveTimers && activeTimers.map((timer) => (
-                              <Badge key={timer.id} variant="destructive" className="animate-pulse">
-                                ⏱️ {timer.user.name}: {formatRunningTimer(timer.startTime)}
+                              <Badge key={timer.id} variant={timer.isPaused ? "secondary" : "destructive"} className={timer.isPaused ? "" : "animate-pulse"}>
+                                ⏱️ {timer.user.name}: {formatRunningTimer(timer)}
                               </Badge>
                             ))}
                           </div>
