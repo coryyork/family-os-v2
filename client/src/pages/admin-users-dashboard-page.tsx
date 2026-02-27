@@ -130,7 +130,7 @@ function UserTasksRow({ userId, queryString }: { userId: string; queryString: st
 
   return (
     <tr>
-      <td colSpan={6} className="px-0 pb-0 pt-0">
+      <td colSpan={7} className="px-0 pb-0 pt-0">
         <div className="bg-muted/20 border-t border-b px-16 py-3">
           {isLoading ? (
             <p className="text-xs text-muted-foreground py-2">Loading tasks...</p>
@@ -340,6 +340,7 @@ export default function AdminUsersDashboardPage() {
                           <th className="text-left px-4 py-3 font-medium text-muted-foreground">User</th>
                           <th className="text-left px-4 py-3 font-medium text-muted-foreground">Role</th>
                           <th className="text-left px-4 py-3 font-medium text-muted-foreground">Time Logged</th>
+                          <th className="text-left px-4 py-3 font-medium text-muted-foreground">Date</th>
                           <th className="text-left px-4 py-3 font-medium text-muted-foreground">Tasks</th>
                           <th className="text-left px-4 py-3 font-medium text-muted-foreground w-44">Completion</th>
                         </tr>
@@ -384,17 +385,16 @@ export default function AdminUsersDashboardPage() {
                                 <td className="px-4 py-4">
                                   <div className="flex items-center gap-1.5">
                                     <Clock className="h-3.5 w-3.5 text-muted-foreground" />
-                                    <div>
-                                      <span className={u.totalTime > 0 ? "font-medium" : "text-muted-foreground"}>
-                                        {formatDuration(u.totalTime)}
-                                      </span>
-                                      {u.lastEntryDate && (
-                                        <p className="text-xs text-muted-foreground leading-tight">
-                                          {format(parseISO(u.lastEntryDate), "MMM d, yyyy")}
-                                        </p>
-                                      )}
-                                    </div>
+                                    <span className={u.totalTime > 0 ? "font-medium" : "text-muted-foreground"}>
+                                      {formatDuration(u.totalTime)}
+                                    </span>
                                   </div>
+                                </td>
+                                <td className="px-4 py-4 text-sm">
+                                  {u.lastEntryDate
+                                    ? <span className="text-foreground">{format(parseISO(u.lastEntryDate), "MMM d, yyyy")}</span>
+                                    : <span className="text-muted-foreground">—</span>
+                                  }
                                 </td>
                                 <td className="px-4 py-4">
                                   <span className={u.totalTasks > 0 ? "font-medium" : "text-muted-foreground"}>
