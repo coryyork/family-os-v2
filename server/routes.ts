@@ -7,7 +7,7 @@ import multer from 'multer';
 import { setupAuth, invalidateUserCache } from "./auth";
 import { storage } from "./storage";
 import { db } from "./db";
-import { eq, and, inArray, ne, desc, sql, or, isNull } from "drizzle-orm";
+import { eq, and, inArray, ne, desc, sql, or, isNull, gte, lte } from "drizzle-orm";
 import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, delegateIssueSchema, sendBackIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema, updateOrgChartSeatSchema, updateOrgChartRoleSchema, insertAIKnowledgeItemSchema, insertAIKnowledgeFileSchema, insertAISettingsSchema, insertAIConversationSchema, insertMeetingTypeSchema, insertMeetingSchema, insertMeetingSessionSchema, insertMeetingAttendeeSchema, insertVisionMapSchema, visionMaps, visionAnnuals, visionQuarterlies, visionAnnualGoalSlots, visionQuarterlyGoalSlots, insertProcessMapSchema, insertProcessStageSchema, insertRoomSchema, insertRecordingSchema, User, Todo, Issue, issues, teams, meetings, meetingAttendees, meetingSessions, todos, todoComments, todoActivities, goals, goalTeams, goalMilestones, goalTodos, dailyPulseReports, scorecardEntries, scorecardLineItems, timeEntries, processMaps, processStages, teamMembers, aiKnowledgeItems, dashboardPreferences, aiSettings, users, companies, rooms, recordings, todoIceIdeas, peopleAnalyzerEntries, peopleAnalyzerRatings, userCompanies, quizQuestions, peopleAnalyzerReports, quarterlyDiscussions, quarterlyDiscussionFeedback, warGamePlayerCountries, warGameOrders, warGameResourceAwards, warGameTerritoryOwnership, insertTeamTalkCommentSchema, accounts, accountAssignments, accountNotes, scratchPad } from "@shared/schema";
 import { createDailyRoom, deleteDailyRoom, getDailyRoom, testDailyApiKey, DailyAPIError, startRecording, stopRecording, getRecording, getRecordingAccessLink, updateDailyRoom, getTranscriptsForRoom, getTranscriptAccessLink, getBatchProcessorAccessLink, listRecordingsForRoom, createMeetingToken, getRoomPresence } from "./daily";
 import { z } from "zod";
@@ -6653,16 +6653,36 @@ export function registerRoutes(app: Express): Server {
 
       // 4. Aggregate per user
       const timeByUser: Record<string, number> = {};
-      const lastEntryByUser: Record<string, string> = {};
       for (const entry of allEntries) {
         if (entry.userId && entry.duration) {
           timeByUser[entry.userId] = (timeByUser[entry.userId] || 0) + entry.duration;
         }
-        if (entry.userId && entry.startTime) {
-          const existing = lastEntryByUser[entry.userId];
-          const entryDate = entry.startTime instanceof Date ? entry.startTime.toISOString() : String(entry.startTime);
-          if (!existing || entryDate > existing) {
-            lastEntryByUser[entry.userId] = entryDate;
+      }
+
+      // Get the most recent time-entry date per user via a direct MAX query
+      const lastEntryByUser: Record<string, string> = {};
+      if (userIds.length > 0) {
+        const dateConditions: any[] = [
+          eq(teams.companyId, companyId),
+          inArray(timeEntries.userId, userIds),
+        ];
+        if (filters.startDate) dateConditions.push(gte(timeEntries.startTime, new Date(filters.startDate)));
+        if (filters.endDate)   dateConditions.push(lte(timeEntries.startTime, new Date(filters.endDate)));
+
+        const maxDates = await db
+          .select({
+            userId: timeEntries.userId,
+            maxDate: sql<string>`MAX(${timeEntries.startTime})`,
+          })
+          .from(timeEntries)
+          .innerJoin(todos, eq(timeEntries.todoId, todos.id))
+          .innerJoin(teams, eq(todos.teamId, teams.id))
+          .where(and(...dateConditions))
+          .groupBy(timeEntries.userId);
+
+        for (const row of maxDates) {
+          if (row.userId && row.maxDate) {
+            lastEntryByUser[row.userId] = row.maxDate;
           }
         }
       }
