@@ -29,6 +29,7 @@ interface UserSummary {
   totalTime: number;
   totalTasks: number;
   completedTasks: number;
+  lastEntryDate?: string | null;
 }
 
 interface TimeEntry {
@@ -383,9 +384,16 @@ export default function AdminUsersDashboardPage() {
                                 <td className="px-4 py-4">
                                   <div className="flex items-center gap-1.5">
                                     <Clock className="h-3.5 w-3.5 text-muted-foreground" />
-                                    <span className={u.totalTime > 0 ? "font-medium" : "text-muted-foreground"}>
-                                      {formatDuration(u.totalTime)}
-                                    </span>
+                                    <div>
+                                      <span className={u.totalTime > 0 ? "font-medium" : "text-muted-foreground"}>
+                                        {formatDuration(u.totalTime)}
+                                      </span>
+                                      {u.lastEntryDate && (
+                                        <p className="text-xs text-muted-foreground leading-tight">
+                                          {format(parseISO(u.lastEntryDate), "MMM d, yyyy")}
+                                        </p>
+                                      )}
+                                    </div>
                                   </div>
                                 </td>
                                 <td className="px-4 py-4">

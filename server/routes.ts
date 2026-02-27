@@ -6653,9 +6653,17 @@ export function registerRoutes(app: Express): Server {
 
       // 4. Aggregate per user
       const timeByUser: Record<string, number> = {};
+      const lastEntryByUser: Record<string, string> = {};
       for (const entry of allEntries) {
         if (entry.userId && entry.duration) {
           timeByUser[entry.userId] = (timeByUser[entry.userId] || 0) + entry.duration;
+        }
+        if (entry.userId && entry.startTime) {
+          const existing = lastEntryByUser[entry.userId];
+          const entryDate = entry.startTime instanceof Date ? entry.startTime.toISOString() : String(entry.startTime);
+          if (!existing || entryDate > existing) {
+            lastEntryByUser[entry.userId] = entryDate;
+          }
         }
       }
 
@@ -6677,6 +6685,7 @@ export function registerRoutes(app: Express): Server {
         totalTime: timeByUser[u.id] || 0,
         totalTasks: tasksByUser[u.id]?.total || 0,
         completedTasks: tasksByUser[u.id]?.completed || 0,
+        lastEntryDate: lastEntryByUser[u.id] || null,
       }));
 
       res.json(result);
