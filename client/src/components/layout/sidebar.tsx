@@ -158,7 +158,14 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange, isC
   const selectedTeam = teams?.find(team => team.id === selectedTeamId);
   const { logoutMutation } = useAuth();
   const queryClient = useQueryClient();
-  const [expandedMenus, setExpandedMenus] = useState<Record<string, boolean>>({});
+  const [expandedMenus, setExpandedMenus] = useState<Record<string, boolean>>(() => {
+    try {
+      const stored = localStorage.getItem('sidebar-expanded-menus');
+      return stored ? JSON.parse(stored) : {};
+    } catch {
+      return {};
+    }
+  });
   
   // Sidebar collapse state - use controlled prop if provided, otherwise manage internally
   const [internalCollapsed, setInternalCollapsed] = useState(() => {
@@ -194,6 +201,14 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange, isC
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [toggleCollapsed]);
+
+  // Persist expanded menus to localStorage so they survive page navigation
+  useEffect(() => {
+    try {
+      localStorage.setItem('sidebar-expanded-menus', JSON.stringify(expandedMenus));
+    } catch {
+    }
+  }, [expandedMenus]);
 
   // Fetch dashboard stats to get overdue todos count
   const { data: dashboardStats } = useQuery({
