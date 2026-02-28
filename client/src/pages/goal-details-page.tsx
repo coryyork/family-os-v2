@@ -1,4 +1,5 @@
 import { useState, memo, useCallback, useEffect, type ChangeEvent } from "react";
+import jsPDF from "jspdf";
 import { useParams, useLocation } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
@@ -1807,6 +1808,125 @@ export default function GoalDetailsPage() {
     );
   }
 
+  const downloadGoalPDF = () => {
+    const doc = new jsPDF({ unit: "pt", format: "a4" });
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const margin = 48;
+    const contentWidth = pageWidth - margin * 2;
+    let y = margin;
+
+    const addText = (text: string, size: number, bold = false, color: [number, number, number] = [30, 30, 30]) => {
+      doc.setFontSize(size);
+      doc.setFont("helvetica", bold ? "bold" : "normal");
+      doc.setTextColor(...color);
+      const lines = doc.splitTextToSize(text, contentWidth);
+      if (y + size * lines.length > doc.internal.pageSize.getHeight() - margin) {
+        doc.addPage();
+        y = margin;
+      }
+      doc.text(lines, margin, y);
+      y += size * 1.4 * lines.length;
+    };
+
+    const addSpacer = (h = 10) => { y += h; };
+    const addDivider = () => {
+      doc.setDrawColor(200, 200, 200);
+      doc.line(margin, y, pageWidth - margin, y);
+      y += 12;
+    };
+
+    // Title
+    addText(goal.title, 22, true);
+    addSpacer(4);
+
+    // Status + Priority
+    const statusLabel = goal.status ? goal.status.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase()) : "No Status";
+    const priorityLabel = goal.priority ? goal.priority.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase()) : "";
+    addText(`Status: ${statusLabel}${priorityLabel ? `   |   Priority: ${priorityLabel}` : ""}`, 11, false, [80, 80, 80]);
+    addSpacer(4);
+
+    // Progress
+    const progress = goal.progress ?? 0;
+    addText(`Progress: ${progress}%`, 11, false, [80, 80, 80]);
+    addSpacer(8);
+    addDivider();
+
+    // Description
+    if (goal.description) {
+      addText("Description", 13, true);
+      addSpacer(4);
+      addText(goal.description, 10);
+      addSpacer(8);
+      addDivider();
+    }
+
+    // Timeline
+    const startDate = goal.startDate ? format(new Date(goal.startDate), "MMM d, yyyy") : "Not set";
+    const dueDate = goal.dueDate ? format(new Date(goal.dueDate), "MMM d, yyyy") : "Not set";
+    addText("Timeline", 13, true);
+    addSpacer(4);
+    addText(`Start: ${startDate}   |   Due: ${dueDate}`, 10);
+    addSpacer(8);
+    addDivider();
+
+    // Owner & Teams
+    const ownerName = goal.assignee?.name || "Unassigned";
+    const teamNames = (goal.teams && goal.teams.length > 0) ? goal.teams.map((t: any) => t.name).join(", ") : "No teams";
+    addText("Owner & Teams", 13, true);
+    addSpacer(4);
+    addText(`Owner: ${ownerName}   |   Teams: ${teamNames}`, 10);
+    addSpacer(8);
+    addDivider();
+
+    // Milestones
+    const milestones = goal.milestones || [];
+    if (milestones.length > 0) {
+      addText("Milestones", 13, true);
+      addSpacer(4);
+      milestones.forEach((m: any, i: number) => {
+        const status = m.completed ? "✓ Completed" : "○ Pending";
+        const due = m.dueDate ? ` (Due: ${format(new Date(m.dueDate), "MMM d, yyyy")})` : "";
+        addText(`${i + 1}. [${status}] ${m.title}${due}`, 10);
+      });
+      addSpacer(8);
+      addDivider();
+    }
+
+    // Todos
+    const todos = goal.goalTodos || [];
+    if (todos.length > 0) {
+      addText("Tasks", 13, true);
+      addSpacer(4);
+      todos.slice(0, 20).forEach((gt: any, i: number) => {
+        const todo = gt.todo;
+        const statusLabel = todo.status ? todo.status.replace(/_/g, " ").replace(/\b\w/g, (c: string) => c.toUpperCase()) : "";
+        addText(`${i + 1}. ${todo.title}${statusLabel ? ` — ${statusLabel}` : ""}`, 10);
+      });
+      if (todos.length > 20) addText(`...and ${todos.length - 20} more tasks`, 9, false, [120, 120, 120]);
+      addSpacer(8);
+      addDivider();
+    }
+
+    // Time tracking
+    if (goalTotalTime && goalTotalTime.totalTime > 0) {
+      addText("Time Tracked", 13, true);
+      addSpacer(4);
+      addText(formatTimeDuration(goalTotalTime.totalTime), 10);
+      addSpacer(8);
+      addDivider();
+    }
+
+    // Footer
+    const now = format(new Date(), "MMM d, yyyy 'at' h:mm a");
+    doc.setFontSize(8);
+    doc.setFont("helvetica", "normal");
+    doc.setTextColor(150, 150, 150);
+    doc.text(`Generated on ${now}`, margin, doc.internal.pageSize.getHeight() - 24);
+
+    const safeName = goal.title.replace(/[^a-z0-9]/gi, "_").toLowerCase();
+    doc.save(`${safeName}.pdf`);
+  };
+
   // Embedded mode - simplified layout without sidebar/header
   if (isEmbedded) {
     return (
@@ -2037,6 +2157,15 @@ export default function GoalDetailsPage() {
                     )}
                     <span className="hidden sm:inline">AI Analysis</span>
                     <span className="sm:hidden">AI</span>
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={downloadGoalPDF}
+                    data-testid="button-download-pdf"
+                  >
+                    <Download className="h-4 w-4 sm:mr-2" />
+                    <span className="hidden sm:inline">Download PDF</span>
                   </Button>
                   <Button
                     variant="outline"
