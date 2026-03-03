@@ -95,7 +95,10 @@ const goalFormSchema = insertGoalSchema.extend({
   dueDate: z.date().optional().nullable(),
   teamIds: z.array(z.string()).min(1, "At least one team must be selected"),
   assigneeId: z.string().optional(),
-  status: z.enum(["on_track", "off_track", "completed", "failed", "cancelled", "archived"]).optional().default("on_track"),
+  status: z.preprocess(
+    (val) => (!val || val === "" ? "on_track" : val),
+    z.enum(["on_track", "off_track", "completed", "failed", "cancelled", "archived"])
+  ),
 });
 
 type TodoFormData = z.infer<typeof todoFormSchema>;
@@ -1261,16 +1264,16 @@ const UniversalNewItemDialog = memo(({
                 />
               )}
 
-              {/* Status for Todo/Issue/Headline */}
+              {/* Status for Todo/Issue/Headline/Goal */}
               <FormField
                 control={form.control}
                 name="status"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Status</FormLabel>
+                    <FormLabel>Status{itemType === "goal" ? " (Optional)" : ""}</FormLabel>
                     <Select
                       onValueChange={field.onChange}
-                      value={field.value || (itemType === "todo" ? "not_started" : itemType === "issue" ? "open" : "active")}
+                      value={field.value || (itemType === "todo" ? "not_started" : itemType === "issue" ? "open" : itemType === "goal" ? "on_track" : "active")}
                       data-testid="select-status"
                     >
                       <FormControl>
@@ -1301,6 +1304,16 @@ const UniversalNewItemDialog = memo(({
                             <SelectItem value="active" data-testid="option-status-active">Active</SelectItem>
                             <SelectItem value="done" data-testid="option-status-done">Done</SelectItem>
                             <SelectItem value="archived" data-testid="option-status-archived">Archived</SelectItem>
+                          </>
+                        )}
+                        {itemType === "goal" && (
+                          <>
+                            <SelectItem value="on_track">On Track</SelectItem>
+                            <SelectItem value="off_track">Off Track</SelectItem>
+                            <SelectItem value="completed">Completed</SelectItem>
+                            <SelectItem value="failed">Failed</SelectItem>
+                            <SelectItem value="cancelled">Cancelled</SelectItem>
+                            <SelectItem value="archived">Archived</SelectItem>
                           </>
                         )}
                       </SelectContent>
