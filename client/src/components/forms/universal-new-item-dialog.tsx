@@ -95,6 +95,7 @@ const goalFormSchema = insertGoalSchema.extend({
   dueDate: z.date().optional().nullable(),
   teamIds: z.array(z.string()).min(1, "At least one team must be selected"),
   assigneeId: z.string().optional(),
+  status: z.enum(["on_track", "off_track", "completed", "failed", "cancelled", "archived"]).optional().default("on_track"),
 });
 
 type TodoFormData = z.infer<typeof todoFormSchema>;
