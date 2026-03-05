@@ -490,7 +490,7 @@ export default function WorldClocks() {
       )}
 
       {/* Horizontal World clocks scroll */}
-      <div className="flex gap-3 overflow-x-auto pb-4 scrollbar-hide">
+      <div className="flex gap-3 overflow-x-auto pb-4 scrollbar-hide overscroll-x-contain touch-pan-x" style={{ WebkitOverflowScrolling: 'touch' }}>
         {clocksWithTimeAndWeather.map((clock) => (
           <Card 
             key={clock.id} 
@@ -546,14 +546,14 @@ export default function WorldClocks() {
                   </div>
                   
                   {/* Weather details */}
-                  <div className="flex items-center gap-4 text-sm">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
                     <div className="flex items-center gap-1 text-blue-600 dark:text-blue-400">
                       <span className="text-blue-600 dark:text-blue-400">💧</span>
-                      <span>{clock.weather.humidity}% humidity</span>
+                      <span>{clock.weather.humidity}%</span>
                     </div>
                     <div className="flex items-center gap-1 text-green-600 dark:text-green-400">
                       <Wind className="h-3 w-3" />
-                      <span>{clock.weather.windSpeed} m/s wind</span>
+                      <span>{clock.weather.windSpeed} m/s</span>
                     </div>
                   </div>
                 </div>

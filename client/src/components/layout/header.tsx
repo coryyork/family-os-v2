@@ -1,7 +1,8 @@
 import { Button } from "@/components/ui/button";
-import { Plus, Download, Mic, RefreshCw, Pause, Play, Calendar, Home, Bot } from "lucide-react";
+import { Plus, Download, Mic, RefreshCw, Pause, Play, Calendar, Home, Bot, MoreHorizontal } from "lucide-react";
 import { NotificationsCenter } from "@/components/notifications/notifications-center";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { usePWAInstall } from "@/hooks/use-pwa-install";
 import { Link, useLocation } from "wouter";
 import { SuperSearch } from "@/components/search/super-search";
@@ -37,10 +38,8 @@ export default function Header({ teams = [], selectedTeamId, onTeamChange, user,
   const handleRefresh = async () => {
     setIsRefreshing(true);
     
-    // Invalidate all queries to refetch fresh data
     await queryClient.invalidateQueries();
     
-    // Small delay for visual feedback
     setTimeout(() => {
       setIsRefreshing(false);
       toast({
@@ -66,7 +65,6 @@ export default function Header({ teams = [], selectedTeamId, onTeamChange, user,
                 </p>
               </div>
             </div>
-
           </>
         )}
 
@@ -74,8 +72,8 @@ export default function Header({ teams = [], selectedTeamId, onTeamChange, user,
         <div className={`flex-1 pl-10 lg:pl-0`}></div>
         
         {/* Right section - Actions */}
-        <div className="flex items-center space-x-1 sm:space-x-3 flex-shrink-0">
-          {/* My Day Zero Button - visible on mobile */}
+        <div className="flex items-center gap-1 sm:gap-3 flex-shrink-0">
+          {/* My Day Zero Button - visible only on mobile */}
           <Button
             asChild
             variant="ghost"
@@ -88,53 +86,50 @@ export default function Header({ teams = [], selectedTeamId, onTeamChange, user,
               <Home className="w-4 h-4" />
             </Link>
           </Button>
-          
+
           <SuperSearch variant="icon" />
-          
-          {/* Calendar Drawer Button */}
+
+          {/* Desktop-only individual action buttons */}
           <Button
             onClick={() => setShowCalendarDrawer(true)}
             variant="ghost"
             size="sm"
-            className="relative"
+            className="relative hidden sm:flex"
             data-testid="button-calendar-drawer"
             title="View today's calendar"
           >
             <Calendar className="w-4 h-4" />
           </Button>
-          
-          {/* Refresh Button */}
+
           <Button
             onClick={handleRefresh}
             variant="ghost"
             size="sm"
             disabled={isRefreshing}
-            className="relative"
+            className="relative hidden sm:flex"
             data-testid="button-refresh"
           >
             <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
           </Button>
-          
-          {/* Mute Button - only when voice is active */}
+
           {isVoiceEnabled && isVoiceConnected && (
             <Button
               onClick={() => setVoiceMuted(!isVoiceMuted)}
               variant={isVoiceMuted ? "secondary" : "outline"}
               size="sm"
-              className={isVoiceMuted ? 'bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400' : 'border-primary/20 hover:border-primary/40'}
+              className={`hidden sm:flex ${isVoiceMuted ? 'bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400' : 'border-primary/20 hover:border-primary/40'}`}
               data-testid="button-voice-mute"
               title={isVoiceMuted ? "Resume listening" : "Pause listening"}
             >
               {isVoiceMuted ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
             </Button>
           )}
-          
-          {/* Voice Assistant Toggle */}
+
           <Button
             onClick={() => setVoiceEnabled(!isVoiceEnabled)}
             variant={isVoiceEnabled ? "default" : "ghost"}
             size="sm"
-            className={`relative ${
+            className={`relative hidden sm:flex ${
               isVoiceEnabled && isVoiceConnected
                 ? 'bg-green-600 hover:bg-green-700 text-white' 
                 : isVoiceEnabled
@@ -145,18 +140,59 @@ export default function Header({ teams = [], selectedTeamId, onTeamChange, user,
           >
             <Mic className="w-4 h-4" />
           </Button>
-          
-          {/* AI Chat Button */}
+
           <Button
             onClick={() => setAIChatOpen(true)}
             variant="ghost"
             size="sm"
+            className="hidden sm:flex"
             data-testid="button-ai-chat"
             title="Open AI Assistant"
           >
             <Bot className="w-4 h-4" />
           </Button>
-          
+
+          {/* Mobile-only overflow menu for secondary actions */}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="sm:hidden"
+                data-testid="button-more-actions"
+                title="More actions"
+              >
+                <MoreHorizontal className="w-4 h-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-48">
+              <DropdownMenuItem onClick={() => setShowCalendarDrawer(true)}>
+                <Calendar className="w-4 h-4 mr-2" />
+                Calendar
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={handleRefresh} disabled={isRefreshing}>
+                <RefreshCw className={`w-4 h-4 mr-2 ${isRefreshing ? 'animate-spin' : ''}`} />
+                Refresh
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={() => setVoiceEnabled(!isVoiceEnabled)}>
+                <Mic className={`w-4 h-4 mr-2 ${isVoiceEnabled ? 'text-green-500' : ''}`} />
+                {isVoiceEnabled ? 'Disable Voice' : 'Enable Voice'}
+              </DropdownMenuItem>
+              {isVoiceEnabled && isVoiceConnected && (
+                <DropdownMenuItem onClick={() => setVoiceMuted(!isVoiceMuted)}>
+                  {isVoiceMuted ? <Play className="w-4 h-4 mr-2" /> : <Pause className="w-4 h-4 mr-2" />}
+                  {isVoiceMuted ? 'Resume Listening' : 'Pause Listening'}
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={() => setAIChatOpen(true)}>
+                <Bot className="w-4 h-4 mr-2" />
+                AI Assistant
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+
           {/* Install App Button - only show when PWA can be installed */}
           {pwa.canInstall && pwa.showPrompt && (
             <Button
@@ -172,6 +208,7 @@ export default function Header({ teams = [], selectedTeamId, onTeamChange, user,
               </Link>
             </Button>
           )}
+
           <Button 
             onClick={() => setShowNewItemDialog(true)}
             className="bg-primary text-primary-foreground hover:opacity-90"
@@ -185,20 +222,18 @@ export default function Header({ teams = [], selectedTeamId, onTeamChange, user,
         </div>
       </div>
       
-      {/* Universal New Item Dialog - Always the same across all pages */}
       <UniversalNewItemDialog
         isOpen={showNewItemDialog}
         onClose={() => setShowNewItemDialog(false)}
         selectedTeamId={selectedTeamId !== "ALL" ? selectedTeamId : undefined}
       />
       
-      {/* Calendar Drawer */}
       <CalendarDrawer
         isOpen={showCalendarDrawer}
         onClose={() => setShowCalendarDrawer(false)}
       />
 
-      {/* Team Switcher Bar - Thin bar with dropdown */}
+      {/* Team Switcher Bar */}
       {teams && teams.length > 0 && onTeamChange && (
         <div className="px-4 sm:px-6 py-1.5 bg-muted/30 border-t border-border flex items-center gap-2 flex-wrap">
           <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider flex-shrink-0">Team:</span>

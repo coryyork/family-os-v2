@@ -420,7 +420,7 @@ export default function TeamActivity({ teamId }: TeamActivityProps) {
             <p className="text-sm text-muted-foreground mt-1">Team activity will appear here</p>
           </div>
         ) : (
-          <div className="space-y-4 max-h-[400px] overflow-y-auto pr-2">
+          <div className="space-y-4 max-h-[400px] overflow-y-auto overscroll-contain touch-pan-y pr-2" style={{ WebkitOverflowScrolling: 'touch' }}>
             {activities.map((activity) => {
               const IconComponent = getActivityIcon(activity.action);
               const isExpanded = expandedActivity === activity.id;

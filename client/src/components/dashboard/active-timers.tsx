@@ -229,9 +229,9 @@ export default function ActiveTimers() {
           {activeTimers?.map((timer) => (
             <div 
               key={timer.id} 
-              className="flex items-center justify-between p-4 border rounded-lg bg-gradient-to-r from-green-50/50 to-blue-50/50 dark:from-green-900/10 dark:to-blue-900/10"
+              className="flex items-start sm:items-center justify-between gap-2 p-4 border rounded-lg bg-gradient-to-r from-green-50/50 to-blue-50/50 dark:from-green-900/10 dark:to-blue-900/10"
             >
-              <div className="flex-1 min-w-0 pr-3">
+              <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 mb-1">
                   <div className={`w-2 h-2 rounded-full flex-shrink-0 ${timer.isPaused ? 'bg-yellow-500' : 'bg-green-500 animate-pulse'}`}></div>
                   <Link href={`/todos/${timer.todoId}`} className="min-w-0 flex-1">
@@ -255,7 +255,7 @@ export default function ActiveTimers() {
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 sm:gap-3 flex-shrink-0">
+              <div className="flex flex-col sm:flex-row items-end sm:items-center gap-2 flex-shrink-0">
                 <div className="text-right">
                   <div className={`text-sm sm:text-lg font-mono font-bold ${timer.isPaused ? 'text-yellow-600 dark:text-yellow-400' : 'text-green-600 dark:text-green-400'}`}>
                     {calculateDuration(timer)}

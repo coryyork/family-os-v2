@@ -727,7 +727,7 @@ export function DraggableDashboard({ teamId = "ALL" }: DraggableDashboardProps) 
   if (isMobile) {
     return (
       <div className="space-y-4">
-        <div className="flex items-center justify-end gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2">
           {isEditMode ? (
             <>
               <Button variant="outline" size="sm" onClick={handleCancelEdit}>
