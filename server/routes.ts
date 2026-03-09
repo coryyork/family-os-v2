@@ -6345,6 +6345,25 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  app.patch("/api/user/location-sharing", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const requestingUser = await storage.getUser(userId);
+      if (!requestingUser?.isSuperAdmin) {
+        return res.status(403).json({ error: "Only super admins can change location sharing settings" });
+      }
+      const { shareLocation } = req.body;
+      if (typeof shareLocation !== "boolean") {
+        return res.status(400).json({ error: "shareLocation must be a boolean" });
+      }
+      const updatedUser = await storage.updateUser(userId, { shareLocation });
+      invalidateUserCache(userId);
+      res.json({ shareLocation: updatedUser.shareLocation });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Regenerate user's inbound email token
   app.post("/api/user/regenerate-email-token", requireAuth, async (req, res, next) => {
     try {

@@ -85,6 +85,7 @@ export const users = pgTable("users", {
   currentTimezone: text("current_timezone"), // Current browser timezone (IANA format)
   geoLatitude: text("geo_latitude"), // Last detected GPS latitude
   geoLongitude: text("geo_longitude"), // Last detected GPS longitude
+  shareLocation: boolean("share_location").default(true), // Super admins can opt out of location sharing
   createdAt: timestamp("created_at").defaultNow(),
 });
 

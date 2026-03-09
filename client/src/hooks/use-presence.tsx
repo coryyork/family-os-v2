@@ -329,7 +329,15 @@ export function usePresence(): UsePresenceReturn {
         };
 
         try {
-          initGeolocation();
+          // Super admins who have opted out of location sharing skip geo capture entirely
+          if (user?.shareLocation === false) {
+            const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+            if (ws.readyState === WebSocket.OPEN) {
+              ws.send(JSON.stringify({ type: 'timezone_update', timezone, userAgent: navigator.userAgent, timestamp: Date.now() }));
+            }
+          } else {
+            initGeolocation();
+          }
         } catch (error) {
           console.error('Failed to detect location:', error);
         }

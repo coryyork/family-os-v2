@@ -10,7 +10,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Camera, User, Loader2, Bot, Calendar, Info, Copy, Check, Mic, RefreshCw, Building2, Globe, Lock, Eye, EyeOff, MessageSquare, Phone, Download } from "lucide-react";
+import { Camera, User, Loader2, Bot, Calendar, Info, Copy, Check, Mic, RefreshCw, Building2, Globe, Lock, Eye, EyeOff, MessageSquare, Phone, Download, MapPin } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Link } from "wouter";
 import { useToast } from "@/hooks/use-toast";
@@ -25,6 +26,8 @@ interface User {
   name: string;
   username: string;
   profilePhotoPath?: string;
+  isSuperAdmin?: boolean;
+  shareLocation?: boolean;
 }
 
 interface GoogleCalendarConnection {
@@ -454,6 +457,28 @@ export default function SettingsPage() {
     }
     changePassword.mutate({ currentPassword, newPassword });
   };
+
+  // Location sharing toggle (super admins only)
+  const toggleLocationSharing = useMutation({
+    mutationFn: async (shareLocation: boolean) => {
+      const response = await apiRequest("PATCH", "/api/user/location-sharing", { shareLocation });
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/user"] });
+      toast({
+        title: "Location Sharing Updated",
+        description: "Your location sharing preference has been saved.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to update location sharing preference.",
+        variant: "destructive",
+      });
+    },
+  });
 
   // Fetch Limitless connection status
   const { data: limitlessStatus } = useQuery<{ connected: boolean; hasApiKey: boolean; teamId: string | null }>({
@@ -1321,6 +1346,42 @@ export default function SettingsPage() {
 
       {/* Apple Wallet Settings */}
       <AppleWalletSettings />
+
+      {/* Location Sharing - Super Admins only */}
+      {currentUser?.isSuperAdmin && (
+        <Card className="bg-gradient-to-br from-slate-900/50 to-slate-800/50 border-slate-700/50">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <MapPin className="h-5 w-5" />
+              Location Sharing
+            </CardTitle>
+            <CardDescription>
+              Control whether your location is visible to team members in the directory and presence features
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="flex items-center justify-between">
+              <div className="space-y-1">
+                <Label htmlFor="location-sharing-toggle" className="text-sm font-medium">
+                  Share my location
+                </Label>
+                <p className="text-xs text-muted-foreground">
+                  {currentUser.shareLocation !== false
+                    ? "Your city and country are visible to team members."
+                    : "Your location is hidden from team members."}
+                </p>
+              </div>
+              <Switch
+                id="location-sharing-toggle"
+                checked={currentUser.shareLocation !== false}
+                onCheckedChange={(checked) => toggleLocationSharing.mutate(checked)}
+                disabled={toggleLocationSharing.isPending}
+                data-testid="toggle-location-sharing"
+              />
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Security Settings */}
       <Card className="bg-gradient-to-br from-slate-900/50 to-slate-800/50 border-slate-700/50">
