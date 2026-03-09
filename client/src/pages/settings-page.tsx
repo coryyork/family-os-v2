@@ -1348,7 +1348,7 @@ export default function SettingsPage() {
       <AppleWalletSettings />
 
       {/* Location Sharing - Super Admins only */}
-      {currentUser?.isSuperAdmin && (
+      {user?.isSuperAdmin && (
         <Card className="bg-gradient-to-br from-slate-900/50 to-slate-800/50 border-slate-700/50">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
