@@ -1,6 +1,8 @@
 import express, { type Request, Response, NextFunction, type Express } from "express";
 import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
+import { db } from "./db";
+import { sql } from "drizzle-orm";
 import { milestoneReminderScheduler } from "./milestone-reminder-scheduler";
 import { recurringTodoScheduler } from "./recurring-todo-scheduler";
 import { metricReminderScheduler } from "./metric-reminder-scheduler";
@@ -12,6 +14,11 @@ import { seedTodoTemplates, seedQuizTemplates, seedDefaultMeetingAgendasForAllTe
 import { initializeWarGameScheduler, runCatchUpSeasonCheck } from "./war-game-scheduler";
 import { staleUpdateReminderScheduler } from "./stale-update-reminder-scheduler";
 import { integratorScheduler } from "./integrator-scheduler";
+
+async function runStartupMigrations() {
+  await db.execute(sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS share_location boolean DEFAULT true`);
+  await db.execute(sql`UPDATE users SET is_super_admin = true WHERE username = 'cory@webware.io'`);
+}
 
 // Validate required environment variables before starting
 function validateEnvironment() {
@@ -312,6 +319,9 @@ async function startServer() {
     const server = await registerRoutes(app);
     log('✓ Routes registered successfully');
     
+    // Run DB migrations (idempotent - safe to run on every startup)
+    await runStartupMigrations();
+
     // Seed default data (templates, etc.)
     await seedTodoTemplates();
     await seedQuizTemplates();
