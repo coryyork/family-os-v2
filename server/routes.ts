@@ -10754,6 +10754,27 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
         } catch (activityError) {
           console.error('Failed to create issue activity:', activityError);
         }
+
+        // Create team activity feed entry for status changes
+        if (originalIssue.status !== issue.status) {
+          try {
+            const teamAction = action === 'resolved' ? 'resolved_issue'
+              : action === 'reopened' ? 'reopened_issue'
+              : 'status_changed_issue';
+            const statusLabel = issue.status.replace('_', ' ');
+            await storage.createTeamActivity({
+              teamId: issue.teamId,
+              userId: req.user!.id,
+              action: teamAction,
+              entityType: 'issue',
+              entityId: issue.id,
+              entityTitle: issue.title,
+              details: `status changed to ${statusLabel}`,
+            });
+          } catch (teamActivityError) {
+            console.error('Failed to create team activity for issue status change:', teamActivityError);
+          }
+        }
         
         // Notify followers about the update
         try {

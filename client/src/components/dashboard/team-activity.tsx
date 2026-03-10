@@ -49,6 +49,8 @@ function getActivityIcon(action: string) {
       return Target;
     case 'created_issue':
     case 'resolved_issue':
+    case 'reopened_issue':
+    case 'status_changed_issue':
     case 'linked_issue':
     case 'unlinked_issue':
       return AlertCircle;
@@ -105,6 +107,10 @@ function getActivityMessage(activity: ActivityWithUser): string {
       return `reported issue "${entityTitle}"`;
     case 'resolved_issue':
       return `resolved issue "${entityTitle}"`;
+    case 'reopened_issue':
+      return `reopened issue "${entityTitle}"`;
+    case 'status_changed_issue':
+      return details ? `${details} on issue "${entityTitle}"` : `updated status of issue "${entityTitle}"`;
     case 'joined_team':
       return `joined the team`;
     case 'user_login':
@@ -129,6 +135,10 @@ function getActivityColor(action: string): string {
     case 'completed_milestone':
     case 'resolved_issue':
       return 'text-green-600';
+    case 'reopened_issue':
+      return 'text-blue-600';
+    case 'status_changed_issue':
+      return 'text-amber-600';
     case 'created_todo':
     case 'created_goal':
     case 'added_milestone':
