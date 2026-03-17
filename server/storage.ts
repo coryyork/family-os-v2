@@ -7657,6 +7657,9 @@ export class DatabaseStorage implements IStorage {
     
     // Clear any process stages that reference this seat (set seatId to null)
     await db.update(processStages).set({ seatId: null }).where(eq(processStages.seatId, id));
+
+    // Clear any process maps that reference this seat as the owning seat
+    await db.update(processMaps).set({ owningSeatId: null }).where(eq(processMaps.owningSeatId, id));
     
     // Then delete the seat
     await db.delete(orgChartSeats).where(eq(orgChartSeats.id, id));
