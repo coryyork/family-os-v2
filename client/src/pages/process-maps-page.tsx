@@ -509,7 +509,7 @@ export default function ProcessMapsPage() {
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent className="w-full p-0" align="start">
-                  <div className="p-2 space-y-1 max-h-48 overflow-y-auto">
+                  <div className="p-2 space-y-1 max-h-48 overflow-y-auto" onWheel={(e) => e.stopPropagation()}>
                     {teams?.map((team) => (
                       <div
                         key={team.id}
