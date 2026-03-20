@@ -1152,17 +1152,19 @@ export default function AccountabilityChartPage() {
               </Button>
             </div>
           ) : (
-            <div 
-              className="flex flex-col items-center space-y-3 py-4 transition-transform duration-200 origin-top w-fit mx-auto"
-              style={{ transform: `scale(${zoomLevel})` }}
-            >
-              {/* Search results count */}
-              {isSearching && matchingSeatIds && (
-                <div className="mb-2 text-sm text-muted-foreground">
-                  Showing {matchingSeatIds.size} matching seat{matchingSeatIds.size === 1 ? '' : 's'}
-                </div>
-              )}
-              {hierarchicalSeatsForInit.map((seat, index) => renderSeatCard(seat, 0, index === hierarchicalSeatsForInit.length - 1))}
+            <div className="w-fit mx-auto">
+              <div 
+                className="flex flex-col space-y-3 py-4 transition-transform duration-200 origin-top"
+                style={{ transform: `scale(${zoomLevel})` }}
+              >
+                {/* Search results count */}
+                {isSearching && matchingSeatIds && (
+                  <div className="mb-2 text-sm text-muted-foreground">
+                    Showing {matchingSeatIds.size} matching seat{matchingSeatIds.size === 1 ? '' : 's'}
+                  </div>
+                )}
+                {hierarchicalSeatsForInit.map((seat, index) => renderSeatCard(seat, 0, index === hierarchicalSeatsForInit.length - 1))}
+              </div>
             </div>
           )}
         </main>

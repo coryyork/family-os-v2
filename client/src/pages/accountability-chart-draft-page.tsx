@@ -564,27 +564,29 @@ export default function AccountabilityChartDraftPage() {
               </Button>
             </div>
           ) : (
-            <div 
-              className="flex flex-col items-center space-y-3 py-4 transition-transform duration-200 origin-top w-fit mx-auto"
-              style={{ transform: `scale(${zoomLevel})` }}
-            >
-              {isEditMode && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    setParentSeatForNew(null);
-                    setIsAddingSeat(true);
-                    setEditSeatForm({ title: "", assignedUserId: "" });
-                  }}
-                  className="mb-2"
-                  data-testid="button-add-root-seat"
-                >
-                  <Plus className="h-4 w-4 mr-2" />
-                  Add Root Position
-                </Button>
-              )}
-              {hierarchicalSeats.map((seat, index) => renderSeatCard(seat, 0, index === hierarchicalSeats.length - 1))}
+            <div className="w-fit mx-auto">
+              <div 
+                className="flex flex-col space-y-3 py-4 transition-transform duration-200 origin-top"
+                style={{ transform: `scale(${zoomLevel})` }}
+              >
+                {isEditMode && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setParentSeatForNew(null);
+                      setIsAddingSeat(true);
+                      setEditSeatForm({ title: "", assignedUserId: "" });
+                    }}
+                    className="mb-2"
+                    data-testid="button-add-root-seat"
+                  >
+                    <Plus className="h-4 w-4 mr-2" />
+                    Add Root Position
+                  </Button>
+                )}
+                {hierarchicalSeats.map((seat, index) => renderSeatCard(seat, 0, index === hierarchicalSeats.length - 1))}
+              </div>
             </div>
           )}
         </main>
