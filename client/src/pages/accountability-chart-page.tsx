@@ -1153,7 +1153,7 @@ export default function AccountabilityChartPage() {
             </div>
           ) : (
             <div 
-              className="flex flex-col items-center space-y-3 py-4 transition-transform duration-200 origin-top"
+              className="flex flex-col items-center space-y-3 py-4 transition-transform duration-200 origin-top w-fit mx-auto"
               style={{ transform: `scale(${zoomLevel})` }}
             >
               {/* Search results count */}
