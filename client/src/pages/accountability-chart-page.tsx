@@ -1152,7 +1152,7 @@ export default function AccountabilityChartPage() {
               </Button>
             </div>
           ) : (
-            <div className="w-fit mx-auto">
+            <div className="min-w-max mx-auto">
               <div 
                 className="flex flex-col space-y-3 py-4 transition-transform duration-200 origin-top"
                 style={{ transform: `scale(${zoomLevel})` }}
