@@ -11103,6 +11103,13 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
   app.get("/api/issues/:issueId/activities", requireAuth, async (req, res, next) => {
     try {
       const { issueId } = req.params;
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
+      const issue = await storage.getIssue(issueId);
+      if (!issue) return res.status(404).json({ error: "Issue not found" });
+      if (!await checkIssueAccess(userId, issue, userCompanyId)) {
+        return res.status(403).json({ message: "Access denied." });
+      }
       const activities = await storage.getIssueActivities(issueId);
       res.json(sanitizeWithUsers(activities));
     } catch (error) {
@@ -11114,6 +11121,13 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
   app.get("/api/issues/:issueId/comments", requireAuth, async (req, res, next) => {
     try {
       const { issueId } = req.params;
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
+      const issue = await storage.getIssue(issueId);
+      if (!issue) return res.status(404).json({ error: "Issue not found" });
+      if (!await checkIssueAccess(userId, issue, userCompanyId)) {
+        return res.status(403).json({ message: "Access denied." });
+      }
       const comments = await storage.getIssueComments(issueId);
       res.json(sanitizeWithUsers(comments));
     } catch (error) {
@@ -11126,6 +11140,14 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
       const { issueId } = req.params;
       const { content, mentionedUserIds: frontendMentionedUserIds = [] } = req.body;
       const userCompanyId = req.user!.companyId;
+      const userId = req.user!.id;
+
+      // SECURITY: Check issue access before allowing comment
+      const commentIssue = await storage.getIssue(issueId);
+      if (!commentIssue) return res.status(404).json({ error: "Issue not found" });
+      if (!await checkIssueAccess(userId, commentIssue, userCompanyId)) {
+        return res.status(403).json({ message: "Access denied." });
+      }
       
       if (!content || content.trim() === '') {
         return res.status(400).json({ error: "Comment content is required" });
@@ -11277,6 +11299,11 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
       const issue = await storage.getIssue(issueId);
       if (!issue) {
         return res.status(404).json({ error: "Issue not found" });
+      }
+
+      // SECURITY: Check issue access before allowing todo creation
+      if (!await checkIssueAccess(req.user!.id, issue, req.user!.companyId)) {
+        return res.status(403).json({ message: "Access denied." });
       }
       
       // Use provided teamId or default to issue's teamId
@@ -13526,11 +13553,15 @@ Keep the tone professional but conversational. Be specific about which metrics y
     try {
       const { issueId } = req.params;
       const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
       
       // Verify issue exists and user has access
       const issue = await storage.getIssue(issueId);
       if (!issue) {
         return res.status(404).json({ error: "Issue not found" });
+      }
+      if (!await checkIssueAccess(userId, issue, userCompanyId)) {
+        return res.status(403).json({ message: "Access denied." });
       }
 
       const objectStorageService = new ObjectStorageService();
@@ -13546,11 +13577,15 @@ Keep the tone professional but conversational. Be specific about which metrics y
     try {
       const { issueId } = req.params;
       const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
       
       // Verify issue exists and user has access
       const issue = await storage.getIssue(issueId);
       if (!issue) {
         return res.status(404).json({ error: "Issue not found" });
+      }
+      if (!await checkIssueAccess(userId, issue, userCompanyId)) {
+        return res.status(403).json({ message: "Access denied." });
       }
 
       const { fileUrl, fileName, fileSize, mimeType } = req.body;
@@ -13589,11 +13624,16 @@ Keep the tone professional but conversational. Be specific about which metrics y
   app.get("/api/issues/:issueId/files", requireAuth, async (req, res, next) => {
     try {
       const { issueId } = req.params;
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
       
       // Verify issue exists and user has access
       const issue = await storage.getIssue(issueId);
       if (!issue) {
         return res.status(404).json({ error: "Issue not found" });
+      }
+      if (!await checkIssueAccess(userId, issue, userCompanyId)) {
+        return res.status(403).json({ message: "Access denied." });
       }
 
       const files = await storage.getIssueFiles(issueId);
@@ -13633,11 +13673,15 @@ Keep the tone professional but conversational. Be specific about which metrics y
     try {
       const { issueId, fileId } = req.params;
       const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
       
       // Verify issue exists and user has access
       const issue = await storage.getIssue(issueId);
       if (!issue) {
         return res.status(404).json({ error: "Issue not found" });
+      }
+      if (!await checkIssueAccess(userId, issue, userCompanyId)) {
+        return res.status(403).json({ message: "Access denied." });
       }
 
       // Get file to verify ownership
@@ -13915,6 +13959,13 @@ Keep the tone professional but conversational. Be specific about which metrics y
   app.get("/api/issues/:issueId/updates", requireAuth, async (req, res, next) => {
     try {
       const { issueId } = req.params;
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
+      const updIssue = await storage.getIssue(issueId);
+      if (!updIssue) return res.status(404).json({ error: "Issue not found" });
+      if (!await checkIssueAccess(userId, updIssue, userCompanyId)) {
+        return res.status(403).json({ message: "Access denied." });
+      }
       const updates = await storage.getIssueUpdates(issueId);
       // Sanitize createdBy user object to remove sensitive fields
       const sanitized = updates.map(u => ({
@@ -13930,6 +13981,13 @@ Keep the tone professional but conversational. Be specific about which metrics y
   app.get("/api/issues/:issueId/updates/latest", requireAuth, async (req, res, next) => {
     try {
       const { issueId } = req.params;
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
+      const updIssue = await storage.getIssue(issueId);
+      if (!updIssue) return res.status(404).json({ error: "Issue not found" });
+      if (!await checkIssueAccess(userId, updIssue, userCompanyId)) {
+        return res.status(403).json({ message: "Access denied." });
+      }
       const update = await storage.getLatestIssueUpdate(issueId);
       if (!update) {
         return res.json(null);
