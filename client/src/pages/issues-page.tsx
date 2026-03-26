@@ -1854,7 +1854,7 @@ export default function IssuesPage() {
                   <SelectValue placeholder="Select a team" />
                 </SelectTrigger>
                 <SelectContent>
-                  {teams?.filter(t => t.id !== selectedTeamId && !t.isPrivate).map(team => (
+                  {teams?.filter(t => t.id !== selectedTeamId && !t.isPersonalSpace).map(team => (
                     <SelectItem key={team.id} value={team.id}>
                       {team.name}
                     </SelectItem>

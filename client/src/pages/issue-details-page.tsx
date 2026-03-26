@@ -1649,7 +1649,7 @@ export default function IssueDetailsPage() {
                           Send to Another Team
                         </DropdownMenuSubTrigger>
                         <DropdownMenuSubContent>
-                          {allTeams?.filter(t => t.id !== issue.teamId).map((team) => (
+                          {allTeams?.filter(t => t.id !== issue.teamId && !t.isPersonalSpace).map((team) => (
                             <DropdownMenuItem 
                               key={team.id}
                               onClick={() => updateIssueTeamMutation.mutate({ teamId: team.id })}
@@ -1660,7 +1660,7 @@ export default function IssueDetailsPage() {
                               {team.isPrivate && <Badge variant="outline" className="ml-2 text-xs">Private</Badge>}
                             </DropdownMenuItem>
                           ))}
-                          {(!allTeams || allTeams.filter(t => t.id !== issue.teamId).length === 0) && (
+                          {(!allTeams || allTeams.filter(t => t.id !== issue.teamId && !t.isPersonalSpace).length === 0) && (
                             <DropdownMenuItem disabled>
                               No other teams available
                             </DropdownMenuItem>

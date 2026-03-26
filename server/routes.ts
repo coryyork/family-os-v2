@@ -389,6 +389,22 @@ export function registerRoutes(app: Express): Server {
     }
   }
 
+  // Check if a user can access an issue, accounting for delegation.
+  // Uses the lenient checkPrivateTeamAccess logic (non-private teams open to all company users).
+  // For delegated issues, also grants access via the original (delegatedFrom) team so the sender
+  // can still view issue details after they've sent it.
+  async function checkIssueAccess(userId: string, issue: { teamId: string; isDelegated?: boolean | null; delegatedFromTeamId?: string | null }, userCompanyId: string): Promise<boolean> {
+    const currentTeamAccess = await checkPrivateTeamAccess(userId, issue.teamId, userCompanyId);
+    if (currentTeamAccess.allowed) return true;
+
+    if (issue.isDelegated && issue.delegatedFromTeamId) {
+      const originalTeamAccess = await checkPrivateTeamAccess(userId, issue.delegatedFromTeamId, userCompanyId);
+      if (originalTeamAccess.allowed) return true;
+    }
+
+    return false;
+  }
+
   // PRIVACY: Check if user can access a private team (must be a member)
   // For non-private teams, allows access to all company users
   // For private teams, only allows access to members
@@ -10485,11 +10501,11 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
         return res.status(404).json({ message: "Issue not found" });
       }
       
-      // SECURITY: Check if user is a member of the issue's team
-      const hasTeamAccess = issue.teamId ? await checkUserAccessToTeam(userId, issue.teamId, userCompanyId) : false;
+      // SECURITY: Check if user can access this issue (respects delegation)
+      const hasIssueAccess = issue.teamId ? await checkIssueAccess(userId, issue, userCompanyId) : false;
       
-      if (!hasTeamAccess) {
-        return res.status(403).json({ message: "Access denied. You must be a member of this team." });
+      if (!hasIssueAccess) {
+        return res.status(403).json({ message: "Access denied." });
       }
       
       res.json(issue);
@@ -10577,6 +10593,13 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
       const originalIssue = await storage.getIssue(id);
       if (!originalIssue) {
         return res.status(404).json({ error: "Issue not found" });
+      }
+
+      // SECURITY: Check if user can access (and therefore update) this issue
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
+      if (!await checkIssueAccess(userId, originalIssue, userCompanyId)) {
+        return res.status(403).json({ error: "Access denied." });
       }
       
       // Prevent receiving team from closing/completing delegated issues
@@ -10893,13 +10916,16 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
         return res.status(404).json({ message: "Issue not found" });
       }
       
-      // Verify the target team is not a private team
+      // Verify the target team exists and belongs to the same company, and is not a personal space
       const targetTeam = await storage.getTeam(validatedData.toTeamId);
       if (!targetTeam) {
         return res.status(404).json({ message: "Target team not found" });
       }
-      if (targetTeam.isPrivate) {
-        return res.status(403).json({ message: "Cannot delegate issues to private teams" });
+      if (targetTeam.companyId !== req.user!.companyId) {
+        return res.status(403).json({ message: "Cannot delegate issues to a team in another company" });
+      }
+      if (targetTeam.isPersonalSpace) {
+        return res.status(403).json({ message: "Cannot delegate issues to a personal space" });
       }
       
       // Delegate the issue
@@ -10941,11 +10967,9 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
         return res.status(400).json({ message: "Issue is not delegated" });
       }
       
-      // Verify the user is part of the team that received the issue
-      const userTeams = await storage.getUserTeams(req.user!.id);
-      const isTeamMember = userTeams.some(t => t.id === issue.teamId);
-      
-      if (!isTeamMember && req.user!.role !== 'company_admin') {
+      // Verify the user can access the team that currently holds the issue
+      const sendBackAccess = await checkPrivateTeamAccess(req.user!.id, issue.teamId, req.user!.companyId);
+      if (!sendBackAccess.allowed) {
         return res.status(403).json({ message: "Not authorized to send back this issue" });
       }
       
@@ -13592,9 +13616,9 @@ Keep the tone professional but conversational. Be specific about which metrics y
         return res.status(404).json({ error: "Issue not found" });
       }
 
-      // SECURITY: Check user access to team before fetching todos
-      if (!await checkUserAccessToTeam(userId, issue.teamId, userCompanyId)) {
-        return res.status(403).json({ message: "Access denied. You can only access issues within your teams." });
+      // SECURITY: Check user access to issue (respects delegation)
+      if (!await checkIssueAccess(userId, issue, userCompanyId)) {
+        return res.status(403).json({ message: "Access denied." });
       }
 
       const todos = await storage.getTodosByIssue(issueId);
@@ -13651,9 +13675,9 @@ Keep the tone professional but conversational. Be specific about which metrics y
         return res.status(404).json({ error: "Issue not found" });
       }
 
-      // SECURITY: Check user access to team
-      if (!await checkUserAccessToTeam(userId, issue.teamId, userCompanyId)) {
-        return res.status(403).json({ message: "Access denied. You can only access recordings within your teams." });
+      // SECURITY: Check user access to issue (respects delegation)
+      if (!await checkIssueAccess(userId, issue, userCompanyId)) {
+        return res.status(403).json({ message: "Access denied." });
       }
 
       const recordings = await storage.getIssueRecordings(issueId);
@@ -13676,9 +13700,9 @@ Keep the tone professional but conversational. Be specific about which metrics y
         return res.status(404).json({ error: "Issue not found" });
       }
 
-      // SECURITY: Check user access to team
-      if (!await checkUserAccessToTeam(userId, issue.teamId, userCompanyId)) {
-        return res.status(403).json({ message: "Access denied. You can only upload recordings within your teams." });
+      // SECURITY: Check user access to issue (respects delegation)
+      if (!await checkIssueAccess(userId, issue, userCompanyId)) {
+        return res.status(403).json({ message: "Access denied." });
       }
 
       // Verify recording exists and is owned by user
@@ -13728,9 +13752,9 @@ Keep the tone professional but conversational. Be specific about which metrics y
         return res.status(404).json({ error: "Issue not found" });
       }
 
-      // SECURITY: Check user access to team
-      if (!await checkUserAccessToTeam(userId, issue.teamId, userCompanyId)) {
-        return res.status(403).json({ message: "Access denied. You can only create recordings within your teams." });
+      // SECURITY: Check user access to issue (respects delegation)
+      if (!await checkIssueAccess(userId, issue, userCompanyId)) {
+        return res.status(403).json({ message: "Access denied." });
       }
 
       const { title, description, recordingType, durationSeconds, fileSize } = req.body;
@@ -13770,8 +13794,8 @@ Keep the tone professional but conversational. Be specific about which metrics y
         return res.status(404).json({ error: "Issue not found" });
       }
 
-      // SECURITY: Check user access to team
-      if (!await checkUserAccessToTeam(userId, issue.teamId, userCompanyId)) {
+      // SECURITY: Check user access to issue (respects delegation)
+      if (!await checkIssueAccess(userId, issue, userCompanyId)) {
         return res.status(403).json({ message: "Access denied." });
       }
 
@@ -13853,8 +13877,8 @@ Keep the tone professional but conversational. Be specific about which metrics y
         return res.status(404).json({ error: "Issue not found" });
       }
 
-      // SECURITY: Check user access to team
-      if (!await checkUserAccessToTeam(userId, issue.teamId, userCompanyId)) {
+      // SECURITY: Check user access to issue (respects delegation)
+      if (!await checkIssueAccess(userId, issue, userCompanyId)) {
         return res.status(403).json({ message: "Access denied." });
       }
 
@@ -13936,8 +13960,8 @@ Keep the tone professional but conversational. Be specific about which metrics y
         return res.status(404).json({ error: "Issue not found" });
       }
 
-      // SECURITY: Check user access to team
-      if (!await checkUserAccessToTeam(userId, issue.teamId, userCompanyId)) {
+      // SECURITY: Check user access to issue (respects delegation)
+      if (!await checkIssueAccess(userId, issue, userCompanyId)) {
         return res.status(403).json({ message: "Access denied." });
       }
 
@@ -13967,8 +13991,8 @@ Keep the tone professional but conversational. Be specific about which metrics y
         return res.status(404).json({ error: "Issue not found" });
       }
 
-      // SECURITY: Check user access to team
-      if (!await checkUserAccessToTeam(userId, issue.teamId, userCompanyId)) {
+      // SECURITY: Check user access to issue (respects delegation)
+      if (!await checkIssueAccess(userId, issue, userCompanyId)) {
         return res.status(403).json({ message: "Access denied." });
       }
 
