@@ -57,6 +57,8 @@ export default function ProcessMapDetailPage() {
   const [isAddStageDialogOpen, setIsAddStageDialogOpen] = useState(false);
   const [isEditTeamsDialogOpen, setIsEditTeamsDialogOpen] = useState(false);
   const [isEditOwnerDialogOpen, setIsEditOwnerDialogOpen] = useState(false);
+  const [isEditNameDialogOpen, setIsEditNameDialogOpen] = useState(false);
+  const [editingName, setEditingName] = useState("");
   const [editingStageId, setEditingStageId] = useState<string | null>(null);
   const [selectedOwningSeatId, setSelectedOwningSeatId] = useState<string>("");
   const [stageName, setStageName] = useState("");
@@ -211,12 +213,51 @@ export default function ProcessMapDetailPage() {
     },
   });
 
+  const updateNameMutation = useMutation({
+    mutationFn: async (name: string) => {
+      return apiRequest("PATCH", `/api/process-maps/${id}`, { name });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/process-maps", id] });
+      setIsEditNameDialogOpen(false);
+      toast({
+        title: "Success",
+        description: "Process name updated successfully",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to update process name",
+        variant: "destructive",
+      });
+    },
+  });
+
   const toggleTeamSelection = (teamId: string) => {
     setSelectedTeamIds(prev => 
       prev.includes(teamId) 
         ? prev.filter(id => id !== teamId)
         : [...prev, teamId]
     );
+  };
+
+  const handleOpenEditName = () => {
+    setEditingName(processMap?.name || "");
+    setIsEditNameDialogOpen(true);
+  };
+
+  const handleSaveName = () => {
+    const trimmed = editingName.trim();
+    if (!trimmed) {
+      toast({
+        title: "Error",
+        description: "Process name cannot be empty",
+        variant: "destructive",
+      });
+      return;
+    }
+    updateNameMutation.mutate(trimmed);
   };
 
   const handleOpenEditOwner = () => {
@@ -558,9 +599,21 @@ export default function ProcessMapDetailPage() {
                     Back
                   </Button>
                   <div>
-                    <h1 className="text-3xl font-bold text-gray-900 dark:text-gray-100" data-testid="text-process-name">
-                      {processMap.name}
-                    </h1>
+                    <div className="flex items-center gap-2">
+                      <h1 className="text-3xl font-bold text-gray-900 dark:text-gray-100" data-testid="text-process-name">
+                        {processMap.name}
+                      </h1>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={handleOpenEditName}
+                        className="h-7 px-2 text-xs text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
+                        data-testid="button-edit-name"
+                      >
+                        <Edit className="h-3.5 w-3.5 mr-1" />
+                        Edit
+                      </Button>
+                    </div>
                     {processMap.description && (
                       <p className="text-gray-600 dark:text-gray-400 mt-1" data-testid="text-process-description">
                         {processMap.description}
@@ -1146,6 +1199,48 @@ export default function ProcessMapDetailPage() {
               data-testid="button-save-teams"
             >
               {updateTeamsMutation.isPending ? "Saving..." : "Save Teams"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={isEditNameDialogOpen} onOpenChange={setIsEditNameDialogOpen}>
+        <DialogContent data-testid="dialog-edit-name">
+          <DialogHeader>
+            <DialogTitle>Edit Process Name</DialogTitle>
+            <DialogDescription>
+              Update the name of this process
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-4">
+            <div className="space-y-2">
+              <Label htmlFor="process-name">Process Name</Label>
+              <Input
+                id="process-name"
+                value={editingName}
+                onChange={(e) => setEditingName(e.target.value)}
+                placeholder="Enter process name..."
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") handleSaveName();
+                }}
+                data-testid="input-process-name"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setIsEditNameDialogOpen(false)}
+              data-testid="button-cancel-edit-name"
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={handleSaveName}
+              disabled={updateNameMutation.isPending}
+              data-testid="button-save-name"
+            >
+              {updateNameMutation.isPending ? "Saving..." : "Save Name"}
             </Button>
           </DialogFooter>
         </DialogContent>
