@@ -862,7 +862,7 @@ export default function UserCalendarWidget() {
 
   if (isLoading) {
     return (
-      <Card className="h-[480px] flex flex-col">
+      <Card className="flex flex-col">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <CalendarIcon className="h-5 w-5" />
@@ -870,7 +870,12 @@ export default function UserCalendarWidget() {
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <Skeleton className="h-full w-full" />
+          <div className="space-y-2">
+            <Skeleton className="h-4 w-full" />
+            <Skeleton className="h-4 w-3/4" />
+            <Skeleton className="h-4 w-full" />
+            <Skeleton className="h-4 w-1/2" />
+          </div>
         </CardContent>
       </Card>
     );
@@ -878,14 +883,14 @@ export default function UserCalendarWidget() {
 
   if (error) {
     return (
-      <Card className="h-[480px] flex flex-col">
+      <Card className="flex flex-col">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <CalendarIcon className="h-5 w-5 text-amber-600" />
             My Calendar
           </CardTitle>
         </CardHeader>
-        <CardContent className="flex items-center justify-center">
+        <CardContent className="flex items-center justify-center py-6">
           <div className="text-center text-muted-foreground">
             <p>Unable to load calendar data</p>
             <p className="text-sm">Please try refreshing the page</p>
