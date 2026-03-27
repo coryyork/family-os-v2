@@ -157,6 +157,11 @@ export default function IssuesPage() {
     enabled: !!selectedTeamId,
   });
 
+  // Fetch all company teams for delegation (not filtered by membership)
+  const { data: allCompanyTeams } = useQuery<{ id: string; name: string; isPrivate: boolean }[]>({
+    queryKey: ["/api/teams/all"],
+  });
+
   // Fetch quarterly issue stats
   const { data: issueStats } = useQuery<IssueStats>({
     queryKey: ["/api/teams", selectedTeamId, "issues", "stats"],
@@ -1854,7 +1859,7 @@ export default function IssuesPage() {
                   <SelectValue placeholder="Select a team" />
                 </SelectTrigger>
                 <SelectContent>
-                  {teams?.filter(t => t.id !== selectedTeamId && !t.isPersonalSpace).map(team => (
+                  {allCompanyTeams?.filter(t => t.id !== selectedTeamId).map(team => (
                     <SelectItem key={team.id} value={team.id}>
                       {team.name}
                     </SelectItem>
