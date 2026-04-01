@@ -47,3 +47,7 @@ integrations = ["javascript_database:1.0.0", "javascript_log_in_with_replit:1.0.
 [userenv.shared]
 GOOGLE_REDIRECT_URI = "https://dayzero1.replit.app/api/google-calendar/callback"
 APP_URL = "https://day0.team"
+
+[postMerge]
+path = "scripts/post-merge.sh"
+timeoutMs = 20000
