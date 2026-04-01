@@ -3357,15 +3357,7 @@ export function registerRoutes(app: Express): Server {
         .limit(1);
       
       if (existingRoom.length > 0) {
-        // Ensure recording is enabled on the Daily.co room
-        const room = existingRoom[0];
-        if (room.dailyRoomName) {
-          // Update room in background to ensure recording is enabled
-          updateDailyRoom(room.dailyRoomName, { enable_recording: 'cloud' }).catch(err => {
-            console.log('Note: Could not update room recording settings:', err?.message);
-          });
-        }
-        return res.json(room);
+        return res.json(existingRoom[0]);
       }
       
       // Room not in database, check if it exists in Daily.co

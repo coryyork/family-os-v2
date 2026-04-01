@@ -830,10 +830,29 @@ export interface RoomParticipant {
 /**
  * Get live presence for a Daily.co room (who is currently in the room)
  */
+const presenceCache = new Map<string, { data: { participants: RoomParticipant[]; isActive: boolean }; expiresAt: number }>();
+const PRESENCE_CACHE_TTL_MS = 8000;
+const PRESENCE_CACHE_MAX_SIZE = 500;
+
+setInterval(() => {
+  const now = Date.now();
+  for (const [key, entry] of presenceCache) {
+    if (now >= entry.expiresAt) {
+      presenceCache.delete(key);
+    }
+  }
+}, 30000);
+
 export async function getRoomPresence(roomName: string): Promise<{ participants: RoomParticipant[]; isActive: boolean } | null> {
   const apiKey = getDailyApiKey();
   if (!apiKey) {
     return null;
+  }
+
+  const now = Date.now();
+  const cached = presenceCache.get(roomName);
+  if (cached && now < cached.expiresAt) {
+    return cached.data;
   }
 
   try {
@@ -846,7 +865,11 @@ export async function getRoomPresence(roomName: string): Promise<{ participants:
 
     if (!response.ok) {
       if (response.status === 404) {
-        return { participants: [], isActive: false };
+        const emptyResult = { participants: [], isActive: false };
+        if (presenceCache.size < PRESENCE_CACHE_MAX_SIZE) {
+          presenceCache.set(roomName, { data: emptyResult, expiresAt: Date.now() + PRESENCE_CACHE_TTL_MS });
+        }
+        return emptyResult;
       }
       const errorData = await response.json().catch(() => ({}));
       console.error(`❌ Failed to get presence for room ${roomName}:`, errorData);
@@ -862,10 +885,14 @@ export async function getRoomPresence(roomName: string): Promise<{ participants:
         participants.map(p => p.user_name || p.user_id || 'anonymous').join(', '));
     }
     
-    return {
+    const result = {
       participants,
       isActive: participants.length > 0
     };
+    if (presenceCache.size < PRESENCE_CACHE_MAX_SIZE) {
+      presenceCache.set(roomName, { data: result, expiresAt: Date.now() + PRESENCE_CACHE_TTL_MS });
+    }
+    return result;
   } catch (error) {
     console.error(`❌ Error getting presence for room ${roomName}:`, error);
     return null;
