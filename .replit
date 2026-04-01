@@ -50,4 +50,4 @@ APP_URL = "https://day0.team"
 
 [postMerge]
 path = "scripts/post-merge.sh"
-timeoutMs = 20000
+timeoutMs = 60000
