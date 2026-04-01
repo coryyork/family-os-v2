@@ -1,8 +1,7 @@
 import { Button } from "@/components/ui/button";
-import { Plus, Download, Mic, RefreshCw, Pause, Play, Calendar, Home, Bot, MoreHorizontal } from "lucide-react";
+import { Plus, Download, Mic, RefreshCw, Pause, Play, Calendar, Home, Bot } from "lucide-react";
 import { NotificationsCenter } from "@/components/notifications/notifications-center";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { usePWAInstall } from "@/hooks/use-pwa-install";
 import { Link, useLocation } from "wouter";
 import { SuperSearch } from "@/components/search/super-search";
@@ -94,7 +93,7 @@ export default function Header({ teams = [], selectedTeamId, onTeamChange, user,
             onClick={() => setShowCalendarDrawer(true)}
             variant="ghost"
             size="sm"
-            className="relative hidden sm:flex"
+            className="relative flex"
             data-testid="button-calendar-drawer"
             title="View today's calendar"
           >
@@ -106,7 +105,7 @@ export default function Header({ teams = [], selectedTeamId, onTeamChange, user,
             variant="ghost"
             size="sm"
             disabled={isRefreshing}
-            className="relative hidden sm:flex"
+            className="relative flex"
             data-testid="button-refresh"
           >
             <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
@@ -117,7 +116,7 @@ export default function Header({ teams = [], selectedTeamId, onTeamChange, user,
               onClick={() => setVoiceMuted(!isVoiceMuted)}
               variant={isVoiceMuted ? "secondary" : "outline"}
               size="sm"
-              className={`hidden sm:flex ${isVoiceMuted ? 'bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400' : 'border-primary/20 hover:border-primary/40'}`}
+              className={`flex ${isVoiceMuted ? 'bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400' : 'border-primary/20 hover:border-primary/40'}`}
               data-testid="button-voice-mute"
               title={isVoiceMuted ? "Resume listening" : "Pause listening"}
             >
@@ -129,7 +128,7 @@ export default function Header({ teams = [], selectedTeamId, onTeamChange, user,
             onClick={() => setVoiceEnabled(!isVoiceEnabled)}
             variant={isVoiceEnabled ? "default" : "ghost"}
             size="sm"
-            className={`relative hidden sm:flex ${
+            className={`relative flex ${
               isVoiceEnabled && isVoiceConnected
                 ? 'bg-green-600 hover:bg-green-700 text-white' 
                 : isVoiceEnabled
@@ -145,53 +144,13 @@ export default function Header({ teams = [], selectedTeamId, onTeamChange, user,
             onClick={() => setAIChatOpen(true)}
             variant="ghost"
             size="sm"
-            className="hidden sm:flex"
+            className="flex"
             data-testid="button-ai-chat"
             title="Open AI Assistant"
           >
             <Bot className="w-4 h-4" />
           </Button>
 
-          {/* Mobile-only overflow menu for secondary actions */}
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="sm:hidden"
-                data-testid="button-more-actions"
-                title="More actions"
-              >
-                <MoreHorizontal className="w-4 h-4" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-48">
-              <DropdownMenuItem onClick={() => setShowCalendarDrawer(true)}>
-                <Calendar className="w-4 h-4 mr-2" />
-                Calendar
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={handleRefresh} disabled={isRefreshing}>
-                <RefreshCw className={`w-4 h-4 mr-2 ${isRefreshing ? 'animate-spin' : ''}`} />
-                Refresh
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={() => setVoiceEnabled(!isVoiceEnabled)}>
-                <Mic className={`w-4 h-4 mr-2 ${isVoiceEnabled ? 'text-green-500' : ''}`} />
-                {isVoiceEnabled ? 'Disable Voice' : 'Enable Voice'}
-              </DropdownMenuItem>
-              {isVoiceEnabled && isVoiceConnected && (
-                <DropdownMenuItem onClick={() => setVoiceMuted(!isVoiceMuted)}>
-                  {isVoiceMuted ? <Play className="w-4 h-4 mr-2" /> : <Pause className="w-4 h-4 mr-2" />}
-                  {isVoiceMuted ? 'Resume Listening' : 'Pause Listening'}
-                </DropdownMenuItem>
-              )}
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={() => setAIChatOpen(true)}>
-                <Bot className="w-4 h-4 mr-2" />
-                AI Assistant
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
 
           {/* Install App Button - only show when PWA can be installed */}
           {pwa.canInstall && pwa.showPrompt && (
