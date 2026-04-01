@@ -488,7 +488,9 @@ export const goalMilestones = pgTable("goal_milestones", {
   completedAt: timestamp("completed_at"),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
-});
+}, (table) => ({
+  goalIdIdx: sql`CREATE INDEX IF NOT EXISTS "goal_milestones_goal_id_idx" ON "goal_milestones" ("goal_id")`,
+}));
 
 // Goal Files table for file attachments
 export const goalFiles = pgTable("goal_files", {

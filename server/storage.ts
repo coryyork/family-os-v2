@@ -2068,31 +2068,49 @@ export class DatabaseStorage implements IStorage {
 
     const uniqueGoals = Array.from(allGoalsMap.values());
 
-    // For each goal, get its milestones and teams
-    const goalsWithMilestones = await Promise.all(
-      uniqueGoals.map(async (goal) => {
-        const milestones = await db
-          .select()
-          .from(goalMilestones)
-          .where(eq(goalMilestones.goalId, goal.id))
-          .orderBy(goalMilestones.dueDate, goalMilestones.createdAt);
+    if (uniqueGoals.length === 0) {
+      return [];
+    }
 
-        // Get associated teams for this goal
-        const associatedTeams = await db
-          .select({
-            team: teams
-          })
-          .from(goalTeams)
-          .innerJoin(teams, eq(goalTeams.teamId, teams.id))
-          .where(eq(goalTeams.goalId, goal.id));
-        
-        return {
-          ...goal,
-          milestones,
-          teams: associatedTeams.map(at => at.team)
-        };
+    const goalIds = uniqueGoals.map(g => g.id);
+
+    // Batch fetch all milestones for all goals in a single query
+    const allMilestones = await db
+      .select()
+      .from(goalMilestones)
+      .where(inArray(goalMilestones.goalId, goalIds))
+      .orderBy(goalMilestones.dueDate, goalMilestones.createdAt);
+
+    // Batch fetch all team associations for all goals in a single query
+    const allAssociatedTeams = await db
+      .select({
+        goalId: goalTeams.goalId,
+        team: teams
       })
-    );
+      .from(goalTeams)
+      .innerJoin(teams, eq(goalTeams.teamId, teams.id))
+      .where(inArray(goalTeams.goalId, goalIds));
+
+    // Group milestones and teams by goalId in memory
+    const milestonesByGoalId = new Map<string, typeof allMilestones>();
+    for (const milestone of allMilestones) {
+      const list = milestonesByGoalId.get(milestone.goalId) ?? [];
+      list.push(milestone);
+      milestonesByGoalId.set(milestone.goalId, list);
+    }
+
+    const teamsByGoalId = new Map<string, typeof allAssociatedTeams[0]['team'][]>();
+    for (const { goalId, team } of allAssociatedTeams) {
+      const list = teamsByGoalId.get(goalId) ?? [];
+      list.push(team);
+      teamsByGoalId.set(goalId, list);
+    }
+
+    const goalsWithMilestones = uniqueGoals.map(goal => ({
+      ...goal,
+      milestones: milestonesByGoalId.get(goal.id) ?? [],
+      teams: teamsByGoalId.get(goal.id) ?? [],
+    }));
 
     return goalsWithMilestones;
   }
@@ -2333,47 +2351,77 @@ export class DatabaseStorage implements IStorage {
 
     const uniqueGoals = Array.from(allGoalsMap.values());
 
-    // For each goal, get its milestones and team information
-    const goalsWithMilestones = await Promise.all(
-      uniqueGoals.map(async (goal) => {
-        const milestones = await db
-          .select()
-          .from(goalMilestones)
-          .where(eq(goalMilestones.goalId, goal.id))
-          .orderBy(goalMilestones.dueDate, goalMilestones.createdAt);
-        
-        // Get associated teams for this goal
-        const associatedTeams = await db
-          .select({
-            team: teams
-          })
-          .from(goalTeams)
-          .innerJoin(teams, eq(goalTeams.teamId, teams.id))
-          .where(eq(goalTeams.goalId, goal.id));
+    if (uniqueGoals.length === 0) {
+      return [];
+    }
 
-        // Also check for direct team association (legacy support)
-        let directTeam = null;
-        if (goal.teamId) {
-          const [foundDirectTeam] = await db
-            .select()
-            .from(teams)
-            .where(eq(teams.id, goal.teamId));
-          directTeam = foundDirectTeam;
-        }
+    const goalIds = uniqueGoals.map(g => g.id);
 
-        // Combine all teams, avoiding duplicates
-        const allTeams = [...associatedTeams.map(at => at.team)];
-        if (directTeam && !allTeams.find(t => t.id === directTeam.id)) {
-          allTeams.push(directTeam);
-        }
-        
-        return {
-          ...goal,
-          milestones,
-          teams: allTeams
-        };
+    // Collect all unique direct teamIds that aren't already covered by junction table
+    const directTeamIds = uniqueGoals
+      .map(g => g.teamId)
+      .filter((id): id is string => !!id);
+
+    // Batch fetch all milestones for all goals in a single query
+    const allMilestones = await db
+      .select()
+      .from(goalMilestones)
+      .where(inArray(goalMilestones.goalId, goalIds))
+      .orderBy(goalMilestones.dueDate, goalMilestones.createdAt);
+
+    // Batch fetch all team associations (junction table) for all goals in a single query
+    const allAssociatedTeams = await db
+      .select({
+        goalId: goalTeams.goalId,
+        team: teams
       })
-    );
+      .from(goalTeams)
+      .innerJoin(teams, eq(goalTeams.teamId, teams.id))
+      .where(inArray(goalTeams.goalId, goalIds));
+
+    // Batch fetch all direct teams (legacy support) in a single query
+    const directTeamsMap = new Map<string, typeof teams.$inferSelect>();
+    if (directTeamIds.length > 0) {
+      const uniqueDirectTeamIds = Array.from(new Set(directTeamIds));
+      const directTeams = await db
+        .select()
+        .from(teams)
+        .where(inArray(teams.id, uniqueDirectTeamIds));
+      for (const team of directTeams) {
+        directTeamsMap.set(team.id, team);
+      }
+    }
+
+    // Group milestones and teams by goalId in memory
+    const milestonesByGoalId = new Map<string, typeof allMilestones>();
+    for (const milestone of allMilestones) {
+      const list = milestonesByGoalId.get(milestone.goalId) ?? [];
+      list.push(milestone);
+      milestonesByGoalId.set(milestone.goalId, list);
+    }
+
+    const teamsByGoalId = new Map<string, typeof allAssociatedTeams[0]['team'][]>();
+    for (const { goalId, team } of allAssociatedTeams) {
+      const list = teamsByGoalId.get(goalId) ?? [];
+      list.push(team);
+      teamsByGoalId.set(goalId, list);
+    }
+
+    const goalsWithMilestones = uniqueGoals.map(goal => {
+      const goalTeamsList = teamsByGoalId.get(goal.id) ?? [];
+      // Add direct team if not already included (legacy support)
+      if (goal.teamId) {
+        const directTeam = directTeamsMap.get(goal.teamId);
+        if (directTeam && !goalTeamsList.find(t => t.id === directTeam.id)) {
+          goalTeamsList.push(directTeam);
+        }
+      }
+      return {
+        ...goal,
+        milestones: milestonesByGoalId.get(goal.id) ?? [],
+        teams: goalTeamsList,
+      };
+    });
 
     return goalsWithMilestones;
   }
