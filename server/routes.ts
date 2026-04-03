@@ -415,11 +415,13 @@ export function registerRoutes(app: Express): Server {
         return { allowed: false, reason: "Team not found" };
       }
       
-      // Check if team belongs to user's company
-      if (team.companyId !== userCompanyId) {
+      // Verify user belongs to the team's company (supports multi-org users).
+      // Uses userCompanies table so non-primary org memberships are correctly resolved.
+      const belongsToTeamCompany = await storage.isUserInCompany(userId, team.companyId);
+      if (!belongsToTeamCompany) {
         return { allowed: false, reason: "Access denied" };
       }
-      
+
       // PERSONAL SPACES: Only the owner (leaderId) can access - no exceptions
       // Even company admins and super admins cannot access someone else's personal space
       if (team.isPersonalSpace) {
@@ -429,13 +431,15 @@ export function registerRoutes(app: Express): Server {
         return { allowed: true };
       }
       
-      // For non-private teams, allow all company users
+      // For non-private teams, allow all members of the team's company
       if (!team.isPrivate) {
         return { allowed: true };
       }
       
-      // For private teams (not personal spaces), only allow members
-      const userTeams = await storage.getUserTeams(userId, userCompanyId);
+      // For private teams (not personal spaces), only allow team members.
+      // Use team.companyId (not session userCompanyId) so multi-org users can access
+      // private teams in non-primary orgs they also belong to.
+      const userTeams = await storage.getUserTeams(userId, team.companyId);
       const isMember = userTeams.some(userTeam => userTeam.id === teamId);
       
       if (!isMember) {
