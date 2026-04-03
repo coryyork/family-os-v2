@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { Bell, BellRing, X, Check, Clock, ArrowRight, BarChart3, Trophy, Archive, Circle, CheckCircle2, AtSign } from "lucide-react";
+import { Bell, BellRing, Check, ArrowRight, Archive, AtSign } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
@@ -9,11 +9,10 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { apiRequest } from "@/lib/queryClient";
-import { cn } from "@/lib/utils";
 import { Notification } from "@shared/schema";
 import { useLocation } from "wouter";
 import { useUIInteraction } from "@/contexts/ui-interaction-context";
+import { NotificationItem } from "./notification-item";
 
 export function NotificationsCenter() {
   const [isOpen, setIsOpen] = useState(false);
@@ -22,6 +21,7 @@ export function NotificationsCenter() {
   const queryClient = useQueryClient();
   const previousCountRef = useRef<number>(0);
   const { isEditingForm } = useUIInteraction();
+  const [, setLocation] = useLocation();
 
   // Fetch notifications - refetch immediately when popover opens
   const { data: notifications = [], isLoading, refetch: refetchNotifications } = useQuery<Notification[]>({
@@ -162,7 +162,7 @@ export function NotificationsCenter() {
     : notifications;
 
   const unreadNotifications = notifications.filter(n => !n.read);
-  const readNotifications = notifications.filter(n => n.read && !(n as any).archived);
+  const readNotifications = notifications.filter(n => n.read && !n.archived);
 
   return (
     <Popover open={isOpen} onOpenChange={setIsOpen}>
@@ -249,7 +249,7 @@ export function NotificationsCenter() {
           </div>
         </div>
         
-        <div className="max-h-96 overflow-y-auto">
+        <div className="max-h-96 overflow-y-auto" data-testid="notifications-list">
           {isLoading ? (
             <div className="p-4 text-center text-gray-400">
               <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-cyan-400 mx-auto"></div>
@@ -291,177 +291,21 @@ export function NotificationsCenter() {
             </div>
           )}
         </div>
+        <div className="border-t border-cyan-500/20">
+          <button
+            className="w-full py-3 px-4 text-sm text-cyan-400 hover:text-cyan-300 hover:bg-cyan-500/5 transition-colors flex items-center justify-center gap-2"
+            onClick={() => {
+              setIsOpen(false);
+              setLocation("/notifications");
+            }}
+            data-testid="link-view-all-notifications"
+          >
+            View all notifications
+            <ArrowRight className="h-4 w-4" />
+          </button>
+        </div>
       </PopoverContent>
     </Popover>
   );
 }
 
-interface NotificationItemProps {
-  notification: Notification;
-  onMarkAsRead: (id: string) => void;
-  onMarkAsUnread: (id: string) => void;
-  isMarking: boolean;
-}
-
-// Helper function to generate navigation URLs based on notification type and related entity
-const getNotificationUrl = (notification: Notification): string | null => {
-  // For scorecard/metric reminders, go directly to the scorecard section on the dashboard
-  if (notification.type === 'metric_reminder') {
-    return '/dashboard#scorecard';
-  }
-  
-  if (!notification.relatedEntityId || !notification.relatedEntityType) {
-    return null;
-  }
-
-  switch (notification.relatedEntityType) {
-    case 'todo':
-      return `/todos/${notification.relatedEntityId}`;
-    case 'issue':
-      return `/issues/${notification.relatedEntityId}`;
-    case 'goal':
-      return `/goals/${notification.relatedEntityId}`;
-    case 'scorecard':
-      return '/dashboard';
-    case 'team_talk_recording':
-      return '/team-talk';
-    case 'badge':
-      return '/trophy-case';
-    default:
-      return null;
-  }
-};
-
-function NotificationItem({ notification, onMarkAsRead, onMarkAsUnread, isMarking }: NotificationItemProps) {
-  const timeAgo = getTimeAgo(notification.createdAt ? new Date(notification.createdAt) : new Date());
-  const [, setLocation] = useLocation();
-  const navigationUrl = getNotificationUrl(notification);
-
-  const handleNotificationClick = () => {
-    if (navigationUrl) {
-      // Mark as read when clicking to navigate
-      if (!notification.read) {
-        onMarkAsRead(notification.id);
-      }
-      
-      // For hash navigation, we need to handle it specially
-      // because wouter's setLocation doesn't trigger hashchange events
-      if (navigationUrl.includes('#')) {
-        const [path, hash] = navigationUrl.split('#');
-        const currentPath = window.location.pathname;
-        
-        if (currentPath === path) {
-          // Already on the page, directly set the hash to trigger hashchange event
-          window.location.hash = hash;
-          return;
-        }
-      }
-      
-      // Navigate to the related content
-      setLocation(navigationUrl);
-    }
-  };
-
-  const handleToggleRead = (e: { stopPropagation: () => void }) => {
-    e.stopPropagation();
-    if (notification.read) {
-      onMarkAsUnread(notification.id);
-    } else {
-      onMarkAsRead(notification.id);
-    }
-  };
-
-  return (
-    <div
-      className={cn(
-        "p-4 hover:bg-cyan-500/5 transition-colors",
-        navigationUrl ? "cursor-pointer" : "cursor-default",
-        !notification.read && "bg-gradient-to-r from-cyan-500/10 to-transparent border-l-2 border-cyan-400"
-      )}
-      onClick={handleNotificationClick}
-      data-testid={`notification-${notification.id}`}
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 mb-1">
-            <h4 className="font-medium text-white text-sm truncate">
-              {notification.title}
-            </h4>
-            {!notification.read && (
-              <span className="w-2 h-2 bg-cyan-400 rounded-full animate-pulse"></span>
-            )}
-          </div>
-          <p className="text-gray-300 text-xs leading-relaxed mb-2">
-            {notification.message}
-          </p>
-          {notification.type === 'metric_reminder' && (
-            <div className="flex items-center gap-1.5 text-xs text-cyan-400 hover:text-cyan-300 mb-2 font-medium">
-              <BarChart3 className="h-3 w-3" />
-              <span>Go to Scorecard</span>
-              <ArrowRight className="h-3 w-3" />
-            </div>
-          )}
-          {notification.type === 'badge_awarded' && (
-            <div className="flex items-center gap-2 mb-2 p-2 rounded-lg bg-gradient-to-r from-amber-500/20 to-yellow-500/10 border border-amber-500/30">
-              <div className="w-10 h-10 bg-gradient-to-br from-amber-400 to-yellow-500 rounded-full flex items-center justify-center shadow-lg">
-                <Trophy className="h-5 w-5 text-white" />
-              </div>
-              <div className="flex items-center gap-1.5 text-xs text-amber-400 hover:text-amber-300 font-medium">
-                <span>View Trophy Case</span>
-                <ArrowRight className="h-3 w-3" />
-              </div>
-            </div>
-          )}
-          <div className="flex items-center gap-2 text-xs text-gray-500">
-            <Clock className="h-3 w-3" />
-            <span>{timeAgo}</span>
-            {notification.type && (
-              <>
-                <span>•</span>
-                <span className="text-cyan-400 capitalize">
-                  {notification.type.replace('_', ' ')}
-                </span>
-              </>
-            )}
-          </div>
-        </div>
-        
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={handleToggleRead}
-          disabled={isMarking}
-          className={cn(
-            "h-10 w-10 p-0 rounded-full transition-all flex-shrink-0",
-            notification.read 
-              ? "hover:bg-cyan-500/20 text-gray-500 hover:text-cyan-400" 
-              : "hover:bg-cyan-500/20 text-cyan-400 hover:text-cyan-300"
-          )}
-          title={notification.read ? "Mark as unread" : "Mark as read"}
-          data-testid={`button-toggle-read-${notification.id}`}
-        >
-          {notification.read ? (
-            <Circle className="h-5 w-5" />
-          ) : (
-            <CheckCircle2 className="h-5 w-5" />
-          )}
-        </Button>
-      </div>
-    </div>
-  );
-}
-
-function getTimeAgo(date: Date): string {
-  const now = new Date();
-  const diffMs = now.getTime() - date.getTime();
-  const diffMinutes = Math.floor(diffMs / (1000 * 60));
-  const diffHours = Math.floor(diffMinutes / 60);
-  const diffDays = Math.floor(diffHours / 24);
-
-  if (diffMinutes < 1) return "Just now";
-  if (diffMinutes < 60) return `${diffMinutes}m ago`;
-  if (diffHours < 24) return `${diffHours}h ago`;
-  if (diffDays < 7) return `${diffDays}d ago`;
-  
-  return date.toLocaleDateString();
-}
