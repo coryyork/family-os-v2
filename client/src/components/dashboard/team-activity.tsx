@@ -2,11 +2,13 @@ import { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Activity, CheckCircle, Target, AlertCircle, Users, Clock, Calendar, Heart, MessageCircle, ChevronDown, ChevronUp } from "lucide-react";
+import { OrgFilter } from "@/components/dashboard/org-filter";
+import { useOrgFilter } from "@/hooks/use-org-filter";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { TeamActivity as TeamActivityType } from "@shared/schema";
+import { TeamActivity as TeamActivityType, Team, Company } from "@shared/schema";
 import { useAuth } from "@/hooks/use-auth";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { Textarea } from "@/components/ui/textarea";
@@ -233,6 +235,35 @@ export default function TeamActivity({ teamId }: TeamActivityProps) {
     enabled: !!teamId,
   });
 
+  // Fetch all teams across all companies for the teamId -> companyId mapping
+  const { data: allUserTeams } = useQuery<Team[]>({
+    queryKey: ["/api/user/all-teams"],
+    enabled: !!user?.id,
+    staleTime: 5 * 60 * 1000,
+  });
+
+  // Fetch user's accounts (companies) for the org filter
+  const { data: userCompanies } = useQuery<Company[]>({
+    queryKey: ["/api/companies"],
+    enabled: !!user?.id,
+    staleTime: 5 * 60 * 1000,
+  });
+
+  // Org filter — uses accounts/companies the user belongs to
+  const orgFilterItems = (userCompanies ?? []).map((c: Company) => ({ id: c.id, name: c.name }));
+  const {
+    selectedTeamIds: orgSelectedCompanyIds,
+    toggleTeam: orgToggleCompany,
+    selectAll: orgSelectAll,
+    clearAll: orgClearAll,
+    isAllSelected: orgIsAllSelected,
+  } = useOrgFilter(orgFilterItems, "teamActivity");
+
+  // Map teamId -> companyId across ALL companies the user belongs to
+  const teamCompanyMap = new Map<string, string>(
+    (allUserTeams ?? []).map((t: Team) => [t.id, t.companyId])
+  );
+
   // Fetch likes for expanded activity
   const { data: likes } = useQuery<Like[]>({
     queryKey: ['/api/activities', expandedActivity, 'likes'],
@@ -388,28 +419,45 @@ export default function TeamActivity({ teamId }: TeamActivityProps) {
       setLocation(url);
     }
   };
+
+  const filteredActivities = (activities ?? []).filter(activity => {
+    if (orgFilterItems.length <= 1) return true;
+    const companyId = activity.teamId ? teamCompanyMap.get(activity.teamId) : undefined;
+    if (!companyId) return false;
+    return orgSelectedCompanyIds.has(companyId);
+  });
   
   return (
     <Collapsible open={isWidgetExpanded} onOpenChange={setIsWidgetExpanded} className="block">
       <Card className="h-fit overflow-hidden bg-card">
         <CardHeader className="border-b border-border py-3 sm:py-4 flex-shrink-0">
-          <CollapsibleTrigger asChild>
-            <button 
-              className="flex items-center justify-between gap-2 hover:bg-accent/50 active:bg-accent/70 transition-colors cursor-pointer w-full min-h-[44px] -mx-2 px-2 rounded-md"
-              data-testid="toggle-team-activity"
-            >
-              <CardTitle className="text-base sm:text-lg font-semibold text-card-foreground flex items-center gap-2">
-                Team Activity
-              </CardTitle>
-              <div className="flex items-center justify-center h-8 w-8 rounded-full bg-muted/50">
-                {isWidgetExpanded ? (
-                  <ChevronUp className="h-5 w-5 text-muted-foreground" />
-                ) : (
-                  <ChevronDown className="h-5 w-5 text-muted-foreground" />
-                )}
-              </div>
-            </button>
-          </CollapsibleTrigger>
+          <div className="flex items-center justify-between gap-2 min-h-[44px]">
+            <CollapsibleTrigger asChild>
+              <button 
+                className="flex items-center gap-2 hover:bg-accent/50 active:bg-accent/70 transition-colors cursor-pointer min-h-[44px] -ml-2 pl-2 pr-2 rounded-md flex-1 text-left"
+                data-testid="toggle-team-activity"
+              >
+                <CardTitle className="text-base sm:text-lg font-semibold text-card-foreground flex items-center gap-2">
+                  Team Activity
+                </CardTitle>
+                <div className="flex items-center justify-center h-8 w-8 rounded-full bg-muted/50">
+                  {isWidgetExpanded ? (
+                    <ChevronUp className="h-5 w-5 text-muted-foreground" />
+                  ) : (
+                    <ChevronDown className="h-5 w-5 text-muted-foreground" />
+                  )}
+                </div>
+              </button>
+            </CollapsibleTrigger>
+            <OrgFilter
+              teams={orgFilterItems}
+              selectedTeamIds={orgSelectedCompanyIds}
+              onToggleTeam={orgToggleCompany}
+              onSelectAll={orgSelectAll}
+              onClearAll={orgClearAll}
+              isAllSelected={orgIsAllSelected}
+            />
+          </div>
         </CardHeader>
         <CollapsibleContent>
           <CardContent className="p-6">
@@ -423,15 +471,23 @@ export default function TeamActivity({ teamId }: TeamActivityProps) {
             <AlertCircle className="w-8 h-8 text-red-500 mx-auto mb-4" />
             <p className="text-muted-foreground">Failed to load activity</p>
           </div>
-        ) : !activities || activities.length === 0 ? (
+        ) : filteredActivities.length === 0 ? (
           <div className="text-center py-8">
             <Activity className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
-            <p className="text-muted-foreground">No recent activity</p>
-            <p className="text-sm text-muted-foreground mt-1">Team activity will appear here</p>
+            <p className="text-muted-foreground">
+              {!activities || activities.length === 0
+                ? "No recent activity"
+                : "No activity for selected orgs"}
+            </p>
+            <p className="text-sm text-muted-foreground mt-1">
+              {!activities || activities.length === 0
+                ? "Team activity will appear here"
+                : "Select different orgs to see their activity"}
+            </p>
           </div>
         ) : (
           <div className="space-y-4 max-h-[400px] overflow-y-auto overscroll-contain touch-pan-y pr-2" style={{ WebkitOverflowScrolling: 'touch' }}>
-            {activities.map((activity) => {
+            {filteredActivities.map((activity) => {
               const IconComponent = getActivityIcon(activity.action);
               const isExpanded = expandedActivity === activity.id;
               const hasLiked = likedActivities.has(activity.id);

@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Calendar } from "@/components/ui/calendar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CheckSquare, Plus, Calendar as CalendarIcon, Clock, ExternalLink, MoreHorizontal, RefreshCw, Archive, Timer, Mic, Search, Users, Target, Building2, ChevronDown, ChevronUp } from "lucide-react";
-import { Todo } from "@shared/schema";
+import { Todo, Team, Company } from "@shared/schema";
 import { Link } from "wouter";
 import { format, addDays, addWeeks, setHours, setMinutes, nextMonday } from "date-fns";
 import { cn } from "@/lib/utils";
@@ -28,6 +28,8 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { RecurringTodoDialog } from "@/components/forms/recurring-todo-dialog";
 import { TimeTrackingModal } from "@/components/time-tracking-modal";
 import { TodoImageThumbnail } from "@/components/todo-image-generator";
+import { OrgFilter } from "@/components/dashboard/org-filter";
+import { useOrgFilter } from "@/hooks/use-org-filter";
 // @ts-ignore
 import confetti from "canvas-confetti";
 
@@ -132,12 +134,41 @@ export default function MyTodos({ teamId }: MyTodosProps) {
     staleTime: 60000, // Cache for 1 minute to reduce API calls
   });
 
-  // Fetch user's teams for team picker
-  const { data: userTeams } = useQuery<any[]>({
+  // Fetch user's teams for team picker (current company only)
+  const { data: userTeams } = useQuery<Team[]>({
     queryKey: ["/api/teams"],
     enabled: !!user?.id,
     staleTime: 5 * 60 * 1000, // Cache for 5 minutes
   });
+
+  // Fetch all teams across all companies for the teamId -> companyId mapping
+  const { data: allUserTeams } = useQuery<Team[]>({
+    queryKey: ["/api/user/all-teams"],
+    enabled: !!user?.id,
+    staleTime: 5 * 60 * 1000,
+  });
+
+  // Fetch user's accounts (companies) for the org filter
+  const { data: userCompanies } = useQuery<Company[]>({
+    queryKey: ["/api/companies"],
+    enabled: !!user?.id,
+    staleTime: 5 * 60 * 1000,
+  });
+
+  // Org filter — uses accounts/companies the user belongs to
+  const orgFilterItems = (userCompanies ?? []).map((c: Company) => ({ id: c.id, name: c.name }));
+  const {
+    selectedTeamIds: orgSelectedCompanyIds,
+    toggleTeam: orgToggleCompany,
+    selectAll: orgSelectAll,
+    clearAll: orgClearAll,
+    isAllSelected: orgIsAllSelected,
+  } = useOrgFilter(orgFilterItems, "myTodos");
+
+  // Map teamId -> companyId across ALL companies the user belongs to
+  const teamCompanyMap = new Map<string, string>(
+    (allUserTeams ?? []).map((t: Team) => [t.id, t.companyId])
+  );
 
   // Set default team to user's private team when teams are loaded
   useEffect(() => {
@@ -394,6 +425,11 @@ export default function MyTodos({ teamId }: MyTodosProps) {
   // First, filter by search query and sort (for badge counts - full dataset)
   const allSortedTodos = [...(userTodos ?? [])]
     .filter(todo => {
+      // Filter by selected accounts/companies (only when user is in multiple accounts)
+      if (orgFilterItems.length > 1) {
+        const companyId = todo.teamId ? teamCompanyMap.get(todo.teamId) : undefined;
+        if (!companyId || !orgSelectedCompanyIds.has(companyId)) return false;
+      }
       // Filter by search query
       if (!searchQuery.trim()) return true;
       const query = searchQuery.toLowerCase();
@@ -545,6 +581,14 @@ export default function MyTodos({ teamId }: MyTodosProps) {
               </div>
             </div>
             <div className="flex items-center gap-2 flex-shrink-0">
+              <OrgFilter
+                teams={orgFilterItems}
+                selectedTeamIds={orgSelectedCompanyIds}
+                onToggleTeam={orgToggleCompany}
+                onSelectAll={orgSelectAll}
+                onClearAll={orgClearAll}
+                isAllSelected={orgIsAllSelected}
+              />
               {completedTodosCount > 0 && (
                 <Button
                   variant="outline"

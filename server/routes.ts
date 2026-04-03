@@ -2249,6 +2249,17 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // All teams across all companies the user belongs to — used for client-side org filtering
+  app.get("/api/user/all-teams", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const allTeams = await storage.getUserTeams(userId);
+      res.json(allTeams);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Teams - filtered by user's currently active company for multi-org isolation
   // Company admins see ALL teams in the organization
   app.get("/api/teams", requireAuth, async (req, res, next) => {
