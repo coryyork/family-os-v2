@@ -1,17 +1,30 @@
 import { Button } from "@/components/ui/button";
-import { Plus, Download, Mic, RefreshCw, Pause, Play, Calendar, Home, Bot } from "lucide-react";
+import { Plus, Download, Mic, RefreshCw, Pause, Play, Calendar, Home, Bot, ChevronDown } from "lucide-react";
 import { NotificationsCenter } from "@/components/notifications/notifications-center";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { usePWAInstall } from "@/hooks/use-pwa-install";
 import { Link, useLocation } from "wouter";
 import { SuperSearch } from "@/components/search/super-search";
 import { useAI } from "@/contexts/ai-context";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { useState } from "react";
 import UniversalNewItemDialog from "@/components/forms/universal-new-item-dialog";
 import CalendarDrawer from "@/components/layout/calendar-drawer";
 import type { User, Team } from "@shared/schema";
+
+interface Company {
+  id: string;
+  name: string;
+}
 
 interface HeaderProps {
   teams?: Team[];
@@ -33,6 +46,11 @@ export default function Header({ teams = [], selectedTeamId, onTeamChange, user,
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [showNewItemDialog, setShowNewItemDialog] = useState(false);
   const [showCalendarDrawer, setShowCalendarDrawer] = useState(false);
+  const [selectedCompanyId, setSelectedCompanyId] = useState<string | undefined>(undefined);
+
+  const { data: companies = [] } = useQuery<Company[]>({
+    queryKey: ["/api/companies"],
+  });
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
@@ -46,6 +64,18 @@ export default function Header({ teams = [], selectedTeamId, onTeamChange, user,
         description: "All data has been updated.",
       });
     }, 500);
+  };
+
+  const handleNewItemClick = () => {
+    if (companies.length <= 1) {
+      setSelectedCompanyId(undefined);
+      setShowNewItemDialog(true);
+    }
+  };
+
+  const handleOrgSelect = (companyId: string) => {
+    setSelectedCompanyId(companyId);
+    setShowNewItemDialog(true);
   };
 
   return (
@@ -168,23 +198,56 @@ export default function Header({ teams = [], selectedTeamId, onTeamChange, user,
             </Button>
           )}
 
-          <Button 
-            onClick={() => setShowNewItemDialog(true)}
-            className="bg-primary text-primary-foreground hover:opacity-90"
-            size="sm"
-            data-testid="button-new-item"
-          >
-            <Plus className="w-4 h-4 sm:mr-2" />
-            <span className="hidden sm:inline">New Item</span>
-          </Button>
+          {companies.length > 1 ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  className="bg-primary text-primary-foreground hover:opacity-90"
+                  size="sm"
+                  data-testid="button-new-item"
+                >
+                  <Plus className="w-4 h-4 sm:mr-1" />
+                  <span className="hidden sm:inline">New Item</span>
+                  <ChevronDown className="w-3 h-3 ml-1" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuLabel>Create item in...</DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                {companies.map((company) => (
+                  <DropdownMenuItem
+                    key={company.id}
+                    onClick={() => handleOrgSelect(company.id)}
+                    data-testid={`new-item-org-${company.id}`}
+                  >
+                    {company.name}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : (
+            <Button 
+              onClick={handleNewItemClick}
+              className="bg-primary text-primary-foreground hover:opacity-90"
+              size="sm"
+              data-testid="button-new-item"
+            >
+              <Plus className="w-4 h-4 sm:mr-2" />
+              <span className="hidden sm:inline">New Item</span>
+            </Button>
+          )}
           <NotificationsCenter />
         </div>
       </div>
       
       <UniversalNewItemDialog
         isOpen={showNewItemDialog}
-        onClose={() => setShowNewItemDialog(false)}
-        selectedTeamId={selectedTeamId !== "ALL" ? selectedTeamId : undefined}
+        onClose={() => {
+          setShowNewItemDialog(false);
+          setSelectedCompanyId(undefined);
+        }}
+        selectedTeamId={selectedCompanyId ? undefined : (selectedTeamId !== "ALL" ? selectedTeamId : undefined)}
+        companyId={selectedCompanyId}
       />
       
       <CalendarDrawer

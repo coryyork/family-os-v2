@@ -70,6 +70,7 @@ interface UniversalNewItemDialogProps {
   selectedTeamId?: string;
   defaultAssigneeId?: string;
   defaultMakeRecurring?: boolean;
+  companyId?: string;
 }
 
 // Form schemas for each type
@@ -122,6 +123,7 @@ const UniversalNewItemDialog = memo(({
   selectedTeamId,
   defaultAssigneeId,
   defaultMakeRecurring = false,
+  companyId,
 }: UniversalNewItemDialogProps) => {
   const { user } = useAuth();
   const { toast } = useToast();
@@ -243,9 +245,16 @@ const UniversalNewItemDialog = memo(({
     }
   }, [isOpen, defaultMakeRecurring]);
 
-  // Fetch teams
+  // Fetch teams - if companyId is provided, scope to that org
+  const teamsQueryKey = companyId ? ["/api/teams", { companyId }] : ["/api/teams"];
+  const teamsQueryUrl = companyId ? `/api/teams?companyId=${encodeURIComponent(companyId)}` : "/api/teams";
   const { data: teams = [], isLoading: teamsLoading } = useQuery<Team[]>({
-    queryKey: ["/api/teams"],
+    queryKey: teamsQueryKey,
+    queryFn: async () => {
+      const res = await fetch(teamsQueryUrl, { credentials: "include" });
+      if (!res.ok) throw new Error("Failed to fetch teams");
+      return res.json();
+    },
     enabled: isOpen,
   });
 
@@ -436,7 +445,7 @@ const UniversalNewItemDialog = memo(({
   // Create mutations
   const createTodoMutation = useMutation({
     mutationFn: async (data: TodoFormData) => {
-      const response = await apiRequest("POST", "/api/todos", data);
+      const response = await apiRequest("POST", "/api/todos", companyId ? { ...data, companyId } : data);
       return await response.json();
     },
     onSuccess: async (todo) => {
@@ -506,6 +515,7 @@ const UniversalNewItemDialog = memo(({
       const response = await apiRequest("POST", "/api/todos/bulk", {
         ...data.todoData,
         assigneeIds: data.assigneeIds,
+        ...(companyId ? { companyId } : {}),
       });
       return await response.json();
     },
@@ -535,7 +545,7 @@ const UniversalNewItemDialog = memo(({
 
   const createIssueMutation = useMutation({
     mutationFn: async (data: IssueFormData) => {
-      const response = await apiRequest("POST", "/api/issues", data);
+      const response = await apiRequest("POST", "/api/issues", companyId ? { ...data, companyId } : data);
       return await response.json();
     },
     onSuccess: (issue) => {
@@ -567,7 +577,7 @@ const UniversalNewItemDialog = memo(({
 
   const createHeadlineMutation = useMutation({
     mutationFn: async (data: HeadlineFormData) => {
-      const response = await apiRequest("POST", "/api/headlines", data);
+      const response = await apiRequest("POST", "/api/headlines", companyId ? { ...data, companyId } : data);
       return await response.json();
     },
     onSuccess: (headline) => {
@@ -592,7 +602,8 @@ const UniversalNewItemDialog = memo(({
     mutationFn: async (data: GoalFormData) => {
       const response = await apiRequest("POST", "/api/goals", {
         ...data,
-        teamIds: selectedTeams.length > 0 ? selectedTeams : data.teamIds
+        teamIds: selectedTeams.length > 0 ? selectedTeams : data.teamIds,
+        ...(companyId ? { companyId } : {}),
       });
       return await response.json();
     },
@@ -638,6 +649,7 @@ const UniversalNewItemDialog = memo(({
         assigneeId: data.assigneeId,
         startDate: data.startDate,
         dueDate: data.dueDate,
+        ...(companyId ? { companyId } : {}),
       });
       return await response.json();
     },

@@ -2265,7 +2265,17 @@ export function registerRoutes(app: Express): Server {
   app.get("/api/teams", requireAuth, async (req, res, next) => {
     try {
       const userId = req.user!.id;
-      const companyId = req.user!.companyId;
+      let companyId = req.user!.companyId;
+
+      // If ?companyId= is provided, validate membership before using it
+      if (req.query.companyId && typeof req.query.companyId === 'string') {
+        const requestedCompanyId = req.query.companyId;
+        const isMember = await storage.isUserInCompany(userId, requestedCompanyId);
+        if (!isMember) {
+          return res.status(403).json({ message: "Access denied to this company" });
+        }
+        companyId = requestedCompanyId;
+      }
       
       // Check if user is a company admin
       const userCompanyLinks = await storage.getUserCompanyLinks(userId);
@@ -6814,13 +6824,32 @@ export function registerRoutes(app: Express): Server {
 
   app.post("/api/goals", requireAuth, async (req, res, next) => {
     try {
-      const { teamIds, ...goalData } = req.body;
+      const { teamIds, companyId: bodyCompanyId, ...goalData } = req.body;
+
+      // Handle optional companyId: validate membership and enforce teamIds belong to that company
+      if (bodyCompanyId) {
+        const isMember = await storage.isUserInCompany(req.user!.id, bodyCompanyId);
+        if (!isMember) {
+          return res.status(403).json({ message: "Access denied to this company" });
+        }
+      }
+
       const validatedData = insertGoalSchema.parse(goalData);
       
       // Ensure teamIds is provided and is an array
       const teamIdsArray = Array.isArray(teamIds) ? teamIds : (teamIds ? [teamIds] : []);
       if (teamIdsArray.length === 0) {
         return res.status(400).json({ error: "At least one team must be selected" });
+      }
+
+      // If companyId was provided, enforce all teamIds belong to that company
+      if (bodyCompanyId) {
+        for (const teamId of teamIdsArray) {
+          const team = await storage.getTeam(teamId);
+          if (!team || team.companyId !== bodyCompanyId) {
+            return res.status(400).json({ message: "Team does not belong to the specified company" });
+          }
+        }
       }
       
       const goal = await storage.createGoal(validatedData, teamIdsArray);
@@ -6869,8 +6898,18 @@ export function registerRoutes(app: Express): Server {
   app.post("/api/goals/:goalId/clone", requireAuth, async (req, res, next) => {
     try {
       const { goalId } = req.params;
-      const { title, teamIds, assigneeId, startDate, dueDate } = req.body;
+      const { title, teamIds, assigneeId, startDate, dueDate, companyId: bodyCompanyId } = req.body;
       const userCompanyId = req.user!.companyId;
+
+      // If an explicit companyId was provided, validate user membership there
+      let effectiveCompanyId = userCompanyId;
+      if (bodyCompanyId) {
+        const isMember = await storage.isUserInCompany(req.user!.id, bodyCompanyId);
+        if (!isMember) {
+          return res.status(403).json({ error: "Access denied to this company" });
+        }
+        effectiveCompanyId = bodyCompanyId;
+      }
 
       // Verify source goal exists and user has access
       const sourceGoal = await storage.getGoal(goalId);
@@ -6879,40 +6918,41 @@ export function registerRoutes(app: Express): Server {
       }
 
       // SECURITY: Verify company access - check goal teams first, then legacy teamId, then assignee
+      // Source goal must belong to any company the user has access to (either active or effective)
       const goalTeams = await storage.getGoalTeams(goalId);
       let hasAccess = false;
       
       if (goalTeams.length > 0) {
-        hasAccess = goalTeams.some(team => team.companyId === userCompanyId);
+        hasAccess = goalTeams.some(team => team.companyId === userCompanyId || team.companyId === effectiveCompanyId);
       } else if (sourceGoal.teamId) {
         const goalTeam = await storage.getTeam(sourceGoal.teamId);
-        hasAccess = goalTeam?.companyId === userCompanyId;
+        hasAccess = goalTeam?.companyId === userCompanyId || goalTeam?.companyId === effectiveCompanyId;
       } else if (sourceGoal.assigneeId) {
         // For goals without teams, verify via assignee's company
         const goalAssignee = await storage.getUser(sourceGoal.assigneeId);
-        hasAccess = goalAssignee?.companyId === userCompanyId;
+        hasAccess = goalAssignee?.companyId === userCompanyId || goalAssignee?.companyId === effectiveCompanyId;
       }
       
       if (!hasAccess) {
         return res.status(403).json({ error: "Access denied - cannot clone goal from another company" });
       }
 
-      // Validate target teams belong to user's company
+      // Validate target teams belong to the effective company
       const targetTeamIds = Array.isArray(teamIds) ? teamIds : (teamIds ? [teamIds] : []);
       if (targetTeamIds.length > 0) {
         for (const teamId of targetTeamIds) {
           const team = await storage.getTeam(teamId);
-          if (!team || team.companyId !== userCompanyId) {
+          if (!team || team.companyId !== effectiveCompanyId) {
             return res.status(403).json({ error: "Invalid target team" });
           }
         }
       }
 
-      // SECURITY: Validate assignee belongs to user's company if specified
+      // SECURITY: Validate assignee belongs to effective company if specified
       if (assigneeId) {
         const targetAssignee = await storage.getUser(assigneeId);
-        if (!targetAssignee || targetAssignee.companyId !== userCompanyId) {
-          return res.status(403).json({ error: "Invalid assignee - user not in your company" });
+        if (!targetAssignee || targetAssignee.companyId !== effectiveCompanyId) {
+          return res.status(403).json({ error: "Invalid assignee - user not in the selected company" });
         }
       }
 
@@ -8628,6 +8668,24 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
     try {
       // Transform dates from string to Date if present, or remove if empty
       const body = { ...req.body };
+
+      // Handle optional companyId: validate membership and enforce team belongs to that company
+      if (body.companyId) {
+        const isMember = await storage.isUserInCompany(req.user!.id, body.companyId);
+        if (!isMember) {
+          return res.status(403).json({ message: "Access denied to this company" });
+        }
+        // Enforce that the submitted teamId belongs to the requested company
+        if (body.teamId) {
+          const team = await storage.getTeam(body.teamId);
+          if (!team || team.companyId !== body.companyId) {
+            return res.status(400).json({ message: "Team does not belong to the specified company" });
+          }
+        }
+        // Strip from body - companyId is not stored on todos
+        delete body.companyId;
+      }
+
       if (body.dueDate) {
         if (typeof body.dueDate === 'string') {
           if (body.dueDate.trim() === '') {
@@ -8751,7 +8809,21 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
   // Bulk create todos for multiple assignees
   app.post("/api/todos/bulk", requireAuth, async (req, res, next) => {
     try {
-      const { assigneeIds, ...todoData } = req.body;
+      const { assigneeIds, companyId: bodyCompanyId, ...todoData } = req.body;
+
+      // Handle optional companyId: validate membership and enforce team belongs to that company
+      if (bodyCompanyId) {
+        const isMember = await storage.isUserInCompany(req.user!.id, bodyCompanyId);
+        if (!isMember) {
+          return res.status(403).json({ message: "Access denied to this company" });
+        }
+        if (todoData.teamId) {
+          const team = await storage.getTeam(todoData.teamId);
+          if (!team || team.companyId !== bodyCompanyId) {
+            return res.status(400).json({ message: "Team does not belong to the specified company" });
+          }
+        }
+      }
       
       // Validate assigneeIds is an array with at least one ID
       if (!Array.isArray(assigneeIds) || assigneeIds.length === 0) {
@@ -10521,6 +10593,22 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
     try {
       // Transform dates from string to Date if present, or remove if empty
       const body = { ...req.body };
+
+      // Handle optional companyId: validate membership and enforce team belongs to that company
+      if (body.companyId) {
+        const isMember = await storage.isUserInCompany(req.user!.id, body.companyId);
+        if (!isMember) {
+          return res.status(403).json({ message: "Access denied to this company" });
+        }
+        if (body.teamId) {
+          const team = await storage.getTeam(body.teamId);
+          if (!team || team.companyId !== body.companyId) {
+            return res.status(400).json({ message: "Team does not belong to the specified company" });
+          }
+        }
+        delete body.companyId;
+      }
+
       if (body.dueDate) {
         if (typeof body.dueDate === 'string') {
           if (body.dueDate.trim() === '') {
@@ -13059,7 +13147,25 @@ Keep the tone professional but conversational. Be specific about which metrics y
 
   app.post("/api/headlines", requireAuth, async (req, res, next) => {
     try {
-      const validatedData = insertHeadlineSchema.parse(req.body);
+      const body = { ...req.body };
+
+      // Handle optional companyId: validate membership and enforce all teamIds belong to that company
+      if (body.companyId) {
+        const isMember = await storage.isUserInCompany(req.user!.id, body.companyId);
+        if (!isMember) {
+          return res.status(403).json({ message: "Access denied to this company" });
+        }
+        const teamIdsToCheck: string[] = Array.isArray(body.teamIds) ? body.teamIds : (body.teamId ? [body.teamId] : []);
+        for (const teamId of teamIdsToCheck) {
+          const team = await storage.getTeam(teamId);
+          if (!team || team.companyId !== body.companyId) {
+            return res.status(400).json({ message: "Team does not belong to the specified company" });
+          }
+        }
+        delete body.companyId;
+      }
+
+      const validatedData = insertHeadlineSchema.parse(body);
       const headline = await storage.createHeadline(validatedData, req.user!.id);
       const creatorId = req.user!.id;
       const creatorName = req.user!.name || 'Someone';
