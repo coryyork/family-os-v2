@@ -172,6 +172,7 @@ export interface IStorage {
   getUserTeams(userId: string, companyId?: string): Promise<Team[]>;
   getAllVisibleTeams(userId: string, companyId?: string): Promise<Team[]>; // For teams page - shows all visible teams with access control
   getAllCompanyTeamsForTransfer(companyId: string): Promise<Pick<Team, 'id' | 'name' | 'isPrivate'>[]>; // For sending issues to any team (excludes personal spaces only)
+  getAllCompanyTeams(companyId: string): Promise<Team[]>; // For headline creation - all teams in company excluding personal spaces
   createTeam(team: InsertTeam): Promise<Team>;
   addTeamMember(teamMember: InsertTeamMember): Promise<TeamMember>;
   removeTeamMember(teamId: string, userId: string): Promise<void>;
@@ -1886,6 +1887,20 @@ export class DatabaseStorage implements IStorage {
         eq(teams.isPersonalSpace, false)
       ));
     return allTeams;
+  }
+
+  // Returns all teams in a company for headline creation purposes
+  // Includes private teams so any user can broadcast to any team
+  // Personal spaces are excluded as they are individual workspaces, not teams
+  async getAllCompanyTeams(companyId: string): Promise<Team[]> {
+    return db
+      .select()
+      .from(teams)
+      .where(and(
+        eq(teams.companyId, companyId),
+        eq(teams.isPersonalSpace, false)
+      ))
+      .orderBy(teams.name);
   }
 
   async createTeam(insertTeam: InsertTeam): Promise<Team> {

@@ -52,10 +52,10 @@ export default function HeadlinesPage() {
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [isArchivedOpen, setIsArchivedOpen] = useState(false);
 
-  // Get all visible teams (member teams + public company teams) for headline creation
-  // This allows users to post headlines to any non-private team
+  // Get all company teams for headline creation
+  // This allows any user to post headlines to any team in the organisation
   const { data: visibleTeams, isLoading: visibleTeamsLoading } = useQuery<Team[]>({
-    queryKey: ["/api/teams/visible"],
+    queryKey: ["/api/teams/company-teams"],
     enabled: !!user,
   });
 

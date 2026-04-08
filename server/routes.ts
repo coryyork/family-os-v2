@@ -2350,6 +2350,21 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Get all teams in the company for headline creation
+  // Returns every team (including private) so any user can broadcast to the whole organisation
+  // Personal spaces are always excluded
+  app.get("/api/teams/company-teams", requireAuth, async (req, res, next) => {
+    try {
+      if (!req.user!.companyId) {
+        return res.status(400).json({ message: "No company associated with user" });
+      }
+      const allTeams = await storage.getAllCompanyTeams(req.user!.companyId);
+      res.json(allTeams);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Get all teams in the company for issue transfer purposes
   // POLICY: Any authenticated user can transfer issues to any team (including private teams)
   // This is intentional to allow cross-team issue handoff without requiring membership

@@ -258,6 +258,12 @@ const UniversalNewItemDialog = memo(({
     enabled: isOpen,
   });
 
+  // For headline creation, fetch all company teams so any user can post to any team
+  const { data: allCompanyTeams = [] } = useQuery<Team[]>({
+    queryKey: ["/api/teams/company-teams"],
+    enabled: isOpen && itemType === "headline",
+  });
+
   // Form setup based on current type
   const getDefaultValues = (): FormDataMap[ItemType] => {
     // Get default team: use selectedTeamId if it's a valid team (not "ALL"), otherwise use first available team
@@ -1008,53 +1014,56 @@ const UniversalNewItemDialog = memo(({
                   <div className="space-y-2">
                     {teamsLoading ? (
                       <div className="text-sm text-muted-foreground">Loading teams...</div>
-                    ) : (
-                      <>
-                        {/* All Teams option */}
-                        <div className="flex items-center space-x-2 pb-1 border-b border-border mb-1">
-                          <Checkbox
-                            id="team-all"
-                            checked={teams.length > 0 && selectedTeams.length === teams.length}
-                            onCheckedChange={(checked) => {
-                              if (checked) {
-                                setSelectedTeams(teams.map(t => t.id));
-                              } else {
-                                setSelectedTeams([]);
-                              }
-                            }}
-                            data-testid="checkbox-team-all"
-                          />
-                          <label
-                            htmlFor="team-all"
-                            className="text-sm font-semibold leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
-                          >
-                            All Teams
-                          </label>
-                        </div>
-                        {teams.map((team) => (
-                          <div key={team.id} className="flex items-center space-x-2">
+                    ) : (() => {
+                      const teamList = itemType === "headline" ? allCompanyTeams : teams;
+                      return (
+                        <>
+                          {/* All Teams option */}
+                          <div className="flex items-center space-x-2 pb-1 border-b border-border mb-1">
                             <Checkbox
-                              id={`team-${team.id}`}
-                              checked={selectedTeams.includes(team.id)}
+                              id="team-all"
+                              checked={teamList.length > 0 && selectedTeams.length === teamList.length}
                               onCheckedChange={(checked) => {
                                 if (checked) {
-                                  setSelectedTeams([...selectedTeams, team.id]);
+                                  setSelectedTeams(teamList.map(t => t.id));
                                 } else {
-                                  setSelectedTeams(selectedTeams.filter(id => id !== team.id));
+                                  setSelectedTeams([]);
                                 }
                               }}
-                              data-testid={`checkbox-team-${team.id}`}
+                              data-testid="checkbox-team-all"
                             />
                             <label
-                              htmlFor={`team-${team.id}`}
-                              className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
+                              htmlFor="team-all"
+                              className="text-sm font-semibold leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
                             >
-                              {team.name}
+                              All Teams
                             </label>
                           </div>
-                        ))}
-                      </>
-                    )}
+                          {teamList.map((team) => (
+                            <div key={team.id} className="flex items-center space-x-2">
+                              <Checkbox
+                                id={`team-${team.id}`}
+                                checked={selectedTeams.includes(team.id)}
+                                onCheckedChange={(checked) => {
+                                  if (checked) {
+                                    setSelectedTeams([...selectedTeams, team.id]);
+                                  } else {
+                                    setSelectedTeams(selectedTeams.filter(id => id !== team.id));
+                                  }
+                                }}
+                                data-testid={`checkbox-team-${team.id}`}
+                              />
+                              <label
+                                htmlFor={`team-${team.id}`}
+                                className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
+                              >
+                                {team.name}
+                              </label>
+                            </div>
+                          ))}
+                        </>
+                      );
+                    })()}
                   </div>
                   {selectedTeams.length === 0 && (
                     <p className="text-sm text-destructive">At least one team must be selected</p>
