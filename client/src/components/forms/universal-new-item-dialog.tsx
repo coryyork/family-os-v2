@@ -259,7 +259,7 @@ const UniversalNewItemDialog = memo(({
   });
 
   // For headline creation, fetch all company teams so any user can post to any team
-  const { data: allCompanyTeams = [] } = useQuery<Team[]>({
+  const { data: allCompanyTeams = [], isLoading: allCompanyTeamsLoading } = useQuery<Team[]>({
     queryKey: ["/api/teams/company-teams"],
     enabled: isOpen && itemType === "headline",
   });
@@ -356,11 +356,12 @@ const UniversalNewItemDialog = memo(({
       setItemType(defaultType);
       // Pre-select team - use selected team if valid, otherwise use first available team
       if (itemType === "headline" || itemType === "goal") {
+        const teamPool = itemType === "headline" ? allCompanyTeams : teams;
         if (selectedTeamId && selectedTeamId !== "ALL") {
           setSelectedTeams([selectedTeamId]);
-        } else if (teams.length > 0) {
+        } else if (teamPool.length > 0) {
           // Auto-select first team when "ALL" is selected or no team specified
-          setSelectedTeams([teams[0].id]);
+          setSelectedTeams([teamPool[0].id]);
         }
       }
       // Focus the title input after a short delay to ensure the dialog is rendered
@@ -1012,7 +1013,7 @@ const UniversalNewItemDialog = memo(({
                     Teams *
                   </label>
                   <div className="space-y-2">
-                    {teamsLoading ? (
+                    {(itemType === "headline" ? allCompanyTeamsLoading : teamsLoading) ? (
                       <div className="text-sm text-muted-foreground">Loading teams...</div>
                     ) : (() => {
                       const teamList = itemType === "headline" ? allCompanyTeams : teams;
