@@ -1370,10 +1370,10 @@ export class DatabaseStorage implements IStorage {
       await tx.delete(rooms)
         .where(and(eq(rooms.createdBy, userId), eq(rooms.isPersonal, true)));
 
-      // Reassign non-personal rooms
+      // Reassign non-personal rooms (including any legacy rows where is_personal is null)
       await tx.update(rooms)
         .set({ createdBy: reassignToUserId })
-        .where(and(eq(rooms.createdBy, userId), eq(rooms.isPersonal, false)));
+        .where(and(eq(rooms.createdBy, userId), or(eq(rooms.isPersonal, false), isNull(rooms.isPersonal))));
       
       // Reassign org chart seats
       await tx.update(orgChartSeats)
