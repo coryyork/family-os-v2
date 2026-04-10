@@ -1364,10 +1364,16 @@ export class DatabaseStorage implements IStorage {
         .set({ ownerId: reassignToUserId })
         .where(eq(recordings.ownerId, userId));
       
-      // Reassign rooms
+      // Delete personal rooms belonging to the deleted user (cannot be meaningfully reassigned
+      // because each user may only have one active personal room, and the reassign target
+      // likely already has their own, which would violate the unique_personal_room_per_user constraint)
+      await tx.delete(rooms)
+        .where(and(eq(rooms.createdBy, userId), eq(rooms.isPersonal, true)));
+
+      // Reassign non-personal rooms
       await tx.update(rooms)
         .set({ createdBy: reassignToUserId })
-        .where(eq(rooms.createdBy, userId));
+        .where(and(eq(rooms.createdBy, userId), eq(rooms.isPersonal, false)));
       
       // Reassign org chart seats
       await tx.update(orgChartSeats)
