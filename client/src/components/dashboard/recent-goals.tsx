@@ -198,6 +198,17 @@ export default function RecentGoals({ teamId }: RecentGoalsProps) {
 
   const sortedGoals = sortGoals(activeGoals, sortBy);
 
+  // Compute header metrics from all non-archived goals
+  const nonArchivedGoals = goals?.filter(g => !g.archived) || [];
+  const totalGoals = nonArchivedGoals.length;
+  const offTrackCount = nonArchivedGoals.filter(g => g.status === "off_track").length;
+  const completedCount = nonArchivedGoals.filter(g => g.status === "completed").length;
+  // Progress denominator: active (on_track + off_track) + completed goals
+  const progressDenominator = nonArchivedGoals.filter(
+    g => g.status === "on_track" || g.status === "off_track" || g.status === "completed"
+  ).length;
+  const completionPercentage = progressDenominator > 0 ? Math.round((completedCount / progressDenominator) * 100) : 0;
+
   return (
     <Collapsible open={isExpanded} onOpenChange={setIsExpanded}>
       <Card className={isExpanded ? "" : "h-fit"}>
@@ -244,6 +255,43 @@ export default function RecentGoals({ teamId }: RecentGoalsProps) {
               </div>
             </div>
           </div>
+
+          {/* Stat chips */}
+          <div className="flex items-center gap-2 flex-wrap mt-1">
+            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-muted text-muted-foreground text-xs font-medium" data-testid="chip-total-goals">
+              <Target className="h-3 w-3" />
+              <span>{totalGoals} Total</span>
+            </div>
+            <div
+              className={cn(
+                "flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium",
+                offTrackCount > 0
+                  ? "bg-red-50 dark:bg-red-950/30 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-800"
+                  : "bg-muted text-muted-foreground"
+              )}
+              data-testid="chip-off-track"
+            >
+              <AlertTriangle className="h-3 w-3" />
+              <span>{offTrackCount} Off Track</span>
+            </div>
+            <div
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-green-50 dark:bg-green-950/30 text-green-700 dark:text-green-300 border border-green-200 dark:border-green-800 text-xs font-medium"
+              data-testid="chip-completed"
+            >
+              <CheckCircle2 className="h-3 w-3" />
+              <span>{completedCount} Completed</span>
+            </div>
+          </div>
+
+          {/* Progress bar */}
+          {progressDenominator > 0 && (
+            <div className="space-y-1 mt-2" data-testid="goals-progress-bar">
+              <Progress value={completionPercentage} className="h-2" />
+              <p className="text-xs text-muted-foreground">
+                {completedCount} of {progressDenominator} goals complete
+              </p>
+            </div>
+          )}
         </CardHeader>
         <CollapsibleContent>
           <CardContent className="p-6">
