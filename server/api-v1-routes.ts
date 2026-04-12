@@ -1374,12 +1374,28 @@ export function registerApiV1Routes(app: Express) {
 
       const { periodStart, periodEnd, limit: limitStr, offset: offsetStr } = req.query;
 
-      let conditions: any[] = [eq(scorecardEntries.scorecardId, scorecard.id)];
-      if (periodStart) conditions.push(sql`${scorecardEntries.periodStart} >= ${new Date(periodStart as string)}`);
-      if (periodEnd) conditions.push(sql`${scorecardEntries.periodEnd} <= ${new Date(periodEnd as string)}`);
-
       const limit = Math.min(parseInt(limitStr as string) || 500, 1000);
       const offset = parseInt(offsetStr as string) || 0;
+
+      // Get all line items assigned to this scorecard so we can find entries even
+      // when they were created without an explicit scorecardId
+      const assignments = await db
+        .select({ lineItemId: scorecardLineItemAssignments.lineItemId })
+        .from(scorecardLineItemAssignments)
+        .where(eq(scorecardLineItemAssignments.scorecardId, scorecard.id));
+      const lineItemIds = assignments.map(a => a.lineItemId);
+
+      // Match entries either by explicit scorecardId or by lineItemId for this scorecard
+      let conditions: any[] = [
+        lineItemIds.length > 0
+          ? or(
+              eq(scorecardEntries.scorecardId, scorecard.id),
+              and(inArray(scorecardEntries.lineItemId, lineItemIds), isNull(scorecardEntries.scorecardId))
+            )!
+          : eq(scorecardEntries.scorecardId, scorecard.id)
+      ];
+      if (periodStart) conditions.push(sql`${scorecardEntries.periodStart} >= ${new Date(periodStart as string)}`);
+      if (periodEnd) conditions.push(sql`${scorecardEntries.periodEnd} <= ${new Date(periodEnd as string)}`);
 
       const entries = await db
         .select()
@@ -1415,9 +1431,22 @@ export function registerApiV1Routes(app: Express) {
 
       const creatorId = metric.ownerId;
 
+      // If no scorecardId provided, resolve it from the metric's scorecard assignment
+      let resolvedScorecardId = body.scorecardId;
+      if (!resolvedScorecardId) {
+        const [assignment] = await db
+          .select({ scorecardId: scorecardLineItemAssignments.scorecardId })
+          .from(scorecardLineItemAssignments)
+          .where(eq(scorecardLineItemAssignments.lineItemId, req.params.metricId))
+          .limit(1);
+        if (assignment) {
+          resolvedScorecardId = assignment.scorecardId;
+        }
+      }
+
       const [created] = await db.insert(scorecardEntries).values({
         lineItemId: req.params.metricId,
-        scorecardId: body.scorecardId,
+        scorecardId: resolvedScorecardId,
         value: body.value,
         notes: body.notes,
         periodStart: new Date(body.periodStart),

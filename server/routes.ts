@@ -8,7 +8,7 @@ import { setupAuth, invalidateUserCache } from "./auth";
 import { storage } from "./storage";
 import { db } from "./db";
 import { eq, and, inArray, ne, desc, sql, or, isNull, gte, lte } from "drizzle-orm";
-import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, delegateIssueSchema, sendBackIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema, updateOrgChartSeatSchema, updateOrgChartRoleSchema, insertAIKnowledgeItemSchema, insertAIKnowledgeFileSchema, insertAISettingsSchema, insertAIConversationSchema, insertMeetingTypeSchema, insertMeetingSchema, insertMeetingSessionSchema, insertMeetingAttendeeSchema, insertVisionMapSchema, visionMaps, visionAnnuals, visionQuarterlies, visionAnnualGoalSlots, visionQuarterlyGoalSlots, insertProcessMapSchema, insertProcessStageSchema, insertRoomSchema, insertRecordingSchema, User, Todo, Issue, issues, teams, meetings, meetingAttendees, meetingSessions, todos, todoComments, todoActivities, goals, goalTeams, goalMilestones, goalTodos, dailyPulseReports, scorecardEntries, scorecardLineItems, timeEntries, processMaps, processStages, teamMembers, aiKnowledgeItems, dashboardPreferences, aiSettings, users, companies, rooms, recordings, todoIceIdeas, peopleAnalyzerEntries, peopleAnalyzerRatings, userCompanies, quizQuestions, peopleAnalyzerReports, quarterlyDiscussions, quarterlyDiscussionFeedback, warGamePlayerCountries, warGameOrders, warGameResourceAwards, warGameTerritoryOwnership, insertTeamTalkCommentSchema, accounts, accountAssignments, accountNotes, scratchPad } from "@shared/schema";
+import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, delegateIssueSchema, sendBackIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema, updateOrgChartSeatSchema, updateOrgChartRoleSchema, insertAIKnowledgeItemSchema, insertAIKnowledgeFileSchema, insertAISettingsSchema, insertAIConversationSchema, insertMeetingTypeSchema, insertMeetingSchema, insertMeetingSessionSchema, insertMeetingAttendeeSchema, insertVisionMapSchema, visionMaps, visionAnnuals, visionQuarterlies, visionAnnualGoalSlots, visionQuarterlyGoalSlots, insertProcessMapSchema, insertProcessStageSchema, insertRoomSchema, insertRecordingSchema, User, Todo, Issue, issues, teams, meetings, meetingAttendees, meetingSessions, todos, todoComments, todoActivities, goals, goalTeams, goalMilestones, goalTodos, dailyPulseReports, scorecardEntries, scorecardLineItems, scorecardLineItemAssignments, timeEntries, processMaps, processStages, teamMembers, aiKnowledgeItems, dashboardPreferences, aiSettings, users, companies, rooms, recordings, todoIceIdeas, peopleAnalyzerEntries, peopleAnalyzerRatings, userCompanies, quizQuestions, peopleAnalyzerReports, quarterlyDiscussions, quarterlyDiscussionFeedback, warGamePlayerCountries, warGameOrders, warGameResourceAwards, warGameTerritoryOwnership, insertTeamTalkCommentSchema, accounts, accountAssignments, accountNotes, scratchPad } from "@shared/schema";
 import { createDailyRoom, deleteDailyRoom, getDailyRoom, testDailyApiKey, DailyAPIError, startRecording, stopRecording, getRecording, getRecordingAccessLink, updateDailyRoom, getTranscriptsForRoom, getTranscriptAccessLink, getBatchProcessorAccessLink, listRecordingsForRoom, createMeetingToken, getRoomPresence } from "./daily";
 import { z } from "zod";
 import { scrypt, randomBytes, timingSafeEqual, createHmac } from "crypto";
@@ -12184,6 +12184,88 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
     }
   });
 
+  app.get("/api/goals/:goalId/scorecard-summary", requireAuth, async (req, res, next) => {
+    try {
+      const { goalId } = req.params;
+      const goalScorecards = await storage.getScorecardsByGoal(goalId);
+
+      if (goalScorecards.length === 0) {
+        return res.json({ totalMetrics: 0, onTrack: 0, offTrack: 0, progressPercent: 0 });
+      }
+
+      let totalMetrics = 0;
+      let onTrack = 0;
+      let offTrack = 0;
+
+      for (const scorecard of goalScorecards) {
+        const assignments = await storage.getScorecardAssignments(scorecard.id);
+        if (assignments.length === 0) continue;
+
+        totalMetrics += assignments.length;
+
+        const lineItemIds = assignments.map(a => a.lineItemId);
+
+        // Scope entries to this scorecard: match by explicit scorecardId OR by lineItemId
+        // with no scorecardId (legacy entries created before scorecardId was required).
+        // This ensures we never mix in entries from a different scorecard that shares
+        // the same line item.
+        const entries = await db
+          .select()
+          .from(scorecardEntries)
+          .where(
+            or(
+              eq(scorecardEntries.scorecardId, scorecard.id),
+              and(
+                inArray(scorecardEntries.lineItemId, lineItemIds),
+                isNull(scorecardEntries.scorecardId)
+              )
+            )!
+          )
+          .orderBy(desc(scorecardEntries.periodStart));
+
+        for (const assignment of assignments) {
+          const lineItem = assignment.lineItem;
+          if (!lineItem || !lineItem.goalValue || !lineItem.orientationRule) continue;
+
+          // Pick the most recent entry for this specific line item within this scorecard's scope
+          const latestEntry = entries.find(e => e.lineItemId === assignment.lineItemId);
+          if (!latestEntry?.value) continue;
+
+          const numValue = parseFloat(latestEntry.value);
+          const numGoal = parseFloat(lineItem.goalValue);
+          if (isNaN(numValue) || isNaN(numGoal)) continue;
+
+          let isOnTrack = false;
+          switch (lineItem.orientationRule) {
+            case 'greater_than_or_equal':
+              isOnTrack = numValue >= numGoal;
+              break;
+            case 'less_than_or_equal':
+              isOnTrack = numValue <= numGoal;
+              break;
+            case 'equal_to':
+              isOnTrack = numValue === numGoal;
+              break;
+          }
+
+          if (isOnTrack) {
+            onTrack++;
+          } else {
+            offTrack++;
+          }
+        }
+      }
+
+      const progressPercent = totalMetrics > 0
+        ? Math.round((onTrack / totalMetrics) * 100)
+        : 0;
+
+      res.json({ totalMetrics, onTrack, offTrack, progressPercent });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   app.post("/api/scorecards", requireAuth, async (req, res, next) => {
     try {
       const validatedData = insertScorecardSchema.parse(req.body);
@@ -13031,7 +13113,21 @@ Keep the tone professional but conversational. Be specific about which metrics y
   app.post("/api/scorecard-entries", requireAuth, async (req, res, next) => {
     try {
       const validatedData = insertScorecardEntrySchema.parse(req.body);
-      const entry = await storage.upsertScorecardEntry(validatedData, req.user!.id);
+
+      // Ensure scorecardId is set: if the caller omitted it, resolve from the line item's assignment
+      let entryData = validatedData;
+      if (!entryData.scorecardId && entryData.lineItemId) {
+        const [assignment] = await db
+          .select({ scorecardId: scorecardLineItemAssignments.scorecardId })
+          .from(scorecardLineItemAssignments)
+          .where(eq(scorecardLineItemAssignments.lineItemId, entryData.lineItemId))
+          .limit(1);
+        if (assignment?.scorecardId) {
+          entryData = { ...entryData, scorecardId: assignment.scorecardId };
+        }
+      }
+
+      const entry = await storage.upsertScorecardEntry(entryData, req.user!.id);
       
       // Check if this is a pulse metric and trigger rollups
       const lineItem = await storage.getScorecardLineItemById(entry.lineItemId);

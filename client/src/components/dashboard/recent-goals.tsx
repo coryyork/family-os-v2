@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueries } from "@tanstack/react-query";
 import { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
@@ -6,13 +6,20 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Target, CheckCircle2, Circle, Users, TrendingUp, AlertTriangle, Clock, ArrowUpDown, Building, UserCheck, User, ChevronDown, ChevronUp } from "lucide-react";
+import { Target, CheckCircle2, Circle, Users, TrendingUp, AlertTriangle, Clock, ArrowUpDown, Building, UserCheck, User, ChevronDown, ChevronUp, BarChart2 } from "lucide-react";
 import { Goal, GoalMilestone, Team } from "@shared/schema";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/hooks/use-auth";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
 import { Link } from "wouter";
+
+interface ScorecardSummary {
+  totalMetrics: number;
+  onTrack: number;
+  offTrack: number;
+  progressPercent: number;
+}
 
 interface GoalWithMilestones extends Goal {
   milestones?: GoalMilestone[];
@@ -119,6 +126,28 @@ export default function RecentGoals({ teamId }: RecentGoalsProps) {
   const { data: goals, isLoading } = useQuery<GoalWithMilestones[]>({
     queryKey: ["/api/users", user?.id, "goals"],
     enabled: !!user?.id,
+  });
+
+  // Filter active goals before fetching summaries
+  const activeGoalIds = (goals?.filter(goal =>
+    (goal.status === "on_track" || goal.status === "off_track") && !goal.archived
+  ) || []).map(g => g.id);
+
+  const scorecardSummaryQueries = useQueries({
+    queries: activeGoalIds.map(goalId => ({
+      queryKey: ["/api/goals", goalId, "scorecard-summary"],
+      queryFn: async () => {
+        const res = await fetch(`/api/goals/${goalId}/scorecard-summary`);
+        if (!res.ok) return null;
+        return res.json() as Promise<ScorecardSummary>;
+      },
+      enabled: activeGoalIds.length > 0,
+    })),
+  });
+
+  const scorecardSummaryByGoalId: Record<string, ScorecardSummary | null> = {};
+  activeGoalIds.forEach((id, i) => {
+    scorecardSummaryByGoalId[id] = scorecardSummaryQueries[i]?.data ?? null;
   });
 
   if (isLoading) {
@@ -381,7 +410,47 @@ export default function RecentGoals({ teamId }: RecentGoalsProps) {
                               {goal.team.name}
                             </Badge>
                           )}
+
+                          {/* Scorecard Metrics Summary */}
+                          {(() => {
+                            const summary = scorecardSummaryByGoalId[goal.id];
+                            if (!summary || summary.totalMetrics === 0) return null;
+                            return (
+                              <div className="flex items-center gap-1.5" data-testid={`scorecard-summary-${index}`}>
+                                <BarChart2 className="h-3 w-3 text-muted-foreground" />
+                                <span className="text-xs text-muted-foreground">Metrics:</span>
+                                {summary.onTrack > 0 && (
+                                  <span className="text-xs font-medium text-green-600 dark:text-green-400" data-testid={`metrics-on-track-${index}`}>
+                                    {summary.onTrack} on track
+                                  </span>
+                                )}
+                                {summary.onTrack > 0 && summary.offTrack > 0 && (
+                                  <span className="text-xs text-muted-foreground">·</span>
+                                )}
+                                {summary.offTrack > 0 && (
+                                  <span className="text-xs font-medium text-red-600 dark:text-red-400" data-testid={`metrics-off-track-${index}`}>
+                                    {summary.offTrack} off track
+                                  </span>
+                                )}
+                              </div>
+                            );
+                          })()}
                         </div>
+
+                        {/* Scorecard Progress Bar */}
+                        {(() => {
+                          const summary = scorecardSummaryByGoalId[goal.id];
+                          if (!summary || summary.totalMetrics === 0) return null;
+                          return (
+                            <div className="flex items-center gap-2" data-testid={`scorecard-progress-${index}`}>
+                              <BarChart2 className="h-3 w-3 text-muted-foreground shrink-0" />
+                              <Progress value={summary.progressPercent} className="h-1.5 flex-1" />
+                              <span className="text-xs text-muted-foreground whitespace-nowrap">
+                                {summary.progressPercent}% on target
+                              </span>
+                            </div>
+                          );
+                        })()}
                       </div>
                     </div>
                   </Link>
