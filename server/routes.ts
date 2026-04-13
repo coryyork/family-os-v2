@@ -19175,7 +19175,23 @@ INTEGRATOR ROLE (from Traction/EOS): You also serve as the company's AI Integrat
         return res.status(404).json({ message: "Meeting not found" });
       }
       
-      const attendees = await storage.getMeetingAttendees(meetingId);
+      let attendees = await storage.getMeetingAttendees(meetingId);
+
+      // If no attendees have been explicitly added, fall back to all team members
+      if (attendees.length === 0 && meeting.teamId) {
+        const teamMembers = await storage.getTeamMembers(meeting.teamId);
+        attendees = teamMembers.map(member => ({
+          id: `synthetic-${member.id}`,
+          meetingId,
+          userId: member.id,
+          status: 'invited' as const,
+          user: {
+            id: member.id,
+            name: member.name,
+          },
+        }));
+      }
+
       res.json(attendees);
     } catch (error) {
       next(error);
@@ -19622,11 +19638,25 @@ INTEGRATOR ROLE (from Traction/EOS): You also serve as the company's AI Integrat
     try {
       const { meetingId } = req.params;
       
-      // Get all attendees and all feedback
-      const [attendees, feedback] = await Promise.all([
+      // Get meeting, attendees and feedback
+      const [meeting, explicitAttendees, feedback] = await Promise.all([
+        storage.getMeetingById(meetingId),
         storage.getMeetingAttendees(meetingId),
         storage.getMeetingFeedback(meetingId)
       ]);
+
+      // Fall back to team members when no explicit attendees
+      let attendees = explicitAttendees;
+      if (attendees.length === 0 && meeting?.teamId) {
+        const teamMembers = await storage.getTeamMembers(meeting.teamId);
+        attendees = teamMembers.map(member => ({
+          id: `synthetic-${member.id}`,
+          meetingId,
+          userId: member.id,
+          status: 'invited' as const,
+          user: { id: member.id, name: member.name },
+        }));
+      }
       
       const feedbackUserIds = new Set(feedback.map(f => f.userId));
       const missingFeedback = attendees.filter(a => !feedbackUserIds.has(a.userId));
