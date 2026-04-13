@@ -19637,13 +19637,23 @@ INTEGRATOR ROLE (from Traction/EOS): You also serve as the company's AI Integrat
   app.get("/api/meetings/:meetingId/feedback-status", requireAuth, async (req, res, next) => {
     try {
       const { meetingId } = req.params;
-      
+      const userId = req.user!.id;
+
+      // SECURITY: Check user access to meeting before fetching feedback status
+      if (!await checkUserAccessToMeeting(userId, meetingId, req.user!.companyId)) {
+        return res.status(403).json({ message: "Access denied to this meeting" });
+      }
+
       // Get meeting, attendees and feedback
       const [meeting, explicitAttendees, feedback] = await Promise.all([
         storage.getMeetingById(meetingId),
         storage.getMeetingAttendees(meetingId),
         storage.getMeetingFeedback(meetingId)
       ]);
+
+      if (!meeting) {
+        return res.status(404).json({ message: "Meeting not found" });
+      }
 
       // Fall back to team members when no explicit attendees
       let attendees = explicitAttendees;
