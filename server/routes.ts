@@ -5496,11 +5496,13 @@ export function registerRoutes(app: Express): Server {
       const userId = req.user!.id;
       const companyId = req.user!.companyId;
       
+      const includeArchived = req.query.includeArchived === 'true';
+      
       let goals;
       if (teamId === "ALL") {
         // For company admins requesting ALL teams' goals - filtered by active company
         // Pass user role: admins see all non-private teams + private teams they're members of
-        goals = await storage.getGoalsByAllTeams(userId, companyId, req.user!.role);
+        goals = await storage.getGoalsByAllTeams(userId, companyId, req.user!.role, includeArchived);
       } else {
         // PRIVACY: Check access for private teams
         const accessCheck = await checkPrivateTeamAccess(userId, teamId, companyId);
@@ -5508,7 +5510,7 @@ export function registerRoutes(app: Express): Server {
           return res.status(403).json({ message: accessCheck.reason || "Access denied" });
         }
         
-        goals = await storage.getGoalsByTeam(teamId);
+        goals = await storage.getGoalsByTeam(teamId, includeArchived);
       }
       
       // Fetch latest update and parent goal info for each goal

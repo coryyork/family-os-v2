@@ -709,9 +709,15 @@ export default function GoalsPage() {
     queryKey: ["/api/teams", "ALL", "members"],
   });
 
-  // Get goals for current team
+  // Get goals for current team (key includes showArchived so cached separately; queryFn builds correct URL)
   const { data: goals, isLoading } = useQuery<GoalWithMilestones[]>({
-    queryKey: ["/api/teams", selectedTeamId, "goals"],
+    queryKey: ["/api/teams", selectedTeamId, "goals", showArchived],
+    queryFn: async () => {
+      const url = `/api/teams/${selectedTeamId}/goals${showArchived ? '?includeArchived=true' : ''}`;
+      const res = await fetch(url, { credentials: 'include' });
+      if (!res.ok) throw new Error('Failed to fetch goals');
+      return res.json();
+    },
     enabled: !!selectedTeamId
   });
 

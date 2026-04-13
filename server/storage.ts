@@ -186,9 +186,9 @@ export interface IStorage {
   
   // Goal methods
   getGoal(id: string): Promise<Goal | undefined>;
-  getGoalsByTeam(teamId: string): Promise<Goal[]>;
+  getGoalsByTeam(teamId: string, includeArchived?: boolean): Promise<Goal[]>;
   getGoalsByUser(userId: string, companyId?: string): Promise<Goal[]>;
-  getGoalsByAllTeams(userId: string, companyId?: string, userRole?: string): Promise<Goal[]>;
+  getGoalsByAllTeams(userId: string, companyId?: string, userRole?: string, includeArchived?: boolean): Promise<Goal[]>;
   getCompanyLevelGoals(companyId: string): Promise<Goal[]>;
   createGoal(goal: InsertGoal, teamIds: string[]): Promise<Goal>;
   updateGoal(id: string, updates: Partial<Goal>): Promise<Goal>;
@@ -2046,7 +2046,7 @@ export class DatabaseStorage implements IStorage {
     await db.delete(teams).where(eq(teams.id, teamId));
   }
 
-  async getGoalsByTeam(teamId: string): Promise<Goal[]> {
+  async getGoalsByTeam(teamId: string, includeArchived = false): Promise<Goal[]> {
     // Get goals through the junction table approach
     const goalsByJunction = await db
       .select({
@@ -2056,7 +2056,7 @@ export class DatabaseStorage implements IStorage {
       .innerJoin(goals, eq(goalTeams.goalId, goals.id))
       .where(and(
         eq(goalTeams.teamId, teamId),
-        eq(goals.archived, false),
+        includeArchived ? undefined : eq(goals.archived, false),
         or(eq(goals.isTemplate, false), isNull(goals.isTemplate)) // Exclude template goals
       ))
       .orderBy(desc(goals.createdAt));
@@ -2067,7 +2067,7 @@ export class DatabaseStorage implements IStorage {
       .from(goals)
       .where(and(
         eq(goals.teamId, teamId),
-        eq(goals.archived, false),
+        includeArchived ? undefined : eq(goals.archived, false),
         or(eq(goals.isTemplate, false), isNull(goals.isTemplate)) // Exclude template goals
       ))
       .orderBy(desc(goals.createdAt));
@@ -2266,7 +2266,7 @@ export class DatabaseStorage implements IStorage {
     return userGoals;
   }
 
-  async getGoalsByAllTeams(userId: string, companyId?: string, userRole?: string): Promise<Goal[]> {
+  async getGoalsByAllTeams(userId: string, companyId?: string, userRole?: string, includeArchived = false): Promise<Goal[]> {
     // Use provided companyId for multi-org isolation, or fallback to user's default company
     let activeCompanyId = companyId;
     
@@ -2339,7 +2339,7 @@ export class DatabaseStorage implements IStorage {
       .innerJoin(goals, eq(goalTeams.goalId, goals.id))
       .where(and(
         inArray(goalTeams.teamId, accessibleTeamIds),
-        eq(goals.archived, false),
+        includeArchived ? undefined : eq(goals.archived, false),
         or(eq(goals.isTemplate, false), isNull(goals.isTemplate)) // Exclude template goals
       ))
       .orderBy(desc(goals.createdAt));
@@ -2350,7 +2350,7 @@ export class DatabaseStorage implements IStorage {
       .from(goals)
       .where(and(
         inArray(goals.teamId, accessibleTeamIds),
-        eq(goals.archived, false),
+        includeArchived ? undefined : eq(goals.archived, false),
         or(eq(goals.isTemplate, false), isNull(goals.isTemplate)) // Exclude template goals
       ))
       .orderBy(desc(goals.createdAt));
