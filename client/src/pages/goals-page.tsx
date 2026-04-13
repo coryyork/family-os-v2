@@ -714,8 +714,7 @@ export default function GoalsPage() {
     queryKey: ["/api/teams", selectedTeamId, "goals", showArchived],
     queryFn: async () => {
       const url = `/api/teams/${selectedTeamId}/goals${showArchived ? '?includeArchived=true' : ''}`;
-      const res = await fetch(url, { credentials: 'include' });
-      if (!res.ok) throw new Error('Failed to fetch goals');
+      const res = await apiRequest("GET", url);
       return res.json();
     },
     enabled: !!selectedTeamId
