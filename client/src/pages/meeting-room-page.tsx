@@ -16,7 +16,11 @@ import Header from "@/components/layout/header";
 import { MeetingTimer } from "@/components/meeting-timer";
 import { TimerChip } from "@/components/timer-chip";
 import { AgendaSidebar } from "@/components/agenda-sidebar";
-import { TeamDataSections } from "@/components/team-data-sections";
+import GoalsPage from "@/pages/goals-page";
+import ScorecardsPage from "@/pages/scorecards-page";
+import HeadlinesPage from "@/pages/headlines-page";
+import TodosPage from "@/pages/todos-page";
+import IssuesPage from "@/pages/issues-page";
 import { MeetingRatingModal } from "@/components/meetings/meeting-rating-modal";
 import { MeetingRatingsPanel } from "@/components/meetings/meeting-ratings-panel";
 import { useToast } from "@/hooks/use-toast";
@@ -971,7 +975,7 @@ export default function MeetingRoomPage() {
                           />
                           
                           {/* Team Data Section - Full width on mobile, flex-1 on desktop */}
-                          <div className="w-full flex-1 p-3 md:p-4 overflow-auto">
+                          <div className={`w-full flex-1 overflow-hidden ${activeAgendaItem && ["goals", "scorecard", "headlines", "todos", "issues"].includes(activeAgendaItem) ? "" : "p-3 md:p-4 overflow-auto"}`}>
                             {(() => {
                               // Add window debugging
                               if (typeof window !== 'undefined') {
@@ -1038,25 +1042,15 @@ export default function MeetingRoomPage() {
                                 );
                               }
                               
-                              // Display team data sections when an agenda item is active
+                              // Display real page content sections when an agenda item is active
                               if (activeAgendaItem && ["goals", "scorecard", "headlines", "todos", "issues"].includes(activeAgendaItem)) {
-                                console.log("✅ Rendering TeamDataSections with section:", activeAgendaItem);
-                                
-                                // Show loading state while teamData is being fetched
-                                if (teamDataLoading) {
-                                  return (
-                                    <div className="flex items-center justify-center h-full">
-                                      <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
-                                    </div>
-                                  );
-                                }
-                                
                                 return (
-                                  <div key={`team-data-${activeAgendaItem}`}>
-                                    <TeamDataSections 
-                                      meeting={meeting} 
-                                      section={activeAgendaItem as "goals" | "scorecard" | "headlines" | "todos" | "issues"} 
-                                    />
+                                  <div key={`team-data-${activeAgendaItem}`} className="h-full">
+                                    {activeAgendaItem === "goals" && <GoalsPage embedded teamId={meeting.teamId} />}
+                                    {activeAgendaItem === "scorecard" && <ScorecardsPage embedded teamId={meeting.teamId} />}
+                                    {activeAgendaItem === "headlines" && <HeadlinesPage embedded teamId={meeting.teamId} />}
+                                    {activeAgendaItem === "todos" && <TodosPage embedded teamId={meeting.teamId} />}
+                                    {activeAgendaItem === "issues" && <IssuesPage embedded teamId={meeting.teamId} />}
                                   </div>
                                 );
                               } else if (activeAgendaItem === "overview" || !activeAgendaItem) {

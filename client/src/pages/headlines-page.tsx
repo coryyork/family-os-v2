@@ -40,9 +40,10 @@ function linkifyText(text: string) {
   });
 }
 
-export default function HeadlinesPage() {
+export default function HeadlinesPage({ embedded = false, teamId: propTeamId }: { embedded?: boolean; teamId?: string } = {}) {
   const { user } = useAuth();
-  const { selectedTeamId, teams, teamsLoading, handleTeamChange } = useTeam();
+  const { selectedTeamId: ctxTeamId, teams, teamsLoading, handleTeamChange } = useTeam();
+  const selectedTeamId = propTeamId || ctxTeamId;
   const { toast } = useToast();
   
   // Form states
@@ -212,6 +213,13 @@ export default function HeadlinesPage() {
   };
 
   if (teamsLoading) {
+    if (embedded) {
+      return (
+        <div className="flex items-center justify-center h-full">
+          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+        </div>
+      );
+    }
     return (
       <div className="flex h-screen bg-background">
         <Sidebar user={user} teams={[]} selectedTeamId="" onTeamChange={() => {}} />
@@ -231,19 +239,23 @@ export default function HeadlinesPage() {
   }
 
   return (
-    <div className="flex h-screen bg-background">
-      <Sidebar 
-        user={user} 
-        teams={teams || []} 
-        selectedTeamId={selectedTeamId} 
-        onTeamChange={handleTeamChange} 
-      />
-      <div className="flex-1 flex flex-col overflow-hidden">
-        <Header 
-          teams={teams || []}
-          selectedTeamId={selectedTeamId}
-          onTeamChange={handleTeamChange}
+    <div className={embedded ? "h-full" : "flex h-screen bg-background"}>
+      {!embedded && (
+        <Sidebar 
+          user={user} 
+          teams={teams || []} 
+          selectedTeamId={selectedTeamId} 
+          onTeamChange={handleTeamChange} 
         />
+      )}
+      <div className={embedded ? "h-full flex flex-col" : "flex-1 flex flex-col overflow-hidden"}>
+        {!embedded && (
+          <Header 
+            teams={teams || []}
+            selectedTeamId={selectedTeamId}
+            onTeamChange={handleTeamChange}
+          />
+        )}
         <main className="flex-1 overflow-auto p-4 md:p-6">
           <div className="max-w-7xl mx-auto space-y-6">
             {/* Page Header */}

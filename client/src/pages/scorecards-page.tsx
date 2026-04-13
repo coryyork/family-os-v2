@@ -298,10 +298,11 @@ const MemoizedScorecardCell = memo(function MemoizedScorecardCell({
   );
 });
 
-export default function ScorecardsPage() {
+export default function ScorecardsPage({ embedded = false, teamId: propTeamId }: { embedded?: boolean; teamId?: string } = {}) {
   const [location, setLocation] = useLocation();
   const { user } = useAuth();
-  const { selectedTeamId, teams, handleTeamChange } = useTeam();
+  const { selectedTeamId: ctxTeamId, teams, handleTeamChange } = useTeam();
+  const selectedTeamId = propTeamId || ctxTeamId;
   const [showCreateCard, setShowCreateCard] = useState(false);
   const [quickScorecardName, setQuickScorecardName] = useState("");
   const [quickScorecardPeriod, setQuickScorecardPeriod] = useState("weekly");
@@ -1779,21 +1780,25 @@ export default function ScorecardsPage() {
   });
 
   return (
-    <div className="flex h-screen overflow-hidden bg-background">
-      <Sidebar 
-        user={user} 
-        teams={teams || []} 
-        selectedTeamId={selectedTeamId} 
-        onTeamChange={handleTeamChange}
-      />
-      
-      <div className="flex-1 flex flex-col overflow-hidden">
-        <Header 
-          teams={teams || []}
-          selectedTeamId={selectedTeamId}
+    <div className={embedded ? "h-full" : "flex h-screen overflow-hidden bg-background"}>
+      {!embedded && (
+        <Sidebar 
+          user={user} 
+          teams={teams || []} 
+          selectedTeamId={selectedTeamId} 
           onTeamChange={handleTeamChange}
-          user={user || undefined}
         />
+      )}
+      
+      <div className={embedded ? "h-full flex flex-col" : "flex-1 flex flex-col overflow-hidden"}>
+        {!embedded && (
+          <Header 
+            teams={teams || []}
+            selectedTeamId={selectedTeamId}
+            onTeamChange={handleTeamChange}
+            user={user || undefined}
+          />
+        )}
         
         <main className="flex-1 flex flex-col overflow-hidden"
               style={{ WebkitOverflowScrolling: 'touch' }}>

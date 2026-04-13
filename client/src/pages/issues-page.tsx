@@ -65,11 +65,12 @@ interface IssueStats {
   totalActive: number;
 }
 
-export default function IssuesPage() {
+export default function IssuesPage({ embedded = false, teamId: propTeamId }: { embedded?: boolean; teamId?: string } = {}) {
   const { user } = useAuth();
   const { toast } = useToast();
   const [, setLocation] = useLocation();
-  const { selectedTeamId, teams, teamsLoading, handleTeamChange } = useTeam();
+  const { selectedTeamId: ctxTeamId, teams, teamsLoading, handleTeamChange } = useTeam();
+  const selectedTeamId = propTeamId || ctxTeamId;
   const [quickIssueTitle, setQuickIssueTitle] = useState<string>("");
   const [quickIssueAssignee, setQuickIssueAssignee] = useState<string>("unassigned");
   const [quickIssuePriority, setQuickIssuePriority] = useState<string>("");
@@ -642,27 +643,31 @@ export default function IssuesPage() {
 
   if (teamsLoading || !teams) {
     return (
-      <div className="flex items-center justify-center min-h-screen bg-background">
+      <div className={`flex items-center justify-center ${embedded ? "h-full" : "min-h-screen"} bg-background`}>
         <div className="text-muted-foreground">Loading...</div>
       </div>
     );
   }
 
   return (
-    <div className="flex h-screen overflow-hidden bg-background">
-      <Sidebar 
-        user={user} 
-        teams={teams || []} 
-        selectedTeamId={selectedTeamId} 
-        onTeamChange={handleTeamChange}
-      />
-      
-      <div className="flex-1 flex flex-col overflow-hidden">
-        <Header 
-          teams={teams || []}
-          selectedTeamId={selectedTeamId}
+    <div className={embedded ? "h-full" : "flex h-screen overflow-hidden bg-background"}>
+      {!embedded && (
+        <Sidebar 
+          user={user} 
+          teams={teams || []} 
+          selectedTeamId={selectedTeamId} 
           onTeamChange={handleTeamChange}
         />
+      )}
+      
+      <div className={embedded ? "h-full flex flex-col" : "flex-1 flex flex-col overflow-hidden"}>
+        {!embedded && (
+          <Header 
+            teams={teams || []}
+            selectedTeamId={selectedTeamId}
+            onTeamChange={handleTeamChange}
+          />
+        )}
         
         <main className="flex-1 overflow-y-auto p-4 sm:p-6">
           <div className="w-full space-y-4 sm:space-y-6">

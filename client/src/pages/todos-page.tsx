@@ -74,13 +74,14 @@ const enhancedTodoSchema = z.object({
 
 type EnhancedTodoFormData = z.infer<typeof enhancedTodoSchema>;
 
-export default function TodosPage() {
+export default function TodosPage({ embedded = false, teamId: propTeamId }: { embedded?: boolean; teamId?: string } = {}) {
   const { user } = useAuth();
   const { toast } = useToast();
   const [location, setLocation] = useLocation();
-  const [selectedTeamId, setSelectedTeamId] = useState<string>(() => {
+  const [localTeamId, setSelectedTeamId] = useState<string>(() => {
     return localStorage.getItem('selectedTeamId') || "";
   });
+  const selectedTeamId = propTeamId || localTeamId;
   
   // Parse query parameters
   const urlParams = new URLSearchParams(location.split('?')[1] || '');
@@ -519,21 +520,25 @@ export default function TodosPage() {
   };
 
   return (
-    <div className="flex h-screen bg-background">
-      <Sidebar 
-        user={user} 
-        teams={teams || []} 
-        selectedTeamId={selectedTeamId} 
-        onTeamChange={setSelectedTeamId}
-      />
-      
-      <div className="flex-1 flex flex-col min-h-0">
-        <Header 
-          teams={teams || []}
-          selectedTeamId={selectedTeamId}
+    <div className={embedded ? "h-full" : "flex h-screen bg-background"}>
+      {!embedded && (
+        <Sidebar 
+          user={user} 
+          teams={teams || []} 
+          selectedTeamId={selectedTeamId} 
           onTeamChange={setSelectedTeamId}
-          user={user || undefined}
         />
+      )}
+      
+      <div className={embedded ? "h-full flex flex-col" : "flex-1 flex flex-col min-h-0"}>
+        {!embedded && (
+          <Header 
+            teams={teams || []}
+            selectedTeamId={selectedTeamId}
+            onTeamChange={setSelectedTeamId}
+            user={user || undefined}
+          />
+        )}
         
         <main className="flex-1 overflow-y-auto overscroll-contain p-3 sm:p-6">
           <div className="w-full space-y-3 sm:space-y-6">

@@ -549,9 +549,10 @@ function GoalCard({
   );
 }
 
-export default function GoalsPage() {
+export default function GoalsPage({ embedded = false, teamId: propTeamId }: { embedded?: boolean; teamId?: string } = {}) {
   const { user } = useAuth();
-  const { selectedTeamId, teams, teamsLoading, handleTeamChange } = useTeam();
+  const { selectedTeamId: ctxTeamId, teams, teamsLoading, handleTeamChange } = useTeam();
+  const selectedTeamId = propTeamId || ctxTeamId;
   const { toast } = useToast();
   const [, setLocation] = useLocation();
   
@@ -1354,21 +1355,24 @@ export default function GoalsPage() {
   const defaultAssignee = quickGoalAssignee === "unassigned" ? (user?.id || "unassigned") : quickGoalAssignee;
 
   return (
-    <div className="flex h-screen overflow-hidden bg-background">
-      <Sidebar 
-        user={user} 
-        teams={teams || []} 
-        selectedTeamId={selectedTeamId} 
-        onTeamChange={handleTeamChange}
-      />
-      
-      <div className="flex-1 flex flex-col overflow-hidden">
-        <Header 
-          teams={teams || []}
-          selectedTeamId={selectedTeamId}
+    <div className={embedded ? "h-full" : "flex h-screen overflow-hidden bg-background"}>
+      {!embedded && (
+        <Sidebar 
+          user={user} 
+          teams={teams || []} 
+          selectedTeamId={selectedTeamId} 
           onTeamChange={handleTeamChange}
-          teamBarActions={
-            <>
+        />
+      )}
+      
+      <div className={embedded ? "h-full flex flex-col" : "flex-1 flex flex-col overflow-hidden"}>
+        {!embedded && (
+          <Header 
+            teams={teams || []}
+            selectedTeamId={selectedTeamId}
+            onTeamChange={handleTeamChange}
+            teamBarActions={
+              <>
               <div className="flex items-center space-x-2">
                 <label htmlFor="goal-archive-toggle" className="text-xs text-muted-foreground cursor-pointer">
                   Archived
@@ -1543,6 +1547,7 @@ export default function GoalsPage() {
             </>
           }
         />
+        )}
         
         <main className="flex-1 overflow-y-auto p-4 sm:p-6">
           <div className="w-full space-y-4 sm:space-y-6">
