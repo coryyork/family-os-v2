@@ -17335,6 +17335,8 @@ INTEGRATOR ROLE (from Traction/EOS): You also serve as the company's AI Integrat
                   let resultData: any = { title: "Unknown" };
                   if (Array.isArray(result)) {
                     resultData = { count: result.length };
+                  } else if (result?.goalTitle) {
+                    resultData = { id: result.id, goalId: result.goalId, goalTitle: result.goalTitle, title: result.goalTitle };
                   } else if (result?.title) {
                     resultData = { title: result.title };
                   } else if (result?.id) {
@@ -17350,7 +17352,7 @@ INTEGRATOR ROLE (from Traction/EOS): You also serve as the company's AI Integrat
                   res.write(`data: ${JSON.stringify(toolSuccessEvent)}\n\n`);
                   
                   // Only show success messages for mutation tools (not queries like list_todos)
-                  const mutationTools = ['create_todo', 'update_todo', 'create_goal', 'update_goal', 'create_issue', 'update_issue'];
+                  const mutationTools = ['create_todo', 'update_todo', 'create_goal', 'update_goal', 'update_goal_latest_update', 'create_issue', 'update_issue'];
                   if (mutationTools.includes(toolCall.function.name)) {
                     let actionMessage = `\n\n✅ Done! I've successfully executed: ${toolCall.function.name}`;
                     if (toolCall.function.name === 'create_todo' && result?.title) {

@@ -228,6 +228,21 @@ export function AIProvider({ children }: { children: ReactNode }) {
                         title: "Knowledge item updated!",
                         description: `Successfully updated: ${parsed.result?.title || "Knowledge item"}`,
                       });
+                    } else if (parsed.toolName === "update_goal_latest_update") {
+                      // Invalidate goal updates and goals queries to refresh the UI
+                      const goalId = parsed.result?.goalId;
+                      if (goalId) {
+                        queryClient.invalidateQueries({ queryKey: ["/api/goals", goalId, "updates"], type: "all" });
+                        queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/updates`], type: "all" });
+                        queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/updates/latest`], type: "all" });
+                      }
+                      queryClient.invalidateQueries({ queryKey: ["/api/goals"], type: "all" });
+                      queryClient.invalidateQueries({ queryKey: ["/api/dashboard"], type: "all" });
+                      
+                      toast({
+                        title: "Goal update posted!",
+                        description: `Update added to: ${parsed.result?.goalTitle || "Goal"}`,
+                      });
                     }
                   } else if (parsed.type === "done") {
                     // Stream finished, refetch conversation to ensure data consistency

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { useAI } from "@/contexts/ai-context";
 import { useAuth } from "@/hooks/use-auth";
+import { queryClient } from "@/lib/queryClient";
 
 // Module-level singleton to prevent multiple instances (React StrictMode protection)
 let globalVoiceInstance: {
@@ -664,6 +665,17 @@ export function VoiceAssistant() {
               setLocation(targetRoute);
               console.log('✅ Navigation command sent');
             }, 500);
+          }
+
+          // Invalidate caches for goal update tool
+          if (data.toolName === 'update_goal_latest_update' && data.result) {
+            const goalId = data.result.goalId;
+            if (goalId) {
+              queryClient.invalidateQueries({ queryKey: ["/api/goals", goalId, "updates"], type: "all" });
+              queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/updates`], type: "all" });
+              queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/updates/latest`], type: "all" });
+            }
+            queryClient.invalidateQueries({ queryKey: ["/api/goals"], type: "all" });
           }
         }
       } catch (err) {

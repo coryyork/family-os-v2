@@ -1176,6 +1176,115 @@ export const aiToolFunctions: ToolFunction[] = [
       return await storage.updateGoal(params.goalId, params.updates);
     }
   },
+
+  {
+    name: "update_goal_latest_update",
+    description: "POST A STATUS UPDATE TO A GOAL - Use when the user wants to post a progress note, status update, or latest update to an existing goal. For example: 'Update my Q2 Revenue goal: we closed two new deals this week' or 'Add an update to the Marketing goal saying we launched the campaign'. You can identify the goal by its ID (goalId) OR by name/partial name (goalSearch) — the tool will resolve the goal automatically. If the name matches multiple goals the tool will return the options for the user to clarify.",
+    parameters: {
+      type: "object",
+      properties: {
+        goalId: { type: "string", description: "The UUID of the goal to update. Provide this when you already know the goal ID from a prior list_goals or find_goal_by_title call." },
+        goalSearch: { type: "string", description: "Goal name or partial name to search for when goalId is not known. The tool will resolve it automatically. E.g. 'Q2 Revenue', 'Marketing campaign', 'Hiring'." },
+        content: { type: "string", description: "The text content of the update/progress note to post on the goal. Write it naturally as provided by the user." }
+      },
+      required: ["content"]
+    },
+    execute: async (params, context) => {
+      if (!context.userId) {
+        throw new Error("User authentication required");
+      }
+
+      let resolvedGoalId: string = params.goalId;
+      let goal: any;
+
+      if (!resolvedGoalId && params.goalSearch) {
+        // Resolve goal by name/partial match (only goals accessible to this user)
+        const allGoals = await storage.getGoalsByAllTeams(context.userId, context.companyId);
+        // Allow short alphanumeric tokens (e.g. "Q2", "HR") in addition to longer words
+        const searchTerms = params.goalSearch.toLowerCase().split(' ').filter((t: string) => t.length > 2 || /^[a-z0-9]+$/i.test(t) && t.length >= 2);
+
+        const scored = allGoals.map((g: any) => {
+          const titleLower = g.title.toLowerCase();
+          const score = searchTerms.filter((t: string) => titleLower.includes(t)).length;
+          return { goal: g, score };
+        });
+
+        const threshold = Math.max(1, Math.ceil(searchTerms.length / 2));
+        const matches = scored
+          .filter(({ score }) => score >= threshold)
+          .sort((a, b) => b.score - a.score)
+          .map(({ goal: g }) => g);
+
+        if (matches.length === 0) {
+          throw new Error(`No goals found matching "${params.goalSearch}". Please check the goal name or use list_goals to see all available goals.`);
+        }
+
+        if (matches.length > 1) {
+          const options = matches.slice(0, 5).map((g: any) => `- "${g.title}"`).join('\n');
+          throw new Error(`Multiple goals match "${params.goalSearch}". Please clarify which one by providing the exact goal title:\n${options}`);
+        }
+
+        resolvedGoalId = matches[0].id;
+        console.log(`update_goal_latest_update: Resolved goal by name "${params.goalSearch}" -> "${matches[0].title}" (${resolvedGoalId})`);
+      } else if (!resolvedGoalId) {
+        throw new Error("Please provide either goalId or goalSearch to identify the goal to update.");
+      }
+
+      // Always fetch full goal details for authorization and return data
+      // This ensures consistent access-control regardless of resolution path
+      const goalWithDetails = await storage.getGoalWithDetails(resolvedGoalId, context.companyId);
+      if (!goalWithDetails) {
+        throw new Error(`Goal not found. Please use goalSearch to find the goal by name instead.`);
+      }
+      goal = goalWithDetails;
+
+      // Enforce the same authorization as POST /api/goals/:goalId/updates:
+      // user must be the goal's assignee (owner) OR a member of at least one goal team
+      const isGoalOwner = goal.goal?.assigneeId === context.userId;
+      const goalTeams = goal.teams || [];
+      const userTeams = await storage.getUserTeams(context.userId, context.companyId);
+      const userTeamIds = new Set(userTeams.map((t: any) => t.id));
+      const hasTeamAccess = goalTeams.some((team: any) => userTeamIds.has(team.id));
+
+      if (!isGoalOwner && !hasTeamAccess) {
+        throw new Error(`Access denied. You must be the goal owner or a member of at least one of the goal's teams to post an update.`);
+      }
+
+      const trimmedContent = (params.content || '').trim();
+      if (!trimmedContent) {
+        throw new Error("Update content cannot be empty. Please provide the progress note or status update text.");
+      }
+
+      const update = await storage.createGoalUpdate({
+        goalId: resolvedGoalId,
+        content: trimmedContent,
+        createdById: context.userId,
+      });
+
+      // Broadcast cache invalidation so the UI refreshes automatically
+      webSocketBroadcaster.broadcastCacheInvalidation(context.companyId, [
+        `/api/goals/${resolvedGoalId}/updates`,
+        `/api/goals/${resolvedGoalId}/updates/latest`,
+        `/api/users/${context.userId}/goals`,
+        `/api/goals`,
+      ], {
+        userId: context.userId,
+        action: 'create',
+        entityType: 'goal_update',
+        entityId: update.id
+      });
+
+      const goalTitle = goal.goal?.title || goal.title || '';
+      console.log(`update_goal_latest_update: Posted update to goal "${goalTitle}" (${resolvedGoalId})`);
+      return {
+        id: update.id,
+        goalId: resolvedGoalId,
+        goalTitle,
+        content: update.content,
+        createdAt: update.createdAt,
+      };
+    }
+  },
   
   // Todos - Read/Write
   {

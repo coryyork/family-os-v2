@@ -35,7 +35,7 @@ const SERVER_POST_RESPONSE_COOLDOWN_MS = 500;
 
 const CORE_VOICE_TOOLS = new Set([
   'list_todos', 'create_todo', 'find_and_close_todo', 'find_and_update_todo', 'update_todo',
-  'list_goals', 'create_goal', 'find_goal_by_title', 'update_goal',
+  'list_goals', 'create_goal', 'find_goal_by_title', 'update_goal', 'update_goal_latest_update',
   'list_issues', 'create_issue', 'update_issue',
   'list_teams', 'get_team_members', 'list_company_users',
   'search_knowledge',
