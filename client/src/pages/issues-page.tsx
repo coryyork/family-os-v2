@@ -472,7 +472,8 @@ export default function IssuesPage({ embedded = false, teamId: propTeamId }: { e
   const filteredIssues = issues?.filter(issue => {
     const matchesSearch = issue.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
                          (issue.description || '').toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesStatus = statusFilter === "all" || 
+    const matchesStatus = showArchived ||
+                         statusFilter === "all" || 
                          (statusFilter === "active" && (issue.status === "open" || issue.status === "in_progress")) ||
                          issue.status === statusFilter;
     const matchesLevel = priorityFilter === "all" || issue.priority === priorityFilter;
