@@ -250,6 +250,7 @@ export function AgendaSidebar({
 
   // Handle section click - navigate to section and show toast notification
   const handleSectionClick = useCallback((section: AgendaSection, index: number) => {
+    setActiveSection(section.id);
     if (onSectionChange) {
       const viewMap: Record<string, string> = {
         "segue": "overview",
