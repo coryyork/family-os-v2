@@ -350,9 +350,10 @@ export function AgendaSidebar({
       <ScrollArea className="flex-1">
         <div className="py-2">
           {displaySections.map((section, index) => {
-            const isActive = section.status === "in_progress" || 
-              (section.id === activeSection) || 
-              (meeting.status === "in_progress" && index === firstIncompleteIndex && !activeSection);
+            const isActive = activeSection
+              ? section.id === activeSection
+              : (section.status === "in_progress" ||
+                 (meeting.status === "in_progress" && index === firstIncompleteIndex));
             const isCompleted = section.status === "completed";
             
             return (
