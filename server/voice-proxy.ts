@@ -29,6 +29,9 @@ interface VoiceSession {
   sessionInstructions: string;
   turnDetectionConfig: any;
   selectedVoice: string;
+  isReconnecting: boolean;
+  openaiCloseIsIntentional: boolean;
+  reconnectGuardTimeout: NodeJS.Timeout | null;
 }
 
 const SERVER_POST_RESPONSE_COOLDOWN_MS = 500;
@@ -296,6 +299,9 @@ export async function handleVoiceWebSocket(clientWs: WebSocket, request: any, us
     sessionInstructions: '',
     turnDetectionConfig: null,
     selectedVoice: '',
+    isReconnecting: false,
+    openaiCloseIsIntentional: false,
+    reconnectGuardTimeout: null,
   };
   
   activeSessions.set(sessionId, session);
@@ -328,7 +334,13 @@ export async function handleVoiceWebSocket(clientWs: WebSocket, request: any, us
       clearInterval(sess.heartbeatInterval);
       sess.heartbeatInterval = null;
     }
+    if (sess.reconnectGuardTimeout) {
+      clearTimeout(sess.reconnectGuardTimeout);
+      sess.reconnectGuardTimeout = null;
+    }
+    sess.isReconnecting = false;
     if (sess.openaiWs?.readyState === WebSocket.OPEN) {
+      sess.openaiCloseIsIntentional = true;
       sess.openaiWs.close();
     }
     if (sess.clientWs.readyState === WebSocket.OPEN) {
@@ -336,10 +348,6 @@ export async function handleVoiceWebSocket(clientWs: WebSocket, request: any, us
     }
     activeSessions.delete(id);
   };
-  
-  // Track if session is ready (for timeout detection)
-  let sessionConfigured = false;
-  let sessionUpdateTimeout: NodeJS.Timeout | null = null;
   
   try {
     const [sessionContext, aiSettings] = await Promise.all([
@@ -366,6 +374,24 @@ export async function handleVoiceWebSocket(clientWs: WebSocket, request: any, us
     
     const wsUrl = 'wss://api.openai.com/v1/realtime?model=gpt-realtime';
     console.log(`🌐 Connecting to OpenAI: ${wsUrl}`);
+    
+    // Track if session is ready (for timeout detection) - declared here so setupOpenAIConnection can reset
+    let sessionConfigured = false;
+    let sessionUpdateTimeout: NodeJS.Timeout | null = null;
+    
+    const setupOpenAIConnection = (isReconnect: boolean) => {
+    // Close any existing OpenAI WS before reconnecting (mark as intentional so the close handler ignores it)
+    if (isReconnect && session.openaiWs && session.openaiWs.readyState !== WebSocket.CLOSED) {
+      session.openaiCloseIsIntentional = true;
+      try { session.openaiWs.close(1000, 'reconnecting'); } catch (_) {}
+    }
+    
+    // Reset session state for new connection
+    sessionConfigured = false;
+    if (sessionUpdateTimeout) {
+      clearTimeout(sessionUpdateTimeout);
+      sessionUpdateTimeout = null;
+    }
     
     const openaiWs = new WebSocket(wsUrl, {
       headers: {
@@ -511,8 +537,17 @@ CONVERSATION GUIDELINES:
       console.log('🤖 Voice AI Instructions:', instructions.substring(0, 300) + '...');
       
       const coreTools = getCoreVoiceTools();
-      session.currentTools = coreTools;
+      // On reconnect: preserve previously loaded tool groups so dynamic tools stay available.
+      // On first connection: start with just core tools.
+      if (!isReconnect) {
+        session.currentTools = coreTools;
+      }
+      const toolsToApply = session.currentTools.length > 0 ? session.currentTools : coreTools;
       session.sessionInstructions = instructions;
+      
+      if (isReconnect) {
+        console.log(`🔄 Reconnect: preserving ${session.loadedToolGroups.size} loaded tool groups, ${toolsToApply.length} total tools`);
+      }
       
       const turnDetectionConfig = {
         type: "server_vad",
@@ -532,7 +567,7 @@ CONVERSATION GUIDELINES:
           model: "gpt-realtime",
           output_modalities: ["audio"],
           instructions,
-          tools: coreTools,
+          tools: toolsToApply,
           audio: {
             input: {
               format: { type: "audio/pcm", rate: 24000 },
@@ -621,6 +656,32 @@ CONVERSATION GUIDELINES:
           console.log(`  audio.output.format: ${JSON.stringify(effectiveSession.audio?.output?.format || 'NOT SET')}`);
           console.log(`  tools count: ${effectiveSession.tools?.length || 0}`);
           
+          if (isReconnect) {
+            // Transparent reconnect — skip greeting, inject a brief continuity note
+            session.isReconnecting = false;
+            // Clear the guard timeout since reconnect succeeded
+            if (session.reconnectGuardTimeout) {
+              clearTimeout(session.reconnectGuardTimeout);
+              session.reconnectGuardTimeout = null;
+            }
+            console.log('🔄 Transparent reconnect: session resumed, injecting continuity context');
+            
+            openaiWs.send(JSON.stringify({
+              type: 'conversation.item.create',
+              item: {
+                type: 'message',
+                role: 'user',
+                content: [{
+                  type: 'input_text',
+                  text: '[SYSTEM: Your connection to the backend was briefly interrupted and has just resumed. Do NOT introduce yourself or say hello again. Continue the conversation naturally as if nothing happened. If context was lost, you may briefly acknowledge a tiny pause, but do not restart the conversation.]'
+                }]
+              }
+            }));
+            
+            // Re-enable client audio input
+            clientWs.send(JSON.stringify({ type: 'session_ready' }));
+            console.log('✅ Reconnect complete - client audio re-enabled');
+          } else {
           // Send session_ready with diagnostic info to client
           const readyMsg = JSON.stringify({ type: 'session_ready' });
           console.log(`📤 Sending to client: ${readyMsg}`);
@@ -660,6 +721,7 @@ CONVERSATION GUIDELINES:
               type: 'response.create'
             }));
           }
+          } // end !isReconnect
         } else if (message.type === 'input_audio_buffer.speech_started') {
           // Reset audio tracking for new speech segment
           session.hasUncommittedAudio = true; // We're now receiving audio
@@ -855,6 +917,13 @@ CONVERSATION GUIDELINES:
           
           console.error('❌ OpenAI error:', JSON.stringify(message.error, null, 2));
           
+          // While a transparent reconnect is in progress, suppress error messages to the client
+          // to avoid confusing the user with transient errors that will be recovered
+          if (session.isReconnecting) {
+            console.log(`🔄 Suppressing OpenAI error (${errorCode}) during reconnect — will recover`);
+            return;
+          }
+          
           const isRecoverableError = [
             'server_error',
             'rate_limit_exceeded', 
@@ -910,6 +979,11 @@ CONVERSATION GUIDELINES:
     
     openaiWs.on('error', (error) => {
       console.error('OpenAI WebSocket error:', error);
+      // Suppress client-facing errors during transparent reconnect to avoid UX conflicts
+      if (session.isReconnecting) {
+        console.log('🔄 Suppressing WS-level OpenAI error during reconnect — will recover');
+        return;
+      }
       clientWs.send(JSON.stringify({
         type: 'error',
         error: 'Connection to AI service failed'
@@ -918,13 +992,82 @@ CONVERSATION GUIDELINES:
     
     openaiWs.on('close', (code, reason) => {
       console.log(`OpenAI WebSocket closed (code: ${code}, reason: ${reason || 'none'})`);
-      // Clear timeout on close
+      // Clear session update timeout on close
       if (sessionUpdateTimeout) {
         clearTimeout(sessionUpdateTimeout);
         sessionUpdateTimeout = null;
       }
-      clientWs.close();
+      
+      // Intentional-close check FIRST — always clear the flag regardless of which socket it belongs to.
+      // This MUST run before the stale-socket guard so the flag doesn't leak onto the next connection.
+      if (session.openaiCloseIsIntentional) {
+        session.openaiCloseIsIntentional = false;
+        console.log('🔄 OpenAI WS closed intentionally — skipping reconnect logic');
+        return;
+      }
+      
+      // Stale-socket guard: if a newer connection is already active, ignore this close event.
+      // This only fires for OLD sockets whose close was NOT flagged intentional (shouldn't happen, but defensive).
+      if (openaiWs !== session.openaiWs) {
+        console.log('🔄 Stale OpenAI WS closed — ignoring (newer connection already active)');
+        return;
+      }
+      
+      // Don't double-handle if we're already in a reconnect cycle
+      if (session.isReconnecting) {
+        console.log('🔄 OpenAI WS closed during reconnect cycle — ignoring');
+        return;
+      }
+      
+      // Any close we didn't initiate is treated as an OpenAI-side drop (session timeout, network, etc.)
+      // Reconnect transparently if the client is still connected
+      if (clientWs.readyState === WebSocket.OPEN) {
+        console.log(`🔄 OpenAI session dropped unexpectedly (code: ${code}) — transparent reconnect in 500ms`);
+        session.isReconnecting = true;
+        session.hasActiveResponse = false;
+        
+        // Guard: if reconnect setup itself fails (new WS never gets session.updated),
+        // release the isReconnecting lock after 15 s and close the client gracefully
+        if (session.reconnectGuardTimeout) {
+          clearTimeout(session.reconnectGuardTimeout);
+        }
+        session.reconnectGuardTimeout = setTimeout(() => {
+          if (session.isReconnecting) {
+            console.error('❌ Reconnect guard timeout — new OpenAI session never confirmed, closing client');
+            session.isReconnecting = false;
+            session.reconnectGuardTimeout = null;
+            if (clientWs.readyState === WebSocket.OPEN) {
+              try {
+                clientWs.send(JSON.stringify({ type: 'error', error: 'Session could not be restored. Please try again.' }));
+                clientWs.close();
+              } catch (_) {}
+            }
+          }
+        }, 15000);
+        
+        try {
+          clientWs.send(JSON.stringify({ type: 'reconnecting' }));
+        } catch (_) {}
+        
+        setTimeout(() => {
+          if (session.isReconnecting && clientWs.readyState === WebSocket.OPEN) {
+            console.log('🔄 Executing transparent reconnect to OpenAI...');
+            setupOpenAIConnection(true);
+          } else {
+            console.log('🔄 Reconnect cancelled — client disconnected during wait');
+            session.isReconnecting = false;
+            if (session.reconnectGuardTimeout) {
+              clearTimeout(session.reconnectGuardTimeout);
+              session.reconnectGuardTimeout = null;
+            }
+          }
+        }, 500);
+      } else {
+        // Client is already gone — nothing left to do
+        console.log('🔄 OpenAI WS closed and client already gone — cleaning up');
+      }
     });
+    }; // end setupOpenAIConnection
     
     clientWs.on('message', (data: Buffer) => {
       try {
@@ -941,8 +1084,8 @@ CONVERSATION GUIDELINES:
         // Handle client-side interrupt (user spoke over AI)
         if (message.type === 'interrupt') {
           console.log('🚫 Client interrupt received - cancelling AI response');
-          if (session.hasActiveResponse && openaiWs.readyState === WebSocket.OPEN) {
-            openaiWs.send(JSON.stringify({ type: 'response.cancel' }));
+          if (session.hasActiveResponse && session.openaiWs?.readyState === WebSocket.OPEN) {
+            session.openaiWs.send(JSON.stringify({ type: 'response.cancel' }));
           }
           session.hasActiveResponse = false;
           return; // Don't forward interrupt to OpenAI
@@ -971,12 +1114,12 @@ CONVERSATION GUIDELINES:
               session.pendingCommit = true;
               session.hasUncommittedAudio = false;
               
-              if (openaiWs.readyState === WebSocket.OPEN) {
-                openaiWs.send(JSON.stringify({
+              if (session.openaiWs?.readyState === WebSocket.OPEN) {
+                session.openaiWs.send(JSON.stringify({
                   type: 'input_audio_buffer.commit'
                 }));
                 
-                openaiWs.send(JSON.stringify({
+                session.openaiWs.send(JSON.stringify({
                   type: 'response.create'
                 }));
                 console.log('📤 Sent commit and response.create via silence timer');
@@ -990,13 +1133,13 @@ CONVERSATION GUIDELINES:
           }
         }
         
-        if (openaiWs.readyState === WebSocket.OPEN) {
-          openaiWs.send(JSON.stringify(message));
+        if (session.openaiWs?.readyState === WebSocket.OPEN) {
+          session.openaiWs.send(JSON.stringify(message));
           if (message.type !== 'input_audio_buffer.append') {
             console.log(`📤 Forwarded to OpenAI: ${message.type}`);
           }
         } else {
-          console.error(`❌ Cannot forward to OpenAI - WS not open (state: ${openaiWs.readyState})`);
+          console.error(`❌ Cannot forward to OpenAI - WS not open (state: ${session.openaiWs?.readyState})`);
         }
       } catch (error) {
         console.error('Error processing client message:', error);
@@ -1006,6 +1149,13 @@ CONVERSATION GUIDELINES:
     clientWs.on('close', (code, reason) => {
       const sessionDuration = Math.floor((Date.now() - session.sessionStartTime) / 1000);
       console.log(`🔌 Voice WebSocket disconnected for user ${userId} (code: ${code}, reason: ${reason?.toString() || 'none'}, duration: ${sessionDuration}s)`);
+      
+      // Cancel any pending transparent reconnect — client is gone
+      session.isReconnecting = false;
+      if (session.reconnectGuardTimeout) {
+        clearTimeout(session.reconnectGuardTimeout);
+        session.reconnectGuardTimeout = null;
+      }
       
       // Clean up heartbeat interval
       if (session.heartbeatInterval) {
@@ -1019,8 +1169,9 @@ CONVERSATION GUIDELINES:
         session.silenceTimer = null;
       }
       
-      if (openaiWs.readyState === WebSocket.OPEN) {
-        openaiWs.close();
+      if (session.openaiWs?.readyState === WebSocket.OPEN) {
+        session.openaiCloseIsIntentional = true;
+        session.openaiWs.close();
       }
       activeSessions.delete(sessionId);
     });
@@ -1029,16 +1180,27 @@ CONVERSATION GUIDELINES:
       const sessionDuration = Math.floor((Date.now() - session.sessionStartTime) / 1000);
       console.error(`Client WebSocket error (session duration: ${sessionDuration}s):`, error);
       
+      // Cancel any pending reconnect
+      session.isReconnecting = false;
+      if (session.reconnectGuardTimeout) {
+        clearTimeout(session.reconnectGuardTimeout);
+        session.reconnectGuardTimeout = null;
+      }
+      
       // Clean up heartbeat interval
       if (session.heartbeatInterval) {
         clearInterval(session.heartbeatInterval);
         session.heartbeatInterval = null;
       }
       
-      if (openaiWs.readyState === WebSocket.OPEN) {
-        openaiWs.close();
+      if (session.openaiWs?.readyState === WebSocket.OPEN) {
+        session.openaiCloseIsIntentional = true;
+        session.openaiWs.close();
       }
     });
+    
+    // Kick off the initial OpenAI connection
+    setupOpenAIConnection(false);
     
   } catch (error) {
     console.error('Error setting up voice session:', error);

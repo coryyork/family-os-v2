@@ -603,11 +603,13 @@ export function VoiceAssistant() {
         }
         
         if (data.type === 'session_ready') {
-          // Server confirms OpenAI session is fully configured
+          // Server confirms OpenAI session is fully configured (initial or after transparent reconnect)
           // Add small delay to ensure full bidirectional audio pipeline is established
           console.log('✅ Session ready - enabling audio input in 200ms...');
           // Reset reconnection attempts on successful session
           reconnectAttemptRef.current = 0;
+          // Clear the "Reconnecting..." status if we were mid-reconnect
+          setError(null);
           // Clear any pending reconnection timeout since session is now healthy
           if (reconnectTimeoutRef.current) {
             console.log('🔄 Clearing reconnection timeout - session healthy');
@@ -649,6 +651,15 @@ export function VoiceAssistant() {
           });
         } else if (data.type === 'speech_stopped') {
           updateIsSpeaking(false);
+        } else if (data.type === 'reconnecting') {
+          // Server is transparently reconnecting to OpenAI — keep client alive
+          console.log('🔄 Server reconnecting to AI backend — session continues...');
+          // Pause audio input briefly until session_ready re-enables it
+          sessionReadyRef.current = false;
+          stopAllAudio();
+          updateIsSpeaking(false);
+          // Don't show an error — just a brief status
+          setError('Reconnecting...');
         } else if (data.type === 'diagnostic') {
           // Diagnostic messages from server for debugging production issues
           console.log('🔬 DIAGNOSTIC:', data.message, data);
