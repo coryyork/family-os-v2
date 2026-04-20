@@ -16,6 +16,7 @@ interface VoiceSession {
   openaiWs: WebSocket | null;
   hasActiveResponse: boolean;
   responseEndTime: number;
+  interruptTime: number;
   heartbeatInterval: NodeJS.Timeout | null;
   lastPongTime: number;
   sessionStartTime: number;
@@ -35,6 +36,7 @@ interface VoiceSession {
 }
 
 const SERVER_POST_RESPONSE_COOLDOWN_MS = 500;
+const SERVER_POST_INTERRUPT_COOLDOWN_MS = 1500;
 
 const CORE_VOICE_TOOLS = new Set([
   'list_todos', 'create_todo', 'find_and_close_todo', 'find_and_update_todo', 'update_todo',
@@ -286,6 +288,7 @@ export async function handleVoiceWebSocket(clientWs: WebSocket, request: any, us
     openaiWs: null,
     hasActiveResponse: false,
     responseEndTime: 0,
+    interruptTime: 0,
     heartbeatInterval: null,
     lastPongTime: Date.now(),
     sessionStartTime: Date.now(),
@@ -1088,17 +1091,23 @@ CONVERSATION GUIDELINES:
             session.openaiWs.send(JSON.stringify({ type: 'response.cancel' }));
           }
           session.hasActiveResponse = false;
+          session.interruptTime = Date.now();
           return; // Don't forward interrupt to OpenAI
         }
         
         if (message.type === 'input_audio_buffer.append') {
-          const timeSinceResponseEnd = session.responseEndTime > 0 ? (Date.now() - session.responseEndTime) : Infinity;
+          const now = Date.now();
+          const timeSinceResponseEnd = session.responseEndTime > 0 ? (now - session.responseEndTime) : Infinity;
           if (timeSinceResponseEnd < SERVER_POST_RESPONSE_COOLDOWN_MS) {
+            return;
+          }
+          const timeSinceInterrupt = session.interruptTime > 0 ? (now - session.interruptTime) : Infinity;
+          if (timeSinceInterrupt < SERVER_POST_INTERRUPT_COOLDOWN_MS) {
             return;
           }
           
           session.hasUncommittedAudio = true;
-          session.lastAudioTime = Date.now();
+          session.lastAudioTime = now;
           const audioLen = message.audio?.length || 0;
           
           // Clear existing silence timer

@@ -100,6 +100,8 @@ export function VoiceAssistant() {
   const sessionStartTimeRef = useRef<number>(Date.now());
   const aiSpeechEndTimeRef = useRef<number>(0);
   const POST_SPEECH_COOLDOWN_MS = 600;
+  const lastInterruptSentTimeRef = useRef<number>(0);
+  const POST_INTERRUPT_SUPPRESSION_MS = 1500;
   
   const updateIsSpeaking = (value: boolean) => {
     const wasSpeaking = isSpeakingRef.current;
@@ -409,6 +411,7 @@ export function VoiceAssistant() {
               stopAllAudio();
               updateIsSpeaking(false);
               lastInterruptTime = now;
+              lastInterruptSentTimeRef.current = now;
               if (wsRef.current?.readyState === WebSocket.OPEN) {
                 wsRef.current.send(JSON.stringify({ type: 'interrupt' }));
               }
@@ -417,6 +420,13 @@ export function VoiceAssistant() {
             return;
           }
           
+          const timeSinceInterruptSent = lastInterruptSentTimeRef.current > 0 ? (now - lastInterruptSentTimeRef.current) : Infinity;
+          const inPostInterruptSuppression = timeSinceInterruptSent < POST_INTERRUPT_SUPPRESSION_MS;
+
+          if (inPostInterruptSuppression) {
+            return;
+          }
+
           if (inPostSpeechCooldown) {
             if (rms > INTERRUPT_RMS_THRESHOLD) {
               console.log(`🎤 Strong voice during post-speech cooldown (RMS: ${rms.toFixed(4)}), ending cooldown early`);
