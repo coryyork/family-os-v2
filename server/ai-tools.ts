@@ -925,6 +925,16 @@ export const aiToolFunctions: ToolFunction[] = [
       }
     },
     execute: async (params, context) => {
+      const enrichGoalsWithLatestUpdate = async (goals: any[]) => {
+        const goalsWithUpdates = await Promise.all(
+          goals.map(async (g: any) => {
+            const latestUpdate = await storage.getLatestGoalUpdate(g.id);
+            return { ...g, latestUpdate: latestUpdate || null };
+          })
+        );
+        return goalsWithUpdates;
+      };
+
       const trimGoalsForAI = (goals: any[]) => {
         return goals.map((g: any) => ({
           id: g.id,
@@ -933,6 +943,7 @@ export const aiToolFunctions: ToolFunction[] = [
           priority: g.priority,
           progress: g.progress,
           dueDate: g.dueDate,
+          createdAt: g.createdAt,
           assigneeId: g.assigneeId,
           teamId: g.teamId,
           teams: g.teams?.map((t: any) => ({ id: t.id, name: t.name })),
@@ -943,12 +954,18 @@ export const aiToolFunctions: ToolFunction[] = [
             title: m.title,
             completed: m.completed,
             dueDate: m.dueDate
-          }))
+          })),
+          latestUpdate: g.latestUpdate
+            ? {
+                content: g.latestUpdate.content?.slice(0, 200) ?? '',
+                createdAt: g.latestUpdate.createdAt
+              }
+            : null
         }));
       };
 
       if (params.teamId) {
-        const goals = await storage.getGoalsByTeam(params.teamId);
+        const goals = await enrichGoalsWithLatestUpdate(await storage.getGoalsByTeam(params.teamId));
         return trimGoalsForAI(goals);
       }
       if (params.assigneeId) {
@@ -962,7 +979,7 @@ export const aiToolFunctions: ToolFunction[] = [
           if (currentUserName === searchName || currentUserFirstName === searchName || 
               currentUser?.username?.toLowerCase() === searchName) {
             console.log(`list_goals: "${params.assigneeId}" matches current user, fetching all team goals`);
-            const goals = await storage.getGoalsByAllTeams(context.userId, context.companyId);
+            const goals = await enrichGoalsWithLatestUpdate(await storage.getGoalsByAllTeams(context.userId, context.companyId));
             console.log(`list_goals: Found ${goals.length} goals for current user`);
             return trimGoalsForAI(goals);
           }
@@ -978,17 +995,17 @@ export const aiToolFunctions: ToolFunction[] = [
             console.log(`list_goals: Found user by name "${params.assigneeId}" -> ${assigneeId}`);
           } else {
             console.log(`list_goals: No user found with name "${params.assigneeId}", defaulting to current user`);
-            const goals = await storage.getGoalsByAllTeams(context.userId, context.companyId);
+            const goals = await enrichGoalsWithLatestUpdate(await storage.getGoalsByAllTeams(context.userId, context.companyId));
             console.log(`list_goals: Found ${goals.length} goals for current user`);
             return trimGoalsForAI(goals);
           }
         }
-        const goals = await storage.getGoalsByUser(assigneeId, context.companyId);
+        const goals = await enrichGoalsWithLatestUpdate(await storage.getGoalsByUser(assigneeId, context.companyId));
         console.log(`list_goals: Found ${goals.length} goals assigned to user ${assigneeId}`);
         return trimGoalsForAI(goals);
       }
       console.log(`list_goals: Fetching all goals for user ${context.userId} in company ${context.companyId}`);
-      const goals = await storage.getGoalsByAllTeams(context.userId, context.companyId);
+      const goals = await enrichGoalsWithLatestUpdate(await storage.getGoalsByAllTeams(context.userId, context.companyId));
       console.log(`list_goals: Found ${goals.length} goals`);
       return trimGoalsForAI(goals);
     }
