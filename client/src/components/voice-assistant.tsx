@@ -409,6 +409,9 @@ export function VoiceAssistant() {
               stopAllAudio();
               updateIsSpeaking(false);
               lastInterruptTime = now;
+              if (wsRef.current?.readyState === WebSocket.OPEN) {
+                wsRef.current.send(JSON.stringify({ type: 'interrupt' }));
+              }
             }
             
             return;

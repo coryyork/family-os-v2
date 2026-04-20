@@ -938,10 +938,17 @@ CONVERSATION GUIDELINES:
           return; // Don't forward pong to OpenAI
         }
         
-        if (message.type === 'input_audio_buffer.append') {
-          if (session.hasActiveResponse) {
-            return;
+        // Handle client-side interrupt (user spoke over AI)
+        if (message.type === 'interrupt') {
+          console.log('🚫 Client interrupt received - cancelling AI response');
+          if (session.hasActiveResponse && openaiWs.readyState === WebSocket.OPEN) {
+            openaiWs.send(JSON.stringify({ type: 'response.cancel' }));
           }
+          session.hasActiveResponse = false;
+          return; // Don't forward interrupt to OpenAI
+        }
+        
+        if (message.type === 'input_audio_buffer.append') {
           const timeSinceResponseEnd = session.responseEndTime > 0 ? (Date.now() - session.responseEndTime) : Infinity;
           if (timeSinceResponseEnd < SERVER_POST_RESPONSE_COOLDOWN_MS) {
             return;
