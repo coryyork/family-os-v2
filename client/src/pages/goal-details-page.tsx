@@ -909,6 +909,7 @@ export default function GoalDetailsPage() {
   // Archive state for related items
   const [showArchivedTodos, setShowArchivedTodos] = useState(false);
   const [showArchivedIssues, setShowArchivedIssues] = useState(false);
+  const [issueSortBy, setIssueSortBy] = useState<"priority" | "dueDate" | "status" | "title" | "createdNewest" | "createdOldest">("priority");
   
   // Memoized callbacks for MilestoneForm to prevent focus loss during typing
   const handleMilestoneCreated = useCallback(() => {
@@ -3178,7 +3179,7 @@ export default function GoalDetailsPage() {
                         Related Issues ({(goal.goalIssues?.filter(gi => showArchivedIssues || !gi.issue.archived) ?? []).length})
                       </CardTitle>
                     </div>
-                    <div className="flex items-center justify-between gap-2 mt-3">
+                    <div className="flex items-center justify-between gap-2 mt-3 flex-wrap">
                       <div className="flex items-center gap-2">
                         <Switch
                           id="show-archived-issues"
@@ -3191,6 +3192,19 @@ export default function GoalDetailsPage() {
                           Show archived
                         </Label>
                       </div>
+                      <Select value={issueSortBy} onValueChange={(v) => setIssueSortBy(v as typeof issueSortBy)}>
+                        <SelectTrigger className="h-7 w-auto min-w-[140px] text-xs" data-testid="select-issue-sort">
+                          <SelectValue placeholder="Sort by" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="priority">Sort: Priority</SelectItem>
+                          <SelectItem value="dueDate">Sort: Due Date</SelectItem>
+                          <SelectItem value="status">Sort: Status</SelectItem>
+                          <SelectItem value="title">Sort: Title</SelectItem>
+                          <SelectItem value="createdNewest">Sort: Newest</SelectItem>
+                          <SelectItem value="createdOldest">Sort: Oldest</SelectItem>
+                        </SelectContent>
+                      </Select>
                       {goal.goalIssues?.some(gi => (gi.issue.status === 'resolved' || gi.issue.status === 'cancelled') && !gi.issue.archived) && (
                         <Button
                           variant="outline"
@@ -3217,9 +3231,51 @@ export default function GoalDetailsPage() {
                       />
 
                       {/* Related Issues List */}
-                      {goal.goalIssues && goal.goalIssues.filter(gi => showArchivedIssues || !gi.issue.archived).length > 0 ? (
+                      {(() => {
+                        const statusOrder: Record<string, number> = { open: 0, in_progress: 1, resolved: 2, cancelled: 3 };
+                        const getCreated = (gi: GoalIssue & { issue: Issue }) =>
+                          gi.issue.createdAt ? new Date(gi.issue.createdAt).getTime() : 0;
+                        const sortedIssues = (goal.goalIssues ?? [])
+                          .filter(gi => showArchivedIssues || !gi.issue.archived)
+                          .slice()
+                          .sort((a, b) => {
+                            let cmp = 0;
+                            switch (issueSortBy) {
+                              case "priority": {
+                                const ap = a.issue.priority ? parseInt(a.issue.priority) : Number.MAX_SAFE_INTEGER;
+                                const bp = b.issue.priority ? parseInt(b.issue.priority) : Number.MAX_SAFE_INTEGER;
+                                cmp = ap - bp;
+                                break;
+                              }
+                              case "dueDate": {
+                                const ad = a.issue.dueDate ? new Date(a.issue.dueDate).getTime() : Number.MAX_SAFE_INTEGER;
+                                const bd = b.issue.dueDate ? new Date(b.issue.dueDate).getTime() : Number.MAX_SAFE_INTEGER;
+                                cmp = ad - bd;
+                                break;
+                              }
+                              case "status": {
+                                cmp = (statusOrder[a.issue.status ?? "open"] ?? 99) - (statusOrder[b.issue.status ?? "open"] ?? 99);
+                                break;
+                              }
+                              case "title": {
+                                cmp = (a.issue.title ?? "").localeCompare(b.issue.title ?? "");
+                                break;
+                              }
+                              case "createdNewest": {
+                                cmp = getCreated(b) - getCreated(a);
+                                break;
+                              }
+                              case "createdOldest": {
+                                cmp = getCreated(a) - getCreated(b);
+                                break;
+                              }
+                            }
+                            if (cmp !== 0) return cmp;
+                            return getCreated(a) - getCreated(b);
+                          });
+                        return sortedIssues.length > 0 ? (
                         <div className="space-y-2">
-                          {goal.goalIssues.filter(gi => showArchivedIssues || !gi.issue.archived).map((gi) => (
+                          {sortedIssues.map((gi) => (
                             <div 
                               key={gi.id} 
                               className="flex items-center gap-3 p-3 bg-gray-50 dark:bg-gray-800/50 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700/50 transition-colors group"
@@ -3467,7 +3523,8 @@ export default function GoalDetailsPage() {
                           <p className="text-sm">No issues linked to this goal yet.</p>
                           <p className="text-xs mt-1">Use the quick add above to create your first issue!</p>
                         </div>
-                      )}
+                        );
+                      })()}
                     </div>
                   </CardContent>
                 </Card>
