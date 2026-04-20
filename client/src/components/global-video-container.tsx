@@ -27,6 +27,7 @@ import {
   Lightbulb
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
+import { MeetingAIPanel } from "@/components/meeting-ai-panel";
 
 interface AISuggestion {
   id: string;
@@ -477,7 +478,7 @@ export function GlobalVideoContainer() {
         )}
         
         {/* Zero AI participant tile */}
-        {showFullScreen && state.isConnected && (
+        {showFullScreen && state.isConnected && !showAIPanel && (
           <ZeroParticipantTile
             isEnabled={isZeroActive}
             hasPendingSuggestions={hasPendingSuggestions}
@@ -485,7 +486,21 @@ export function GlobalVideoContainer() {
             wsState={sessionZeroPresence}
           />
         )}
-        
+
+        {/* Zero AI suggestions panel */}
+        <AnimatePresence>
+          {showFullScreen && state.isConnected && showAIPanel && state.sessionId && state.roomId && (
+            <MeetingAIPanel
+              sessionId={state.sessionId}
+              roomId={state.roomId}
+              isAIEnabled={isZeroActive}
+              isTogglingAI={state.isEnablingZero}
+              onToggleAI={(enable) => enableZeroAI(enable)}
+              onClose={() => setShowAIPanel(false)}
+            />
+          )}
+        </AnimatePresence>
+
       </div>
       
       {/* Floating suggestion popup - rendered outside container to avoid clipping on mobile */}
