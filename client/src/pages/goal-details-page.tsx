@@ -1885,9 +1885,9 @@ export default function GoalDetailsPage() {
       addText("Milestones", 13, true);
       addSpacer(4);
       milestones.forEach((m: any, i: number) => {
-        const status = m.completed ? "✓ Completed" : "○ Pending";
+        const status = m.completed ? "[x] Completed" : "[ ] Pending";
         const due = m.dueDate ? ` (Due: ${format(new Date(m.dueDate), "MMM d, yyyy")})` : "";
-        addText(`${i + 1}. [${status}] ${m.title}${due}`, 10);
+        addText(`${i + 1}. ${status} - ${m.title}${due}`, 10);
       });
       addSpacer(8);
       addDivider();
