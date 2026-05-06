@@ -2385,6 +2385,15 @@ export function registerRoutes(app: Express): Server {
   app.get("/api/companies/:companyId/users", requireAuth, async (req, res, next) => {
     try {
       const { companyId } = req.params;
+      const userId = req.user!.id;
+      // Authz: only members of the requested company (or super admins) may list its users
+      const isSuperAdmin = req.user?.role === "super_admin";
+      if (!isSuperAdmin) {
+        const allowed = await storage.isUserInCompany(userId, companyId);
+        if (!allowed) {
+          return res.status(403).json({ message: "Access denied" });
+        }
+      }
       const users = await storage.getUsersByCompany(companyId);
       res.json(sanitizeUsers(users));
     } catch (error) {
@@ -8514,35 +8523,27 @@ export function registerRoutes(app: Express): Server {
       let todosList: Todo[];
       
       if (teamId === "ALL") {
-        // Check if user is admin for full access or regular user for their own todos
-        const userCompanyLinks = await storage.getUserCompanyLinks(userId);
-        const userCompanyLink = userCompanyLinks.find(link => link.company.id === userCompanyId);
-        const isCompanyAdmin = userCompanyLink?.role === "company_admin";
-        const isSuperAdmin = req.user?.role === "super_admin";
-        
-        if (isCompanyAdmin || isSuperAdmin) {
-          // Admins can see all todos from all teams in the company (excluding personal spaces and private teams)
-          todosList = await db
-            .select({
-              todo: todos
-            })
-            .from(todos)
-            .innerJoin(teams, eq(todos.teamId, teams.id))
-            .where(
-              and(
-                eq(teams.companyId, userCompanyId),
-                eq(teams.isPersonalSpace, false),
-                eq(teams.isPrivate, false)
-              )
+        // All Teams view: every user in the org sees todos from all non-private,
+        // non-personal teams in their company. Privacy is preserved by excluding
+        // teams flagged as personal space or private. The People filter on the
+        // client narrows this list down by assignee.
+        todosList = await db
+          .select({
+            todo: todos
+          })
+          .from(todos)
+          .innerJoin(teams, eq(todos.teamId, teams.id))
+          .where(
+            and(
+              eq(teams.companyId, userCompanyId),
+              eq(teams.isPersonalSpace, false),
+              eq(teams.isPrivate, false)
             )
-            .orderBy(desc(todos.createdAt))
-            .limit(limit)
-            .offset(offset)
-            .then(results => results.map(r => r.todo));
-        } else {
-          // Regular users see todos from all teams they're a member of
-          todosList = await storage.getUserAssignedTodos(userId, userCompanyId);
-        }
+          )
+          .orderBy(desc(todos.createdAt))
+          .limit(limit)
+          .offset(offset)
+          .then(results => results.map(r => r.todo));
       } else {
         // PRIVACY: Check access for private teams
         const accessCheck = await checkPrivateTeamAccess(userId, teamId, userCompanyId);
