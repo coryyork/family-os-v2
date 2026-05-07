@@ -88,20 +88,43 @@ export default function TodosPage({ embedded = false, teamId: propTeamId }: { em
   const shouldShowNewTodo = urlParams.get('new') === '1';
   const sourceIssueId = urlParams.get('issueId');
   
-  const [searchQuery, setSearchQuery] = useState<string>("");
-  const [statusFilter, setStatusFilter] = useState<string>("all");
-  const [priorityFilter, setPriorityFilter] = useState<string>("all");
-  const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
+  // Persisted filter/sort/group preferences (remembered across visits)
+  const TODO_PREFS_KEY = "todosPagePrefs.v1";
+  const loadPrefs = (): Partial<{
+    searchQuery: string;
+    statusFilter: string;
+    priorityFilter: string;
+    selectedUserIds: string[];
+    showArchived: boolean;
+    showOverdueOnly: boolean;
+    sortBy: string;
+    sortDirection: "asc" | "desc";
+    groupBy: string;
+  }> => {
+    if (typeof window === "undefined") return {};
+    try {
+      const raw = window.localStorage.getItem(TODO_PREFS_KEY);
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  };
+  const savedPrefs = loadPrefs();
+
+  const [searchQuery, setSearchQuery] = useState<string>(savedPrefs.searchQuery ?? "");
+  const [statusFilter, setStatusFilter] = useState<string>(savedPrefs.statusFilter ?? "all");
+  const [priorityFilter, setPriorityFilter] = useState<string>(savedPrefs.priorityFilter ?? "all");
+  const [selectedUserIds, setSelectedUserIds] = useState<string[]>(savedPrefs.selectedUserIds ?? []);
   const [userSearchQuery, setUserSearchQuery] = useState<string>("");
-  const [showArchived, setShowArchived] = useState<boolean>(false);
-  const [showOverdueOnly, setShowOverdueOnly] = useState<boolean>(false);
-  
+  const [showArchived, setShowArchived] = useState<boolean>(savedPrefs.showArchived ?? false);
+  const [showOverdueOnly, setShowOverdueOnly] = useState<boolean>(savedPrefs.showOverdueOnly ?? false);
+
   // Sorting state
-  const [sortBy, setSortBy] = useState<string>("dueDate");
-  const [sortDirection, setSortDirection] = useState<"asc" | "desc">("asc");
-  
+  const [sortBy, setSortBy] = useState<string>(savedPrefs.sortBy ?? "dueDate");
+  const [sortDirection, setSortDirection] = useState<"asc" | "desc">(savedPrefs.sortDirection ?? "asc");
+
   // Grouping state
-  const [groupBy, setGroupBy] = useState<string>("none");
+  const [groupBy, setGroupBy] = useState<string>(savedPrefs.groupBy ?? "none");
   
   // Dialog state for creating todo from issue
   const [showCreateTodoDialog, setShowCreateTodoDialog] = useState(shouldShowNewTodo);
@@ -166,6 +189,29 @@ export default function TodosPage({ embedded = false, teamId: propTeamId }: { em
   useEffect(() => {
     setDisplayLimit(ITEMS_PER_PAGE);
   }, [searchQuery, statusFilter, priorityFilter, selectedUserIds, showArchived, showOverdueOnly, sortBy, sortDirection, groupBy, effectiveTeamId]);
+
+  // Persist filter/sort/group preferences across visits
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      window.localStorage.setItem(
+        TODO_PREFS_KEY,
+        JSON.stringify({
+          searchQuery,
+          statusFilter,
+          priorityFilter,
+          selectedUserIds,
+          showArchived,
+          showOverdueOnly,
+          sortBy,
+          sortDirection,
+          groupBy,
+        })
+      );
+    } catch {
+      // ignore quota / serialization errors
+    }
+  }, [searchQuery, statusFilter, priorityFilter, selectedUserIds, showArchived, showOverdueOnly, sortBy, sortDirection, groupBy]);
 
   // Fetch todos for selected team (or all teams when none selected)
   const { data: todos, isLoading: todosLoading } = useQuery<Todo[]>({
