@@ -411,7 +411,7 @@ export default function TodosPage({ embedded = false, teamId: propTeamId }: { em
     });
   };
 
-  const filteredAndSortedTodos = sortTodos(
+  const filteredAndSortedTodos: Todo[] = sortTodos(
     todos?.filter(todo => {
       const matchesSearch = todo.title.toLowerCase().includes(searchQuery.toLowerCase());
       const matchesStatus = statusFilter === "all" || todo.status === statusFilter;
@@ -429,6 +429,64 @@ export default function TodosPage({ embedded = false, teamId: propTeamId }: { em
       return matchesSearch && matchesStatus && matchesPriority && matchesUser && matchesArchiveView && matchesOverdue;
     }) || []
   );
+
+  // Live analytics for the currently visible (filtered) todos
+  const todoAnalytics = useMemo(() => {
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const endOfToday = startOfToday + 24 * 60 * 60 * 1000;
+    const endOfWeek = startOfToday + 7 * 24 * 60 * 60 * 1000;
+
+    let total = filteredAndSortedTodos.length;
+    let completed = 0;
+    let inProgress = 0;
+    let notStarted = 0;
+    let blocked = 0;
+    let overdue = 0;
+    let dueToday = 0;
+    let dueThisWeek = 0;
+    let noDueDate = 0;
+    let unassigned = 0;
+    let highPriority = 0; // priority 1 or 2
+
+    for (const t of filteredAndSortedTodos) {
+      if (t.status === "completed") completed++;
+      else if (t.status === "in_progress") inProgress++;
+      else if (t.status === "not_started") notStarted++;
+      else if (t.status === "blocked") blocked++;
+
+      const due = t.dueDate ? new Date(t.dueDate as any).getTime() : null;
+      if (due === null) {
+        noDueDate++;
+      } else {
+        if (t.status !== "completed" && due < now.getTime()) overdue++;
+        if (due >= startOfToday && due < endOfToday) dueToday++;
+        if (due >= startOfToday && due < endOfWeek) dueThisWeek++;
+      }
+
+      if (!t.assigneeId) unassigned++;
+
+      const p = parseInt((t.priority as any) || "3");
+      if (p === 1 || p === 2) highPriority++;
+    }
+
+    const completionRate = total > 0 ? Math.round((completed / total) * 100) : 0;
+
+    return {
+      total,
+      completed,
+      inProgress,
+      notStarted,
+      blocked,
+      overdue,
+      dueToday,
+      dueThisWeek,
+      noDueDate,
+      unassigned,
+      highPriority,
+      completionRate,
+    };
+  }, [filteredAndSortedTodos]);
 
   // Group todos by owner when groupBy is set
   // Groups are ordered based on the first appearance in filteredAndSortedTodos
@@ -591,6 +649,60 @@ export default function TodosPage({ embedded = false, teamId: propTeamId }: { em
                       Recurring
                     </Button>
                   </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Live Analytics — reflects active filters */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-3" data-testid="todo-analytics">
+              <div className="rounded-md border border-border bg-card p-3" data-testid="stat-total">
+                <div className="text-[11px] uppercase tracking-wide text-muted-foreground flex items-center gap-1">
+                  <ListTodo className="h-3 w-3" /> Total
+                </div>
+                <div className="text-2xl font-semibold mt-1">{todoAnalytics.total}</div>
+                <div className="text-[11px] text-muted-foreground mt-0.5">
+                  {todoAnalytics.completionRate}% complete
+                </div>
+              </div>
+              <div className="rounded-md border border-border bg-card p-3" data-testid="stat-completed">
+                <div className="text-[11px] uppercase tracking-wide text-muted-foreground flex items-center gap-1">
+                  <CheckCircle className="h-3 w-3 text-emerald-500" /> Completed
+                </div>
+                <div className="text-2xl font-semibold mt-1 text-emerald-600 dark:text-emerald-400">{todoAnalytics.completed}</div>
+                <div className="text-[11px] text-muted-foreground mt-0.5">
+                  {todoAnalytics.inProgress} in progress
+                </div>
+              </div>
+              <div className="rounded-md border border-border bg-card p-3" data-testid="stat-overdue">
+                <div className="text-[11px] uppercase tracking-wide text-muted-foreground flex items-center gap-1">
+                  <AlertCircle className="h-3 w-3 text-red-500" /> Overdue
+                </div>
+                <div className="text-2xl font-semibold mt-1 text-red-600 dark:text-red-400">{todoAnalytics.overdue}</div>
+                <div className="text-[11px] text-muted-foreground mt-0.5">past due date</div>
+              </div>
+              <div className="rounded-md border border-border bg-card p-3" data-testid="stat-due-today">
+                <div className="text-[11px] uppercase tracking-wide text-muted-foreground flex items-center gap-1">
+                  <Clock className="h-3 w-3 text-amber-500" /> Due Today
+                </div>
+                <div className="text-2xl font-semibold mt-1 text-amber-600 dark:text-amber-400">{todoAnalytics.dueToday}</div>
+                <div className="text-[11px] text-muted-foreground mt-0.5">
+                  {todoAnalytics.dueThisWeek} this week
+                </div>
+              </div>
+              <div className="rounded-md border border-border bg-card p-3" data-testid="stat-high-priority">
+                <div className="text-[11px] uppercase tracking-wide text-muted-foreground flex items-center gap-1">
+                  <Flag className="h-3 w-3 text-orange-500" /> High Priority
+                </div>
+                <div className="text-2xl font-semibold mt-1 text-orange-600 dark:text-orange-400">{todoAnalytics.highPriority}</div>
+                <div className="text-[11px] text-muted-foreground mt-0.5">P1 + P2</div>
+              </div>
+              <div className="rounded-md border border-border bg-card p-3" data-testid="stat-unassigned">
+                <div className="text-[11px] uppercase tracking-wide text-muted-foreground flex items-center gap-1">
+                  <UserIcon className="h-3 w-3" /> Unassigned
+                </div>
+                <div className="text-2xl font-semibold mt-1">{todoAnalytics.unassigned}</div>
+                <div className="text-[11px] text-muted-foreground mt-0.5">
+                  {todoAnalytics.noDueDate} no due date
                 </div>
               </div>
             </div>
