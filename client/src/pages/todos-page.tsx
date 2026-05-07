@@ -180,11 +180,9 @@ export default function TodosPage({ embedded = false, teamId: propTeamId }: { em
     enabled: !!selectedTeamId || !!user?.companyId,
   });
 
-  // Clear user filter when switching away from All Teams
+  // Clear user filter when switching teams so stale selections don't hide the new team's todos
   useEffect(() => {
-    if (effectiveTeamId !== "ALL") {
-      setSelectedUserIds([]);
-    }
+    setSelectedUserIds([]);
   }, [effectiveTeamId]);
 
   // Set team from source issue when available
@@ -832,8 +830,8 @@ export default function TodosPage({ embedded = false, teamId: propTeamId }: { em
               </Popover>
             </div>
 
-            {/* User filter - shown when All Teams is selected */}
-            {effectiveTeamId === "ALL" && allUsers && allUsers.length > 0 && (
+            {/* People filter - filter by one or more assignees */}
+            {allUsers && allUsers.length > 0 && (
               <div className="space-y-2">
                 <Popover>
                   <PopoverTrigger asChild>
