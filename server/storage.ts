@@ -1175,15 +1175,29 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getUsersByCompany(companyId: string): Promise<User[]> {
-    // Query via user_companies junction table to get ALL users linked to this company
-    // (not just users whose current companyId matches)
-    const result = await db
-      .select({ user: users })
-      .from(userCompanies)
-      .innerJoin(users, eq(userCompanies.userId, users.id))
-      .where(eq(userCompanies.companyId, companyId));
-    
-    return result.map(r => r.user);
+    // Return every user linked to this company by EITHER:
+    //   1. an explicit user_companies row, OR
+    //   2. team membership in any team belonging to this company.
+    // Some users get added to teams without a direct user_companies row,
+    // so the union prevents them from being missing from People filters.
+    const [viaUserCompanies, viaTeamMembership] = await Promise.all([
+      db
+        .select({ user: users })
+        .from(userCompanies)
+        .innerJoin(users, eq(userCompanies.userId, users.id))
+        .where(eq(userCompanies.companyId, companyId)),
+      db
+        .select({ user: users })
+        .from(teamMembers)
+        .innerJoin(teams, eq(teamMembers.teamId, teams.id))
+        .innerJoin(users, eq(teamMembers.userId, users.id))
+        .where(eq(teams.companyId, companyId)),
+    ]);
+
+    const byId = new Map<string, User>();
+    for (const r of viaUserCompanies) byId.set(r.user.id, r.user);
+    for (const r of viaTeamMembership) if (!byId.has(r.user.id)) byId.set(r.user.id, r.user);
+    return Array.from(byId.values());
   }
 
   async getUsersWithLimitlessApiKey(): Promise<User[]> {
