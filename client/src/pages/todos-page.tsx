@@ -94,6 +94,7 @@ export default function TodosPage({ embedded = false, teamId: propTeamId }: { em
   const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
   const [userSearchQuery, setUserSearchQuery] = useState<string>("");
   const [showArchived, setShowArchived] = useState<boolean>(false);
+  const [showOverdueOnly, setShowOverdueOnly] = useState<boolean>(false);
   
   // Sorting state
   const [sortBy, setSortBy] = useState<string>("dueDate");
@@ -164,7 +165,7 @@ export default function TodosPage({ embedded = false, teamId: propTeamId }: { em
 
   useEffect(() => {
     setDisplayLimit(ITEMS_PER_PAGE);
-  }, [searchQuery, statusFilter, priorityFilter, selectedUserIds, showArchived, sortBy, sortDirection, groupBy, effectiveTeamId]);
+  }, [searchQuery, statusFilter, priorityFilter, selectedUserIds, showArchived, showOverdueOnly, sortBy, sortDirection, groupBy, effectiveTeamId]);
 
   // Fetch todos for selected team (or all teams when none selected)
   const { data: todos, isLoading: todosLoading } = useQuery<Todo[]>({
@@ -419,8 +420,13 @@ export default function TodosPage({ embedded = false, teamId: propTeamId }: { em
       const matchesArchiveView = showArchived 
         ? ((todo as any).archived === true)
         : ((todo as any).archived !== true);
+      const matchesOverdue = !showOverdueOnly || (
+        !!todo.dueDate &&
+        new Date(todo.dueDate as any).getTime() < Date.now() &&
+        todo.status !== "completed"
+      );
       
-      return matchesSearch && matchesStatus && matchesPriority && matchesUser && matchesArchiveView;
+      return matchesSearch && matchesStatus && matchesPriority && matchesUser && matchesArchiveView && matchesOverdue;
     }) || []
   );
 
@@ -614,9 +620,9 @@ export default function TodosPage({ embedded = false, teamId: propTeamId }: { em
                   >
                     <Filter className="h-4 w-4" />
                     Sort & Filter
-                    {(statusFilter !== "all" || priorityFilter !== "all" || selectedUserIds.length > 0) && (
+                    {(statusFilter !== "all" || priorityFilter !== "all" || selectedUserIds.length > 0 || showOverdueOnly) && (
                       <Badge variant="secondary" className="ml-1 h-5 px-1.5 text-[10px]">
-                        {[statusFilter !== "all", priorityFilter !== "all", selectedUserIds.length > 0].filter(Boolean).length}
+                        {[statusFilter !== "all", priorityFilter !== "all", selectedUserIds.length > 0, showOverdueOnly].filter(Boolean).length}
                       </Badge>
                     )}
                     <ChevronDown className="h-3 w-3" />
@@ -689,6 +695,16 @@ export default function TodosPage({ embedded = false, teamId: propTeamId }: { em
                       </Select>
                     </div>
                     <Separator />
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-medium text-muted-foreground">Overdue Only</label>
+                      <input
+                        type="checkbox"
+                        checked={showOverdueOnly}
+                        onChange={(e) => setShowOverdueOnly(e.target.checked)}
+                        className="w-4 h-4 text-blue-600 bg-gray-100 border-gray-300 rounded focus:ring-blue-500"
+                        data-testid="toggle-overdue-only"
+                      />
+                    </div>
                     <div className="flex items-center justify-between">
                       <label className="text-xs font-medium text-muted-foreground">Show Archived</label>
                       <input
