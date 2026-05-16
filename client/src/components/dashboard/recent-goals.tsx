@@ -229,13 +229,13 @@ export default function RecentGoals({ teamId }: RecentGoalsProps) {
 
   // Compute header metrics from all non-archived goals
   const nonArchivedGoals = goals?.filter(g => !g.archived) || [];
-  const totalGoals = nonArchivedGoals.length;
   const offTrackCount = nonArchivedGoals.filter(g => g.status === "off_track").length;
   const completedCount = nonArchivedGoals.filter(g => g.status === "completed").length;
   // Progress denominator: active (on_track + off_track) + completed goals
   const progressDenominator = nonArchivedGoals.filter(
     g => g.status === "on_track" || g.status === "off_track" || g.status === "completed"
   ).length;
+  const totalGoals = progressDenominator;
   const completionPercentage = progressDenominator > 0 ? Math.round((completedCount / progressDenominator) * 100) : 0;
 
   return (
