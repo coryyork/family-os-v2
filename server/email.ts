@@ -33,6 +33,36 @@ interface EmailParams {
   html?: string;
 }
 
+const EMPTY_COMMENT_PLACEHOLDER = '(no comment text)';
+
+function escapeHtml(input: string): string {
+  return input
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+export function renderCommentForEmail(commentContent: string | null | undefined): {
+  html: string;
+  text: string;
+} {
+  const raw = typeof commentContent === 'string' ? commentContent : '';
+  if (!raw || raw.trim().length === 0) {
+    return {
+      html: escapeHtml(EMPTY_COMMENT_PLACEHOLDER),
+      text: EMPTY_COMMENT_PLACEHOLDER,
+    };
+  }
+  const normalized = raw.replace(/\r\n/g, '\n');
+  const html = escapeHtml(normalized).replace(/\n/g, '<br>');
+  return {
+    html,
+    text: normalized,
+  };
+}
+
 let connectionSettings: any;
 
 async function getCredentials() {
@@ -407,12 +437,13 @@ export async function sendMentionEmail(
   const todoUrl = `${baseUrl}/todos/${todoId}`;
   const settingsUrl = `${baseUrl}/settings`;
   
+  const rendered = renderCommentForEmail(commentContent);
   const subject = `${commenterName} mentioned you on "${todoTitle}"`;
   const text = `Hi ${mentionedUserName},
 
 ${commenterName} mentioned you in a comment:
 
-"${commentContent}"
+"${rendered.text}"
 
 Task: ${todoTitle}
 
@@ -442,7 +473,7 @@ To manage your notification preferences, visit: ${settingsUrl}`;
             <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin: 0 0 16px 0;">
               <tr>
                 <td style="padding: 16px; background-color: #f3f4f6; border-left: 4px solid #8b5cf6; border-radius: 4px;">
-                  <p style="margin: 0; font-size: 15px; color: #374151; font-style: italic;">"${commentContent}"</p>
+                  <p style="margin: 0; font-size: 15px; color: #374151; font-style: italic;">"${rendered.html}"</p>
                 </td>
               </tr>
             </table>
@@ -493,12 +524,13 @@ export async function sendGoalMentionEmail(
   const goalUrl = `${baseUrl}/goals/${goalId}`;
   const settingsUrl = `${baseUrl}/settings`;
   
+  const rendered = renderCommentForEmail(commentContent);
   const subject = `${commenterName} mentioned you on goal "${goalTitle}"`;
   const text = `Hi ${mentionedUserName},
 
 ${commenterName} mentioned you in a comment:
 
-"${commentContent}"
+"${rendered.text}"
 
 Goal: ${goalTitle}
 
@@ -528,7 +560,7 @@ To manage your notification preferences, visit: ${settingsUrl}`;
             <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin: 0 0 16px 0;">
               <tr>
                 <td style="padding: 16px; background-color: #f3f4f6; border-left: 4px solid #10b981; border-radius: 4px;">
-                  <p style="margin: 0; font-size: 15px; color: #374151; font-style: italic;">"${commentContent}"</p>
+                  <p style="margin: 0; font-size: 15px; color: #374151; font-style: italic;">"${rendered.html}"</p>
                 </td>
               </tr>
             </table>
@@ -579,12 +611,13 @@ export async function sendIssueMentionEmail(
   const issueUrl = `${baseUrl}/issues/${issueId}`;
   const settingsUrl = `${baseUrl}/settings`;
   
+  const rendered = renderCommentForEmail(commentContent);
   const subject = `${commenterName} mentioned you on issue "${issueTitle}"`;
   const text = `Hi ${mentionedUserName},
 
 ${commenterName} mentioned you in a comment:
 
-"${commentContent}"
+"${rendered.text}"
 
 Issue: ${issueTitle}
 
@@ -614,7 +647,7 @@ To manage your notification preferences, visit: ${settingsUrl}`;
             <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin: 0 0 16px 0;">
               <tr>
                 <td style="padding: 16px; background-color: #f3f4f6; border-left: 4px solid #ef4444; border-radius: 4px;">
-                  <p style="margin: 0; font-size: 15px; color: #374151; font-style: italic;">"${commentContent}"</p>
+                  <p style="margin: 0; font-size: 15px; color: #374151; font-style: italic;">"${rendered.html}"</p>
                 </td>
               </tr>
             </table>
@@ -1719,6 +1752,7 @@ interface TeamTalkCommentNotificationParams {
 export async function sendTeamTalkCommentEmail(params: TeamTalkCommentNotificationParams): Promise<boolean> {
   const { recipientEmail, recipientName, commenterName, videoTitle, commentContent, timestampFormatted, videoUrl } = params;
   
+  const rendered = renderCommentForEmail(commentContent);
   const subject = `${commenterName} commented on your Team Talk video`;
   
   const htmlContent = `
@@ -1741,7 +1775,7 @@ export async function sendTeamTalkCommentEmail(params: TeamTalkCommentNotificati
             <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin: 0 0 24px 0;">
               <tr>
                 <td style="padding: 16px 20px; background-color: #f3f4f6; border-left: 4px solid #3b82f6; border-radius: 0 8px 8px 0;">
-                  <p style="margin: 0; font-size: 15px; line-height: 22px; color: #374151; font-style: italic;">"${commentContent}"</p>
+                  <p style="margin: 0; font-size: 15px; line-height: 22px; color: #374151; font-style: italic;">"${rendered.html}"</p>
                 </td>
               </tr>
             </table>
@@ -1770,7 +1804,7 @@ export async function sendTeamTalkCommentEmail(params: TeamTalkCommentNotificati
 
 ${commenterName} left a comment on your Team Talk video "${videoTitle}" at timestamp ${timestampFormatted}:
 
-"${commentContent}"
+"${rendered.text}"
 
 View the video and reply: ${videoUrl}
 

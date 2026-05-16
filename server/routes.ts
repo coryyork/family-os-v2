@@ -25520,8 +25520,8 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
                 recipientName: mentionedUser.name,
                 commenterName: user.name,
                 videoTitle: recording.title,
-                commentContent: parseResult.data.commentType === 'text' 
-                  ? (parseResult.data.content || 'Video response') 
+                commentContent: parseResult.data.commentType === 'text'
+                  ? (parseResult.data.content ?? '')
                   : 'Video response',
                 timestampFormatted: `${Math.floor((parseResult.data.timestampSeconds || 0) / 60)}:${((parseResult.data.timestampSeconds || 0) % 60).toString().padStart(2, '0')}`,
                 videoUrl
