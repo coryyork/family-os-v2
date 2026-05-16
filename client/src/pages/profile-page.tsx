@@ -190,7 +190,7 @@ export default function ProfilePage() {
               selectedTeamId={selectedTeamId}
               onTeamChange={setSelectedTeamId}
             />
-            <main className="flex-1 p-6">
+            <main className="flex-1 p-4 md:p-6">
               <div className="max-w-6xl mx-auto">
                 <div className="text-center py-12">
                   <div className="animate-pulse space-y-4">
@@ -222,7 +222,7 @@ export default function ProfilePage() {
               selectedTeamId={selectedTeamId}
               onTeamChange={setSelectedTeamId}
             />
-            <main className="flex-1 p-6">
+            <main className="flex-1 p-4 md:p-6">
               <div className="max-w-6xl mx-auto">
                 <div className="text-center py-12">
                   <h2 className="text-2xl font-bold text-muted-foreground mb-2">User Not Found</h2>
@@ -257,7 +257,7 @@ export default function ProfilePage() {
             selectedTeamId={selectedTeamId}
             onTeamChange={setSelectedTeamId}
           />
-          <main className="flex-1 p-6">
+          <main className="flex-1 p-4 md:p-6">
             <div className="max-w-6xl mx-auto">
               {/* Back Button */}
               <div className="mb-6">
@@ -273,9 +273,9 @@ export default function ProfilePage() {
 
               {/* Profile Header */}
               <Card className="mb-6">
-                <CardContent className="p-6">
-                  <div className="flex flex-col lg:flex-row lg:items-center gap-6">
-                    <Avatar className="h-24 w-24">
+                <CardContent className="p-4 md:p-6">
+                  <div className="flex flex-col lg:flex-row lg:items-center gap-6 pt-8 lg:pt-0">
+                    <Avatar className="h-24 w-24 mx-auto lg:mx-0">
                       <AvatarImage src={profileUser.profilePhotoPath} />
                       <AvatarFallback className="text-2xl font-medium">
                         {getUserInitials(profileUser.name)}
@@ -347,12 +347,15 @@ export default function ProfilePage() {
 
               {/* Content Tabs */}
               <Tabs defaultValue="overview" className="space-y-6">
-                <TabsList className="grid w-full grid-cols-5">
-                  <TabsTrigger value="overview">Overview</TabsTrigger>
-                  <TabsTrigger value="activity">Activity</TabsTrigger>
-                  <TabsTrigger value="work">Assigned Work</TabsTrigger>
-                  <TabsTrigger value="timesheet">Timesheet</TabsTrigger>
-                  <TabsTrigger value="teams">Teams</TabsTrigger>
+                <TabsList className="flex w-full overflow-x-auto sm:grid sm:grid-cols-5">
+                  <TabsTrigger value="overview" className="flex-shrink-0">Overview</TabsTrigger>
+                  <TabsTrigger value="activity" className="flex-shrink-0">Activity</TabsTrigger>
+                  <TabsTrigger value="work" className="flex-shrink-0">
+                    <span className="sm:hidden">Work</span>
+                    <span className="hidden sm:inline">Assigned Work</span>
+                  </TabsTrigger>
+                  <TabsTrigger value="timesheet" className="flex-shrink-0">Timesheet</TabsTrigger>
+                  <TabsTrigger value="teams" className="flex-shrink-0">Teams</TabsTrigger>
                 </TabsList>
 
                 {/* Overview Tab */}
