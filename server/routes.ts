@@ -7565,18 +7565,20 @@ export function registerRoutes(app: Express): Server {
         }
       }
       
-      // SECURITY: Check if user is a member of at least one of the goal's teams
+      // SECURITY: Check if user has access to at least one of the goal's teams.
+      // Use the lenient checkPrivateTeamAccess helper so that any company member
+      // can view goals on non-private teams (matching how the goals list works),
+      // while private teams and personal spaces still require membership/ownership.
       if (goalWithDetails.teams && goalWithDetails.teams.length > 0) {
-        // Use checkUserAccessToTeam helper for consistent authorization
         const accessChecks = await Promise.all(
-          goalWithDetails.teams.map((team: any) => checkUserAccessToTeam(userId, team.id, userCompanyId))
+          goalWithDetails.teams.map((team: any) => checkPrivateTeamAccess(userId, team.id, userCompanyId))
         );
-        const isMemberOfGoalTeam = accessChecks.some(hasAccess => hasAccess);
-        
-        if (!isMemberOfGoalTeam) {
-          return res.status(403).json({ 
+        const hasAnyAccess = accessChecks.some(result => result.allowed);
+
+        if (!hasAnyAccess) {
+          return res.status(403).json({
             error: 'Access denied',
-            message: 'You must be a member of this goal\'s team to view it.'
+            message: 'You do not have access to this goal\'s team.'
           });
         }
       }
@@ -7687,16 +7689,18 @@ export function registerRoutes(app: Express): Server {
         return res.status(404).json({ error: 'Goal not found' });
       }
       
-      // Verify user is a member of at least one of the goal's teams
+      // Verify user has access to at least one of the goal's teams.
+      // Use the lenient checkPrivateTeamAccess helper so company members can view
+      // team members for goals on non-private teams (matching the details endpoint).
       const goalTeams = goalWithDetails.teams || [];
-      const userTeams = await storage.getUserTeams(userId);
-      const userTeamIds = new Set(userTeams.map((t: any) => t.id));
-      
-      const hasTeamAccess = goalTeams.some((team: any) => userTeamIds.has(team.id));
+      const accessChecks = await Promise.all(
+        goalTeams.map((team: any) => checkPrivateTeamAccess(userId, team.id, userCompanyId))
+      );
+      const hasTeamAccess = accessChecks.some(result => result.allowed);
       if (!hasTeamAccess) {
-        return res.status(403).json({ 
+        return res.status(403).json({
           error: 'Access denied',
-          message: 'You must be a member of one of this goal\'s teams to view team members.'
+          message: 'You do not have access to this goal\'s team.'
         });
       }
       
