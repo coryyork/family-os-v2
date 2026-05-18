@@ -1,9 +1,10 @@
 import { storage } from "./storage";
 import { webSocketBroadcaster } from "./websocket-broadcaster";
 import type { User, Team, Todo, Goal, Issue, Headline, TimeEntry } from "@shared/schema";
-import { todos, goalMilestones, goalTodos } from "@shared/schema";
+import { todos, goalMilestones, goalTodos, recordings, rooms, liveMeetingSessions, scorecardLineItems, issues as issuesTable } from "@shared/schema";
 import { db } from "./db";
-import { eq } from "drizzle-orm";
+import { eq, and, or, desc, gte, lte, inArray, isNull, sql } from "drizzle-orm";
+import OpenAI from "openai";
 import { toZonedTime, fromZonedTime } from 'date-fns-tz';
 import { googleCalendarService } from './google-calendar-service';
 import { getTeamGoalAnalytics, getGoalAnalysis, generateTeamGoalAISummary, generateGoalAIAnalysis } from './goal-analytics';
@@ -453,6 +454,379 @@ export function createSpeakerSummary(speakers: ReturnType<typeof extractSpeakers
   }
   
   return speakers.map(s => s.label).join(', ');
+}
+
+// ============================================================================
+// Daily.co Recording Helpers
+// ============================================================================
+
+// Parses Daily.co transcript content (WebVTT or JSON) into a speaker-attributed
+// plain text transcript. Returns segments and a joined string.
+export function parseDailyTranscript(content: string | null | undefined): {
+  text: string;
+  segments: Array<{ speaker: string | null; text: string; startTime?: string }>;
+  speakers: string[];
+} {
+  if (!content) return { text: '', segments: [], speakers: [] };
+  const trimmed = content.trim();
+  const segments: Array<{ speaker: string | null; text: string; startTime?: string }> = [];
+  const speakerSet = new Set<string>();
+
+  // Try JSON first
+  if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+    try {
+      const data = JSON.parse(trimmed);
+      const items = Array.isArray(data) ? data : (data.results || data.segments || data.transcript || data.utterances || []);
+      if (Array.isArray(items)) {
+        for (const item of items) {
+          const speaker = item.speaker || item.speaker_name || item.user_name || item.name || null;
+          const text = item.text || item.transcript || item.content || '';
+          const startTime = item.start || item.start_time || item.timestamp;
+          if (text && typeof text === 'string') {
+            if (speaker) speakerSet.add(String(speaker));
+            segments.push({ speaker: speaker ? String(speaker) : null, text: text.trim(), startTime: startTime != null ? String(startTime) : undefined });
+          }
+        }
+      }
+    } catch {
+      // fall through to VTT
+    }
+  }
+
+  if (segments.length === 0 && trimmed.toUpperCase().includes('WEBVTT')) {
+    // Parse WebVTT
+    const lines = trimmed.split(/\r?\n/);
+    let currentSpeaker: string | null = null;
+    let currentText: string[] = [];
+    let currentStart: string | undefined = undefined;
+    const flush = () => {
+      if (currentText.length > 0) {
+        const text = currentText.join(' ').trim();
+        if (text) {
+          if (currentSpeaker) speakerSet.add(currentSpeaker);
+          segments.push({ speaker: currentSpeaker, text, startTime: currentStart });
+        }
+      }
+      currentText = [];
+    };
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      if (!line || line === 'WEBVTT' || line.startsWith('NOTE') || /^\d+$/.test(line)) continue;
+      const timestampMatch = line.match(/^(\d{2}:\d{2}:\d{2}\.\d{3})\s*-->\s*(\d{2}:\d{2}:\d{2}\.\d{3})/);
+      if (timestampMatch) {
+        flush();
+        currentStart = timestampMatch[1];
+        continue;
+      }
+      // Speaker tag: <v Alice>Hello</v> or "Alice: Hello"
+      const vMatch = line.match(/^<v\s+([^>]+)>(.*?)(?:<\/v>)?$/i);
+      if (vMatch) {
+        if (currentText.length > 0) flush();
+        currentSpeaker = vMatch[1].trim();
+        const t = vMatch[2].replace(/<[^>]+>/g, '').trim();
+        if (t) currentText.push(t);
+        continue;
+      }
+      const colonMatch = line.match(/^([A-Z][A-Za-z0-9 .'_-]{0,40}):\s+(.+)$/);
+      if (colonMatch && colonMatch[1].length < 40 && !colonMatch[2].startsWith('//')) {
+        if (currentText.length > 0) flush();
+        currentSpeaker = colonMatch[1].trim();
+        currentText.push(colonMatch[2].trim());
+        continue;
+      }
+      // Plain text line - append to current
+      currentText.push(line.replace(/<[^>]+>/g, ''));
+    }
+    flush();
+  }
+
+  // Last-resort fallback: treat whole content as plain text
+  if (segments.length === 0 && trimmed.length > 0) {
+    segments.push({ speaker: null, text: trimmed });
+  }
+
+  const text = segments
+    .map(s => (s.speaker ? `[${s.speaker}]: ${s.text}` : s.text))
+    .join('\n');
+
+  return { text, segments, speakers: Array.from(speakerSet) };
+}
+
+// Determine which recording IDs in a company a user can access.
+// A user can see a recording if: they own it, OR the room is a team room and they
+// belong to that team, OR the room is non-personal/public-team room they're in.
+async function getAccessibleRecordings(
+  userId: string,
+  companyId: string,
+  options: {
+    startDate?: Date;
+    endDate?: Date;
+    teamId?: string;
+    roomId?: string;
+    recordingIds?: string[];
+    limit?: number;
+  } = {}
+): Promise<Array<{ recording: typeof recordings.$inferSelect; room: typeof rooms.$inferSelect | null }>> {
+  // Company-scope: confirm the user actually belongs to the active company before
+  // returning anything. This prevents cross-tenant leakage for multi-company users.
+  const userInCompany = await storage.isUserInCompany(userId, companyId).catch(() => false);
+  if (!userInCompany) return [];
+
+  // Personal rooms have no teamId/companyId of their own — anchor them to the
+  // user's primary company (users.companyId). Personal recordings are visible
+  // to the AI only when the active company matches that primary company; this
+  // prevents multi-company users from pulling personal recordings into another
+  // company's context.
+  const me = await storage.getUser(userId).catch(() => null);
+  const allowPersonal = !!me && me.companyId === companyId;
+
+  const userTeams = await storage.getUserTeams(userId, companyId);
+  const userTeamIds = userTeams.map(t => t.id);
+
+  // Access rules (all company-scoped):
+  //  - Team rooms: room.teamId must be in the user's teams *for this company*.
+  //  - Personal rooms (no teamId): only when the active company is the user's
+  //    primary company AND the user owns both the recording and the room.
+  const accessClause = or(
+    allowPersonal
+      ? and(
+          isNull(rooms.teamId),
+          eq(recordings.ownerId, userId),
+          eq(rooms.createdBy, userId),
+        )
+      : sql`false`,
+    userTeamIds.length > 0 ? inArray(rooms.teamId, userTeamIds) : sql`false`
+  );
+
+  const filters: any[] = [accessClause];
+  if (options.startDate) filters.push(gte(recordings.startedAt, options.startDate));
+  if (options.endDate) filters.push(lte(recordings.startedAt, options.endDate));
+  if (options.teamId) filters.push(eq(rooms.teamId, options.teamId));
+  if (options.roomId) filters.push(eq(recordings.roomId, options.roomId));
+  if (options.recordingIds && options.recordingIds.length > 0) {
+    filters.push(inArray(recordings.id, options.recordingIds));
+  }
+
+  const rows = await db
+    .select({ recording: recordings, room: rooms })
+    .from(recordings)
+    .leftJoin(rooms, eq(recordings.roomId, rooms.id))
+    .where(and(...filters))
+    .orderBy(desc(recordings.startedAt))
+    .limit(options.limit ?? 200);
+
+  return rows;
+}
+
+async function userCanAccessRecording(
+  recordingId: string,
+  userId: string,
+  companyId: string
+): Promise<{ allowed: boolean; recording?: typeof recordings.$inferSelect; room?: typeof rooms.$inferSelect | null }> {
+  const [row] = await db
+    .select({ recording: recordings, room: rooms })
+    .from(recordings)
+    .leftJoin(rooms, eq(recordings.roomId, rooms.id))
+    .where(eq(recordings.id, recordingId))
+    .limit(1);
+  if (!row) return { allowed: false };
+
+  // Company-scope guard up front
+  const userInCompany = await storage.isUserInCompany(userId, companyId).catch(() => false);
+  if (!userInCompany) return { allowed: false };
+
+  // Team rooms: must be in user's teams for this company
+  if (row.room?.teamId) {
+    const userTeams = await storage.getUserTeams(userId, companyId);
+    if (userTeams.some(t => t.id === row.room!.teamId)) {
+      return { allowed: true, recording: row.recording, room: row.room };
+    }
+    return { allowed: false };
+  }
+  // Personal/non-team rooms: only accessible when the active company is the
+  // user's primary company AND they own both the recording and the room. This
+  // prevents personal recordings leaking across companies for multi-company users.
+  const me = await storage.getUser(userId).catch(() => null);
+  if (
+    me &&
+    me.companyId === companyId &&
+    row.recording.ownerId === userId &&
+    row.room &&
+    row.room.createdBy === userId
+  ) {
+    return { allowed: true, recording: row.recording, room: row.room };
+  }
+  return { allowed: false };
+}
+
+// Get the linked liveMeetingSession (if any) for a recording, for summary + participants
+async function getLiveSessionForRecording(recordingId: string) {
+  const [session] = await db
+    .select()
+    .from(liveMeetingSessions)
+    .where(eq(liveMeetingSessions.recordingId, recordingId))
+    .limit(1);
+  return session || null;
+}
+
+// Resolve participant user names from an array of user IDs
+async function resolveParticipantNames(userIds: string[] | null | undefined): Promise<Array<{ id: string; name: string }>> {
+  if (!userIds || userIds.length === 0) return [];
+  const users = await Promise.all(userIds.map(id => storage.getUser(id).catch(() => null)));
+  return users.filter((u): u is User => !!u).map(u => ({ id: u.id, name: u.name }));
+}
+
+function formatRecordingDate(d: Date | null | undefined, tz: string): string {
+  if (!d) return 'unknown date';
+  try {
+    return new Intl.DateTimeFormat('en-US', {
+      year: 'numeric', month: 'short', day: 'numeric',
+      hour: 'numeric', minute: '2-digit', timeZone: tz
+    }).format(new Date(d));
+  } catch {
+    return new Date(d).toISOString();
+  }
+}
+
+function buildRecordingDeepLink(recordingId: string): string {
+  return `/recordings/${recordingId}`;
+}
+
+// Build a ranked snippet from a transcript around a query match
+function rankRecordingMatch(
+  query: string,
+  fields: { title?: string | null; summary?: string | null; transcript?: string | null }
+): { score: number; snippet: string | null } {
+  const q = query.toLowerCase().trim();
+  if (!q) return { score: 0, snippet: null };
+  const terms = q.split(/\s+/).filter(t => t.length >= 2);
+  if (terms.length === 0) return { score: 0, snippet: null };
+
+  let score = 0;
+  const title = (fields.title || '').toLowerCase();
+  const summary = (fields.summary || '').toLowerCase();
+  const transcript = (fields.transcript || '').toLowerCase();
+
+  for (const term of terms) {
+    if (title.includes(term)) score += 5;
+    if (summary.includes(term)) score += 3;
+    if (transcript.includes(term)) score += 1;
+  }
+  // Also reward exact-phrase matches
+  if (title.includes(q)) score += 10;
+  if (summary.includes(q)) score += 6;
+  if (transcript.includes(q)) score += 2;
+
+  let snippet: string | null = null;
+  const sources = [
+    { text: fields.summary || '', source: 'summary' },
+    { text: fields.transcript || '', source: 'transcript' },
+  ];
+  for (const { text } of sources) {
+    if (!text) continue;
+    const lower = text.toLowerCase();
+    let idx = lower.indexOf(q);
+    if (idx === -1) {
+      for (const term of terms) {
+        idx = lower.indexOf(term);
+        if (idx !== -1) break;
+      }
+    }
+    if (idx !== -1) {
+      const start = Math.max(0, idx - 120);
+      const end = Math.min(text.length, idx + 200);
+      snippet = (start > 0 ? '…' : '') + text.substring(start, end).replace(/\s+/g, ' ').trim() + (end < text.length ? '…' : '');
+      break;
+    }
+  }
+  return { score, snippet };
+}
+
+// Cross-reference helpers: find goal/metric/team/user/todo/issue mentions in a string
+async function findCrossReferences(
+  text: string,
+  companyId: string
+): Promise<{
+  goals: Array<{ id: string; title: string }>;
+  metrics: Array<{ id: string; name: string }>;
+  people: Array<{ id: string; name: string }>;
+  teams: Array<{ id: string; name: string }>;
+  todos: Array<{ id: string; title: string }>;
+  issues: Array<{ id: string; title: string }>;
+}> {
+  const lower = (text || '').toLowerCase();
+  if (!lower) return { goals: [], metrics: [], people: [], teams: [], todos: [], issues: [] };
+
+  const [companyGoals, companyTeams, companyUsers] = await Promise.all([
+    storage.getCompanyLevelGoals(companyId).catch(() => [] as any[]),
+    storage.getTeamsByCompany(companyId).catch(() => [] as any[]),
+    storage.getUsersByCompany(companyId).catch(() => [] as any[]),
+  ]);
+
+  const goalsHit = (companyGoals as any[])
+    .filter(g => g.title && g.title.length >= 4 && lower.includes(g.title.toLowerCase()))
+    .slice(0, 8)
+    .map(g => ({ id: g.id, title: g.title }));
+
+  const teamsHit = (companyTeams as any[])
+    .filter(t => t.name && t.name.length >= 3 && lower.includes(t.name.toLowerCase()))
+    .slice(0, 8)
+    .map(t => ({ id: t.id, name: t.name }));
+
+  const peopleHit = (companyUsers as any[])
+    .filter(u => u.name && u.name.length >= 3 && lower.includes(u.name.toLowerCase()))
+    .slice(0, 8)
+    .map(u => ({ id: u.id, name: u.name }));
+
+  // Metrics (line items) lookup - company-scoped via team or owner membership.
+  let metricsHit: Array<{ id: string; name: string }> = [];
+  try {
+    const companyTeamIds = (companyTeams as any[]).map(t => t.id).filter(Boolean);
+    const companyUserIds = (companyUsers as any[]).map(u => u.id).filter(Boolean);
+    const tenantClause = or(
+      companyTeamIds.length > 0 ? inArray(scorecardLineItems.teamId, companyTeamIds) : sql`false`,
+      companyUserIds.length > 0 ? inArray(scorecardLineItems.ownerId, companyUserIds) : sql`false`,
+    );
+    const rows = await db
+      .select({ id: scorecardLineItems.id, name: scorecardLineItems.title })
+      .from(scorecardLineItems)
+      .where(tenantClause)
+      .limit(500);
+    metricsHit = rows
+      .filter(m => m.name && m.name.length >= 3 && lower.includes(m.name.toLowerCase()))
+      .slice(0, 8);
+  } catch {
+    // ignore
+  }
+
+  // Todos + issues lookup - company-scoped via teamId in company teams.
+  let todosHit: Array<{ id: string; title: string }> = [];
+  let issuesHit: Array<{ id: string; title: string }> = [];
+  try {
+    const companyTeamIds = (companyTeams as any[]).map(t => t.id).filter(Boolean);
+    if (companyTeamIds.length > 0) {
+      const [todoRows, issueRows] = await Promise.all([
+        db.select({ id: todos.id, title: todos.title })
+          .from(todos)
+          .where(inArray(todos.teamId, companyTeamIds))
+          .limit(500),
+        db.select({ id: issuesTable.id, title: issuesTable.title })
+          .from(issuesTable)
+          .where(inArray(issuesTable.teamId, companyTeamIds))
+          .limit(500),
+      ]);
+      todosHit = todoRows
+        .filter(t => t.title && t.title.length >= 4 && lower.includes(t.title.toLowerCase()))
+        .slice(0, 8);
+      issuesHit = issueRows
+        .filter(i => i.title && i.title.length >= 4 && lower.includes(i.title.toLowerCase()))
+        .slice(0, 8);
+    }
+  } catch {
+    // ignore
+  }
+
+  return { goals: goalsHit, metrics: metricsHit, people: peopleHit, teams: teamsHit, todos: todosHit, issues: issuesHit };
 }
 
 // Helper function to chunk long transcripts to stay within token limits
@@ -4813,6 +5187,501 @@ export const aiToolFunctions: ToolFunction[] = [
       }
     }
   },
+  // ==========================================================================
+  // Daily.co Recordings (meeting recordings, transcripts, summaries)
+  // ==========================================================================
+  {
+    name: "search_recordings",
+    description: "SEARCH DAILY.CO MEETING RECORDINGS - Full-text search across the user's accessible meeting recordings (room name, AI summary, and transcript). Returns ranked snippets with recording id, room name, date, participants, and a deep link. Use when the user asks about past meetings, what was discussed/decided, or wants to find a recording. Respects permissions: only returns recordings from rooms the user owns or whose team they belong to. ALWAYS provide a date range (startDate/endDate) when the user mentions time (yesterday, last week, etc.). Returns up to `limit` results sorted by relevance.",
+    parameters: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Natural language query describing what to look for (topic, decision, keyword). Required." },
+        startDate: { type: "string", description: "Optional ISO date (YYYY-MM-DD) — only recordings started on/after this date." },
+        endDate: { type: "string", description: "Optional ISO date (YYYY-MM-DD) — only recordings started on/before this date." },
+        teamId: { type: "string", description: "Optional team ID — restrict to recordings from rooms owned by this team." },
+        roomId: { type: "string", description: "Optional room ID — restrict to recordings from this specific room." },
+        participant: { type: "string", description: "Optional participant name — only return recordings where this person was present (matched against participants and speakers)." },
+        limit: { type: "number", description: "Max number of recordings to return (default 5, max 15)." },
+      },
+      required: ["query"],
+    },
+    execute: async (params: any, context: { userId: string; companyId: string; userTimezone?: string }) => {
+      try {
+        const tz = context.userTimezone || 'UTC';
+        const limit = Math.min(Math.max(params.limit ?? 5, 1), 15);
+        const startDate = params.startDate ? fromZonedTime(`${params.startDate}T00:00:00`, tz) : undefined;
+        const endDate = params.endDate ? fromZonedTime(`${params.endDate}T23:59:59`, tz) : undefined;
+
+        const rows = await getAccessibleRecordings(context.userId, context.companyId, {
+          startDate, endDate, teamId: params.teamId, roomId: params.roomId, limit: 200,
+        });
+
+        if (rows.length === 0) {
+          return { success: true, results: [], count: 0, message: "No accessible recordings match those filters." };
+        }
+
+        // Load sessions for summary + participants (batch)
+        const sessions = await db
+          .select()
+          .from(liveMeetingSessions)
+          .where(inArray(liveMeetingSessions.recordingId, rows.map(r => r.recording.id)));
+        const sessionByRecId = new Map(sessions.map(s => [s.recordingId!, s]));
+
+        const participantFilter = (params.participant || '').toLowerCase().trim();
+
+        const scored: Array<{ rec: any; room: any; session: any; participants: Array<{ id: string; name: string }>; transcript: string; score: number; snippet: string | null }> = [];
+        for (const { recording: rec, room } of rows) {
+          const session = sessionByRecId.get(rec.id) || null;
+          const participants = await resolveParticipantNames(session?.participantIds);
+          const transcriptParsed = parseDailyTranscript(rec.transcriptContent);
+          if (participantFilter) {
+            const matchesParticipant =
+              participants.some(p => p.name.toLowerCase().includes(participantFilter)) ||
+              transcriptParsed.speakers.some(s => s.toLowerCase().includes(participantFilter));
+            if (!matchesParticipant) continue;
+          }
+          const title = room?.name || 'Untitled meeting';
+          const { score, snippet } = rankRecordingMatch(params.query, {
+            title,
+            summary: session?.summary,
+            transcript: transcriptParsed.text,
+          });
+          if (score <= 0) continue;
+          scored.push({ rec, room, session, participants, transcript: transcriptParsed.text, score, snippet });
+        }
+
+        scored.sort((a, b) => b.score - a.score);
+        const top = scored.slice(0, limit);
+
+        const results = await Promise.all(top.map(async (s) => {
+          const xref = await findCrossReferences(`${s.room?.name || ''}\n${s.session?.summary || ''}\n${s.snippet || ''}`, context.companyId);
+          return {
+            id: s.rec.id,
+            title: s.room?.name || 'Untitled meeting',
+            date: formatRecordingDate(s.rec.startedAt, tz),
+            startedAt: s.rec.startedAt,
+            durationSeconds: s.rec.durationSeconds,
+            participants: s.participants,
+            speakers: parseDailyTranscript(s.rec.transcriptContent).speakers,
+            hasSummary: !!s.session?.summary,
+            summarySnippet: s.session?.summary ? s.session.summary.substring(0, 220) : null,
+            snippet: s.snippet,
+            link: buildRecordingDeepLink(s.rec.id),
+            mentions: xref,
+          };
+        }));
+
+        return {
+          success: true,
+          results,
+          count: results.length,
+          message: results.length > 0
+            ? `Found ${results.length} recording(s) matching "${params.query}". Cite them by title, date, and link.`
+            : `No recordings matched "${params.query}". Try a different query or widen the date range.`,
+        };
+      } catch (error) {
+        console.error('search_recordings error:', error);
+        return { success: false, results: [], message: "Failed to search recordings." };
+      }
+    }
+  },
+  {
+    name: "get_recording",
+    description: "Get metadata for a single Daily.co meeting recording: title (room name), date, participants, duration, AI summary (if available), speakers, and a deep link. Use after search_recordings to drill into a specific meeting. Respects permissions.",
+    parameters: {
+      type: "object",
+      properties: {
+        recordingId: { type: "string", description: "The recording ID returned by search_recordings or find_recordings_about." },
+      },
+      required: ["recordingId"],
+    },
+    execute: async (params: any, context: { userId: string; companyId: string; userTimezone?: string }) => {
+      try {
+        const access = await userCanAccessRecording(params.recordingId, context.userId, context.companyId);
+        if (!access.allowed) return { success: false, message: "Recording not found or you don't have access." };
+        const rec = access.recording!;
+        const room = access.room || null;
+        const session = await getLiveSessionForRecording(rec.id);
+        const participants = await resolveParticipantNames(session?.participantIds);
+        const parsed = parseDailyTranscript(rec.transcriptContent);
+        const tz = context.userTimezone || 'UTC';
+        return {
+          success: true,
+          recording: {
+            id: rec.id,
+            title: room?.name || 'Untitled meeting',
+            date: formatRecordingDate(rec.startedAt, tz),
+            startedAt: rec.startedAt,
+            endedAt: rec.endedAt,
+            durationSeconds: rec.durationSeconds,
+            status: rec.status,
+            transcriptStatus: rec.transcriptStatus,
+            hasTranscript: !!rec.transcriptContent,
+            transcriptLength: parsed.text.length,
+            speakers: parsed.speakers,
+            participants,
+            summary: session?.summary || null,
+            summaryGeneratedAt: session?.summaryGeneratedAt || null,
+            link: buildRecordingDeepLink(rec.id),
+            videoUrl: rec.videoUrl,
+          },
+        };
+      } catch (error) {
+        console.error('get_recording error:', error);
+        return { success: false, message: "Failed to get recording." };
+      }
+    }
+  },
+  {
+    name: "get_recording_transcript",
+    description: "Get the speaker-attributed transcript for a Daily.co meeting recording. Long transcripts are paginated — use `offset` (character offset) and `maxChars` to page through. Default page size is ~12000 characters (~3000 tokens). Returns `hasMore` and `nextOffset` for pagination.",
+    parameters: {
+      type: "object",
+      properties: {
+        recordingId: { type: "string", description: "The recording ID." },
+        offset: { type: "number", description: "Character offset to start from (default 0)." },
+        maxChars: { type: "number", description: "Max characters to return in this page (default 12000, max 20000)." },
+      },
+      required: ["recordingId"],
+    },
+    execute: async (params: any, context: { userId: string; companyId: string }) => {
+      try {
+        const access = await userCanAccessRecording(params.recordingId, context.userId, context.companyId);
+        if (!access.allowed) return { success: false, message: "Recording not found or you don't have access." };
+        const rec = access.recording!;
+        if (!rec.transcriptContent) {
+          return { success: true, transcript: '', hasMore: false, message: `No transcript available yet (status: ${rec.transcriptStatus || 'pending'}).` };
+        }
+        const parsed = parseDailyTranscript(rec.transcriptContent);
+        const offset = Math.max(0, params.offset ?? 0);
+        const maxChars = Math.min(Math.max(params.maxChars ?? 12000, 500), 20000);
+        const slice = parsed.text.substring(offset, offset + maxChars);
+        const end = offset + slice.length;
+        return {
+          success: true,
+          recordingId: rec.id,
+          offset,
+          length: slice.length,
+          totalLength: parsed.text.length,
+          hasMore: end < parsed.text.length,
+          nextOffset: end < parsed.text.length ? end : null,
+          speakers: parsed.speakers,
+          transcript: slice,
+        };
+      } catch (error) {
+        console.error('get_recording_transcript error:', error);
+        return { success: false, message: "Failed to get transcript." };
+      }
+    }
+  },
+  {
+    name: "summarize_recording",
+    description: "Return a concise summary of a Daily.co meeting recording. If a stored AI summary exists, returns it. Otherwise generates an on-the-fly summary from the transcript using the LLM (covers key topics, decisions, and action items). Returns 'no transcript' if neither is available.",
+    parameters: {
+      type: "object",
+      properties: {
+        recordingId: { type: "string", description: "The recording ID." },
+      },
+      required: ["recordingId"],
+    },
+    execute: async (params: any, context: { userId: string; companyId: string; userTimezone?: string }) => {
+      try {
+        const access = await userCanAccessRecording(params.recordingId, context.userId, context.companyId);
+        if (!access.allowed) return { success: false, message: "Recording not found or you don't have access." };
+        const rec = access.recording!;
+        const session = await getLiveSessionForRecording(rec.id);
+        const tz = context.userTimezone || 'UTC';
+        const title = access.room?.name || 'Untitled meeting';
+
+        if (session?.summary) {
+          return {
+            success: true,
+            recordingId: rec.id,
+            title,
+            date: formatRecordingDate(rec.startedAt, tz),
+            summary: session.summary,
+            source: 'stored',
+            link: buildRecordingDeepLink(rec.id),
+          };
+        }
+        if (!rec.transcriptContent) {
+          return { success: true, recordingId: rec.id, title, summary: null, source: 'none', message: `No summary or transcript available yet (status: ${rec.transcriptStatus || 'pending'}).` };
+        }
+        const parsed = parseDailyTranscript(rec.transcriptContent);
+        const transcriptForLLM = parsed.text.length > 24000 ? parsed.text.substring(0, 24000) + '\n\n[truncated]' : parsed.text;
+
+        if (!process.env.OPENAI_API_KEY) {
+          return { success: true, recordingId: rec.id, title, summary: transcriptForLLM.substring(0, 600), source: 'fallback', message: 'OPENAI_API_KEY not configured; returning transcript excerpt.' };
+        }
+        const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+        const completion = await openai.chat.completions.create({
+          model: 'gpt-4o-mini',
+          temperature: 0.2,
+          messages: [
+            { role: 'system', content: 'You summarize meeting transcripts concisely. Output 4-8 bullet points covering: key topics, decisions made, and action items (with owners when stated). No preamble.' },
+            { role: 'user', content: `Meeting: ${title}\nDate: ${formatRecordingDate(rec.startedAt, tz)}\n\nTranscript:\n${transcriptForLLM}` },
+          ],
+        });
+        const summary = completion.choices[0]?.message?.content?.trim() || '';
+        return {
+          success: true,
+          recordingId: rec.id,
+          title,
+          date: formatRecordingDate(rec.startedAt, tz),
+          summary,
+          source: 'generated',
+          link: buildRecordingDeepLink(rec.id),
+        };
+      } catch (error) {
+        console.error('summarize_recording error:', error);
+        return { success: false, message: "Failed to summarize recording." };
+      }
+    }
+  },
+  {
+    name: "extract_action_items",
+    description: "Extract decisions and action items from a Daily.co meeting recording as STRUCTURED PROPOSALS. Returns an array of `{ title, owner?, dueDate?, type: 'todo'|'issue'|'headline' }` ready for the USER TO CONFIRM. This tool does NOT create anything — after the user confirms, call create_todo / create_issue / create_headline for each one they approve. Always read the proposals back to the user and ask which to create.",
+    parameters: {
+      type: "object",
+      properties: {
+        recordingId: { type: "string", description: "The recording ID." },
+        maxItems: { type: "number", description: "Max number of action items to extract (default 10, max 20)." },
+      },
+      required: ["recordingId"],
+    },
+    execute: async (params: any, context: { userId: string; companyId: string; userTimezone?: string }) => {
+      try {
+        const access = await userCanAccessRecording(params.recordingId, context.userId, context.companyId);
+        if (!access.allowed) return { success: false, message: "Recording not found or you don't have access." };
+        const rec = access.recording!;
+        const session = await getLiveSessionForRecording(rec.id);
+        const tz = context.userTimezone || 'UTC';
+        const maxItems = Math.min(Math.max(params.maxItems ?? 10, 1), 20);
+
+        const sourceText = rec.transcriptContent
+          ? parseDailyTranscript(rec.transcriptContent).text
+          : (session?.summary || '');
+
+        if (!sourceText.trim()) {
+          return { success: true, proposals: [], message: `No transcript or summary available for extraction (status: ${rec.transcriptStatus || 'pending'}).` };
+        }
+
+        const room = access.room || null;
+        const defaultTeamId = room?.teamId || null;
+        const defaultTeamName = defaultTeamId
+          ? (await storage.getTeam(defaultTeamId))?.name || null
+          : null;
+
+        const truncated = sourceText.length > 24000 ? sourceText.substring(0, 24000) + '\n\n[truncated]' : sourceText;
+
+        if (!process.env.OPENAI_API_KEY) {
+          return { success: true, proposals: [], message: 'OPENAI_API_KEY not configured; cannot extract action items.' };
+        }
+        const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+        const completion = await openai.chat.completions.create({
+          model: 'gpt-4o-mini',
+          temperature: 0.1,
+          response_format: { type: 'json_object' },
+          messages: [
+            { role: 'system', content: `Extract decisions and action items from a meeting transcript. Output JSON: { "items": [ { "title": string (concise, imperative), "owner": string|null (named person from the transcript), "dueDate": string|null (ISO YYYY-MM-DD if explicitly stated), "type": "todo"|"issue"|"headline" (todo=task; issue=problem/blocker; headline=announcement/decision), "rationale": string (one-line quote/paraphrase from the meeting) } ] }. Up to ${maxItems} items. Skip vague chatter — only include concrete commitments, decisions, or follow-ups.` },
+            { role: 'user', content: `Meeting transcript:\n${truncated}` },
+          ],
+        });
+        let parsed: any = {};
+        try { parsed = JSON.parse(completion.choices[0]?.message?.content || '{}'); } catch {}
+        const items = Array.isArray(parsed.items) ? parsed.items.slice(0, maxItems) : [];
+
+        return {
+          success: true,
+          recordingId: rec.id,
+          title: room?.name || 'Untitled meeting',
+          date: formatRecordingDate(rec.startedAt, tz),
+          defaultTeamId,
+          defaultTeamName,
+          proposals: items,
+          message: `Extracted ${items.length} proposed action item(s) from "${room?.name || 'this recording'}". These are PROPOSALS ONLY — confirm with the user before creating anything. Use create_todo / create_issue / create_headline for each one they approve. Default team: ${defaultTeamName || '(none — ask the user)'}.`,
+        };
+      } catch (error) {
+        console.error('extract_action_items error:', error);
+        return { success: false, message: "Failed to extract action items." };
+      }
+    }
+  },
+  {
+    name: "find_recordings_about",
+    description: "Find meeting recordings that mention a specific topic, goal, metric, or person. Convenience wrapper around search_recordings tuned for 'which meetings discussed X' questions. Returns recordings with cross-references (linked goal/metric/people ids) when names match.",
+    parameters: {
+      type: "object",
+      properties: {
+        topic: { type: "string", description: "The topic, goal name, metric name, or person to look for." },
+        startDate: { type: "string", description: "Optional YYYY-MM-DD lower bound." },
+        endDate: { type: "string", description: "Optional YYYY-MM-DD upper bound." },
+        limit: { type: "number", description: "Max recordings (default 5, max 10)." },
+      },
+      required: ["topic"],
+    },
+    execute: async (params: any, context: { userId: string; companyId: string; userTimezone?: string }) => {
+      try {
+        const tz = context.userTimezone || 'UTC';
+        const limit = Math.min(Math.max(params.limit ?? 5, 1), 10);
+        const startDate = params.startDate ? fromZonedTime(`${params.startDate}T00:00:00`, tz) : undefined;
+        const endDate = params.endDate ? fromZonedTime(`${params.endDate}T23:59:59`, tz) : undefined;
+
+        const rows = await getAccessibleRecordings(context.userId, context.companyId, { startDate, endDate, limit: 200 });
+        const sessions = rows.length > 0
+          ? await db.select().from(liveMeetingSessions).where(inArray(liveMeetingSessions.recordingId, rows.map(r => r.recording.id)))
+          : [];
+        const sessionByRecId = new Map(sessions.map(s => [s.recordingId!, s]));
+
+        const scored: any[] = [];
+        for (const { recording: rec, room } of rows) {
+          const session = sessionByRecId.get(rec.id) || null;
+          const parsed = parseDailyTranscript(rec.transcriptContent);
+          const { score, snippet } = rankRecordingMatch(params.topic, {
+            title: room?.name,
+            summary: session?.summary,
+            transcript: parsed.text,
+          });
+          if (score <= 0) continue;
+          scored.push({ rec, room, session, parsed, score, snippet });
+        }
+        scored.sort((a, b) => b.score - a.score);
+        const top = scored.slice(0, limit);
+        const results = await Promise.all(top.map(async (s) => {
+          const xref = await findCrossReferences(`${s.room?.name || ''}\n${s.session?.summary || ''}\n${s.snippet || ''}`, context.companyId);
+          return {
+            id: s.rec.id,
+            title: s.room?.name || 'Untitled meeting',
+            date: formatRecordingDate(s.rec.startedAt, tz),
+            snippet: s.snippet,
+            mentions: xref,
+            link: buildRecordingDeepLink(s.rec.id),
+          };
+        }));
+        return {
+          success: true,
+          topic: params.topic,
+          results,
+          count: results.length,
+          message: results.length > 0 ? `Found ${results.length} recording(s) mentioning "${params.topic}".` : `No recordings mention "${params.topic}".`,
+        };
+      } catch (error) {
+        console.error('find_recordings_about error:', error);
+        return { success: false, results: [], message: "Failed to find recordings." };
+      }
+    }
+  },
+  {
+    name: "get_participant_mentions",
+    description: "Get speaker-attributed quotes from a specific participant across recent meeting recordings, optionally filtered by topic and date range. Useful for 'what has Alex said about onboarding?' or 'pull what the CEO said in last week's meetings'. Returns short quote snippets with meeting context.",
+    parameters: {
+      type: "object",
+      properties: {
+        participant: { type: "string", description: "Participant name (matched case-insensitively against meeting speakers/participants)." },
+        topic: { type: "string", description: "Optional topic/keyword to filter quotes by." },
+        startDate: { type: "string", description: "Optional YYYY-MM-DD lower bound." },
+        endDate: { type: "string", description: "Optional YYYY-MM-DD upper bound." },
+        maxQuotes: { type: "number", description: "Max quotes to return (default 10, max 25)." },
+      },
+      required: ["participant"],
+    },
+    execute: async (params: any, context: { userId: string; companyId: string; userTimezone?: string }) => {
+      try {
+        const tz = context.userTimezone || 'UTC';
+        const maxQuotes = Math.min(Math.max(params.maxQuotes ?? 10, 1), 25);
+        const startDate = params.startDate ? fromZonedTime(`${params.startDate}T00:00:00`, tz) : undefined;
+        const endDate = params.endDate ? fromZonedTime(`${params.endDate}T23:59:59`, tz) : undefined;
+        const participantNeedle = params.participant.toLowerCase().trim();
+        const topicNeedle = (params.topic || '').toLowerCase().trim();
+
+        const rows = await getAccessibleRecordings(context.userId, context.companyId, { startDate, endDate, limit: 100 });
+        const quotes: Array<{ recordingId: string; title: string; date: string; speaker: string; text: string; startTime?: string; link: string }> = [];
+
+        // Pre-resolve company users to match the requested participant name to a userId.
+        // This powers the fallback path where the transcript lacks speaker attribution.
+        const companyUsers = await storage.getUsersByCompany(context.companyId).catch(() => [] as any[]);
+        const matchedUsers = (companyUsers as any[])
+          .filter(u => u.name && u.name.toLowerCase().includes(participantNeedle))
+          .map(u => ({ id: u.id as string, name: u.name as string }));
+        const matchedUserIds = new Set(matchedUsers.map(u => u.id));
+
+        const recIds = rows.map(r => r.recording.id);
+        const sessions = recIds.length > 0
+          ? await db.select().from(liveMeetingSessions).where(inArray(liveMeetingSessions.recordingId, recIds))
+          : [];
+        const sessionByRecId = new Map(sessions.map(s => [s.recordingId!, s]));
+
+        const presenceOnly: Array<{ recordingId: string; title: string; date: string; speaker: string; link: string; reason: string }> = [];
+
+        for (const { recording: rec, room } of rows) {
+          const session = sessionByRecId.get(rec.id);
+          const sessionParticipantIds: string[] = Array.isArray(session?.participantIds)
+            ? (session!.participantIds as any)
+            : [];
+
+          // Pass 1: speaker-attributed transcript matches (primary path).
+          let foundInTranscript = false;
+          if (rec.transcriptContent) {
+            const parsed = parseDailyTranscript(rec.transcriptContent);
+            const matchingSegments = parsed.segments.filter(seg => {
+              if (!seg.speaker) return false;
+              if (!seg.speaker.toLowerCase().includes(participantNeedle)) return false;
+              if (topicNeedle && !seg.text.toLowerCase().includes(topicNeedle)) return false;
+              return true;
+            });
+            for (const seg of matchingSegments) {
+              foundInTranscript = true;
+              quotes.push({
+                recordingId: rec.id,
+                title: room?.name || 'Untitled meeting',
+                date: formatRecordingDate(rec.startedAt, tz),
+                speaker: seg.speaker!,
+                text: seg.text.length > 400 ? seg.text.substring(0, 400) + '…' : seg.text,
+                startTime: seg.startTime,
+                link: buildRecordingDeepLink(rec.id),
+              });
+              if (quotes.length >= maxQuotes) break;
+            }
+          }
+          if (quotes.length >= maxQuotes) break;
+
+          // Fallback: transcript lacked speaker attribution but live session metadata
+          // confirms the participant attended. Surface presence so the assistant can
+          // still tell the user the meeting is relevant even if it can't quote them.
+          if (!foundInTranscript && sessionParticipantIds.some(id => matchedUserIds.has(id))) {
+            const matched = matchedUsers.find(u => sessionParticipantIds.includes(u.id));
+            presenceOnly.push({
+              recordingId: rec.id,
+              title: room?.name || 'Untitled meeting',
+              date: formatRecordingDate(rec.startedAt, tz),
+              speaker: matched?.name || params.participant,
+              link: buildRecordingDeepLink(rec.id),
+              reason: 'Participant attended this meeting but transcript has no speaker attribution.',
+            });
+          }
+        }
+
+        const presenceTrimmed = presenceOnly.slice(0, maxQuotes);
+        return {
+          success: true,
+          participant: params.participant,
+          topic: params.topic || null,
+          count: quotes.length,
+          quotes,
+          presenceOnly: presenceTrimmed,
+          message: quotes.length > 0
+            ? `Found ${quotes.length} quote(s) from "${params.participant}"${topicNeedle ? ` about "${params.topic}"` : ''}.`
+            : presenceTrimmed.length > 0
+              ? `No speaker-attributed quotes from "${params.participant}" found, but they attended ${presenceTrimmed.length} accessible meeting(s) (transcript lacks attribution).`
+              : `No quotes from "${params.participant}" found${topicNeedle ? ` about "${params.topic}"` : ''} in accessible recordings.`,
+        };
+      } catch (error) {
+        console.error('get_participant_mentions error:', error);
+        return { success: false, quotes: [], message: "Failed to get participant mentions." };
+      }
+    }
+  },
   {
     name: "get_integrator_snapshot",
     description: "Get an Integrator-style company health snapshot showing overdue todos, stale goals, open issues, scorecard on/off track metrics, and pulse participation across ALL teams. Use when user asks about overall company health, team accountability, what's falling behind, or wants an Integrator-level view of the organization.",
@@ -4839,45 +5708,170 @@ export const aiToolFunctions: ToolFunction[] = [
   },
   {
     name: "get_meeting_prep",
-    description: "Generate a meeting prep briefing for a specific team. Shows overdue todos, stale goals, open issues, recent wins, and suggested discussion topics. Use when user asks to prepare for a meeting, wants a team briefing, or asks 'what should we discuss in our meeting?'",
+    description: "Generate a meeting prep briefing for a team OR a list of specific people. Shows overdue todos, stale goals, open issues, recent wins, recent meeting recordings, and synthesized unresolved threads / open questions / prior action items from those recordings. Use when user asks to prepare for a meeting, wants a team briefing, or asks 'prep me for my meeting with X' or 'brief me on Marketing'.",
     parameters: {
       type: "object",
       properties: {
-        teamId: { type: "string", description: "The team ID to generate the meeting prep for. Use list_teams first if needed." }
+        teamId: { type: "string", description: "The team ID to generate the meeting prep for. Either teamId OR participantIds is required." },
+        participantIds: {
+          type: "array",
+          items: { type: "string" },
+          description: "Optional list of user IDs to prep for (e.g., a 1-on-1 or cross-team meeting). When provided, recordings are filtered to those that included at least one of these participants. Use list_company_users first if needed."
+        }
       },
-      required: ["teamId"]
+      required: []
     },
-    execute: async (params: any, context: { userId: string; companyId: string }) => {
+    execute: async (params: any, context: { userId: string; companyId: string; userTimezone?: string }) => {
       try {
-        const team = await storage.getTeam(params.teamId);
-        if (!team) return { success: false, message: "Team not found" };
+        const tz = context.userTimezone || 'UTC';
+        const participantIds: string[] = Array.isArray(params.participantIds) ? params.participantIds.filter((x: any) => typeof x === 'string') : [];
+        const hasTeam = !!params.teamId;
+        if (!hasTeam && participantIds.length === 0) {
+          return { success: false, message: "Provide either a teamId or participantIds (list of user IDs)." };
+        }
 
-        const [teamTodos, teamGoals, teamIssues, members] = await Promise.all([
-          storage.getTodosByTeam(params.teamId),
-          storage.getGoalsByTeam(params.teamId),
-          storage.getIssuesByTeam(params.teamId),
-          storage.getTeamMembers(params.teamId),
-        ]);
+        const team = hasTeam ? await storage.getTeam(params.teamId) : null;
+        if (hasTeam && !team) return { success: false, message: "Team not found" };
+
+        // People-mode: resolve names; team-mode: keep prior behavior
+        const peopleNames: Record<string, string> = {};
+        if (participantIds.length > 0) {
+          await Promise.all(participantIds.map(async (id) => {
+            const u = await storage.getUser(id).catch(() => null);
+            if (u) peopleNames[u.id] = u.name;
+          }));
+        }
+
+        const [teamTodos, teamGoals, teamIssues, members] = team ? await Promise.all([
+          storage.getTodosByTeam(team.id),
+          storage.getGoalsByTeam(team.id),
+          storage.getIssuesByTeam(team.id),
+          storage.getTeamMembers(team.id),
+        ]) : [[], [], [], []] as any;
+
+        // Pull recent recordings — by team if given, else by accessible recordings
+        // filtered to those that include any of the requested participants.
+        let recRows: Array<{ recording: any; room: any }> = [];
+        try {
+          recRows = await getAccessibleRecordings(context.userId, context.companyId, {
+            teamId: team?.id,
+            limit: hasTeam ? 5 : 25,
+          });
+        } catch (err) {
+          console.warn('get_meeting_prep: failed to load recordings:', err);
+        }
+
+        const recIds = recRows.map(r => r.recording.id);
+        const sessions = recIds.length > 0
+          ? await db.select().from(liveMeetingSessions).where(inArray(liveMeetingSessions.recordingId, recIds))
+          : [];
+        const sessionByRecId = new Map(sessions.map(s => [s.recordingId!, s]));
+
+        // People-mode filter: keep only recordings whose live session includes any of the participantIds
+        if (!hasTeam && participantIds.length > 0) {
+          recRows = recRows.filter(r => {
+            const s = sessionByRecId.get(r.recording.id);
+            const ids: string[] = Array.isArray(s?.participantIds) ? (s!.participantIds as any) : [];
+            return ids.some(id => participantIds.includes(id));
+          });
+        }
+
+        const topRecs = recRows.slice(0, 5);
+        const recentRecordings = topRecs.slice(0, 3).map(({ recording: rec, room }) => {
+          const session = sessionByRecId.get(rec.id);
+          const summary = session?.summary || null;
+          return {
+            id: rec.id,
+            title: room?.name || 'Untitled meeting',
+            date: formatRecordingDate(rec.startedAt, tz),
+            summary: summary ? (summary.length > 240 ? summary.substring(0, 240) + '…' : summary) : null,
+            link: buildRecordingDeepLink(rec.id),
+          };
+        });
+
+        // Synthesize unresolved threads / open questions / prior action items from
+        // recent recordings (best-effort, single LLM call over concatenated summaries).
+        let synthesis: {
+          openThreads: string[];
+          openQuestions: string[];
+          priorActionItems: Array<{ description: string; owner?: string | null }>;
+          recentDecisions: string[];
+        } = { openThreads: [], openQuestions: [], priorActionItems: [], recentDecisions: [] };
+
+        try {
+          const pieces = topRecs
+            .map(({ recording: rec, room }) => {
+              const s = sessionByRecId.get(rec.id);
+              const summary = s?.summary || '';
+              if (!summary) return null;
+              const title = room?.name || 'Untitled meeting';
+              const when = formatRecordingDate(rec.startedAt, tz);
+              return `--- ${title} (${when}) ---\n${summary}`;
+            })
+            .filter((x): x is string => !!x);
+
+          if (pieces.length > 0 && process.env.OPENAI_API_KEY) {
+            const joined = pieces.join('\n\n').slice(0, 8000);
+            const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+            const focus = hasTeam
+              ? `the "${team!.name}" team`
+              : `a meeting with ${participantIds.map(id => peopleNames[id] || id).join(', ')}`;
+            const completion = await openai.chat.completions.create({
+              model: 'gpt-4o-mini',
+              response_format: { type: 'json_object' },
+              messages: [
+                {
+                  role: 'system',
+                  content: `You read short meeting summaries and produce strictly-formatted JSON of unresolved items to surface as meeting prep. Return JSON only — no prose. Schema: {"openThreads": string[], "openQuestions": string[], "priorActionItems": [{"description": string, "owner": string|null}], "recentDecisions": string[]}. Cap each array at 5 items. Be concise (one short sentence per item). Skip anything clearly resolved.`,
+                },
+                {
+                  role: 'user',
+                  content: `Prep upcoming meeting for ${focus}. Recent meeting summaries:\n\n${joined}`,
+                },
+              ],
+            });
+            const raw = completion.choices?.[0]?.message?.content || '{}';
+            try {
+              const parsed = JSON.parse(raw);
+              synthesis = {
+                openThreads: Array.isArray(parsed.openThreads) ? parsed.openThreads.slice(0, 5) : [],
+                openQuestions: Array.isArray(parsed.openQuestions) ? parsed.openQuestions.slice(0, 5) : [],
+                priorActionItems: Array.isArray(parsed.priorActionItems) ? parsed.priorActionItems.slice(0, 5) : [],
+                recentDecisions: Array.isArray(parsed.recentDecisions) ? parsed.recentDecisions.slice(0, 5) : [],
+              };
+            } catch {
+              // ignore parse errors
+            }
+          }
+        } catch (err) {
+          console.warn('get_meeting_prep: synthesis failed:', err);
+        }
 
         const now = new Date();
-        const overdueTodos = teamTodos.filter((t: any) => !t.completed && t.dueDate && new Date(t.dueDate) < now);
-        const recentlyCompleted = teamTodos.filter((t: any) => {
+        const overdueTodos = (teamTodos as any[]).filter((t: any) => !t.completed && t.dueDate && new Date(t.dueDate) < now);
+        const recentlyCompleted = (teamTodos as any[]).filter((t: any) => {
           if (!t.completed || !t.completedAt) return false;
           return new Date(t.completedAt) >= new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
         });
         const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-        const staleGoals = teamGoals.filter((g: any) => g.status !== 'completed' && (!g.updatedAt || new Date(g.updatedAt) < sevenDaysAgo));
-        const openIssues = teamIssues.filter((i: any) => i.status !== 'closed' && i.status !== 'resolved');
+        const staleGoals = (teamGoals as any[]).filter((g: any) => g.status !== 'completed' && (!g.updatedAt || new Date(g.updatedAt) < sevenDaysAgo));
+        const openIssues = (teamIssues as any[]).filter((i: any) => i.status !== 'closed' && i.status !== 'resolved');
 
-        const memberUsers = await Promise.all(members.map(async (m: any) => {
+        const memberUsers = await Promise.all((members as any[]).map(async (m: any) => {
           const u = await storage.getUser(m.userId);
           return u ? { id: u.id, name: u.name } : null;
         }));
 
+        const subjectLabel = hasTeam
+          ? team!.name
+          : (participantIds.map(id => peopleNames[id] || id).join(', ') || 'selected people');
+
         return {
           success: true,
-          teamName: team.name,
-          openTodos: teamTodos.filter((t: any) => !t.completed).length,
+          mode: hasTeam ? 'team' : 'people',
+          teamName: team?.name || null,
+          participants: hasTeam ? [] : participantIds.map(id => ({ id, name: peopleNames[id] || 'Unknown' })),
+          openTodos: hasTeam ? (teamTodos as any[]).filter((t: any) => !t.completed).length : 0,
           overdueTodos: overdueTodos.slice(0, 5).map((t: any) => ({
             title: t.title,
             assignee: memberUsers.find((u: any) => u?.id === t.assigneeId)?.name || 'Unassigned',
@@ -4896,13 +5890,20 @@ export const aiToolFunctions: ToolFunction[] = [
             title: t.title,
             completedBy: memberUsers.find((u: any) => u?.id === t.assigneeId)?.name || 'Someone',
           })),
+          recentRecordings,
+          openThreads: synthesis.openThreads,
+          openQuestions: synthesis.openQuestions,
+          priorActionItems: synthesis.priorActionItems,
+          recentDecisions: synthesis.recentDecisions,
           suggestedTopics: [
             ...(overdueTodos.length > 0 ? [`${overdueTodos.length} overdue todos need attention`] : []),
             ...(staleGoals.length > 0 ? [`${staleGoals.length} goals haven't been updated in 7+ days`] : []),
             ...(openIssues.length > 3 ? [`${openIssues.length} open issues - consider prioritizing`] : []),
             ...(recentlyCompleted.length > 0 ? [`Celebrate: ${recentlyCompleted.length} todos completed this week`] : []),
+            ...(recentRecordings.length > 0 ? [`Review prior decisions from ${recentRecordings.length} recent recording(s) — use summarize_recording or extract_action_items.`] : []),
+            ...synthesis.openQuestions.slice(0, 2).map(q => `Open question: ${q}`),
           ],
-          message: `Meeting prep for ${team.name}: ${overdueTodos.length} overdue todos, ${staleGoals.length} stale goals, ${openIssues.length} open issues, ${recentlyCompleted.length} recent wins.`,
+          message: `Meeting prep for ${subjectLabel}: ${overdueTodos.length} overdue todos, ${staleGoals.length} stale goals, ${openIssues.length} open issues, ${recentlyCompleted.length} recent wins, ${recentRecordings.length} recent recordings.`,
         };
       } catch (error) {
         console.error("Error in get_meeting_prep:", error);

@@ -87,7 +87,11 @@ const TOOL_GROUPS: Record<string, { tools: string[]; keywords: string[] }> = {
   },
   limitless: {
     tools: ['search_limitless_lifelogs', 'get_limitless_transcript'],
-    keywords: ['limitless', 'recording', 'transcript', 'what did I talk about', 'past conversation', 'pendant'],
+    keywords: ['limitless', 'pendant', 'lifelog'],
+  },
+  recordings: {
+    tools: ['search_recordings', 'get_recording', 'get_recording_transcript', 'summarize_recording', 'extract_action_items', 'find_recordings_about', 'get_participant_mentions', 'get_meeting_prep'],
+    keywords: ['meeting', 'recording', 'call', '1-on-1', 'one-on-one', 'transcript', 'what did we decide', 'what was discussed', 'team talk', 'daily.co', 'video call', 'summarize meeting', 'action items', 'prep for meeting', 'meeting prep', 'brief me'],
   },
   calendar_advanced: {
     tools: ['get_google_calendar_event', 'update_google_calendar_event', 'delete_google_calendar_event', 'list_google_calendars'],
@@ -165,7 +169,8 @@ DATA ACCESS INSTRUCTIONS:
 - Use search_knowledge to find information in the knowledge base (company docs, processes, policies)
 - IMPORTANT: For ANY question about company processes, policies, procedures, documentation, or "how do we..." questions, ALWAYS call search_knowledge BEFORE answering. The knowledge base contains the company's documented information.
 - Use list_scorecard_metrics to check metrics and measurables
-- Use search_limitless_lifelogs or get_limitless_transcript for past conversations/recordings
+- Use search_limitless_lifelogs or get_limitless_transcript for Limitless pendant recordings
+- Use search_recordings, get_recording, summarize_recording, extract_action_items, find_recordings_about, get_participant_mentions, or get_meeting_prep for Daily.co MEETING recordings and meeting prep (load the "recordings" tool group first). When extracting action items, ALWAYS read the proposals back and ask the user to confirm before calling create_todo/create_issue/create_headline.
 - Always use the appropriate tool BEFORE answering questions about the user's data
 - Never guess or make up data — always look it up with a tool first
 `.trim();
