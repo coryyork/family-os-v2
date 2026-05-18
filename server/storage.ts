@@ -8733,6 +8733,18 @@ export class DatabaseStorage implements IStorage {
     await db.delete(aiKnowledgeItemComments).where(eq(aiKnowledgeItemComments.id, commentId));
   }
 
+  async updateKnowledgeItemComment(commentId: string, updates: { content?: string; mentionedUserIds?: string[] }): Promise<AIKnowledgeItemComment | undefined> {
+    const updateData: Partial<typeof aiKnowledgeItemComments.$inferInsert> = { updatedAt: new Date() };
+    if (updates.content !== undefined) updateData.content = updates.content;
+    if (updates.mentionedUserIds !== undefined) updateData.mentionedUserIds = updates.mentionedUserIds;
+    const [updated] = await db
+      .update(aiKnowledgeItemComments)
+      .set(updateData)
+      .where(eq(aiKnowledgeItemComments.id, commentId))
+      .returning();
+    return updated;
+  }
+
   async getKnowledgeItemComment(commentId: string): Promise<AIKnowledgeItemComment | undefined> {
     const [comment] = await db
       .select()

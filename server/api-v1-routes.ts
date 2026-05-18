@@ -5,8 +5,13 @@ import { eq, and, inArray, desc, sql, or, isNull } from "drizzle-orm";
 import {
   apiKeys, users, teams, teamMembers, companies, todos, issues, goals, goalMilestones,
   headlines, orgChartSeats, orgChartRoles, orgChartSeatAssignments, rooms, recordings,
-  goalTeams, scorecards, scorecardLineItems, scorecardLineItemAssignments, scorecardEntries
+  goalTeams, scorecards, scorecardLineItems, scorecardLineItemAssignments, scorecardEntries,
+  aiKnowledgeItems, aiKnowledgeItemTeams, aiKnowledgeItemVersions, aiKnowledgeItemComments,
+  aiKnowledgeFiles,
+  type InsertAIKnowledgeItem, type AIKnowledgeItem, type AIKnowledgeItemWithTeams,
+  type AIKnowledgeItemComment, type User,
 } from "@shared/schema";
+import { ObjectStorageService } from "./objectStorage";
 import { z } from "zod";
 import { createHash, randomBytes, timingSafeEqual } from "crypto";
 import { googleCalendarService } from "./google-calendar-service";
@@ -1485,6 +1490,556 @@ export function registerApiV1Routes(app: Express) {
 
       const [updated] = await db.update(scorecardEntries).set(updateData).where(eq(scorecardEntries.id, req.params.id)).returning();
       res.json(updated);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // ─── KNOWLEDGE BASE ────────────────────────────────────────────────────────
+  //
+  // SCOPE & ACCESS MODEL
+  // --------------------
+  // A v1 API key is a company-wide credential issued by a company admin. It is
+  // not bound to a specific end user. To mirror the in-app visibility rules
+  // for team/private knowledge items, callers may pass an X-Actor-User-Id
+  // header naming a user in the same company. Visibility is then evaluated as:
+  //
+  //   - company-scoped items: visible to any API key in the same company.
+  //   - team-scoped items:    visible only when the actor is a member of one
+  //                           of the linked teams. Without an actor header,
+  //                           team items are not visible.
+  //   - private-scoped items: visible only when the actor is the owning user.
+  //                           Without an actor header, private items are not
+  //                           visible.
+  //
+  // All knowledge sub-resources (comments, versions, files) load their parent
+  // item through `loadVisibleKnowledgeItem`, the single guard enforcing both
+  // company-scoping and per-scope visibility. This closes any bypass: it is
+  // impossible to read or write a comment, version, or file whose parent the
+  // caller cannot see.
+
+  async function getDefaultCompanyUserId(companyId: string): Promise<string | undefined> {
+    const [u] = await db.select({ id: users.id }).from(users).where(eq(users.companyId, companyId)).limit(1);
+    return u?.id;
+  }
+
+  // Returns the "acting user" supplied via the X-Actor-User-Id header, after
+  // validating they belong to the API key's company. Returns null if no header
+  // was supplied, or throws via the response when the header is invalid.
+  async function getActorUserId(req: Request, res: Response, companyId: string): Promise<string | null | false> {
+    const raw = req.header("x-actor-user-id");
+    if (!raw) return null;
+    const [u] = await db.select({ id: users.id, companyId: users.companyId }).from(users).where(eq(users.id, raw));
+    if (!u || u.companyId !== companyId) {
+      res.status(400).json({ error: "X-Actor-User-Id does not match a user in your company" });
+      return false;
+    }
+    return u.id;
+  }
+
+  // Visibility-aware guard. Enforces the same scope rules as the in-app UI:
+  //   - company items: visible to anyone in the same company
+  //   - team items:    visible only to members of the linked team(s)
+  //   - private items: visible only to the owning user
+  // When no X-Actor-User-Id is supplied, only company-scoped items are visible
+  // (team/private require an explicit acting user). This guard is the single
+  // source of truth and is reused for items, comments, versions, and files.
+  async function canSeeKnowledgeItem(
+    companyId: string,
+    actorUserId: string | null,
+    item: AIKnowledgeItemWithTeams,
+  ): Promise<boolean> {
+    if (item.companyId !== companyId) return false;
+    if (item.scope === "company") return true;
+    if (!actorUserId) return false;
+    if (item.scope === "private") return item.userId === actorUserId;
+    if (item.scope === "team") {
+      const linkedTeamIds = [
+        ...(item.teamIds || []),
+        ...(item.teamId ? [item.teamId] : []),
+      ];
+      if (linkedTeamIds.length === 0) return false;
+      const memberships = await db
+        .select({ teamId: teamMembers.teamId })
+        .from(teamMembers)
+        .where(and(
+          eq(teamMembers.userId, actorUserId),
+          inArray(teamMembers.teamId, linkedTeamIds),
+        ));
+      return memberships.length > 0;
+    }
+    return false;
+  }
+
+  // Convenience wrapper used by every read/write knowledge route. Returns the
+  // item if the caller may see it; otherwise sends the appropriate response
+  // (400 for invalid actor header, 404 for missing/not-visible) and returns
+  // null so the route can `return;` immediately.
+  async function loadVisibleKnowledgeItem(
+    req: Request,
+    res: Response,
+    id: string,
+  ): Promise<AIKnowledgeItemWithTeams | null> {
+    const companyId = req.apiKey!.companyId;
+    const actorUserId = await getActorUserId(req, res, companyId);
+    if (actorUserId === false) return null;
+    const item = await storage.getKnowledgeItemWithTeams(id);
+    if (!item) {
+      res.status(404).json({ error: "Knowledge item not found" });
+      return null;
+    }
+    const visible = await canSeeKnowledgeItem(companyId, actorUserId, item);
+    if (!visible) {
+      res.status(404).json({ error: "Knowledge item not found" });
+      return null;
+    }
+    return item;
+  }
+
+  app.get("/api/v1/knowledge", apiKeyAuth, requirePermission("read"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyId = req.apiKey!.companyId;
+      const actorUserId = await getActorUserId(req, res, companyId);
+      if (actorUserId === false) return;
+      const { scope, teamId, q, limit: limitStr, offset: offsetStr } = req.query;
+      const limit = Math.min(parseInt(limitStr as string) || 100, 500);
+      const offset = parseInt(offsetStr as string) || 0;
+
+      if (teamId) {
+        const [team] = await db.select().from(teams).where(eq(teams.id, teamId as string));
+        if (!team || team.companyId !== companyId) {
+          return res.status(400).json({ error: "Team not found or does not belong to your company" });
+        }
+      }
+
+      let items: AIKnowledgeItemWithTeams[];
+      if (q) {
+        // Reuse the AI-quality search (multi-word, HTML-stripped). Attach
+        // teamIds so the search response matches the non-search shape.
+        const matches = await storage.searchKnowledge(String(q), {
+          companyId,
+          teamId: teamId ? String(teamId) : undefined,
+        });
+        const filtered = scope ? matches.filter(m => m.scope === scope) : matches;
+        const itemIds = filtered.map(m => m.id);
+        const assocs = itemIds.length === 0 ? [] : await db
+          .select()
+          .from(aiKnowledgeItemTeams)
+          .where(inArray(aiKnowledgeItemTeams.knowledgeItemId, itemIds));
+        const teamsByItem = new Map<string, string[]>();
+        for (const a of assocs) {
+          const arr = teamsByItem.get(a.knowledgeItemId) || [];
+          arr.push(a.teamId);
+          teamsByItem.set(a.knowledgeItemId, arr);
+        }
+        items = filtered.map(i => ({ ...i, teamIds: teamsByItem.get(i.id) || [] }));
+      } else {
+        items = await storage.listKnowledgeItemsWithTeams({
+          companyId,
+          teamId: teamId ? String(teamId) : undefined,
+          scope: scope ? String(scope) : undefined,
+        });
+      }
+
+      // Visibility filter — same rules the in-app UI uses. Without an actor
+      // header, team/private items are excluded from the list automatically.
+      const visible: AIKnowledgeItemWithTeams[] = [];
+      for (const it of items) {
+        if (await canSeeKnowledgeItem(companyId, actorUserId, it)) visible.push(it);
+      }
+      res.json(visible.slice(offset, offset + limit));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/v1/knowledge/:id", apiKeyAuth, requirePermission("read"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const item = await loadVisibleKnowledgeItem(req, res, req.params.id);
+      if (!item) return;
+      res.json(item);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/v1/knowledge", apiKeyAuth, requirePermission("write"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyId = req.apiKey!.companyId;
+      const bodySchema = z.object({
+        title: z.string().min(1),
+        content: z.string().min(1),
+        scope: z.enum(["company", "team", "private"]),
+        type: z.enum(["faq", "document", "training"]),
+        teamId: z.string().optional().nullable(),
+        teamIds: z.array(z.string()).optional(),
+        userId: z.string().optional().nullable(),
+        ownerId: z.string().optional().nullable(),
+        coverImagePath: z.string().optional().nullable(),
+      });
+      const body = bodySchema.parse(req.body);
+
+      const teamIdsArr = body.teamIds || (body.teamId ? [body.teamId] : []);
+      if (teamIdsArr.length > 0) {
+        const companyTeams = await db.select({ id: teams.id }).from(teams).where(eq(teams.companyId, companyId));
+        const validIds = new Set(companyTeams.map(t => t.id));
+        const invalid = teamIdsArr.filter(tid => !validIds.has(tid));
+        if (invalid.length > 0) {
+          return res.status(400).json({ error: `Invalid team IDs: ${invalid.join(", ")}` });
+        }
+      }
+
+      for (const uid of [body.ownerId, body.userId].filter(Boolean) as string[]) {
+        const [u] = await db.select().from(users).where(eq(users.id, uid));
+        if (!u || u.companyId !== companyId) {
+          return res.status(400).json({ error: `User ${uid} not found in your company` });
+        }
+      }
+
+      if (body.scope === "private" && !body.userId) {
+        return res.status(400).json({ error: "userId is required for private knowledge items" });
+      }
+      if (body.scope === "team" && teamIdsArr.length === 0) {
+        return res.status(400).json({ error: "At least one teamId is required when scope is 'team'" });
+      }
+
+      const ownerId = body.ownerId || (await getDefaultCompanyUserId(companyId));
+
+      const insertItem: InsertAIKnowledgeItem = {
+        title: body.title,
+        content: body.content,
+        scope: body.scope,
+        type: body.type,
+        companyId,
+        teamId: body.scope === "team" && body.teamId ? body.teamId : null,
+        userId: body.scope === "private" ? body.userId! : null,
+        ownerId: ownerId || null,
+        coverImagePath: body.coverImagePath || null,
+      };
+      const created = await storage.createKnowledgeItem(
+        insertItem,
+        body.scope === "team" ? teamIdsArr : undefined,
+      );
+
+      res.status(201).json(created);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid knowledge item data", details: error.errors });
+      }
+      next(error);
+    }
+  });
+
+  app.patch("/api/v1/knowledge/:id", apiKeyAuth, requirePermission("write"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyId = req.apiKey!.companyId;
+      const existing = await loadVisibleKnowledgeItem(req, res, req.params.id);
+      if (!existing) return;
+
+      const bodySchema = z.object({
+        title: z.string().min(1).optional(),
+        content: z.string().min(1).optional(),
+        scope: z.enum(["company", "team", "private"]).optional(),
+        type: z.enum(["faq", "document", "training"]).optional(),
+        teamIds: z.array(z.string()).optional(),
+        ownerId: z.string().optional().nullable(),
+        userId: z.string().optional().nullable(),
+        coverImagePath: z.string().optional().nullable(),
+        updatedById: z.string().optional(),
+      });
+      const body = bodySchema.parse(req.body);
+
+      if (body.teamIds && body.teamIds.length > 0) {
+        const companyTeams = await db.select({ id: teams.id }).from(teams).where(eq(teams.companyId, companyId));
+        const validIds = new Set(companyTeams.map(t => t.id));
+        const invalid = body.teamIds.filter(tid => !validIds.has(tid));
+        if (invalid.length > 0) {
+          return res.status(400).json({ error: `Invalid team IDs: ${invalid.join(", ")}` });
+        }
+      }
+
+      for (const uid of [body.ownerId, body.userId, body.updatedById].filter(Boolean) as string[]) {
+        const [u] = await db.select().from(users).where(eq(users.id, uid));
+        if (!u || u.companyId !== companyId) {
+          return res.status(400).json({ error: `User ${uid} not found in your company` });
+        }
+      }
+
+      const updates: Partial<AIKnowledgeItem> = {};
+      if (body.title !== undefined) updates.title = body.title;
+      if (body.content !== undefined) updates.content = body.content;
+      if (body.scope !== undefined) updates.scope = body.scope;
+      if (body.type !== undefined) updates.type = body.type;
+      if (body.ownerId !== undefined) updates.ownerId = body.ownerId;
+      if (body.userId !== undefined) updates.userId = body.userId;
+      if (body.coverImagePath !== undefined) updates.coverImagePath = body.coverImagePath;
+
+      // SCOPE TRANSITION INVARIANTS
+      // After applying the patch, the resulting record must be self-consistent:
+      //   - private => must have a userId (owning user)
+      //   - team    => must have at least one linked team
+      //   - company => must NOT carry team/user links (we clear them)
+      const resultingScope = updates.scope ?? existing.scope;
+      const resultingUserId = updates.userId !== undefined ? updates.userId : existing.userId;
+      // Legacy fallback: older team-scoped rows may have only `teamId` set
+      // (no rows in aiKnowledgeItemTeams), so treat that as a valid existing
+      // membership when the caller is not replacing teamIds.
+      const resultingTeamIds = body.teamIds !== undefined
+        ? body.teamIds
+        : (existing.teamIds && existing.teamIds.length > 0
+            ? existing.teamIds
+            : (existing.teamId ? [existing.teamId] : []));
+      if (resultingScope === "private" && !resultingUserId) {
+        return res.status(400).json({ error: "userId is required when scope is 'private'" });
+      }
+      if (resultingScope === "team" && (!resultingTeamIds || resultingTeamIds.length === 0)) {
+        return res.status(400).json({ error: "At least one teamId is required when scope is 'team'" });
+      }
+      // When transitioning away from team/private, clear the incompatible
+      // fields so the row's scope semantics stay consistent.
+      if (updates.scope === "company") {
+        updates.teamId = null;
+        updates.userId = null;
+      } else if (updates.scope === "team") {
+        updates.userId = null;
+      } else if (updates.scope === "private") {
+        updates.teamId = null;
+      }
+
+      // Snapshot the prior version before mutating when content/title changes.
+      // We do NOT swallow errors here: if the snapshot cannot be persisted,
+      // we abort the update so version history stays consistent with the row.
+      if (updates.title || updates.content) {
+        const createdById = body.updatedById || body.ownerId || existing.ownerId || (await getDefaultCompanyUserId(companyId));
+        if (!createdById) {
+          return res.status(400).json({ error: "No user available to attribute the version snapshot. Provide updatedById." });
+        }
+        await storage.createKnowledgeItemVersion(req.params.id, createdById);
+      }
+
+      const teamIdsArg = resultingScope === "team"
+        ? (body.teamIds ?? undefined)
+        : (updates.scope && updates.scope !== "team" ? [] : undefined);
+
+      const updated = await storage.updateKnowledgeItem(req.params.id, updates, teamIdsArg);
+
+      if (updates.title || updates.content) {
+        await storage.incrementKnowledgeItemUpdateCount(req.params.id);
+      }
+
+      res.json(updated);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid update data", details: error.errors });
+      }
+      next(error);
+    }
+  });
+
+  app.delete("/api/v1/knowledge/:id", apiKeyAuth, requirePermission("write"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const existing = await loadVisibleKnowledgeItem(req, res, req.params.id);
+      if (!existing) return;
+      await storage.deleteKnowledgeItem(req.params.id);
+      res.status(204).send();
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // ─── KNOWLEDGE COMMENTS ────────────────────────────────────────────────────
+
+  app.get("/api/v1/knowledge/:id/comments", apiKeyAuth, requirePermission("read"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const existing = await loadVisibleKnowledgeItem(req, res, req.params.id);
+      if (!existing) return;
+      const comments = await storage.getKnowledgeItemComments(req.params.id);
+      res.json(comments.map((c: AIKnowledgeItemComment & { user: User }) => ({
+        ...c,
+        user: c.user ? sanitizeUser(c.user) : c.user,
+      })));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/v1/knowledge/:id/comments", apiKeyAuth, requirePermission("write"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyId = req.apiKey!.companyId;
+      const existing = await loadVisibleKnowledgeItem(req, res, req.params.id);
+      if (!existing) return;
+
+      const bodySchema = z.object({
+        content: z.string().min(1),
+        userId: z.string(),
+        mentionedUserIds: z.array(z.string()).optional(),
+      });
+      const body = bodySchema.parse(req.body);
+
+      const [u] = await db.select().from(users).where(eq(users.id, body.userId));
+      if (!u || u.companyId !== companyId) {
+        return res.status(400).json({ error: "userId not found in your company" });
+      }
+
+      const comment = await storage.createKnowledgeItemComment({
+        knowledgeItemId: req.params.id,
+        userId: body.userId,
+        content: body.content,
+        mentionedUserIds: body.mentionedUserIds || [],
+      });
+      res.status(201).json(comment);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid comment data", details: error.errors });
+      }
+      next(error);
+    }
+  });
+
+  app.patch("/api/v1/knowledge/comments/:commentId", apiKeyAuth, requirePermission("write"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const comment = await storage.getKnowledgeItemComment(req.params.commentId);
+      if (!comment) return res.status(404).json({ error: "Comment not found" });
+      const item = await loadVisibleKnowledgeItem(req, res, comment.knowledgeItemId);
+      if (!item) return;
+
+      const bodySchema = z.object({
+        content: z.string().min(1).optional(),
+        mentionedUserIds: z.array(z.string()).optional(),
+      });
+      const body = bodySchema.parse(req.body);
+
+      const updated = await storage.updateKnowledgeItemComment(req.params.commentId, body);
+      res.json(updated);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid update data", details: error.errors });
+      }
+      next(error);
+    }
+  });
+
+  app.delete("/api/v1/knowledge/comments/:commentId", apiKeyAuth, requirePermission("write"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const comment = await storage.getKnowledgeItemComment(req.params.commentId);
+      if (!comment) return res.status(404).json({ error: "Comment not found" });
+      const item = await loadVisibleKnowledgeItem(req, res, comment.knowledgeItemId);
+      if (!item) return;
+      await storage.deleteKnowledgeItemComment(req.params.commentId);
+      res.status(204).send();
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // ─── KNOWLEDGE VERSIONS (read-only) ────────────────────────────────────────
+
+  app.get("/api/v1/knowledge/:id/versions", apiKeyAuth, requirePermission("read"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const existing = await loadVisibleKnowledgeItem(req, res, req.params.id);
+      if (!existing) return;
+      const versions = await storage.getKnowledgeItemVersions(req.params.id);
+      res.json(versions);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/v1/knowledge/versions/:versionId", apiKeyAuth, requirePermission("read"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const version = await storage.getKnowledgeItemVersion(req.params.versionId);
+      if (!version) return res.status(404).json({ error: "Version not found" });
+      const item = await loadVisibleKnowledgeItem(req, res, version.knowledgeItemId);
+      if (!item) return;
+      res.json(version);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // ─── KNOWLEDGE FILES ───────────────────────────────────────────────────────
+
+  app.get("/api/v1/knowledge/:id/files", apiKeyAuth, requirePermission("read"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const existing = await loadVisibleKnowledgeItem(req, res, req.params.id);
+      if (!existing) return;
+      const files = await storage.getKnowledgeFiles(req.params.id);
+      res.json(files);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/v1/knowledge/:id/files/upload-url", apiKeyAuth, requirePermission("write"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const existing = await loadVisibleKnowledgeItem(req, res, req.params.id);
+      if (!existing) return;
+      const objectStorageService = new ObjectStorageService();
+      const uploadURL = await objectStorageService.getObjectEntityUploadURL();
+      res.json({ uploadURL });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/v1/knowledge/:id/files", apiKeyAuth, requirePermission("write"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyId = req.apiKey!.companyId;
+      const existing = await loadVisibleKnowledgeItem(req, res, req.params.id);
+      if (!existing) return;
+
+      const bodySchema = z.object({
+        fileUrl: z.string().min(1),
+        fileName: z.string().min(1),
+        fileSize: z.number().int().optional(),
+        mimeType: z.string().optional(),
+      });
+      const body = bodySchema.parse(req.body);
+
+      const objectStorageService = new ObjectStorageService();
+      const objectPath = objectStorageService.normalizeObjectEntityPath(body.fileUrl);
+      if (!objectPath.startsWith("/objects/")) {
+        return res.status(400).json({ error: "Invalid file URL - upload failed" });
+      }
+
+      const ownerUserId = existing.ownerId || (await getDefaultCompanyUserId(companyId));
+      try {
+        await objectStorageService.getObjectEntityFile(objectPath);
+        if (ownerUserId) {
+          await objectStorageService.trySetObjectEntityAclPolicy(objectPath, {
+            owner: ownerUserId,
+            visibility: "private",
+            aclRules: [],
+          });
+        }
+      } catch (e) {
+        return res.status(400).json({ error: "File verification failed - file not found in storage" });
+      }
+
+      const file = await storage.addKnowledgeFile({
+        knowledgeItemId: req.params.id,
+        fileName: body.fileName,
+        filePath: objectPath,
+        mimeType: body.mimeType,
+        fileSize: body.fileSize,
+      });
+      res.status(201).json(file);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid file data", details: error.errors });
+      }
+      next(error);
+    }
+  });
+
+  app.delete("/api/v1/knowledge/files/:fileId", apiKeyAuth, requirePermission("write"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const [file] = await db.select().from(aiKnowledgeFiles).where(eq(aiKnowledgeFiles.id, req.params.fileId));
+      if (!file) return res.status(404).json({ error: "File not found" });
+      const item = await loadVisibleKnowledgeItem(req, res, file.knowledgeItemId);
+      if (!item) return;
+      await storage.deleteKnowledgeFile(req.params.fileId);
+      res.status(204).send();
     } catch (error) {
       next(error);
     }

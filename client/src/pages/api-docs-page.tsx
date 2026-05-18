@@ -454,6 +454,117 @@ const apiGroups: EndpointGroup[] = [
     ],
   },
   {
+    name: "Knowledge Base",
+    description: "Manage knowledge items (FAQs, documents, training materials). All endpoints are scoped to your API key's company. To access team-scoped or private items, pass an optional X-Actor-User-Id header naming a user in the same company — visibility is then evaluated against that user's team memberships (team scope) or ownership (private scope), mirroring the in-app rules. Without the header, only company-scoped items are visible. This header applies to all knowledge endpoints below, including comments, versions, and files. WARNING: the actor header is a trusted-context assertion, not authenticated user identity — any holder of a company API key can claim to act on behalf of any user in that same company. Treat the API key like an admin credential and only use the actor header from tightly controlled integrations.",
+    endpoints: [
+      {
+        method: "GET",
+        path: "/api/v1/knowledge",
+        description: "List knowledge items in your company. Supports search via ?q= (multi-word, HTML-aware).",
+        queryParams: [
+          { name: "scope", type: "string", description: "Filter by scope: company, team, or private" },
+          { name: "teamId", type: "string", description: "Filter by team ID (returns items linked to that team)" },
+          { name: "q", type: "string", description: "Search text in title and content (uses the same engine as the in-app search)" },
+          { name: "limit", type: "number", description: "Max results (default 100, max 500)" },
+          { name: "offset", type: "number", description: "Pagination offset" },
+        ],
+      },
+      { method: "GET", path: "/api/v1/knowledge/:id", description: "Get a single knowledge item with its team associations" },
+      {
+        method: "POST",
+        path: "/api/v1/knowledge",
+        description: "Create a new knowledge item",
+        bodyParams: [
+          { name: "title", type: "string", required: true, description: "Title" },
+          { name: "content", type: "string", required: true, description: "Body content (HTML or text)" },
+          { name: "scope", type: "string", required: true, description: "company, team, or private" },
+          { name: "type", type: "string", required: true, description: "faq, document, or training" },
+          { name: "teamIds", type: "string[]", description: "Team IDs to associate (when scope=team)" },
+          { name: "teamId", type: "string", description: "Legacy single team ID (when scope=team)" },
+          { name: "userId", type: "string", description: "Owning user (required for private scope)" },
+          { name: "ownerId", type: "string", description: "Assigned owner user ID" },
+          { name: "coverImagePath", type: "string", description: "Cover image object path" },
+        ],
+      },
+      {
+        method: "PATCH",
+        path: "/api/v1/knowledge/:id",
+        description: "Update a knowledge item. When title or content changes, a version snapshot is persisted FIRST; the update fails if the snapshot cannot be written, so version history stays consistent.",
+        bodyParams: [
+          { name: "title", type: "string", description: "Updated title" },
+          { name: "content", type: "string", description: "Updated content" },
+          { name: "scope", type: "string", description: "Updated scope" },
+          { name: "type", type: "string", description: "Updated type" },
+          { name: "teamIds", type: "string[]", description: "Replace team associations (when scope=team)" },
+          { name: "ownerId", type: "string", description: "Updated owner" },
+          { name: "userId", type: "string", description: "Updated user (for private items)" },
+          { name: "coverImagePath", type: "string", description: "Updated cover image path" },
+          { name: "updatedById", type: "string", description: "User ID to attribute the version snapshot to (required if no ownerId can be derived)" },
+        ],
+      },
+      { method: "DELETE", path: "/api/v1/knowledge/:id", description: "Delete a knowledge item and its files" },
+    ],
+  },
+  {
+    name: "Knowledge Comments",
+    description: "Discuss knowledge items via threaded comments",
+    endpoints: [
+      { method: "GET", path: "/api/v1/knowledge/:id/comments", description: "List comments on a knowledge item" },
+      {
+        method: "POST",
+        path: "/api/v1/knowledge/:id/comments",
+        description: "Add a comment",
+        bodyParams: [
+          { name: "content", type: "string", required: true, description: "Comment text" },
+          { name: "userId", type: "string", required: true, description: "Author user ID (must be in your company)" },
+          { name: "mentionedUserIds", type: "string[]", description: "Users mentioned in the comment" },
+        ],
+      },
+      {
+        method: "PATCH",
+        path: "/api/v1/knowledge/comments/:commentId",
+        description: "Update a comment",
+        bodyParams: [
+          { name: "content", type: "string", description: "Updated text" },
+          { name: "mentionedUserIds", type: "string[]", description: "Updated mentions" },
+        ],
+      },
+      { method: "DELETE", path: "/api/v1/knowledge/comments/:commentId", description: "Delete a comment" },
+    ],
+  },
+  {
+    name: "Knowledge Versions",
+    description: "Read version history snapshots for knowledge items (read-only)",
+    endpoints: [
+      { method: "GET", path: "/api/v1/knowledge/:id/versions", description: "List version snapshots for a knowledge item" },
+      { method: "GET", path: "/api/v1/knowledge/versions/:versionId", description: "Get a specific version snapshot" },
+    ],
+  },
+  {
+    name: "Knowledge Files",
+    description: "File attachments for knowledge items",
+    endpoints: [
+      { method: "GET", path: "/api/v1/knowledge/:id/files", description: "List file attachments for a knowledge item" },
+      {
+        method: "POST",
+        path: "/api/v1/knowledge/:id/files/upload-url",
+        description: "Request a presigned upload URL. Upload the file with HTTP PUT, then call the files endpoint below.",
+      },
+      {
+        method: "POST",
+        path: "/api/v1/knowledge/:id/files",
+        description: "Register file metadata after uploading to the presigned URL",
+        bodyParams: [
+          { name: "fileUrl", type: "string", required: true, description: "The presigned upload URL or object URL returned earlier" },
+          { name: "fileName", type: "string", required: true, description: "Original file name" },
+          { name: "fileSize", type: "number", description: "File size in bytes" },
+          { name: "mimeType", type: "string", description: "File MIME type" },
+        ],
+      },
+      { method: "DELETE", path: "/api/v1/knowledge/files/:fileId", description: "Delete a file attachment" },
+    ],
+  },
+  {
     name: "Calendar Events",
     description: "Read and manage Google Calendar events for users who have connected their calendar",
     endpoints: [
