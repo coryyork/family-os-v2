@@ -70,6 +70,7 @@ import { GoalUpdates } from "@/components/GoalUpdates";
 import { useUIInteraction, useEditingGuard } from "@/contexts/ui-interaction-context";
 import { useTeam } from "@/contexts/team-context";
 import { FollowButton } from "@/components/follow-button";
+import { GoalCollaborators } from "@/components/goal-collaborators";
 import { FilePreviewDialog } from "@/components/file-preview-dialog";
 
 // Utility function to format time duration  
@@ -2183,6 +2184,13 @@ export default function GoalDetailsPage() {
                     entityTitle={goal.title}
                   />
                 </div>
+              </div>
+
+              <div className="mt-4">
+                <GoalCollaborators
+                  goalId={goalId!}
+                  canEdit={goal?.assigneeId === user?.id || (teamMembers?.some(m => m.id === user?.id) ?? false)}
+                />
               </div>
 
               {/* AI Analysis Dialog */}
