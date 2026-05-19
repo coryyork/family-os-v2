@@ -205,7 +205,7 @@ export interface IStorage {
   getGoalWithDetails(goalId: string, userCompanyId?: string): Promise<any>;
 
   // Goal collaborators (per-goal user list granting view + notifications)
-  getGoalCollaborators(goalId: string): Promise<(GoalCollaborator & { user: Pick<User, 'id' | 'name' | 'email' | 'profilePhotoPath' | 'emailNotificationsEnabled'> })[]>;
+  getGoalCollaborators(goalId: string): Promise<(GoalCollaborator & { user: Pick<User, 'id' | 'name' | 'profilePhotoPath' | 'emailNotificationsEnabled'> & { email: string } })[]>;
   addGoalCollaborator(data: InsertGoalCollaborator): Promise<{ collaborator: GoalCollaborator; created: boolean }>;
   removeGoalCollaborator(goalId: string, userId: string): Promise<void>;
   isGoalCollaborator(userId: string, goalId: string): Promise<boolean>;
@@ -3075,14 +3075,14 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Goal Collaborators methods
-  async getGoalCollaborators(goalId: string): Promise<(GoalCollaborator & { user: Pick<User, 'id' | 'name' | 'email' | 'profilePhotoPath' | 'emailNotificationsEnabled'> })[]> {
+  async getGoalCollaborators(goalId: string): Promise<(GoalCollaborator & { user: Pick<User, 'id' | 'name' | 'profilePhotoPath' | 'emailNotificationsEnabled'> & { email: string } })[]> {
     const results = await db
       .select({
         collaborator: goalCollaborators,
         user: {
           id: users.id,
           name: users.name,
-          email: users.email,
+          email: users.username,
           profilePhotoPath: users.profilePhotoPath,
           emailNotificationsEnabled: users.emailNotificationsEnabled,
         },
@@ -8370,7 +8370,7 @@ export class DatabaseStorage implements IStorage {
         user: {
           id: users.id,
           name: users.name,
-          email: users.email
+          email: users.username
         },
         sharedBy: {
           id: sql<string>`shared_by.id`.as('shared_by_id'),
@@ -8821,7 +8821,7 @@ export class DatabaseStorage implements IStorage {
         id: aiKnowledgeItemViews.id,
         userId: aiKnowledgeItemViews.userId,
         userName: users.name,
-        userEmail: users.email,
+        userEmail: users.username,
         viewedAt: aiKnowledgeItemViews.viewedAt,
       })
       .from(aiKnowledgeItemViews)

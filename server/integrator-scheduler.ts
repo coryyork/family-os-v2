@@ -129,7 +129,7 @@ export class IntegratorScheduler {
       .select({
         userId: users.id,
         userName: users.name,
-        userEmail: users.email,
+        userEmail: users.username,
         timezone: users.timezone,
         emailNotificationsEnabled: users.emailNotificationsEnabled,
         role: userCompanies.role,
