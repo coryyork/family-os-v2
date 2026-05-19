@@ -206,7 +206,7 @@ export interface IStorage {
 
   // Goal collaborators (per-goal user list granting view + notifications)
   getGoalCollaborators(goalId: string): Promise<(GoalCollaborator & { user: Pick<User, 'id' | 'name' | 'email' | 'profilePhotoPath' | 'emailNotificationsEnabled'> })[]>;
-  addGoalCollaborator(data: InsertGoalCollaborator): Promise<GoalCollaborator>;
+  addGoalCollaborator(data: InsertGoalCollaborator): Promise<{ collaborator: GoalCollaborator; created: boolean }>;
   removeGoalCollaborator(goalId: string, userId: string): Promise<void>;
   isGoalCollaborator(userId: string, goalId: string): Promise<boolean>;
   getUserCollaboratorGoalIds(userId: string, companyId?: string): Promise<string[]>;
@@ -3094,7 +3094,7 @@ export class DatabaseStorage implements IStorage {
     return results.map(r => ({ ...r.collaborator, user: r.user }));
   }
 
-  async addGoalCollaborator(data: InsertGoalCollaborator): Promise<GoalCollaborator> {
+  async addGoalCollaborator(data: InsertGoalCollaborator): Promise<{ collaborator: GoalCollaborator; created: boolean }> {
     const [result] = await db
       .insert(goalCollaborators)
       .values(data)
@@ -3108,9 +3108,9 @@ export class DatabaseStorage implements IStorage {
           eq(goalCollaborators.goalId, data.goalId),
           eq(goalCollaborators.userId, data.userId),
         ));
-      return existing;
+      return { collaborator: existing, created: false };
     }
-    return result;
+    return { collaborator: result, created: true };
   }
 
   async removeGoalCollaborator(goalId: string, userId: string): Promise<void> {

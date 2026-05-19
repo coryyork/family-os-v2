@@ -7410,7 +7410,43 @@ export function registerRoutes(app: Express): Server {
         return res.status(400).json({ error: "User not found in your company" });
       }
 
-      const collab = await storage.addGoalCollaborator({ goalId, userId: targetUserId, addedById: userId });
+      const { collaborator: collab, created } = await storage.addGoalCollaborator({ goalId, userId: targetUserId, addedById: userId });
+
+      // Notify the new collaborator (in-app + email) only if the insert actually
+      // created a new row (atomic with the DB unique constraint, so concurrent
+      // adders won't both send notifications), and not when adding yourself.
+      if (created && targetUserId !== userId) {
+        try {
+          const goal = await storage.getGoal(goalId);
+          const adder = await storage.getUser(userId);
+          const adderName = adder?.name || 'Someone';
+          const goalTitle = goal?.title || 'a goal';
+
+          await storage.createNotification({
+            userId: targetUserId,
+            type: 'goal_collaborator_added',
+            title: `${adderName} added you as a collaborator`,
+            message: `You were added as a collaborator on goal "${goalTitle}"`,
+            relatedEntityId: goalId,
+            relatedEntityType: 'goal',
+            read: false,
+          });
+
+          if (targetUser.email && targetUser.emailNotificationsEnabled !== false) {
+            const { sendGoalCollaboratorAddedEmail } = await import('./email');
+            await sendGoalCollaboratorAddedEmail(
+              targetUser.email,
+              targetUser.name || 'User',
+              adderName,
+              goalTitle,
+              goalId,
+            );
+          }
+        } catch (notifyErr) {
+          console.error('Failed to notify new goal collaborator:', notifyErr);
+        }
+      }
+
       res.status(201).json(collab);
     } catch (error) { next(error); }
   });
