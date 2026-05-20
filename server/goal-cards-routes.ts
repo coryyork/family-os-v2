@@ -136,7 +136,7 @@ export function registerGoalCardsRoutes(app: Express, deps: Deps) {
         userId: goalRaciAssignments.userId,
         role: goalRaciAssignments.role,
         createdAt: goalRaciAssignments.createdAt,
-        user: { id: users.id, name: users.name, email: users.email, profileImageUrl: users.profileImageUrl },
+        user: { id: users.id, name: users.name, email: users.username, profileImageUrl: users.profilePhotoPath },
       })
         .from(goalRaciAssignments)
         .leftJoin(users, eq(users.id, goalRaciAssignments.userId))
