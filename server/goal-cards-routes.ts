@@ -4,6 +4,15 @@ import { goals, goalStrategies, goalRaciAssignments, users, goalMilestones } fro
 import { eq, and, asc } from "drizzle-orm";
 import { z } from "zod";
 import OpenAI from "openai";
+import { storage } from "./storage";
+import { sendGoalRaciAssignedEmail } from "./email";
+
+const RACI_ROLE_LABELS: Record<"responsible" | "accountable" | "consulted" | "informed", string> = {
+  responsible: "Responsible",
+  accountable: "Accountable",
+  consulted: "Consulted",
+  informed: "Informed",
+};
 
 const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 
@@ -158,6 +167,51 @@ export function registerGoalCardsRoutes(app: Express, deps: Deps) {
         const [row] = await db.insert(goalRaciAssignments)
           .values({ goalId: req.params.goalId, userId, role })
           .returning();
+
+        // Notify the newly assigned user (in-app + email) and auto-follow the goal.
+        // Skip self-assignments. Never let notify/follow failures block the request.
+        const actorId = (req as any).user?.id as string | undefined;
+        if (actorId && userId !== actorId) {
+          (async () => {
+            try {
+              const adder = await storage.getUser(actorId);
+              const adderName = adder?.name || "Someone";
+              const goalTitle = goal.title || "a goal";
+              const roleLabel = RACI_ROLE_LABELS[role];
+
+              await storage.createNotification({
+                userId,
+                type: "goal_raci_assigned",
+                title: `${adderName} added you as ${roleLabel}`,
+                message: `You were added as ${roleLabel} on goal "${goalTitle}"`,
+                relatedEntityId: req.params.goalId,
+                relatedEntityType: "goal",
+                read: false,
+              });
+
+              const recipient = await storage.getUser(userId);
+              if (recipient?.email && recipient.emailNotificationsEnabled !== false) {
+                await sendGoalRaciAssignedEmail(
+                  recipient.email,
+                  recipient.name || "User",
+                  adderName,
+                  goalTitle,
+                  req.params.goalId,
+                  roleLabel,
+                );
+              }
+            } catch (notifyErr) {
+              console.error("Failed to notify new RACI assignee:", notifyErr);
+            }
+
+            try {
+              await storage.followEntity(userId, "goal", req.params.goalId);
+            } catch (followErr) {
+              console.error("Failed to auto-follow goal for RACI assignee:", followErr);
+            }
+          })();
+        }
+
         res.status(201).json(row);
       } catch (err: any) {
         if (err?.code === "23505") {
