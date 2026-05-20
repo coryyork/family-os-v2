@@ -14876,45 +14876,65 @@ export interface AssistantSessionData {
   userId: string,
   companyId: string,
 ): Promise<Array<{ id: string; title: string; status: string; priority: string; updatedAt: Date | null; lastUpdateAt: Date | null }>> {
-  // 1) Teams user belongs to in this company
+  // Goals have no direct companyId — they're scoped via teamId or the goalTeams
+  // junction table. So we first resolve all teams in this company.
+  const companyTeamRows = await db
+    .select({ id: teams.id })
+    .from(teams)
+    .where(eq(teams.companyId, companyId));
+  const companyTeamIds = companyTeamRows.map(r => r.id);
+  if (companyTeamIds.length === 0) return [];
+
+  // Teams the user belongs to in this company
   const userTeamRows = await db
     .select({ teamId: teamMembers.teamId })
     .from(teamMembers)
-    .innerJoin(teams, eq(teamMembers.teamId, teams.id))
-    .where(and(eq(teamMembers.userId, userId), eq(teams.companyId, companyId)));
-  const teamIds = userTeamRows.map(r => r.teamId);
+    .where(and(eq(teamMembers.userId, userId), inArray(teamMembers.teamId, companyTeamIds)));
+  const userTeamIds = userTeamRows.map(r => r.teamId);
 
-  // 2) Goal IDs the user collaborates on (cross-team)
+  // Goal IDs the user collaborates on (cross-team)
   const collabGoalRows = await db
     .select({ goalId: goalCollaborators.goalId })
     .from(goalCollaborators)
     .where(eq(goalCollaborators.userId, userId));
   const collabGoalIds = collabGoalRows.map(r => r.goalId);
 
-  // 3) Goals reached through team membership
-  const teamGoalsQuery = teamIds.length > 0
+  // Company-scoping for the direct (owner/collab) path: goal must be linked to
+  // some team in this company, either via goals.teamId or via goalTeams.
+  const companyScopedGoalIdSubquery = sql`
+    (
+      SELECT DISTINCT g2.id FROM ${goals} g2
+      LEFT JOIN ${goalTeams} gt2 ON gt2.goal_id = g2.id
+      WHERE g2.team_id = ANY(${sql.raw(`ARRAY[${companyTeamIds.map(id => `'${id}'`).join(',')}]::varchar[]`)})
+         OR gt2.team_id = ANY(${sql.raw(`ARRAY[${companyTeamIds.map(id => `'${id}'`).join(',')}]::varchar[]`)})
+    )
+  `;
+
+  // Goals reached through team membership
+  const teamGoalsQuery = userTeamIds.length > 0
     ? db
-        .select({
+        .selectDistinct({
           id: goals.id,
           title: goals.title,
           status: goals.status,
           priority: goals.priority,
           updatedAt: goals.updatedAt,
-          companyId: goals.companyId,
           lastUpdateAt: sql<Date | null>`(SELECT MAX(created_at) FROM ${goalUpdatesTable} WHERE goal_id = ${goals.id})`,
         })
         .from(goals)
-        .innerJoin(goalTeams, eq(goals.id, goalTeams.goalId))
+        .leftJoin(goalTeams, eq(goals.id, goalTeams.goalId))
         .where(and(
-          inArray(goalTeams.teamId, teamIds),
-          eq(goals.companyId, companyId),
+          or(
+            inArray(goals.teamId, userTeamIds),
+            inArray(goalTeams.teamId, userTeamIds),
+          ),
           or(eq(goals.archived, false), isNull(goals.archived)),
           or(eq(goals.isTemplate, false), isNull(goals.isTemplate)),
           inArray(goals.status, ['on_track', 'off_track'] as any),
         ))
     : null;
 
-  // 4) Goals reached via assignee or collaborator
+  // Goals reached via assignee or collaborator (must still be in this company)
   const ownerOrCollabConds: any[] = [eq(goals.assigneeId, userId)];
   if (collabGoalIds.length > 0) ownerOrCollabConds.push(inArray(goals.id, collabGoalIds));
   const directQuery = db
@@ -14924,12 +14944,11 @@ export interface AssistantSessionData {
       status: goals.status,
       priority: goals.priority,
       updatedAt: goals.updatedAt,
-      companyId: goals.companyId,
       lastUpdateAt: sql<Date | null>`(SELECT MAX(created_at) FROM ${goalUpdatesTable} WHERE goal_id = ${goals.id})`,
     })
     .from(goals)
     .where(and(
-      eq(goals.companyId, companyId),
+      sql`${goals.id} IN ${companyScopedGoalIdSubquery}`,
       or(eq(goals.archived, false), isNull(goals.archived)),
       or(eq(goals.isTemplate, false), isNull(goals.isTemplate)),
       inArray(goals.status, ['on_track', 'off_track'] as any),
