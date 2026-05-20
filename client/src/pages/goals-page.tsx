@@ -31,7 +31,7 @@ interface GoalWithMilestones extends Goal {
 }
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
-import { Target, Search, Plus, Calendar, User as UserIcon, Users, CheckCircle2, Circle, Trash2, Eye, ChevronDown, ChevronRight, Building2, TrendingUp, Filter, Sparkles, RefreshCw, List, CalendarDays, FileText, Edit, X, Settings, Copy, Flag } from "lucide-react";
+import { Target, Search, Plus, Calendar, User as UserIcon, Users, CheckCircle2, Circle, Trash2, Eye, ChevronDown, ChevronRight, Building2, TrendingUp, Filter, Sparkles, RefreshCw, List, CalendarDays, FileText, Edit, X, Settings, Copy, Flag, CalendarClock } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -39,7 +39,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from "@/components/ui/tooltip";
 import { Calendar as CalendarComponent } from "@/components/ui/calendar";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { format, differenceInDays } from "date-fns";
+import { format, differenceInDays, endOfQuarter, getQuarter } from "date-fns";
 import UniversalNewItemDialog from "@/components/forms/universal-new-item-dialog";
 import GoalsCalendarView from "@/components/goals/goals-calendar-view";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -1563,13 +1563,32 @@ export default function GoalsPage({ embedded = false, teamId: propTeamId }: { em
                     <p className="text-muted-foreground text-base">
                       Track team objectives and progress
                     </p>
-                    <div className="flex items-center space-x-4">
+                    <div className="flex items-center flex-wrap gap-x-4 gap-y-2">
                       <div className="flex items-center space-x-2 text-muted-foreground">
                         <Target className="h-5 w-5" />
                         <span className="text-sm font-medium">
                           {showArchived ? 'Archived: ' : ''}{filteredGoals.length} goal{filteredGoals.length !== 1 ? 's' : ''}
                         </span>
                       </div>
+                      {(() => {
+                        const now = new Date();
+                        const quarterEnd = endOfQuarter(now);
+                        const daysLeft = Math.max(0, differenceInDays(quarterEnd, now));
+                        const quarterLabel = `Q${getQuarter(now)}`;
+                        return (
+                          <div
+                            className="flex items-center space-x-2 text-muted-foreground"
+                            data-testid="badge-quarter-countdown"
+                          >
+                            <CalendarClock className="h-5 w-5" />
+                            <span className="text-sm font-medium">
+                              {daysLeft === 0
+                                ? `Last day of ${quarterLabel}`
+                                : `${daysLeft} day${daysLeft !== 1 ? 's' : ''} left in ${quarterLabel}`}
+                            </span>
+                          </div>
+                        );
+                      })()}
                       
                       <div className="flex items-center space-x-3">
                         {!showArchived && archivableGoalsCount > 0 && (
