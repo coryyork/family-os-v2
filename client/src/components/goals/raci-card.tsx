@@ -41,6 +41,12 @@ interface Props {
    * view the goal can manage RACI — so this is decoupled from goal-level edit rights.
    */
   canManage: boolean;
+  /**
+   * The goal owner (assignee) id. The owner is *forced* into the Accountable
+   * role: their row shows an "Owner" badge and the remove (X) button is hidden.
+   * The server also rejects deletes of (ownerId, accountable).
+   */
+  ownerId?: string | null;
   teamMembers?: CompanyUser[];
 }
 
@@ -56,7 +62,7 @@ function initials(name?: string | null) {
   return name.split(" ").map((p) => p[0]).slice(0, 2).join("").toUpperCase();
 }
 
-export function RaciCard({ goalId, canManage, teamMembers = [] }: Props) {
+export function RaciCard({ goalId, canManage, ownerId, teamMembers = [] }: Props) {
   const { toast } = useToast();
   const [openPicker, setOpenPicker] = useState<RaciRole | null>(null);
 
@@ -185,30 +191,42 @@ export function RaciCard({ goalId, canManage, teamMembers = [] }: Props) {
                   ) : items.length === 0 ? (
                     <p className="text-xs text-muted-foreground italic">No one assigned</p>
                   ) : (
-                    items.map((a) => (
-                      <div
-                        key={a.id}
-                        className="flex items-center gap-2 group bg-white dark:bg-gray-900 rounded px-2 py-1"
-                        data-testid={`raci-assignment-${a.id}`}
-                      >
-                        <Avatar className="h-5 w-5">
-                          {a.user?.profileImageUrl && <AvatarImage src={a.user.profileImageUrl} />}
-                          <AvatarFallback className="text-[10px]">{initials(a.user?.name)}</AvatarFallback>
-                        </Avatar>
-                        <span className="text-xs flex-1 truncate">{a.user?.name || "Unknown"}</span>
-                        {canManage && (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="h-5 w-5 p-0 opacity-0 group-hover:opacity-100"
-                            onClick={() => removeMutation.mutate(a.id)}
-                            data-testid={`button-remove-raci-${a.id}`}
-                          >
-                            <X className="h-3 w-3" />
-                          </Button>
-                        )}
-                      </div>
-                    ))
+                    items.map((a) => {
+                      const isOwnerRow = !!ownerId && a.userId === ownerId && a.role === "accountable";
+                      return (
+                        <div
+                          key={a.id}
+                          className="flex items-center gap-2 group bg-white dark:bg-gray-900 rounded px-2 py-1"
+                          data-testid={`raci-assignment-${a.id}`}
+                        >
+                          <Avatar className="h-5 w-5">
+                            {a.user?.profileImageUrl && <AvatarImage src={a.user.profileImageUrl} />}
+                            <AvatarFallback className="text-[10px]">{initials(a.user?.name)}</AvatarFallback>
+                          </Avatar>
+                          <span className="text-xs flex-1 truncate">{a.user?.name || "Unknown"}</span>
+                          {isOwnerRow && (
+                            <span
+                              className="text-[9px] font-medium uppercase tracking-wide text-muted-foreground border rounded px-1 py-px"
+                              title="The goal owner is always Accountable"
+                              data-testid={`raci-owner-badge-${a.id}`}
+                            >
+                              Owner
+                            </span>
+                          )}
+                          {canManage && !isOwnerRow && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-5 w-5 p-0 opacity-0 group-hover:opacity-100"
+                              onClick={() => removeMutation.mutate(a.id)}
+                              data-testid={`button-remove-raci-${a.id}`}
+                            >
+                              <X className="h-3 w-3" />
+                            </Button>
+                          )}
+                        </div>
+                      );
+                    })
                   )}
                 </div>
                 {canManage && (

@@ -128,8 +128,22 @@ export function registerGoalCardsRoutes(app: Express, deps: Deps) {
   });
 
   // -------- RACI --------
+  // Lazily ensure the goal's owner (assignee) is recorded as Accountable.
+  // Goal owners are *forced* into the Accountable role and cannot be removed
+  // from it (see the DELETE handler below). This backfills any legacy goal
+  // that was created before this rule existed.
+  async function ensureOwnerAccountable(goalId: string) {
+    const [g] = await db.select({ assigneeId: goals.assigneeId })
+      .from(goals).where(eq(goals.id, goalId)).limit(1);
+    if (!g?.assigneeId) return;
+    await db.insert(goalRaciAssignments)
+      .values({ goalId, userId: g.assigneeId, role: "accountable" })
+      .onConflictDoNothing();
+  }
+
   app.get("/api/goals/:goalId/raci", requireAuth, requireGoalView, async (req, res, next) => {
     try {
+      await ensureOwnerAccountable(req.params.goalId);
       const rows = await db.select({
         id: goalRaciAssignments.id,
         goalId: goalRaciAssignments.goalId,
@@ -225,6 +239,22 @@ export function registerGoalCardsRoutes(app: Express, deps: Deps) {
 
   app.delete("/api/goals/:goalId/raci/:assignmentId", requireAuth, requireGoalView, async (req, res, next) => {
     try {
+      // Block removing the goal owner from Accountable — the owner is
+      // *forced* into that role for the lifetime of the goal.
+      const [assignment] = await db.select()
+        .from(goalRaciAssignments)
+        .where(and(
+          eq(goalRaciAssignments.id, req.params.assignmentId),
+          eq(goalRaciAssignments.goalId, req.params.goalId),
+        ))
+        .limit(1);
+      if (assignment) {
+        const [g] = await db.select({ assigneeId: goals.assigneeId })
+          .from(goals).where(eq(goals.id, req.params.goalId)).limit(1);
+        if (g?.assigneeId && assignment.userId === g.assigneeId && assignment.role === "accountable") {
+          return res.status(400).json({ error: "The goal owner cannot be removed from Accountable." });
+        }
+      }
       await db.delete(goalRaciAssignments)
         .where(and(eq(goalRaciAssignments.id, req.params.assignmentId), eq(goalRaciAssignments.goalId, req.params.goalId)));
       res.status(204).end();

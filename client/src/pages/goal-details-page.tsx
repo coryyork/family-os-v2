@@ -3012,7 +3012,7 @@ export default function GoalDetailsPage() {
                           anyone who can view this page can add / remove / AI-suggest RACI
                           assignees. (Newly-added RACI assignees then gain edit access to
                           the goal — see checkUserCanEditGoal on the server.) */}
-                      <RaciCard goalId={goalId!} canManage={true} teamMembers={teamMembers || []} />
+                      <RaciCard goalId={goalId!} canManage={true} ownerId={goal?.assigneeId ?? undefined} teamMembers={teamMembers || []} />
                     </>
                   );
                 })()}

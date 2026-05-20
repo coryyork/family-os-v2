@@ -8,7 +8,7 @@ import { setupAuth, invalidateUserCache } from "./auth";
 import { storage } from "./storage";
 import { db } from "./db";
 import { eq, and, inArray, ne, desc, sql, or, isNull, gte, lte } from "drizzle-orm";
-import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, delegateIssueSchema, sendBackIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema, updateOrgChartSeatSchema, updateOrgChartRoleSchema, insertAIKnowledgeItemSchema, insertAIKnowledgeFileSchema, insertAISettingsSchema, insertAIConversationSchema, insertMeetingTypeSchema, insertMeetingSchema, insertMeetingSessionSchema, insertMeetingAttendeeSchema, insertVisionMapSchema, visionMaps, visionAnnuals, visionQuarterlies, visionAnnualGoalSlots, visionQuarterlyGoalSlots, insertProcessMapSchema, insertProcessStageSchema, insertRoomSchema, insertRecordingSchema, User, Todo, Issue, issues, teams, meetings, meetingAttendees, meetingSessions, todos, todoComments, todoActivities, goals, goalTeams, goalMilestones, goalTodos, dailyPulseReports, scorecardEntries, scorecardLineItems, scorecardLineItemAssignments, timeEntries, processMaps, processStages, teamMembers, aiKnowledgeItems, dashboardPreferences, aiSettings, users, companies, rooms, recordings, todoIceIdeas, peopleAnalyzerEntries, peopleAnalyzerRatings, userCompanies, quizQuestions, peopleAnalyzerReports, quarterlyDiscussions, quarterlyDiscussionFeedback, warGamePlayerCountries, warGameOrders, warGameResourceAwards, warGameTerritoryOwnership, insertTeamTalkCommentSchema, accounts, accountAssignments, accountNotes, scratchPad } from "@shared/schema";
+import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, delegateIssueSchema, sendBackIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema, updateOrgChartSeatSchema, updateOrgChartRoleSchema, insertAIKnowledgeItemSchema, insertAIKnowledgeFileSchema, insertAISettingsSchema, insertAIConversationSchema, insertMeetingTypeSchema, insertMeetingSchema, insertMeetingSessionSchema, insertMeetingAttendeeSchema, insertVisionMapSchema, visionMaps, visionAnnuals, visionQuarterlies, visionAnnualGoalSlots, visionQuarterlyGoalSlots, insertProcessMapSchema, insertProcessStageSchema, insertRoomSchema, insertRecordingSchema, User, Todo, Issue, issues, teams, meetings, meetingAttendees, meetingSessions, todos, todoComments, todoActivities, goals, goalTeams, goalMilestones, goalTodos, goalRaciAssignments, dailyPulseReports, scorecardEntries, scorecardLineItems, scorecardLineItemAssignments, timeEntries, processMaps, processStages, teamMembers, aiKnowledgeItems, dashboardPreferences, aiSettings, users, companies, rooms, recordings, todoIceIdeas, peopleAnalyzerEntries, peopleAnalyzerRatings, userCompanies, quizQuestions, peopleAnalyzerReports, quarterlyDiscussions, quarterlyDiscussionFeedback, warGamePlayerCountries, warGameOrders, warGameResourceAwards, warGameTerritoryOwnership, insertTeamTalkCommentSchema, accounts, accountAssignments, accountNotes, scratchPad } from "@shared/schema";
 import { createDailyRoom, deleteDailyRoom, getDailyRoom, testDailyApiKey, DailyAPIError, startRecording, stopRecording, getRecording, getRecordingAccessLink, updateDailyRoom, getTranscriptsForRoom, getTranscriptAccessLink, getBatchProcessorAccessLink, listRecordingsForRoom, createMeetingToken, getRoomPresence } from "./daily";
 import { z } from "zod";
 import { scrypt, randomBytes, timingSafeEqual, createHmac } from "crypto";
@@ -6950,7 +6950,18 @@ export function registerRoutes(app: Express): Server {
       }
       
       const goal = await storage.createGoal(validatedData, teamIdsArray);
-      
+
+      // Force the goal owner into the Accountable RACI role (cannot be removed).
+      if (goal.assigneeId) {
+        try {
+          await db.insert(goalRaciAssignments)
+            .values({ goalId: goal.id, userId: goal.assigneeId, role: "accountable" })
+            .onConflictDoNothing();
+        } catch (raciErr) {
+          console.error("Failed to seed owner Accountable RACI on goal create:", raciErr);
+        }
+      }
+
       // Create goal activity for creation (goal-level activity feed)
       if (req.user) {
         try {
@@ -7140,7 +7151,29 @@ export function registerRoutes(app: Express): Server {
       const originalGoal = await storage.getGoal(id);
       
       const goal = await storage.updateGoal(id, updates);
-      
+
+      // Keep the "owner is forced into Accountable" rule in sync on assignee change:
+      // - remove the previous owner's Accountable row (if any)
+      // - insert the new owner's Accountable row (idempotent)
+      if (originalGoal && originalGoal.assigneeId !== goal.assigneeId) {
+        try {
+          if (originalGoal.assigneeId) {
+            await db.delete(goalRaciAssignments).where(and(
+              eq(goalRaciAssignments.goalId, id),
+              eq(goalRaciAssignments.userId, originalGoal.assigneeId),
+              eq(goalRaciAssignments.role, "accountable"),
+            ));
+          }
+          if (goal.assigneeId) {
+            await db.insert(goalRaciAssignments)
+              .values({ goalId: id, userId: goal.assigneeId, role: "accountable" })
+              .onConflictDoNothing();
+          }
+        } catch (raciErr) {
+          console.error("Failed to sync owner Accountable RACI on assignee change:", raciErr);
+        }
+      }
+
       // Notify followers about the update if there were changes
       if (originalGoal && req.user) {
         const changes: string[] = [];
