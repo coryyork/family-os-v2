@@ -72,6 +72,13 @@ import { useTeam } from "@/contexts/team-context";
 import { FollowButton } from "@/components/follow-button";
 import { GoalCollaborators } from "@/components/goal-collaborators";
 import { FilePreviewDialog } from "@/components/file-preview-dialog";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { SetupChecklistCard, type SetupStep } from "@/components/goals/setup-checklist-card";
+import { OutcomeCard } from "@/components/goals/outcome-card";
+import { StrategiesCard } from "@/components/goals/strategies-card";
+import { RaciCard } from "@/components/goals/raci-card";
+import { useQuery as useQueryAlias } from "@tanstack/react-query";
+import type { GoalStrategy } from "@shared/schema";
 
 // Utility function to format time duration  
 const formatTimeDuration = (seconds: number): string => {
@@ -906,6 +913,13 @@ export default function GoalDetailsPage() {
   
   // Public sharing state
   const [showShareDialog, setShowShareDialog] = useState(false);
+  const [showDeleteDialog, setShowDeleteDialog] = useState(false);
+
+  // Strategies (for setup checklist completion calc) — Card-based redesign
+  const { data: strategiesForChecklist = [] } = useQueryAlias<GoalStrategy[]>({
+    queryKey: ["/api/goals", goalId, "strategies"],
+    enabled: !!goalId,
+  });
   
   // Archive state for related items
   const [showArchivedTodos, setShowArchivedTodos] = useState(false);
@@ -1113,6 +1127,26 @@ export default function GoalDetailsPage() {
       toast({
         title: "Error",
         description: "Failed to generate AI analysis",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Delete goal mutation
+  const deleteGoalMutation = useMutation({
+    mutationFn: async () => {
+      await apiRequest("DELETE", `/api/goals/${goalId}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/goals"] });
+      toast({ title: "Goal deleted" });
+      setShowDeleteDialog(false);
+      setLocation("/goals");
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Failed to delete goal",
+        description: error?.message || "Please try again",
         variant: "destructive",
       });
     },
@@ -2178,12 +2212,68 @@ export default function GoalDetailsPage() {
                     <Share2 className="h-4 w-4 sm:mr-2" />
                     <span className="hidden sm:inline">Share</span>
                   </Button>
-                  <FollowButton
-                    entityType="goal"
-                    entityId={goalId!}
-                    entityTitle={goal.title}
-                  />
+                  {(() => {
+                    const canEditHeader = goal?.assigneeId === user?.id || (teamMembers?.some(m => m.id === user?.id) ?? false);
+                    return (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button variant="outline" size="sm" data-testid="button-goal-overflow">
+                            <MoreVertical className="h-4 w-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-56">
+                          <div className="px-2 py-1.5">
+                            <FollowButton
+                              entityType="goal"
+                              entityId={goalId!}
+                              entityTitle={goal.title}
+                            />
+                          </div>
+                          {canEditHeader && (
+                            <DropdownMenuItem
+                              onClick={() => togglePublicMutation.mutate(!goal.isPublic)}
+                              disabled={togglePublicMutation.isPending}
+                              data-testid="menu-toggle-public-share"
+                            >
+                              <Share2 className="h-4 w-4 mr-2" />
+                              {goal.isPublic ? "Disable public link" : "Enable public link"}
+                            </DropdownMenuItem>
+                          )}
+                          {canEditHeader && (
+                            <DropdownMenuItem
+                              onClick={() => setShowDeleteDialog(true)}
+                              className="text-red-600 dark:text-red-400 focus:text-red-700"
+                              data-testid="menu-delete-goal"
+                            >
+                              <Trash2 className="h-4 w-4 mr-2" />
+                              Delete Goal
+                            </DropdownMenuItem>
+                          )}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    );
+                  })()}
                 </div>
+                <AlertDialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>Delete this goal?</AlertDialogTitle>
+                      <AlertDialogDescription>
+                        This will permanently delete "{goal.title}" and all its milestones, comments, and linked references. This action cannot be undone.
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel data-testid="button-cancel-delete-goal">Cancel</AlertDialogCancel>
+                      <AlertDialogAction
+                        onClick={() => deleteGoalMutation.mutate()}
+                        className="bg-red-600 hover:bg-red-700"
+                        data-testid="button-confirm-delete-goal"
+                      >
+                        Delete
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
               </div>
 
               <div className="mt-4">
@@ -2892,8 +2982,31 @@ export default function GoalDetailsPage() {
                   initialDescription={goal?.description || undefined} 
                 />
 
+                {/* New card-based redesign sections */}
+                {(() => {
+                  const canEditCards = goal?.assigneeId === user?.id || (teamMembers?.some(m => m.id === user?.id) ?? false);
+                  const milestoneCount = goal?.milestones?.length ?? 0;
+                  const linkedTodoCount = goal?.goalTodos?.length ?? 0;
+                  const linkedIssueCount = goal?.goalIssues?.length ?? 0;
+                  const strategyCount = strategiesForChecklist?.length ?? 0;
+                  const setupSteps: SetupStep[] = [
+                    { key: "outcome", label: "Define an outcome", done: !!(goal?.outcome && goal.outcome.trim().length > 0), targetId: "goal-card-outcome" },
+                    { key: "strategies", label: "Add at least one strategy", done: strategyCount > 0, targetId: "goal-card-strategies" },
+                    { key: "milestones", label: "Add at least one milestone", done: milestoneCount > 0, targetId: "goal-card-milestones" },
+                    { key: "linked", label: "Link a todo or an issue", done: linkedTodoCount > 0 || linkedIssueCount > 0, targetId: "goal-card-linked-work" },
+                  ];
+                  return (
+                    <>
+                      <SetupChecklistCard steps={setupSteps} />
+                      <OutcomeCard goalId={goalId!} outcome={goal?.outcome} canEdit={canEditCards} />
+                      <StrategiesCard goalId={goalId!} canEdit={canEditCards} />
+                      <RaciCard goalId={goalId!} canEdit={canEditCards} teamMembers={teamMembers || []} />
+                    </>
+                  );
+                })()}
+
                 {/* Milestones Progress */}
-                <Card className="overflow-hidden">
+                <Card id="goal-card-milestones" className="overflow-hidden">
                   <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 p-4 md:p-6">
                     <CardTitle className="flex items-center gap-2">
                       <Target className="h-5 w-5 text-purple-400" />
@@ -3176,8 +3289,26 @@ export default function GoalDetailsPage() {
                   </CardContent>
                 </Card>
 
-                {/* Related Issues and Todos - Side by Side */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                {/* Linked Work — Todos + Issues tabs (Card-based redesign) */}
+                <Card id="goal-card-linked-work" data-testid="card-linked-work">
+                  <CardHeader className="pb-3">
+                    <CardTitle className="flex items-center gap-2 text-base">
+                      <Link className="h-5 w-5 text-cyan-500" />
+                      Linked Work
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <Tabs defaultValue="todos" className="w-full">
+                      <TabsList className="grid w-full grid-cols-2 max-w-sm">
+                        <TabsTrigger value="todos" data-testid="tab-linked-todos">
+                          Todos ({(goal.goalTodos?.filter(gt => showArchivedTodos || !gt.todo.archived) ?? []).length})
+                        </TabsTrigger>
+                        <TabsTrigger value="issues" data-testid="tab-linked-issues">
+                          Issues ({(goal.goalIssues?.filter(gi => showArchivedIssues || !gi.issue.archived) ?? []).length})
+                        </TabsTrigger>
+                      </TabsList>
+                      <TabsContent value="issues" className="mt-4">
+                <div className="grid grid-cols-1 gap-6">
                   {/* Related Issues */}
                     <Card>
                   <CardHeader className="pb-3">
@@ -3536,7 +3667,10 @@ export default function GoalDetailsPage() {
                     </div>
                   </CardContent>
                 </Card>
-
+                </div>
+                      </TabsContent>
+                      <TabsContent value="todos" className="mt-4">
+                        <div className="grid grid-cols-1 gap-6">
                 {/* Related Todos */}
                 <Card>
                   <CardHeader className="pb-3">
@@ -3912,7 +4046,11 @@ export default function GoalDetailsPage() {
                     </div>
                   </CardContent>
                 </Card>
-                </div>
+                        </div>
+                      </TabsContent>
+                    </Tabs>
+                  </CardContent>
+                </Card>
 
                 {/* Activity Feed - Full Width */}
                 <Card>

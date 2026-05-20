@@ -142,11 +142,15 @@ export const teamMembers = pgTable("team_members", {
 // Goal timeframe enum for annual vs quarterly goals
 export const goalTimeframeEnum = pgEnum("goal_timeframe", ["annual", "quarterly"]);
 
+// Goal RACI role enum
+export const goalRaciRoleEnum = pgEnum("goal_raci_role", ["responsible", "accountable", "consulted", "informed"]);
+
 // Goals table
 export const goals = pgTable("goals", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   title: text("title").notNull(),
   description: text("description"),
+  outcome: text("outcome"), // Outcome statement (Card-based redesign)
   strategies: text("strategies").array(), // List of strategies to achieve the goal
   progress: integer("progress").default(0),
   startDate: timestamp("start_date"),
@@ -503,6 +507,30 @@ export const goalMilestones = pgTable("goal_milestones", {
   updatedAt: timestamp("updated_at").defaultNow(),
 }, (table) => ({
   goalIdIdx: sql`CREATE INDEX IF NOT EXISTS "goal_milestones_goal_id_idx" ON "goal_milestones" ("goal_id")`,
+}));
+
+// Goal Strategies — completable strategy items (Card-based redesign)
+export const goalStrategies = pgTable("goal_strategies", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  goalId: varchar("goal_id").references(() => goals.id, { onDelete: "cascade" }).notNull(),
+  text: text("text").notNull(),
+  completed: boolean("completed").default(false).notNull(),
+  position: integer("position").default(0).notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => ({
+  goalIdIdx: sql`CREATE INDEX IF NOT EXISTS "goal_strategies_goal_id_idx" ON "goal_strategies" ("goal_id")`,
+}));
+
+// Goal RACI assignments — Responsible/Accountable/Consulted/Informed (Card-based redesign)
+export const goalRaciAssignments = pgTable("goal_raci_assignments", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  goalId: varchar("goal_id").references(() => goals.id, { onDelete: "cascade" }).notNull(),
+  userId: varchar("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+  role: goalRaciRoleEnum("role").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => ({
+  goalIdIdx: sql`CREATE INDEX IF NOT EXISTS "goal_raci_goal_id_idx" ON "goal_raci_assignments" ("goal_id")`,
+  uniqueAssignment: sql`CREATE UNIQUE INDEX IF NOT EXISTS "goal_raci_unique_idx" ON "goal_raci_assignments" ("goal_id", "user_id", "role")`,
 }));
 
 // Goal Files table for file attachments
@@ -1403,6 +1431,21 @@ export const insertGoalSchema = createInsertSchema(goals).omit({
     return typeof val === 'string' ? new Date(val) : val;
   }),
 });
+
+// Goal Strategies + RACI schemas/types (Card-based redesign)
+export const insertGoalStrategySchema = createInsertSchema(goalStrategies).omit({
+  id: true,
+  createdAt: true,
+});
+export type InsertGoalStrategy = z.infer<typeof insertGoalStrategySchema>;
+export type GoalStrategy = typeof goalStrategies.$inferSelect;
+
+export const insertGoalRaciAssignmentSchema = createInsertSchema(goalRaciAssignments).omit({
+  id: true,
+  createdAt: true,
+});
+export type InsertGoalRaciAssignment = z.infer<typeof insertGoalRaciAssignmentSchema>;
+export type GoalRaciAssignment = typeof goalRaciAssignments.$inferSelect;
 
 // Goal Template schema and types
 export const insertGoalTemplateSchema = createInsertSchema(goalTemplates).omit({

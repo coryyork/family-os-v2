@@ -55,6 +55,7 @@ import {
 import { getTeamGoalAnalytics, getGoalAnalysis, generateTeamGoalAISummary, generateGoalAIAnalysis } from "./goal-analytics";
 import * as warGameEngine from "./war-game-engine";
 import { meetingAssistant } from "./meeting-assistant";
+import { registerGoalCardsRoutes } from "./goal-cards-routes";
 import { liveMeetingSessions, liveTranscriptSegments, aiMeetingSuggestions } from "@shared/schema";
 
 const scryptAsync = promisify(scrypt);
@@ -605,6 +606,10 @@ export function registerRoutes(app: Express): Server {
       return { allowed: false, reason: "Access check failed" };
     }
   }
+
+  // Register goal cards (outcome / strategies / RACI / AI suggest) routes
+  // — placed here so they can use the goal-level access check helpers defined above
+  registerGoalCardsRoutes(app, { requireAuth, checkUserAccessToGoal, checkUserCanEditGoal });
 
   // SECURITY: Centralized middleware for meeting authorization
   async function loadMeetingAndAuthorize(req: any, res: any, next: any) {

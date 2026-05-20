@@ -1,0 +1,255 @@
+import type { Express } from "express";
+import { db } from "./db";
+import { goals, goalStrategies, goalRaciAssignments, users, goalMilestones } from "@shared/schema";
+import { eq, and, asc } from "drizzle-orm";
+import { z } from "zod";
+import OpenAI from "openai";
+
+const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+
+type AccessResult = { allowed: boolean; reason?: string };
+type AccessCheck = (userId: string, goalId: string, userCompanyId: string) => Promise<AccessResult>;
+
+interface Deps {
+  requireAuth: (req: any, res: any, next: any) => void;
+  checkUserAccessToGoal: AccessCheck;
+  checkUserCanEditGoal: AccessCheck;
+}
+
+export function registerGoalCardsRoutes(app: Express, deps: Deps) {
+  const { requireAuth, checkUserAccessToGoal, checkUserCanEditGoal } = deps;
+
+  // Authorization middleware factories — checks goal-level access for IDOR protection
+  const requireGoalView = async (req: any, res: any, next: any) => {
+    try {
+      const userId = req.user?.id;
+      const userCompanyId = req.user?.companyId;
+      if (!userId || !userCompanyId) return res.status(401).json({ error: "Unauthorized" });
+      const goalId = req.params.goalId;
+      const check = await checkUserAccessToGoal(userId, goalId, userCompanyId);
+      if (!check.allowed) return res.status(403).json({ error: check.reason || "Access denied" });
+      next();
+    } catch (e) { next(e); }
+  };
+
+  const requireGoalEdit = async (req: any, res: any, next: any) => {
+    try {
+      const userId = req.user?.id;
+      const userCompanyId = req.user?.companyId;
+      if (!userId || !userCompanyId) return res.status(401).json({ error: "Unauthorized" });
+      const goalId = req.params.goalId;
+      const check = await checkUserCanEditGoal(userId, goalId, userCompanyId);
+      if (!check.allowed) return res.status(403).json({ error: check.reason || "Access denied" });
+      next();
+    } catch (e) { next(e); }
+  };
+
+  async function loadGoalOrFail(goalId: string, res: any) {
+    const [goal] = await db.select().from(goals).where(eq(goals.id, goalId)).limit(1);
+    if (!goal) {
+      res.status(404).json({ error: "Goal not found" });
+      return null;
+    }
+    return goal;
+  }
+
+  // -------- Outcome --------
+  app.patch("/api/goals/:goalId/outcome", requireAuth, requireGoalEdit, async (req, res, next) => {
+    try {
+      const goal = await loadGoalOrFail(req.params.goalId, res);
+      if (!goal) return;
+      const schema = z.object({ outcome: z.string().nullable() });
+      const { outcome } = schema.parse(req.body);
+      const [updated] = await db.update(goals)
+        .set({ outcome, updatedAt: new Date() })
+        .where(eq(goals.id, req.params.goalId))
+        .returning();
+      res.json(updated);
+    } catch (e) { next(e); }
+  });
+
+  // -------- Strategies (completable items) --------
+  app.get("/api/goals/:goalId/strategies", requireAuth, requireGoalView, async (req, res, next) => {
+    try {
+      const rows = await db.select().from(goalStrategies)
+        .where(eq(goalStrategies.goalId, req.params.goalId))
+        .orderBy(asc(goalStrategies.position), asc(goalStrategies.createdAt));
+      res.json(rows);
+    } catch (e) { next(e); }
+  });
+
+  app.post("/api/goals/:goalId/strategies", requireAuth, requireGoalEdit, async (req, res, next) => {
+    try {
+      const goal = await loadGoalOrFail(req.params.goalId, res);
+      if (!goal) return;
+      const schema = z.object({ text: z.string().min(1), position: z.number().optional() });
+      const { text, position } = schema.parse(req.body);
+      const existing = await db.select().from(goalStrategies).where(eq(goalStrategies.goalId, req.params.goalId));
+      const pos = position ?? existing.length;
+      const [row] = await db.insert(goalStrategies)
+        .values({ goalId: req.params.goalId, text, position: pos })
+        .returning();
+      res.status(201).json(row);
+    } catch (e) { next(e); }
+  });
+
+  app.patch("/api/goals/:goalId/strategies/:strategyId", requireAuth, requireGoalEdit, async (req, res, next) => {
+    try {
+      const schema = z.object({
+        text: z.string().min(1).optional(),
+        completed: z.boolean().optional(),
+        position: z.number().optional(),
+      });
+      const data = schema.parse(req.body);
+      const [row] = await db.update(goalStrategies)
+        .set(data)
+        .where(and(eq(goalStrategies.id, req.params.strategyId), eq(goalStrategies.goalId, req.params.goalId)))
+        .returning();
+      if (!row) return res.status(404).json({ error: "Strategy not found" });
+      res.json(row);
+    } catch (e) { next(e); }
+  });
+
+  app.delete("/api/goals/:goalId/strategies/:strategyId", requireAuth, requireGoalEdit, async (req, res, next) => {
+    try {
+      await db.delete(goalStrategies)
+        .where(and(eq(goalStrategies.id, req.params.strategyId), eq(goalStrategies.goalId, req.params.goalId)));
+      res.status(204).end();
+    } catch (e) { next(e); }
+  });
+
+  // -------- RACI --------
+  app.get("/api/goals/:goalId/raci", requireAuth, requireGoalView, async (req, res, next) => {
+    try {
+      const rows = await db.select({
+        id: goalRaciAssignments.id,
+        goalId: goalRaciAssignments.goalId,
+        userId: goalRaciAssignments.userId,
+        role: goalRaciAssignments.role,
+        createdAt: goalRaciAssignments.createdAt,
+        user: { id: users.id, name: users.name, email: users.email, profileImageUrl: users.profileImageUrl },
+      })
+        .from(goalRaciAssignments)
+        .leftJoin(users, eq(users.id, goalRaciAssignments.userId))
+        .where(eq(goalRaciAssignments.goalId, req.params.goalId));
+      res.json(rows);
+    } catch (e) { next(e); }
+  });
+
+  app.post("/api/goals/:goalId/raci", requireAuth, requireGoalEdit, async (req, res, next) => {
+    try {
+      const goal = await loadGoalOrFail(req.params.goalId, res);
+      if (!goal) return;
+      const schema = z.object({
+        userId: z.string().min(1),
+        role: z.enum(["responsible", "accountable", "consulted", "informed"]),
+      });
+      const { userId, role } = schema.parse(req.body);
+      // Validate target user exists and belongs to the same company as the goal
+      const [target] = await db.select({ id: users.id, companyId: users.companyId })
+        .from(users).where(eq(users.id, userId)).limit(1);
+      if (!target) {
+        return res.status(400).json({ error: "Target user not found" });
+      }
+      if (!target.companyId || target.companyId !== (req as any).user?.companyId) {
+        return res.status(403).json({ error: "Target user is not in your company" });
+      }
+      try {
+        const [row] = await db.insert(goalRaciAssignments)
+          .values({ goalId: req.params.goalId, userId, role })
+          .returning();
+        res.status(201).json(row);
+      } catch (err: any) {
+        if (err?.code === "23505") {
+          return res.status(409).json({ error: "Assignment already exists" });
+        }
+        throw err;
+      }
+    } catch (e) { next(e); }
+  });
+
+  app.delete("/api/goals/:goalId/raci/:assignmentId", requireAuth, requireGoalEdit, async (req, res, next) => {
+    try {
+      await db.delete(goalRaciAssignments)
+        .where(and(eq(goalRaciAssignments.id, req.params.assignmentId), eq(goalRaciAssignments.goalId, req.params.goalId)));
+      res.status(204).end();
+    } catch (e) { next(e); }
+  });
+
+  // -------- AI Suggest endpoints --------
+  async function loadGoalContext(goalId: string) {
+    const [goal] = await db.select().from(goals).where(eq(goals.id, goalId)).limit(1);
+    if (!goal) return null;
+    const milestones = await db.select().from(goalMilestones).where(eq(goalMilestones.goalId, goalId));
+    return { goal, milestones };
+  }
+
+  app.post("/api/goals/:goalId/suggest-outcome", requireAuth, requireGoalEdit, async (req, res, next) => {
+    try {
+      const ctx = await loadGoalContext(req.params.goalId);
+      if (!ctx) return res.status(404).json({ error: "Goal not found" });
+      const prompt = `Write one concise outcome statement (1-2 sentences) describing what success looks like for this goal. Return strict JSON: {"outcome": string}.
+Goal title: ${ctx.goal.title}
+Description: ${ctx.goal.description ?? ""}
+Existing outcome: ${ctx.goal.outcome ?? ""}`;
+      const r = await openai.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: [{ role: "user", content: prompt }],
+        response_format: { type: "json_object" },
+      });
+      const parsed = JSON.parse(r.choices[0].message.content || "{}");
+      res.json({ outcome: String(parsed.outcome || "") });
+    } catch (e) { next(e); }
+  });
+
+  app.post("/api/goals/:goalId/suggest-strategies", requireAuth, requireGoalEdit, async (req, res, next) => {
+    try {
+      const ctx = await loadGoalContext(req.params.goalId);
+      if (!ctx) return res.status(404).json({ error: "Goal not found" });
+      const prompt = `Suggest 3-5 concrete strategies to achieve this goal. Return strict JSON: {"strategies": string[]}.
+Goal title: ${ctx.goal.title}
+Description: ${ctx.goal.description ?? ""}
+Outcome: ${ctx.goal.outcome ?? ""}`;
+      const r = await openai.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: [{ role: "user", content: prompt }],
+        response_format: { type: "json_object" },
+      });
+      const parsed = JSON.parse(r.choices[0].message.content || "{}");
+      const list = Array.isArray(parsed.strategies) ? parsed.strategies.map((s: any) => String(s)) : [];
+      res.json({ strategies: list });
+    } catch (e) { next(e); }
+  });
+
+  app.post("/api/goals/:goalId/suggest-raci", requireAuth, requireGoalEdit, async (req, res, next) => {
+    try {
+      const ctx = await loadGoalContext(req.params.goalId);
+      if (!ctx) return res.status(404).json({ error: "Goal not found" });
+      const schema = z.object({
+        teamMembers: z.array(z.object({ id: z.string(), name: z.string().nullable().optional() })).optional(),
+      });
+      const { teamMembers = [] } = schema.parse(req.body || {});
+      const roster = teamMembers.map((m) => `- ${m.id}: ${m.name ?? "Unknown"}`).join("\n");
+      const prompt = `Assign team members to RACI roles for this goal. Use the provided roster IDs only. Return strict JSON: {"responsible": string[], "accountable": string[], "consulted": string[], "informed": string[]} where values are user IDs.
+Roles: Responsible (does the work, 1-3 ppl), Accountable (single owner, 1 person), Consulted (gives input), Informed (kept up to date).
+Goal title: ${ctx.goal.title}
+Description: ${ctx.goal.description ?? ""}
+Outcome: ${ctx.goal.outcome ?? ""}
+Team roster:
+${roster || "(no roster provided)"}`;
+      const r = await openai.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: [{ role: "user", content: prompt }],
+        response_format: { type: "json_object" },
+      });
+      const parsed = JSON.parse(r.choices[0].message.content || "{}");
+      const norm = (v: any) => (Array.isArray(v) ? v.map((x) => String(x)) : []);
+      res.json({
+        responsible: norm(parsed.responsible),
+        accountable: norm(parsed.accountable),
+        consulted: norm(parsed.consulted),
+        informed: norm(parsed.informed),
+      });
+    } catch (e) { next(e); }
+  });
+}
