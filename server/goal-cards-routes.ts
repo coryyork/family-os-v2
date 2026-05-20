@@ -154,13 +154,14 @@ export function registerGoalCardsRoutes(app: Express, deps: Deps) {
         role: z.enum(["responsible", "accountable", "consulted", "informed"]),
       });
       const { userId, role } = schema.parse(req.body);
-      // Validate target user exists and belongs to the same company as the goal
-      const [target] = await db.select({ id: users.id, companyId: users.companyId })
+      // Validate target user exists and is linked to the same company (via user_companies)
+      const [target] = await db.select({ id: users.id })
         .from(users).where(eq(users.id, userId)).limit(1);
       if (!target) {
         return res.status(400).json({ error: "Target user not found" });
       }
-      if (!target.companyId || target.companyId !== (req as any).user?.companyId) {
+      const actorCompanyId = (req as any).user?.companyId as string | undefined;
+      if (!actorCompanyId || !(await storage.isUserInCompany(userId, actorCompanyId))) {
         return res.status(403).json({ error: "Target user is not in your company" });
       }
       try {

@@ -1,10 +1,18 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Users, Sparkles, X } from "lucide-react";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
+import { Users, Sparkles, X, Plus } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 
@@ -18,16 +26,17 @@ interface RaciAssignment {
   user: { id: string; name: string | null; email: string | null; profileImageUrl: string | null } | null;
 }
 
-interface TeamMember {
+interface CompanyUser {
   id: string;
   name?: string | null;
   email?: string | null;
+  profileImageUrl?: string | null;
 }
 
 interface Props {
   goalId: string;
   canEdit: boolean;
-  teamMembers?: TeamMember[];
+  teamMembers?: CompanyUser[];
 }
 
 const ROLE_META: { key: RaciRole; label: string; letter: string; colorClass: string }[] = [
@@ -44,10 +53,27 @@ function initials(name?: string | null) {
 
 export function RaciCard({ goalId, canEdit, teamMembers = [] }: Props) {
   const { toast } = useToast();
+  const [openPicker, setOpenPicker] = useState<RaciRole | null>(null);
 
   const { data: assignments = [], isLoading } = useQuery<RaciAssignment[]>({
     queryKey: ["/api/goals", goalId, "raci"],
   });
+
+  // Source: any user in the same company (not just the goal's team).
+  // Falls back to teamMembers if the request fails or isn't ready.
+  const { data: companyUsers = [] } = useQuery<CompanyUser[]>({
+    queryKey: ["/api/companies/users"],
+    enabled: canEdit,
+  });
+
+  const pickerUsers: CompanyUser[] = useMemo(() => {
+    const seen = new Map<string, CompanyUser>();
+    for (const u of companyUsers) seen.set(u.id, u);
+    for (const u of teamMembers) if (!seen.has(u.id)) seen.set(u.id, u);
+    return Array.from(seen.values()).sort((a, b) =>
+      (a.name || a.email || "").localeCompare(b.name || b.email || "")
+    );
+  }, [companyUsers, teamMembers]);
 
   const invalidate = () =>
     queryClient.invalidateQueries({ queryKey: ["/api/goals", goalId, "raci"] });
@@ -57,7 +83,10 @@ export function RaciCard({ goalId, canEdit, teamMembers = [] }: Props) {
       const res = await apiRequest("POST", `/api/goals/${goalId}/raci`, { userId, role });
       return res.json();
     },
-    onSuccess: invalidate,
+    onSuccess: () => {
+      invalidate();
+      setOpenPicker(null);
+    },
     onError: (e: any) => toast({ title: "Failed to add", description: e?.message, variant: "destructive" }),
   });
 
@@ -71,13 +100,13 @@ export function RaciCard({ goalId, canEdit, teamMembers = [] }: Props) {
   const suggestMutation = useMutation({
     mutationFn: async () => {
       const res = await apiRequest("POST", `/api/goals/${goalId}/suggest-raci`, {
-        teamMembers: teamMembers.map((m) => ({ id: m.id, name: m.name ?? null })),
+        teamMembers: pickerUsers.map((m) => ({ id: m.id, name: m.name ?? null })),
       });
       return res.json();
     },
     onSuccess: async (data: Record<RaciRole, string[]>) => {
       const existingPairs = new Set(assignments.map((a) => `${a.userId}:${a.role}`));
-      const validIds = new Set(teamMembers.map((m) => m.id));
+      const validIds = new Set(pickerUsers.map((m) => m.id));
       let added = 0;
       for (const role of Object.keys(data) as RaciRole[]) {
         for (const userId of data[role] || []) {
@@ -118,7 +147,7 @@ export function RaciCard({ goalId, canEdit, teamMembers = [] }: Props) {
               variant="ghost"
               size="sm"
               onClick={() => suggestMutation.mutate()}
-              disabled={suggestMutation.isPending || teamMembers.length === 0}
+              disabled={suggestMutation.isPending || pickerUsers.length === 0}
               data-testid="button-suggest-raci"
             >
               <Sparkles className="h-4 w-4 mr-1" />
@@ -132,7 +161,7 @@ export function RaciCard({ goalId, canEdit, teamMembers = [] }: Props) {
           {ROLE_META.map((meta) => {
             const items = grouped[meta.key];
             const assignedIds = new Set(items.map((i) => i.userId));
-            const available = teamMembers.filter((m) => !assignedIds.has(m.id));
+            const available = pickerUsers.filter((m) => !assignedIds.has(m.id));
             return (
               <div
                 key={meta.key}
@@ -158,6 +187,7 @@ export function RaciCard({ goalId, canEdit, teamMembers = [] }: Props) {
                         data-testid={`raci-assignment-${a.id}`}
                       >
                         <Avatar className="h-5 w-5">
+                          {a.user?.profileImageUrl && <AvatarImage src={a.user.profileImageUrl} />}
                           <AvatarFallback className="text-[10px]">{initials(a.user?.name)}</AvatarFallback>
                         </Avatar>
                         <span className="text-xs flex-1 truncate">{a.user?.name || "Unknown"}</span>
@@ -176,22 +206,55 @@ export function RaciCard({ goalId, canEdit, teamMembers = [] }: Props) {
                     ))
                   )}
                 </div>
-                {canEdit && available.length > 0 && (
-                  <Select
-                    value=""
-                    onValueChange={(userId) => addMutation.mutate({ userId, role: meta.key })}
+                {canEdit && (
+                  <Popover
+                    open={openPicker === meta.key}
+                    onOpenChange={(o) => setOpenPicker(o ? meta.key : null)}
                   >
-                    <SelectTrigger className="h-7 text-xs mt-2" data-testid={`select-add-raci-${meta.key}`}>
-                      <SelectValue placeholder="+ Add" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {available.map((m) => (
-                        <SelectItem key={m.id} value={m.id}>
-                          {m.name || m.email || m.id}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                    <PopoverTrigger asChild>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="w-full h-7 mt-2 text-xs justify-start text-muted-foreground hover:text-foreground"
+                        disabled={addMutation.isPending}
+                        data-testid={`button-add-raci-${meta.key}`}
+                      >
+                        <Plus className="h-3 w-3 mr-1" />
+                        Add person
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent className="p-0 w-64" align="start">
+                      <Command>
+                        <CommandInput placeholder="Search people…" data-testid={`input-search-raci-${meta.key}`} />
+                        <CommandList>
+                          <CommandEmpty>
+                            {available.length === 0 ? "Everyone is already assigned." : "No matches."}
+                          </CommandEmpty>
+                          <CommandGroup>
+                            {available.map((m) => (
+                              <CommandItem
+                                key={m.id}
+                                value={`${m.name || ""} ${m.email || ""} ${m.id}`}
+                                onSelect={() => addMutation.mutate({ userId: m.id, role: meta.key })}
+                                data-testid={`option-add-raci-${meta.key}-${m.id}`}
+                              >
+                                <Avatar className="h-5 w-5 mr-2">
+                                  {m.profileImageUrl && <AvatarImage src={m.profileImageUrl} />}
+                                  <AvatarFallback className="text-[10px]">{initials(m.name)}</AvatarFallback>
+                                </Avatar>
+                                <div className="flex flex-col min-w-0">
+                                  <span className="text-sm truncate">{m.name || m.email || m.id}</span>
+                                  {m.name && m.email && (
+                                    <span className="text-[10px] text-muted-foreground truncate">{m.email}</span>
+                                  )}
+                                </div>
+                              </CommandItem>
+                            ))}
+                          </CommandGroup>
+                        </CommandList>
+                      </Command>
+                    </PopoverContent>
+                  </Popover>
                 )}
               </div>
             );

@@ -531,9 +531,12 @@ export function registerRoutes(app: Express): Server {
       // Get the goal's teams
       const goalTeams = verifiedGoal.teams || [];
       
-      // If goal has no teams (e.g., personal goal), only the assignee can edit
+      // If goal has no teams (e.g., personal goal), only the assignee or RACI assignees can edit
       if (goalTeams.length === 0) {
         if (verifiedGoal.assigneeId === userId) {
+          return { allowed: true };
+        }
+        if (await storage.isGoalRaciAssignee(userId, goalId)) {
           return { allowed: true };
         }
         return { allowed: false, reason: "Only the goal assignee can edit this goal." };
@@ -549,6 +552,11 @@ export function registerRoutes(app: Express): Server {
         if (userTeamIds.includes(team.id)) {
           return { allowed: true };
         }
+      }
+
+      // RACI assignees can edit the goal regardless of team membership
+      if (await storage.isGoalRaciAssignee(userId, goalId)) {
+        return { allowed: true };
       }
 
       // User is not a member of any of the goal's teams
@@ -581,6 +589,10 @@ export function registerRoutes(app: Express): Server {
         if (await storage.isGoalCollaborator(userId, goalId)) {
           return { allowed: true };
         }
+        // RACI assignees have view access even on teamless/personal goals
+        if (await storage.isGoalRaciAssignee(userId, goalId)) {
+          return { allowed: true };
+        }
         // For teamless goals, deny access to non-assignees for privacy
         return { allowed: false, reason: "Access denied. Only the goal assignee can access this goal." };
       }
@@ -596,6 +608,11 @@ export function registerRoutes(app: Express): Server {
 
       // Collaborators have view access even without team membership
       if (await storage.isGoalCollaborator(userId, goalId)) {
+        return { allowed: true };
+      }
+
+      // RACI assignees have view access even without team membership
+      if (await storage.isGoalRaciAssignee(userId, goalId)) {
         return { allowed: true };
       }
 

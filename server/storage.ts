@@ -1,6 +1,6 @@
 import { 
   companies, teams, teamMembers, userCompanies, goals, goalTeams, goalTemplates, goalPublicVisitors, goalPublicVisitorEvents, goalUpdates, issueUpdates, todos, issues, users, userSessions, dashboardPreferences, notifications, followers,
-  goalComments, goalTodos, goalIssues, goalCollaborators, goalMilestones, goalFiles, issueFiles, issueRecordings, todoFiles, teamActivities, activityLikes, activityComments, userWorldClocks, recordings, rooms, scratchPad, aiMeetingSuggestions, quarterlyDiscussions, quarterlyDiscussionFeedback, peopleAnalyzerEntries, peopleAnalyzerReports,
+  goalComments, goalTodos, goalIssues, goalCollaborators, goalRaciAssignments, goalMilestones, goalFiles, issueFiles, issueRecordings, todoFiles, teamActivities, activityLikes, activityComments, userWorldClocks, recordings, rooms, scratchPad, aiMeetingSuggestions, quarterlyDiscussions, quarterlyDiscussionFeedback, peopleAnalyzerEntries, peopleAnalyzerReports,
   warGameOrders, warGamePlayerCountries, warGameTerritoryOwnership, warGameBattleResults, warGameResourceAwards, warGameAnnualSeasons,
   todoActivities, todoComments, issueActivities, issueComments, goalActivities, timeEntries, scorecards, scorecardLineItems, scorecardLineItemAssignments, scorecardEntries, headlines,
   orgChartSeats, orgChartRoles, orgChartSeatAssignments, aiKnowledgeItems, aiKnowledgeItemTeams, aiKnowledgeItemVersions, aiKnowledgeItemComments, aiKnowledgeFiles, aiKnowledgeItemViews, aiSettings, aiConversations, googleCalendarConnections, pipefyConnections,
@@ -209,6 +209,7 @@ export interface IStorage {
   addGoalCollaborator(data: InsertGoalCollaborator): Promise<{ collaborator: GoalCollaborator; created: boolean }>;
   removeGoalCollaborator(goalId: string, userId: string): Promise<void>;
   isGoalCollaborator(userId: string, goalId: string): Promise<boolean>;
+  isGoalRaciAssignee(userId: string, goalId: string): Promise<boolean>;
   getUserCollaboratorGoalIds(userId: string, companyId?: string): Promise<string[]>;
   getLinkedGoalIdsForTodo(todoId: string): Promise<string[]>;
   getLinkedGoalIdsForIssue(issueId: string): Promise<string[]>;
@@ -3129,6 +3130,18 @@ export class DatabaseStorage implements IStorage {
       .where(and(
         eq(goalCollaborators.userId, userId),
         eq(goalCollaborators.goalId, goalId),
+      ))
+      .limit(1);
+    return !!row;
+  }
+
+  async isGoalRaciAssignee(userId: string, goalId: string): Promise<boolean> {
+    const [row] = await db
+      .select({ id: goalRaciAssignments.id })
+      .from(goalRaciAssignments)
+      .where(and(
+        eq(goalRaciAssignments.userId, userId),
+        eq(goalRaciAssignments.goalId, goalId),
       ))
       .limit(1);
     return !!row;

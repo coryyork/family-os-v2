@@ -985,6 +985,14 @@ export default function GoalDetailsPage() {
     ? teamsFromGoal
     : (goal?.teamId ? [goal.teamId] : (selectedTeamId ? [selectedTeamId] : [])).filter(Boolean);
   
+  // Fetch RACI assignments so the UI can grant edit access to RACI assignees
+  // (mirrors the server-side checkUserAccessToGoal / checkUserCanEditGoal logic)
+  const { data: raciAssignments } = useQuery<Array<{ userId: string }>>({
+    queryKey: ["/api/goals", goalId, "raci"],
+    enabled: !!goalId,
+  });
+  const isRaciAssignee = (raciAssignments ?? []).some(a => a.userId === user?.id);
+
   // Create a custom query that fetches and combines members from all teams
   const { data: teamMembers } = useQuery<User[]>({
     queryKey: ['/api/goal-team-members', goalTeamIds],
@@ -2213,7 +2221,7 @@ export default function GoalDetailsPage() {
                     <span className="hidden sm:inline">Share</span>
                   </Button>
                   {(() => {
-                    const canEditHeader = goal?.assigneeId === user?.id || (teamMembers?.some(m => m.id === user?.id) ?? false);
+                    const canEditHeader = goal?.assigneeId === user?.id || (teamMembers?.some(m => m.id === user?.id) ?? false) || isRaciAssignee;
                     return (
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
@@ -2279,7 +2287,7 @@ export default function GoalDetailsPage() {
               <div className="mt-4">
                 <GoalCollaborators
                   goalId={goalId!}
-                  canEdit={goal?.assigneeId === user?.id || (teamMembers?.some(m => m.id === user?.id) ?? false)}
+                  canEdit={goal?.assigneeId === user?.id || (teamMembers?.some(m => m.id === user?.id) ?? false) || isRaciAssignee}
                 />
               </div>
 
@@ -2972,7 +2980,7 @@ export default function GoalDetailsPage() {
                 <GoalUpdates
                   goalId={goalId || ""}
                   goalPriority={goal?.priority || "personal"}
-                  isOwner={goal?.assigneeId === user?.id || (teamMembers?.some(m => m.id === user?.id) ?? false)}
+                  isOwner={goal?.assigneeId === user?.id || (teamMembers?.some(m => m.id === user?.id) ?? false) || isRaciAssignee}
                   currentUserId={user?.id || ""}
                 />
 
@@ -2984,7 +2992,7 @@ export default function GoalDetailsPage() {
 
                 {/* New card-based redesign sections */}
                 {(() => {
-                  const canEditCards = goal?.assigneeId === user?.id || (teamMembers?.some(m => m.id === user?.id) ?? false);
+                  const canEditCards = goal?.assigneeId === user?.id || (teamMembers?.some(m => m.id === user?.id) ?? false) || isRaciAssignee;
                   const milestoneCount = goal?.milestones?.length ?? 0;
                   const linkedTodoCount = goal?.goalTodos?.length ?? 0;
                   const linkedIssueCount = goal?.goalIssues?.length ?? 0;
