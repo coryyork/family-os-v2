@@ -16569,6 +16569,67 @@ Keep the tone professional but conversational. Be specific about which metrics y
     }
   });
 
+  // Proactive AI suggestions (e.g. nudge to update stale goals)
+  app.get("/api/ai/proactive-suggestions", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const companyId = req.user!.companyId;
+      if (!companyId) return res.json({ suggestions: [] });
+
+      const NUDGE_TYPE = 'update_stale_goals';
+      const NUDGE_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+
+      const [stale, lastNudge, openSession] = await Promise.all([
+        (storage as any).getStaleGoalsForUser(userId, companyId).catch(() => []),
+        (storage as any).getLastNudge(userId, NUDGE_TYPE).catch(() => undefined),
+        (storage as any).getOpenAssistantSession(userId).catch(() => undefined),
+      ]);
+
+      const suggestions: Array<{ type: string; message: string; prompt: string; count?: number }> = [];
+
+      if (openSession && openSession.mode === 'update_goals') {
+        const queueLen = ((openSession.queue as any[]) || []).length;
+        const remaining = Math.max(0, queueLen - (openSession.cursor || 0));
+        if (remaining > 0) {
+          suggestions.push({
+            type: 'resume_goal_update_mode',
+            message: `You paused mid-way through updating your goals. ${remaining} of ${queueLen} left — want to pick up where you left off?`,
+            prompt: "Let's resume updating my goals",
+          });
+        }
+      } else {
+        const count = (stale as any[])?.length || 0;
+        const since = lastNudge?.lastShownAt ? new Date(lastNudge.lastShownAt).getTime() : 0;
+        const cooled = !since || (Date.now() - since) > NUDGE_COOLDOWN_MS;
+        if (count > 0 && cooled) {
+          suggestions.push({
+            type: NUDGE_TYPE,
+            message: `You have ${count} goal${count === 1 ? '' : 's'} that haven't been updated in over a week. Want me to walk you through ${count === 1 ? 'it' : 'them'}?`,
+            prompt: "Let's update my goals",
+            count,
+          });
+        }
+      }
+
+      res.json({ suggestions });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Record/dismiss a proactive nudge (frequency cap)
+  app.post("/api/ai/proactive-suggestions/dismiss", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const type = (req.body?.type || '').toString();
+      if (!type) return res.status(400).json({ error: "type is required" });
+      await (storage as any).recordNudge(userId, type);
+      res.json({ success: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Update AI settings
   app.put("/api/ai/settings", requireAuth, async (req, res, next) => {
     try {
@@ -17403,6 +17464,16 @@ Example guided flow for adding a new seat:
 - Always confirm the action taken and briefly describe the updated structure
 - IMPORTANT: After creating a seat under a parent, remind the user that the new seat appears under the parent seat and they may need to click the expand arrow on the parent seat to see it (seats are collapsed by default in the chart view)
 - IMPORTANT: When the user says just a name like "Sales Operations Analyst", do NOT assume it already exists. ALWAYS call get_org_chart first to verify before claiming a seat exists
+
+GUIDED "UPDATE MY GOALS" MODE:
+- When the user says "let's update my goals", "update my goals", "walk me through my goals", "review my goals", "I want to give goal updates" or similar, call start_goal_update_mode with source="on_demand".
+- The tool returns the first goal in the queue along with totalGoals. Greet the user with the goal title, current status, and when it was last updated, then ask for their update.
+- When they reply with their update, call record_goal_update with action="save", goalId from the current goal, and updateText set to their response. Optionally pass newStatus ('on_track'|'off_track') and/or newProgress (0-100) when they mention changes.
+- If they say "skip", "no update yet", "next one", call record_goal_update with action="skip".
+- After each record_goal_update call get_next_goal_to_update to fetch the next goal. Stop the loop when done=true is returned and summarize what got updated and skipped.
+- If they say "pause", "later", "stop for now", call pause_goal_update_mode (keeps progress for 24h). If they say "done", "exit", "that's it", call end_goal_update_mode.
+- If there's already an active session (you'll know because get_next_goal_to_update succeeds), simply resume from where they left off.
+- PROACTIVE NUDGE: at most ONCE per chat conversation, if the user has stale goals (use get_stale_goals_for_user to check) AND has not been nudged in the last 24 hours, you MAY offer: "I noticed you have N goals that haven't been updated in over a week. Want me to walk you through them now?" If they say yes, call start_goal_update_mode with source="proactive" and onlyStale=true. If they say no, drop it — do not bring it up again this conversation.
 
 INTEGRATOR ROLE (from Traction/EOS): You also serve as the company's AI Integrator - the person who harmoniously integrates the major functions of the business, runs the organization, and holds the leadership team accountable.
 - When asked about company health, what's falling behind, or overall status, use the get_integrator_snapshot or generate_integrator_report tools

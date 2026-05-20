@@ -5934,7 +5934,343 @@ export const aiToolFunctions: ToolFunction[] = [
         };
       }
     }
-  }
+  },
+
+  // ============================================================================
+  // Guided "Update my goals" mode (Task #68)
+  // ============================================================================
+  {
+    name: "start_goal_update_mode",
+    description: "Enter guided GOAL UPDATE MODE — a multi-turn conversational loop that walks the user through each of their goals so they can post a status update for each one. Call this whenever the user says anything like 'let's update my goals', 'update my goals', 'review my goals', 'I want to give goal updates', 'walk me through my goals'. Returns the first goal in the queue along with how many goals are in the queue. After calling this, prompt the user for their update for the FIRST goal (the one returned in `currentGoal`). When they answer, call `record_goal_update`, then call `get_next_goal_to_update` to advance. Stop when `done: true` is returned, or when the user says pause/stop.",
+    parameters: {
+      type: "object",
+      properties: {
+        source: { type: "string", enum: ["on_demand", "proactive"], description: "Who initiated this mode: 'on_demand' if the user explicitly asked, 'proactive' if the assistant offered it." },
+        onlyStale: { type: "boolean", description: "When true, only include goals that haven't been updated in 7+ days. Defaults to false (walk all active eligible goals)." },
+      },
+      required: ["source"],
+    },
+    execute: async (params: any, context: { userId: string; companyId: string }) => {
+      if (!context.userId) throw new Error("User authentication required");
+      const source: 'on_demand' | 'proactive' = params.source === 'proactive' ? 'proactive' : 'on_demand';
+      const onlyStale = !!params.onlyStale;
+
+      // If a session is already open, resume it instead of overwriting progress.
+      const existing = await (storage as any).getOpenAssistantSession(context.userId);
+      if (existing && existing.mode === 'update_goals') {
+        const queue: string[] = (existing.queue as any) || [];
+        const cursor = existing.cursor || 0;
+        if (cursor < queue.length) {
+          const goal = await storage.getGoal(queue[cursor]);
+          if (goal && !goal.archived) {
+            const lastUpdate = await storage.getLatestGoalUpdate(goal.id);
+            return {
+              success: true,
+              resumed: true,
+              totalGoals: queue.length,
+              position: cursor + 1,
+              completedSoFar: ((existing.completedGoalIds as any) || []).length,
+              skippedSoFar: ((existing.skippedGoalIds as any) || []).length,
+              currentGoal: {
+                id: goal.id,
+                title: goal.title,
+                status: goal.status,
+                priority: goal.priority,
+                progress: goal.progress,
+                dueDate: goal.dueDate,
+                lastUpdateText: lastUpdate?.content || null,
+                lastUpdateAt: lastUpdate?.createdAt || goal.updatedAt || null,
+              },
+              instructions: "Resuming the existing goal update session. Greet the user briefly ('Picking up where we left off — N of M…') and prompt for their update on this goal.",
+            };
+          }
+        }
+        // Cursor past end or current goal gone — fall through to create fresh queue.
+        await (storage as any).closeAssistantSession(context.userId);
+      }
+
+      // Build eligible goal list: goals user can edit (assignee or team member), active, in company.
+      const allGoals: any[] = await storage.getGoalsByAllTeams(context.userId, context.companyId);
+      const eligible = allGoals.filter((g: any) =>
+        !g.archived && (g.status === 'on_track' || g.status === 'off_track')
+      );
+
+      // Get latest update timestamp per goal (in parallel)
+      const withMeta = await Promise.all(eligible.map(async (g: any) => {
+        const latest = await storage.getLatestGoalUpdate(g.id);
+        return { goal: g, lastUpdateAt: latest?.createdAt || g.updatedAt || g.createdAt };
+      }));
+
+      const staleDate = new Date();
+      staleDate.setDate(staleDate.getDate() - 7);
+
+      const filtered = onlyStale
+        ? withMeta.filter(x => !x.lastUpdateAt || new Date(x.lastUpdateAt).getTime() < staleDate.getTime())
+        : withMeta;
+
+      // Sort: company > team > personal, then oldest update first
+      const priorityRank: Record<string, number> = { company: 0, team: 1, personal: 2 };
+      filtered.sort((a, b) => {
+        const pa = priorityRank[a.goal.priority as string] ?? 2;
+        const pb = priorityRank[b.goal.priority as string] ?? 2;
+        if (pa !== pb) return pa - pb;
+        const ta = a.lastUpdateAt ? new Date(a.lastUpdateAt).getTime() : 0;
+        const tb = b.lastUpdateAt ? new Date(b.lastUpdateAt).getTime() : 0;
+        return ta - tb;
+      });
+
+      if (filtered.length === 0) {
+        await (storage as any).closeAssistantSession(context.userId);
+        return {
+          success: true,
+          empty: true,
+          message: onlyStale
+            ? "You have no stale goals right now — everything has been updated recently. Nice work!"
+            : "You have no active goals to update right now.",
+        };
+      }
+
+      const queue = filtered.map(x => x.goal.id);
+      const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+      await (storage as any).upsertAssistantSession(context.userId, {
+        mode: 'update_goals',
+        source,
+        queue,
+        cursor: 0,
+        completedGoalIds: [],
+        skippedGoalIds: [],
+        expiresAt,
+      });
+
+      const first = filtered[0];
+      const lastUpdate = await storage.getLatestGoalUpdate(first.goal.id);
+      return {
+        success: true,
+        totalGoals: queue.length,
+        position: 1,
+        currentGoal: {
+          id: first.goal.id,
+          title: first.goal.title,
+          status: first.goal.status,
+          priority: first.goal.priority,
+          progress: first.goal.progress,
+          dueDate: first.goal.dueDate,
+          lastUpdateText: lastUpdate?.content || null,
+          lastUpdateAt: lastUpdate?.createdAt || first.goal.updatedAt || null,
+        },
+        instructions: "Read the user the goal title, status, and when it was last updated, then ask them for the update. When they respond, call record_goal_update with their answer (action='save'), or action='skip' if they want to skip.",
+      };
+    },
+  },
+
+  {
+    name: "get_next_goal_to_update",
+    description: "Advance to the next goal in the active Goal Update Mode queue. Returns { done: true, summary } when all goals are processed. Call this after each record_goal_update.",
+    parameters: { type: "object", properties: {} },
+    execute: async (_params: any, context: { userId: string; companyId: string }) => {
+      const session = await (storage as any).getOpenAssistantSession(context.userId);
+      if (!session || session.mode !== 'update_goals') {
+        return { success: false, error: "Not in goal update mode. Call start_goal_update_mode first." };
+      }
+      const queue: string[] = (session.queue as any) || [];
+      const newCursor = session.cursor + 1;
+
+      if (newCursor >= queue.length) {
+        const completed = ((session.completedGoalIds as any) || []).length;
+        const skipped = ((session.skippedGoalIds as any) || []).length;
+        await (storage as any).closeAssistantSession(context.userId);
+        return {
+          success: true,
+          done: true,
+          summary: `Updated ${completed} of ${queue.length} goals; skipped ${skipped}.`,
+          completedCount: completed,
+          skippedCount: skipped,
+          totalCount: queue.length,
+        };
+      }
+
+      await (storage as any).updateAssistantSession(context.userId, { cursor: newCursor });
+
+      // Find next non-deleted goal
+      let nextGoal: any = null;
+      let pos = newCursor;
+      while (pos < queue.length) {
+        const candidate = await storage.getGoal(queue[pos]);
+        if (candidate && !candidate.archived) {
+          nextGoal = candidate;
+          break;
+        }
+        pos++;
+      }
+      if (pos !== newCursor) {
+        await (storage as any).updateAssistantSession(context.userId, { cursor: pos });
+      }
+      if (!nextGoal) {
+        const completed = ((session.completedGoalIds as any) || []).length;
+        const skipped = ((session.skippedGoalIds as any) || []).length;
+        await (storage as any).closeAssistantSession(context.userId);
+        return {
+          success: true,
+          done: true,
+          summary: `Updated ${completed} of ${queue.length} goals; skipped ${skipped}.`,
+        };
+      }
+
+      const lastUpdate = await storage.getLatestGoalUpdate(nextGoal.id);
+      return {
+        success: true,
+        done: false,
+        position: pos + 1,
+        totalGoals: queue.length,
+        currentGoal: {
+          id: nextGoal.id,
+          title: nextGoal.title,
+          status: nextGoal.status,
+          priority: nextGoal.priority,
+          progress: nextGoal.progress,
+          dueDate: nextGoal.dueDate,
+          lastUpdateText: lastUpdate?.content || null,
+          lastUpdateAt: lastUpdate?.createdAt || nextGoal.updatedAt || null,
+        },
+      };
+    },
+  },
+
+  {
+    name: "record_goal_update",
+    description: "Record the user's update for the current goal in Goal Update Mode. Use action='save' with updateText (the user's status note) and optionally newStatus ('on_track'|'off_track') and/or newProgress (0-100). Use action='skip' to skip this goal with no update. After calling this, call get_next_goal_to_update to advance.",
+    parameters: {
+      type: "object",
+      properties: {
+        goalId: { type: "string", description: "The goal ID being updated (must be the current goal from start/get_next)." },
+        action: { type: "string", enum: ["save", "skip"] },
+        updateText: { type: "string", description: "The user's update text. Required when action='save'." },
+        newStatus: { type: "string", enum: ["on_track", "off_track"], description: "Optional new status if the user changed it." },
+        newProgress: { type: "number", minimum: 0, maximum: 100, description: "Optional new progress percentage." },
+      },
+      required: ["goalId", "action"],
+    },
+    execute: async (params: any, context: { userId: string; companyId: string }) => {
+      if (!context.userId) throw new Error("User authentication required");
+      const session = await (storage as any).getOpenAssistantSession(context.userId);
+      if (!session || session.mode !== 'update_goals') {
+        return { success: false, error: "Not in goal update mode." };
+      }
+
+      const completed: string[] = ((session.completedGoalIds as any) || []).slice();
+      const skipped: string[] = ((session.skippedGoalIds as any) || []).slice();
+
+      if (params.action === 'skip') {
+        if (!skipped.includes(params.goalId)) skipped.push(params.goalId);
+        await (storage as any).updateAssistantSession(context.userId, { skippedGoalIds: skipped });
+        return { success: true, skipped: true, goalId: params.goalId };
+      }
+
+      // action === 'save'
+      const goalWithDetails = await storage.getGoalWithDetails(params.goalId, context.companyId);
+      if (!goalWithDetails) {
+        return { success: false, error: "Goal not found or no longer accessible." };
+      }
+      const goal = goalWithDetails.goal || goalWithDetails;
+      const goalTeamsList = goalWithDetails.teams || [];
+      const userTeams = await storage.getUserTeams(context.userId, context.companyId);
+      const userTeamIds = new Set(userTeams.map((t: any) => t.id));
+      const isOwner = goal.assigneeId === context.userId;
+      const isCollab = await storage.isGoalCollaborator(context.userId, params.goalId);
+      const hasTeamAccess = goalTeamsList.some((t: any) => userTeamIds.has(t.id));
+      if (!isOwner && !hasTeamAccess && !isCollab) {
+        return { success: false, error: "Access denied: not allowed to update this goal." };
+      }
+
+      const trimmed = (params.updateText || '').trim();
+      if (!trimmed) {
+        return { success: false, error: "updateText is required when action='save'." };
+      }
+
+      const update = await storage.createGoalUpdate({
+        goalId: params.goalId,
+        content: trimmed,
+        createdById: context.userId,
+      });
+
+      const goalPatch: any = {};
+      if (params.newStatus) goalPatch.status = params.newStatus;
+      if (typeof params.newProgress === 'number') goalPatch.progress = Math.round(params.newProgress);
+      if (Object.keys(goalPatch).length > 0) {
+        await storage.updateGoal(params.goalId, goalPatch);
+      }
+
+      webSocketBroadcaster.broadcastCacheInvalidation(context.companyId, [
+        `/api/goals/${params.goalId}/updates`,
+        `/api/goals/${params.goalId}/updates/latest`,
+        `/api/users/${context.userId}/goals`,
+        `/api/goals`,
+      ], { userId: context.userId, action: 'create', entityType: 'goal_update', entityId: update.id });
+
+      if (!completed.includes(params.goalId)) completed.push(params.goalId);
+      await (storage as any).updateAssistantSession(context.userId, { completedGoalIds: completed });
+
+      return {
+        success: true,
+        saved: true,
+        goalId: params.goalId,
+        goalTitle: goal.title,
+        updateId: update.id,
+        statusChanged: !!params.newStatus,
+        progressChanged: typeof params.newProgress === 'number',
+      };
+    },
+  },
+
+  {
+    name: "pause_goal_update_mode",
+    description: "Pause the active Goal Update Mode but keep the session for 24h so the user can resume where they left off. Use when the user says 'pause', 'stop for now', 'let's pick this up later'.",
+    parameters: { type: "object", properties: {} },
+    execute: async (_params: any, context: { userId: string }) => {
+      const session = await (storage as any).getOpenAssistantSession(context.userId);
+      if (!session) return { success: true, paused: false, message: "No active session to pause." };
+      // Refresh expiration to 24h from now; keep row intact for resume
+      await (storage as any).updateAssistantSession(context.userId, { expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000) });
+      const queue: string[] = (session.queue as any) || [];
+      const remaining = Math.max(0, queue.length - session.cursor);
+      return { success: true, paused: true, remainingGoals: remaining, totalGoals: queue.length };
+    },
+  },
+
+  {
+    name: "end_goal_update_mode",
+    description: "End the active Goal Update Mode and discard the session. Use when the user says 'done', 'that's all', 'exit update mode', 'stop'.",
+    parameters: { type: "object", properties: {} },
+    execute: async (_params: any, context: { userId: string }) => {
+      const session = await (storage as any).getOpenAssistantSession(context.userId);
+      if (!session) return { success: true, ended: false };
+      const completed = ((session.completedGoalIds as any) || []).length;
+      const skipped = ((session.skippedGoalIds as any) || []).length;
+      const total = ((session.queue as any) || []).length;
+      await (storage as any).closeAssistantSession(context.userId);
+      return { success: true, ended: true, completedCount: completed, skippedCount: skipped, totalCount: total };
+    },
+  },
+
+  {
+    name: "get_stale_goals_for_user",
+    description: "Get the list of the user's goals that haven't been updated in 7+ days. Read-only helper used to decide whether to proactively offer goal-update mode. Returns count and a short list of titles.",
+    parameters: { type: "object", properties: {} },
+    execute: async (_params: any, context: { userId: string; companyId: string }) => {
+      const stale = await (storage as any).getStaleGoalsForUser(context.userId, context.companyId);
+      return {
+        success: true,
+        count: stale.length,
+        goals: stale.slice(0, 10).map((g: any) => ({
+          id: g.id,
+          title: g.title,
+          status: g.status,
+          priority: g.priority,
+          lastUpdateAt: g.lastUpdateAt || g.updatedAt,
+        })),
+      };
+    },
+  },
 ];
 
 // Helper function to evaluate if a metric meets its goal

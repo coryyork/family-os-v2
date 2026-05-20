@@ -14789,4 +14789,124 @@ export class DatabaseStorage implements IStorage {
   }
 }
 
+// ============================================================================
+// AI Assistant Sessions + Nudges (Task #68 - Guided "Update my goals" mode)
+// ============================================================================
+import { aiAssistantSessions, aiNudges, goalUpdates as goalUpdatesTable, type AiAssistantSession, type AiNudge } from "@shared/schema";
+
+const STALE_GOAL_DAYS = 7;
+const ASSISTANT_SESSION_TTL_MS = 24 * 60 * 60 * 1000;
+
+export interface AssistantSessionData {
+  mode: string;
+  source: string;
+  queue: string[];
+  cursor: number;
+  completedGoalIds: string[];
+  skippedGoalIds: string[];
+  expiresAt: Date;
+}
+
+(DatabaseStorage.prototype as any).getOpenAssistantSession = async function (userId: string): Promise<AiAssistantSession | undefined> {
+  const [row] = await db.select().from(aiAssistantSessions).where(eq(aiAssistantSessions.userId, userId)).limit(1);
+  if (!row) return undefined;
+  if (row.expiresAt && new Date(row.expiresAt).getTime() < Date.now()) {
+    await db.delete(aiAssistantSessions).where(eq(aiAssistantSessions.userId, userId));
+    return undefined;
+  }
+  return row;
+};
+
+(DatabaseStorage.prototype as any).upsertAssistantSession = async function (userId: string, data: AssistantSessionData): Promise<AiAssistantSession> {
+  await db.delete(aiAssistantSessions).where(eq(aiAssistantSessions.userId, userId));
+  const [row] = await db.insert(aiAssistantSessions).values({
+    userId,
+    mode: data.mode,
+    source: data.source,
+    queue: data.queue as any,
+    cursor: data.cursor,
+    completedGoalIds: data.completedGoalIds as any,
+    skippedGoalIds: data.skippedGoalIds as any,
+    expiresAt: data.expiresAt,
+  }).returning();
+  return row;
+};
+
+(DatabaseStorage.prototype as any).updateAssistantSession = async function (
+  userId: string,
+  patch: Partial<{ cursor: number; completedGoalIds: string[]; skippedGoalIds: string[]; expiresAt: Date; queue: string[] }>,
+): Promise<AiAssistantSession | undefined> {
+  const updates: any = { lastInteractionAt: new Date() };
+  if (patch.cursor !== undefined) updates.cursor = patch.cursor;
+  if (patch.completedGoalIds !== undefined) updates.completedGoalIds = patch.completedGoalIds;
+  if (patch.skippedGoalIds !== undefined) updates.skippedGoalIds = patch.skippedGoalIds;
+  if (patch.expiresAt !== undefined) updates.expiresAt = patch.expiresAt;
+  if (patch.queue !== undefined) updates.queue = patch.queue;
+  const [row] = await db.update(aiAssistantSessions).set(updates).where(eq(aiAssistantSessions.userId, userId)).returning();
+  return row;
+};
+
+(DatabaseStorage.prototype as any).closeAssistantSession = async function (userId: string): Promise<void> {
+  await db.delete(aiAssistantSessions).where(eq(aiAssistantSessions.userId, userId));
+};
+
+(DatabaseStorage.prototype as any).getLastNudge = async function (userId: string, nudgeType: string): Promise<AiNudge | undefined> {
+  const [row] = await db.select().from(aiNudges)
+    .where(and(eq(aiNudges.userId, userId), eq(aiNudges.nudgeType, nudgeType))).limit(1);
+  return row;
+};
+
+(DatabaseStorage.prototype as any).recordNudge = async function (userId: string, nudgeType: string): Promise<AiNudge> {
+  const existing = await (this as any).getLastNudge(userId, nudgeType);
+  if (existing) {
+    const [row] = await db.update(aiNudges).set({ lastShownAt: new Date() })
+      .where(and(eq(aiNudges.userId, userId), eq(aiNudges.nudgeType, nudgeType))).returning();
+    return row;
+  }
+  const [row] = await db.insert(aiNudges).values({ userId, nudgeType }).returning();
+  return row;
+};
+
+/**
+ * Get goals owned by the user that are active and haven't been updated in STALE_GOAL_DAYS days.
+ * "Updated" means no row in goal_updates table in last N days (and goals.updatedAt > N days ago).
+ */
+(DatabaseStorage.prototype as any).getStaleGoalsForUser = async function (
+  userId: string,
+  companyId: string,
+): Promise<Array<{ id: string; title: string; status: string; priority: string; updatedAt: Date | null; lastUpdateAt: Date | null }>> {
+  const staleDate = new Date();
+  staleDate.setDate(staleDate.getDate() - STALE_GOAL_DAYS);
+
+  const rows = await db
+    .select({
+      id: goals.id,
+      title: goals.title,
+      status: goals.status,
+      priority: goals.priority,
+      updatedAt: goals.updatedAt,
+      lastUpdateAt: sql<Date | null>`(SELECT MAX(created_at) FROM ${goalUpdatesTable} WHERE goal_id = ${goals.id})`,
+    })
+    .from(goals)
+    .innerJoin(goalTeams, eq(goals.id, goalTeams.goalId))
+    .innerJoin(teams, eq(goalTeams.teamId, teams.id))
+    .where(
+      and(
+        eq(goals.assigneeId, userId),
+        eq(teams.companyId, companyId),
+        or(eq(goals.archived, false), isNull(goals.archived)),
+        inArray(goals.status, ['on_track', 'off_track'] as any),
+      ),
+    );
+
+  const dedup = new Map<string, any>();
+  for (const r of rows) dedup.set(r.id, r);
+
+  return Array.from(dedup.values()).filter((r: any) => {
+    const last = r.lastUpdateAt || r.updatedAt;
+    if (!last) return true;
+    return new Date(last).getTime() < staleDate.getTime();
+  });
+};
+
 export const storage = new DatabaseStorage();

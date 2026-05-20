@@ -1,4 +1,6 @@
 import { useState, useRef, useEffect } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { apiRequest, queryClient } from "@/lib/queryClient";
 import { motion, AnimatePresence, useDragControls } from "framer-motion";
 import { useAI } from "@/contexts/ai-context";
 import { Button } from "@/components/ui/button";
@@ -37,6 +39,64 @@ const SUGGESTED_PROMPTS = [
   { icon: ListTodo, label: "Due today", prompt: "What tasks and items are due today?" },
   { icon: Network, label: "Org Chart", prompt: "Help me update the accountability chart - add a new seat with roles and responsibilities" },
 ];
+
+function ProactiveSuggestions({ onAccept, disabled }: { onAccept: (prompt: string) => void; disabled: boolean }) {
+  const { data, isLoading } = useQuery<{ suggestions: Array<{ type: string; message: string; prompt: string; count?: number }> }>({
+    queryKey: ["/api/ai/proactive-suggestions"],
+    staleTime: 60_000,
+  });
+
+  if (isLoading || !data?.suggestions?.length) return null;
+
+  const handleAccept = async (s: { type: string; prompt: string }) => {
+    try {
+      await apiRequest("POST", "/api/ai/proactive-suggestions/dismiss", { type: s.type });
+    } catch {}
+    queryClient.invalidateQueries({ queryKey: ["/api/ai/proactive-suggestions"] });
+    onAccept(s.prompt);
+  };
+
+  const handleDismiss = async (type: string) => {
+    try {
+      await apiRequest("POST", "/api/ai/proactive-suggestions/dismiss", { type });
+    } catch {}
+    queryClient.invalidateQueries({ queryKey: ["/api/ai/proactive-suggestions"] });
+  };
+
+  return (
+    <div className="w-full mb-4 space-y-2">
+      {data.suggestions.map((s) => (
+        <div
+          key={s.type}
+          className="rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-700 p-3 flex items-start gap-2"
+          data-testid={`proactive-suggestion-${s.type}`}
+        >
+          <Lightbulb className="h-4 w-4 text-amber-600 dark:text-amber-400 mt-0.5 flex-shrink-0" />
+          <div className="flex-1 min-w-0">
+            <p className="text-xs text-amber-900 dark:text-amber-200 mb-2">{s.message}</p>
+            <div className="flex gap-2">
+              <button
+                onClick={() => handleAccept(s)}
+                disabled={disabled}
+                className="text-xs font-medium px-3 py-1 rounded-md bg-amber-600 text-white hover:bg-amber-700 disabled:opacity-50"
+                data-testid={`accept-suggestion-${s.type}`}
+              >
+                Let's do it
+              </button>
+              <button
+                onClick={() => handleDismiss(s.type)}
+                className="text-xs px-2 py-1 rounded-md text-amber-900 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/40"
+                data-testid={`dismiss-suggestion-${s.type}`}
+              >
+                Not now
+              </button>
+            </div>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 function PromptBadges({ onSelectPrompt, disabled }: { onSelectPrompt: (prompt: string) => void; disabled: boolean }) {
   return (
@@ -316,6 +376,7 @@ export function AIChatWidget() {
                   <p className="text-sm font-medium mb-1">How can I help?</p>
                   <p className="text-xs text-muted-foreground mb-4">Tap a quick action or type a message</p>
                   
+                  <ProactiveSuggestions onAccept={(prompt) => sendMessage(prompt)} disabled={isSending} />
                   <PromptBadges onSelectPrompt={sendMessage} disabled={isSending} />
                 </div>
               ) : (

@@ -41,6 +41,8 @@ const SERVER_POST_INTERRUPT_COOLDOWN_MS = 1500;
 const CORE_VOICE_TOOLS = new Set([
   'list_todos', 'create_todo', 'find_and_close_todo', 'find_and_update_todo', 'update_todo',
   'list_goals', 'create_goal', 'find_goal_by_title', 'update_goal', 'update_goal_latest_update',
+  'start_goal_update_mode', 'get_next_goal_to_update', 'record_goal_update',
+  'pause_goal_update_mode', 'end_goal_update_mode', 'get_stale_goals_for_user',
   'list_issues', 'create_issue', 'update_issue',
   'list_teams', 'get_team_members', 'list_company_users',
   'search_knowledge',
@@ -116,11 +118,17 @@ async function prepareVoiceSessionContext(companyId: string, userId: string): Pr
     const [
       company,
       userTeams,
-      companyGoals
+      companyGoals,
+      staleGoals,
+      openSession,
+      lastNudge,
     ] = await Promise.all([
       storage.getCompany(companyId),
       storage.getUserTeams(userId),
-      storage.getCompanyLevelGoals(companyId)
+      storage.getCompanyLevelGoals(companyId),
+      (storage as any).getStaleGoalsForUser(userId, companyId).catch(() => []),
+      (storage as any).getOpenAssistantSession(userId).catch(() => undefined),
+      (storage as any).getLastNudge(userId, 'update_stale_goals').catch(() => undefined),
     ]);
     
     const teamsContext = userTeams
@@ -162,6 +170,18 @@ ${mvvContext}
 ${companyGoalsContext ? `COMPANY-LEVEL ACTIVE GOALS:
 ${companyGoalsContext}
 ` : ''}
+GOAL UPDATE MODE STATUS:
+- Stale goals (no update in 7+ days, owned by user): ${(staleGoals as any[])?.length || 0}
+- Last "update your goals" nudge to user: ${lastNudge?.lastShownAt ? new Date(lastNudge.lastShownAt).toISOString() : 'never'}
+- Active guided session: ${openSession ? `YES (mode=${openSession.mode}, cursor=${openSession.cursor}, queueLength=${((openSession.queue as any[]) || []).length}). RESUME by calling get_next_goal_to_update.` : 'no'}
+
+GUIDED GOAL UPDATE MODE:
+- When the user says "let's update my goals", "update my goals", "walk me through my goals", "review my goals", or similar, call start_goal_update_mode with source="on_demand".
+- Then prompt them for an update on the first goal (title, status, last update). When they answer, call record_goal_update with action="save" and their updateText, then call get_next_goal_to_update to advance.
+- If they say "skip" or "no update", call record_goal_update with action="skip", then get_next_goal_to_update.
+- If they say "pause" or "let's pick this up later", call pause_goal_update_mode. If they say "done" or "stop", call end_goal_update_mode.
+- Proactive nudge: if the user has stale goals AND no nudge has been shown in the last 24 hours, you MAY (at most ONCE per conversation) offer: "I notice you have N goals that haven't been updated in over a week. Want me to walk you through them?" If they say yes, call start_goal_update_mode with source="proactive" and onlyStale=true. Do NOT nag if they decline or if you have already offered this session.
+
 DATA ACCESS INSTRUCTIONS:
 - You do NOT have the user's todos, goals, issues, knowledge base, or metrics pre-loaded
 - You MUST use your tools to look up any user-specific data when asked

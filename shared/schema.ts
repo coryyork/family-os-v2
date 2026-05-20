@@ -4653,3 +4653,43 @@ export const insertApiKeySchema = createInsertSchema(apiKeys).omit({ id: true, c
 // Types
 export type ApiKey = typeof apiKeys.$inferSelect;
 export type InsertApiKey = z.infer<typeof insertApiKeySchema>;
+
+// AI Assistant Sessions - tracks open conversational modes (e.g. guided goal updates)
+export const aiAssistantSessions = pgTable("ai_assistant_sessions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id, { onDelete: "cascade" }).notNull().unique(),
+  mode: text("mode").notNull(),
+  source: text("source").notNull(),
+  queue: jsonb("queue").default([]).notNull(),
+  cursor: integer("cursor").default(0).notNull(),
+  completedGoalIds: jsonb("completed_goal_ids").default([]).notNull(),
+  skippedGoalIds: jsonb("skipped_goal_ids").default([]).notNull(),
+  startedAt: timestamp("started_at").defaultNow().notNull(),
+  lastInteractionAt: timestamp("last_interaction_at").defaultNow().notNull(),
+  expiresAt: timestamp("expires_at").notNull(),
+});
+
+export const insertAiAssistantSessionSchema = createInsertSchema(aiAssistantSessions).omit({
+  id: true,
+  startedAt: true,
+  lastInteractionAt: true,
+});
+export type AiAssistantSession = typeof aiAssistantSessions.$inferSelect;
+export type InsertAiAssistantSession = z.infer<typeof insertAiAssistantSessionSchema>;
+
+// AI Nudges - frequency cap for proactive assistant suggestions
+export const aiNudges = pgTable("ai_nudges", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+  nudgeType: text("nudge_type").notNull(),
+  lastShownAt: timestamp("last_shown_at").defaultNow().notNull(),
+}, (t) => ({
+  uniqUserNudge: unique().on(t.userId, t.nudgeType),
+}));
+
+export const insertAiNudgeSchema = createInsertSchema(aiNudges).omit({
+  id: true,
+  lastShownAt: true,
+});
+export type AiNudge = typeof aiNudges.$inferSelect;
+export type InsertAiNudge = z.infer<typeof insertAiNudgeSchema>;
