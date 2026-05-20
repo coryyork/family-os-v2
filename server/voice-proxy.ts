@@ -130,6 +130,16 @@ async function prepareVoiceSessionContext(companyId: string, userId: string): Pr
       (storage as any).getOpenAssistantSession(userId).catch(() => undefined),
       (storage as any).getLastNudge(userId, 'update_stale_goals').catch(() => undefined),
     ]);
+
+    // If voice is about to be told it MAY nudge, burn the cap now so the
+    // 24h cooldown is enforced cross-surface (chat + voice).
+    const VOICE_NUDGE_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+    const lastNudgeMs = lastNudge?.lastShownAt ? new Date(lastNudge.lastShownAt).getTime() : 0;
+    const voiceWillNudge = !openSession && ((staleGoals as any[])?.length || 0) > 0
+      && (!lastNudgeMs || (Date.now() - lastNudgeMs) > VOICE_NUDGE_COOLDOWN_MS);
+    if (voiceWillNudge) {
+      await (storage as any).recordNudge(userId, 'update_stale_goals').catch(() => {});
+    }
     
     const teamsContext = userTeams
       .map(team => `- ${team.name}`)

@@ -5989,16 +5989,11 @@ export const aiToolFunctions: ToolFunction[] = [
         await (storage as any).closeAssistantSession(context.userId);
       }
 
-      // Build eligible goal list: goals user can edit (assignee or team member), active, in company.
-      const allGoals: any[] = await storage.getGoalsByAllTeams(context.userId, context.companyId);
-      const eligible = allGoals.filter((g: any) =>
-        !g.archived && (g.status === 'on_track' || g.status === 'off_track')
-      );
-
-      // Get latest update timestamp per goal (in parallel)
-      const withMeta = await Promise.all(eligible.map(async (g: any) => {
-        const latest = await storage.getLatestGoalUpdate(g.id);
-        return { goal: g, lastUpdateAt: latest?.createdAt || g.updatedAt || g.createdAt };
+      // Build eligible goal list: all editable active goals (owner OR team member OR collaborator).
+      const editable: any[] = await (storage as any).getEditableActiveGoalsForUser(context.userId, context.companyId);
+      const withMeta = editable.map((g: any) => ({
+        goal: g,
+        lastUpdateAt: g.lastUpdateAt || null,
       }));
 
       const staleDate = new Date();
@@ -6065,7 +6060,7 @@ export const aiToolFunctions: ToolFunction[] = [
 
   {
     name: "get_next_goal_to_update",
-    description: "Advance to the next goal in the active Goal Update Mode queue. Returns { done: true, summary } when all goals are processed. Call this after each record_goal_update.",
+    description: "Advance to the next goal in the active Goal Update Mode queue. Returns { done: true, summary } when all goals are processed. Inaccessible/deleted goals are auto-skipped silently. Call this after each record_goal_update.",
     parameters: { type: "object", properties: {} },
     execute: async (_params: any, context: { userId: string; companyId: string }) => {
       const session = await (storage as any).getOpenAssistantSession(context.userId);
@@ -6073,9 +6068,24 @@ export const aiToolFunctions: ToolFunction[] = [
         return { success: false, error: "Not in goal update mode. Call start_goal_update_mode first." };
       }
       const queue: string[] = (session.queue as any) || [];
-      const newCursor = session.cursor + 1;
+      let pos = (session.cursor || 0) + 1;
 
-      if (newCursor >= queue.length) {
+      // Pre-fetch current editable set for filtering (defends against goals deleted/moved mid-session)
+      const editable: any[] = await (storage as any).getEditableActiveGoalsForUser(context.userId, context.companyId);
+      const editableIds = new Set(editable.map((g: any) => g.id));
+
+      let nextGoal: any = null;
+      while (pos < queue.length) {
+        if (!editableIds.has(queue[pos])) { pos++; continue; }
+        const candidate = await storage.getGoal(queue[pos]);
+        if (candidate && !candidate.archived) {
+          nextGoal = candidate;
+          break;
+        }
+        pos++;
+      }
+
+      if (!nextGoal) {
         const completed = ((session.completedGoalIds as any) || []).length;
         const skipped = ((session.skippedGoalIds as any) || []).length;
         await (storage as any).closeAssistantSession(context.userId);
@@ -6089,32 +6099,7 @@ export const aiToolFunctions: ToolFunction[] = [
         };
       }
 
-      await (storage as any).updateAssistantSession(context.userId, { cursor: newCursor });
-
-      // Find next non-deleted goal
-      let nextGoal: any = null;
-      let pos = newCursor;
-      while (pos < queue.length) {
-        const candidate = await storage.getGoal(queue[pos]);
-        if (candidate && !candidate.archived) {
-          nextGoal = candidate;
-          break;
-        }
-        pos++;
-      }
-      if (pos !== newCursor) {
-        await (storage as any).updateAssistantSession(context.userId, { cursor: pos });
-      }
-      if (!nextGoal) {
-        const completed = ((session.completedGoalIds as any) || []).length;
-        const skipped = ((session.skippedGoalIds as any) || []).length;
-        await (storage as any).closeAssistantSession(context.userId);
-        return {
-          success: true,
-          done: true,
-          summary: `Updated ${completed} of ${queue.length} goals; skipped ${skipped}.`,
-        };
-      }
+      await (storage as any).updateAssistantSession(context.userId, { cursor: pos });
 
       const lastUpdate = await storage.getLatestGoalUpdate(nextGoal.id);
       return {

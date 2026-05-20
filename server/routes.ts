@@ -16576,12 +16576,15 @@ Keep the tone professional but conversational. Be specific about which metrics y
       const companyId = req.user!.companyId;
       if (!companyId) return res.json({ suggestions: [] });
 
-      const NUDGE_TYPE = 'update_stale_goals';
+      const STALE_TYPE = 'update_stale_goals';
+      const RESUME_TYPE = 'resume_goal_update_mode';
       const NUDGE_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+      const RESUME_COOLDOWN_MS = 6 * 60 * 60 * 1000;
 
-      const [stale, lastNudge, openSession] = await Promise.all([
+      const [stale, lastStaleNudge, lastResumeNudge, openSession] = await Promise.all([
         (storage as any).getStaleGoalsForUser(userId, companyId).catch(() => []),
-        (storage as any).getLastNudge(userId, NUDGE_TYPE).catch(() => undefined),
+        (storage as any).getLastNudge(userId, STALE_TYPE).catch(() => undefined),
+        (storage as any).getLastNudge(userId, RESUME_TYPE).catch(() => undefined),
         (storage as any).getOpenAssistantSession(userId).catch(() => undefined),
       ]);
 
@@ -16590,24 +16593,29 @@ Keep the tone professional but conversational. Be specific about which metrics y
       if (openSession && openSession.mode === 'update_goals') {
         const queueLen = ((openSession.queue as any[]) || []).length;
         const remaining = Math.max(0, queueLen - (openSession.cursor || 0));
-        if (remaining > 0) {
+        const sinceR = lastResumeNudge?.lastShownAt ? new Date(lastResumeNudge.lastShownAt).getTime() : 0;
+        const cooledR = !sinceR || (Date.now() - sinceR) > RESUME_COOLDOWN_MS;
+        if (remaining > 0 && cooledR) {
           suggestions.push({
-            type: 'resume_goal_update_mode',
+            type: RESUME_TYPE,
             message: `You paused mid-way through updating your goals. ${remaining} of ${queueLen} left — want to pick up where you left off?`,
             prompt: "Let's resume updating my goals",
           });
+          await (storage as any).recordNudge(userId, RESUME_TYPE).catch(() => {});
         }
       } else {
         const count = (stale as any[])?.length || 0;
-        const since = lastNudge?.lastShownAt ? new Date(lastNudge.lastShownAt).getTime() : 0;
+        const since = lastStaleNudge?.lastShownAt ? new Date(lastStaleNudge.lastShownAt).getTime() : 0;
         const cooled = !since || (Date.now() - since) > NUDGE_COOLDOWN_MS;
         if (count > 0 && cooled) {
           suggestions.push({
-            type: NUDGE_TYPE,
+            type: STALE_TYPE,
             message: `You have ${count} goal${count === 1 ? '' : 's'} that haven't been updated in over a week. Want me to walk you through ${count === 1 ? 'it' : 'them'}?`,
             prompt: "Let's update my goals",
             count,
           });
+          // Record on display to enforce the 24h cap regardless of accept/ignore/dismiss
+          await (storage as any).recordNudge(userId, STALE_TYPE).catch(() => {});
         }
       }
 

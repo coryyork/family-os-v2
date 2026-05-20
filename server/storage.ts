@@ -14868,44 +14868,98 @@ export interface AssistantSessionData {
 };
 
 /**
- * Get goals owned by the user that are active and haven't been updated in STALE_GOAL_DAYS days.
- * "Updated" means no row in goal_updates table in last N days (and goals.updatedAt > N days ago).
+ * Get all goals the user is allowed to UPDATE within a company: owner OR
+ * member of any team the goal is attached to OR explicit collaborator. Active
+ * statuses only (on_track / off_track), excluding archived and templates.
  */
-(DatabaseStorage.prototype as any).getStaleGoalsForUser = async function (
+(DatabaseStorage.prototype as any).getEditableActiveGoalsForUser = async function (
   userId: string,
   companyId: string,
 ): Promise<Array<{ id: string; title: string; status: string; priority: string; updatedAt: Date | null; lastUpdateAt: Date | null }>> {
-  const staleDate = new Date();
-  staleDate.setDate(staleDate.getDate() - STALE_GOAL_DAYS);
+  // 1) Teams user belongs to in this company
+  const userTeamRows = await db
+    .select({ teamId: teamMembers.teamId })
+    .from(teamMembers)
+    .innerJoin(teams, eq(teamMembers.teamId, teams.id))
+    .where(and(eq(teamMembers.userId, userId), eq(teams.companyId, companyId)));
+  const teamIds = userTeamRows.map(r => r.teamId);
 
-  const rows = await db
+  // 2) Goal IDs the user collaborates on (cross-team)
+  const collabGoalRows = await db
+    .select({ goalId: goalCollaborators.goalId })
+    .from(goalCollaborators)
+    .where(eq(goalCollaborators.userId, userId));
+  const collabGoalIds = collabGoalRows.map(r => r.goalId);
+
+  // 3) Goals reached through team membership
+  const teamGoalsQuery = teamIds.length > 0
+    ? db
+        .select({
+          id: goals.id,
+          title: goals.title,
+          status: goals.status,
+          priority: goals.priority,
+          updatedAt: goals.updatedAt,
+          companyId: goals.companyId,
+          lastUpdateAt: sql<Date | null>`(SELECT MAX(created_at) FROM ${goalUpdatesTable} WHERE goal_id = ${goals.id})`,
+        })
+        .from(goals)
+        .innerJoin(goalTeams, eq(goals.id, goalTeams.goalId))
+        .where(and(
+          inArray(goalTeams.teamId, teamIds),
+          eq(goals.companyId, companyId),
+          or(eq(goals.archived, false), isNull(goals.archived)),
+          or(eq(goals.isTemplate, false), isNull(goals.isTemplate)),
+          inArray(goals.status, ['on_track', 'off_track'] as any),
+        ))
+    : null;
+
+  // 4) Goals reached via assignee or collaborator
+  const ownerOrCollabConds: any[] = [eq(goals.assigneeId, userId)];
+  if (collabGoalIds.length > 0) ownerOrCollabConds.push(inArray(goals.id, collabGoalIds));
+  const directQuery = db
     .select({
       id: goals.id,
       title: goals.title,
       status: goals.status,
       priority: goals.priority,
       updatedAt: goals.updatedAt,
+      companyId: goals.companyId,
       lastUpdateAt: sql<Date | null>`(SELECT MAX(created_at) FROM ${goalUpdatesTable} WHERE goal_id = ${goals.id})`,
     })
     .from(goals)
-    .innerJoin(goalTeams, eq(goals.id, goalTeams.goalId))
-    .innerJoin(teams, eq(goalTeams.teamId, teams.id))
-    .where(
-      and(
-        eq(goals.assigneeId, userId),
-        eq(teams.companyId, companyId),
-        or(eq(goals.archived, false), isNull(goals.archived)),
-        inArray(goals.status, ['on_track', 'off_track'] as any),
-      ),
-    );
+    .where(and(
+      eq(goals.companyId, companyId),
+      or(eq(goals.archived, false), isNull(goals.archived)),
+      or(eq(goals.isTemplate, false), isNull(goals.isTemplate)),
+      inArray(goals.status, ['on_track', 'off_track'] as any),
+      or(...ownerOrCollabConds),
+    ));
+
+  const [teamResults, directResults] = await Promise.all([
+    teamGoalsQuery ? teamGoalsQuery : Promise.resolve([] as any[]),
+    directQuery,
+  ]);
 
   const dedup = new Map<string, any>();
-  for (const r of rows) dedup.set(r.id, r);
+  for (const r of teamResults as any[]) dedup.set(r.id, r);
+  for (const r of directResults as any[]) dedup.set(r.id, r);
+  return Array.from(dedup.values());
+};
 
-  return Array.from(dedup.values()).filter((r: any) => {
-    const last = r.lastUpdateAt || r.updatedAt;
-    if (!last) return true;
-    return new Date(last).getTime() < staleDate.getTime();
+/**
+ * Stale = active editable goal with NO goal_updates row in last STALE_GOAL_DAYS days.
+ */
+(DatabaseStorage.prototype as any).getStaleGoalsForUser = async function (
+  userId: string,
+  companyId: string,
+) {
+  const editable: any[] = await (this as any).getEditableActiveGoalsForUser(userId, companyId);
+  const staleDate = new Date();
+  staleDate.setDate(staleDate.getDate() - STALE_GOAL_DAYS);
+  return editable.filter((g) => {
+    if (!g.lastUpdateAt) return true;
+    return new Date(g.lastUpdateAt).getTime() < staleDate.getTime();
   });
 };
 
