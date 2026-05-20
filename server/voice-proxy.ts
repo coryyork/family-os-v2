@@ -131,14 +131,26 @@ async function prepareVoiceSessionContext(companyId: string, userId: string): Pr
       (storage as any).getLastNudge(userId, 'update_stale_goals').catch(() => undefined),
     ]);
 
+    // Resume nudge state (mirrors chat behavior in /api/ai/proactive-suggestions)
+    const lastResumeNudge = await (storage as any).getLastNudge(userId, 'resume_goal_update_mode').catch(() => undefined);
+
     // If voice is about to be told it MAY nudge, burn the cap now so the
-    // 24h cooldown is enforced cross-surface (chat + voice).
-    const VOICE_NUDGE_COOLDOWN_MS = 24 * 60 * 60 * 1000;
-    const lastNudgeMs = lastNudge?.lastShownAt ? new Date(lastNudge.lastShownAt).getTime() : 0;
-    const voiceWillNudge = !openSession && ((staleGoals as any[])?.length || 0) > 0
-      && (!lastNudgeMs || (Date.now() - lastNudgeMs) > VOICE_NUDGE_COOLDOWN_MS);
-    if (voiceWillNudge) {
+    // cooldown is enforced cross-surface (chat + voice).
+    const STALE_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+    const RESUME_COOLDOWN_MS = 6 * 60 * 60 * 1000;
+    const lastStaleMs = lastNudge?.lastShownAt ? new Date(lastNudge.lastShownAt).getTime() : 0;
+    const lastResumeMs = lastResumeNudge?.lastShownAt ? new Date(lastResumeNudge.lastShownAt).getTime() : 0;
+
+    const voiceWillNudgeStale = !openSession && ((staleGoals as any[])?.length || 0) > 0
+      && (!lastStaleMs || (Date.now() - lastStaleMs) > STALE_COOLDOWN_MS);
+    const voiceWillNudgeResume = !!openSession && openSession.mode === 'update_goals'
+      && (!lastResumeMs || (Date.now() - lastResumeMs) > RESUME_COOLDOWN_MS);
+
+    if (voiceWillNudgeStale) {
       await (storage as any).recordNudge(userId, 'update_stale_goals').catch(() => {});
+    }
+    if (voiceWillNudgeResume) {
+      await (storage as any).recordNudge(userId, 'resume_goal_update_mode').catch(() => {});
     }
     
     const teamsContext = userTeams
@@ -183,7 +195,8 @@ ${companyGoalsContext}
 GOAL UPDATE MODE STATUS:
 - Stale goals (no update in 7+ days, owned by user): ${(staleGoals as any[])?.length || 0}
 - Last "update your goals" nudge to user: ${lastNudge?.lastShownAt ? new Date(lastNudge.lastShownAt).toISOString() : 'never'}
-- Active guided session: ${openSession ? `YES (mode=${openSession.mode}, cursor=${openSession.cursor}, queueLength=${((openSession.queue as any[]) || []).length}). RESUME by calling get_next_goal_to_update.` : 'no'}
+- Active guided session: ${openSession ? `YES (mode=${openSession.mode}, cursor=${openSession.cursor}, queueLength=${((openSession.queue as any[]) || []).length}).${voiceWillNudgeResume ? ' You MAY offer ONCE this conversation to resume by calling get_next_goal_to_update.' : ' Do NOT proactively prompt to resume (recently offered). Only resume if the user explicitly asks.'}` : 'no'}
+- Stale-goal nudge allowed this turn: ${voiceWillNudgeStale ? 'YES (frequency cap OK)' : 'NO (recently shown — do not offer)'}
 
 GUIDED GOAL UPDATE MODE:
 - When the user says "let's update my goals", "update my goals", "walk me through my goals", "review my goals", or similar, call start_goal_update_mode with source="on_demand".
