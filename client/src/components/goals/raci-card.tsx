@@ -35,7 +35,12 @@ interface CompanyUser {
 
 interface Props {
   goalId: string;
-  canEdit: boolean;
+  /**
+   * Whether the current user can manage (add / remove / AI-suggest) RACI entries.
+   * RACI is intentionally more permissive than other goal edits — anyone who can
+   * view the goal can manage RACI — so this is decoupled from goal-level edit rights.
+   */
+  canManage: boolean;
   teamMembers?: CompanyUser[];
 }
 
@@ -51,7 +56,7 @@ function initials(name?: string | null) {
   return name.split(" ").map((p) => p[0]).slice(0, 2).join("").toUpperCase();
 }
 
-export function RaciCard({ goalId, canEdit, teamMembers = [] }: Props) {
+export function RaciCard({ goalId, canManage, teamMembers = [] }: Props) {
   const { toast } = useToast();
   const [openPicker, setOpenPicker] = useState<RaciRole | null>(null);
 
@@ -63,7 +68,7 @@ export function RaciCard({ goalId, canEdit, teamMembers = [] }: Props) {
   // Falls back to teamMembers if the request fails or isn't ready.
   const { data: companyUsers = [] } = useQuery<CompanyUser[]>({
     queryKey: ["/api/companies/users"],
-    enabled: canEdit,
+    enabled: canManage,
   });
 
   const pickerUsers: CompanyUser[] = useMemo(() => {
@@ -142,7 +147,7 @@ export function RaciCard({ goalId, canEdit, teamMembers = [] }: Props) {
             <Users className="h-5 w-5 text-purple-500" />
             RACI
           </CardTitle>
-          {canEdit && (
+          {canManage && (
             <Button
               variant="ghost"
               size="sm"
@@ -191,7 +196,7 @@ export function RaciCard({ goalId, canEdit, teamMembers = [] }: Props) {
                           <AvatarFallback className="text-[10px]">{initials(a.user?.name)}</AvatarFallback>
                         </Avatar>
                         <span className="text-xs flex-1 truncate">{a.user?.name || "Unknown"}</span>
-                        {canEdit && (
+                        {canManage && (
                           <Button
                             variant="ghost"
                             size="sm"
@@ -206,7 +211,7 @@ export function RaciCard({ goalId, canEdit, teamMembers = [] }: Props) {
                     ))
                   )}
                 </div>
-                {canEdit && (
+                {canManage && (
                   <Popover
                     open={openPicker === meta.key}
                     onOpenChange={(o) => setOpenPicker(o ? meta.key : null)}

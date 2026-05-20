@@ -145,7 +145,7 @@ export function registerGoalCardsRoutes(app: Express, deps: Deps) {
     } catch (e) { next(e); }
   });
 
-  app.post("/api/goals/:goalId/raci", requireAuth, requireGoalEdit, async (req, res, next) => {
+  app.post("/api/goals/:goalId/raci", requireAuth, requireGoalView, async (req, res, next) => {
     try {
       const goal = await loadGoalOrFail(req.params.goalId, res);
       if (!goal) return;
@@ -223,7 +223,7 @@ export function registerGoalCardsRoutes(app: Express, deps: Deps) {
     } catch (e) { next(e); }
   });
 
-  app.delete("/api/goals/:goalId/raci/:assignmentId", requireAuth, requireGoalEdit, async (req, res, next) => {
+  app.delete("/api/goals/:goalId/raci/:assignmentId", requireAuth, requireGoalView, async (req, res, next) => {
     try {
       await db.delete(goalRaciAssignments)
         .where(and(eq(goalRaciAssignments.id, req.params.assignmentId), eq(goalRaciAssignments.goalId, req.params.goalId)));
@@ -276,7 +276,7 @@ Outcome: ${ctx.goal.outcome ?? ""}`;
     } catch (e) { next(e); }
   });
 
-  app.post("/api/goals/:goalId/suggest-raci", requireAuth, requireGoalEdit, async (req, res, next) => {
+  app.post("/api/goals/:goalId/suggest-raci", requireAuth, requireGoalView, async (req, res, next) => {
     try {
       const ctx = await loadGoalContext(req.params.goalId);
       if (!ctx) return res.status(404).json({ error: "Goal not found" });

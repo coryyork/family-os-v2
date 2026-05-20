@@ -3008,7 +3008,11 @@ export default function GoalDetailsPage() {
                       <SetupChecklistCard steps={setupSteps} />
                       <OutcomeCard goalId={goalId!} outcome={goal?.outcome} canEdit={canEditCards} />
                       <StrategiesCard goalId={goalId!} canEdit={canEditCards} />
-                      <RaciCard goalId={goalId!} canEdit={canEditCards} teamMembers={teamMembers || []} />
+                      {/* RACI is intentionally more permissive than other goal edits:
+                          anyone who can view this page can add / remove / AI-suggest RACI
+                          assignees. (Newly-added RACI assignees then gain edit access to
+                          the goal — see checkUserCanEditGoal on the server.) */}
+                      <RaciCard goalId={goalId!} canManage={true} teamMembers={teamMembers || []} />
                     </>
                   );
                 })()}
