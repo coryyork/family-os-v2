@@ -1293,9 +1293,13 @@ export default function GoalsPage({ embedded = false, teamId: propTeamId }: { em
     if (!groupByOwner) return null;
     
     const groups: Record<string, { owner: { id: string; name: string; profilePhoto?: string | null }; goals: GoalWithMilestones[] }> = {};
+    const personFilterActive = selectedUserIds.length > 0;
+    const selectedUserIdSet = new Set(selectedUserIds);
     
-    // First, add all team members as groups (even if they have no goals)
+    // First, add team members as groups (even if they have no goals).
+    // When a person filter is active, only include the selected people.
     teamMembers?.forEach(member => {
+      if (personFilterActive && !selectedUserIdSet.has(member.id)) return;
       groups[member.id] = {
         owner: {
           id: member.id,
@@ -1306,23 +1310,27 @@ export default function GoalsPage({ embedded = false, teamId: propTeamId }: { em
       };
     });
     
-    // Add unassigned group
-    groups['unassigned'] = {
-      owner: {
-        id: 'unassigned',
-        name: 'Unassigned',
-        profilePhoto: null
-      },
-      goals: []
-    };
+    // Add unassigned group. When a person filter is active, only include
+    // it if "unassigned" is part of the selected set.
+    if (!personFilterActive || selectedUserIdSet.has('unassigned')) {
+      groups['unassigned'] = {
+        owner: {
+          id: 'unassigned',
+          name: 'Unassigned',
+          profilePhoto: null
+        },
+        goals: []
+      };
+    }
     
     // Assign goals to their owners
     filteredGoals.forEach(goal => {
       const assigneeId = goal.assigneeId || 'unassigned';
       if (groups[assigneeId]) {
         groups[assigneeId].goals.push(goal);
-      } else {
-        // If assignee not found in team members (edge case), add to unassigned
+      } else if (groups['unassigned']) {
+        // If assignee not found in seeded groups (edge case), add to unassigned
+        // when it exists. When a person filter excludes 'unassigned', skip.
         groups['unassigned'].goals.push(goal);
       }
     });
