@@ -70,7 +70,6 @@ import { GoalUpdates } from "@/components/GoalUpdates";
 import { useUIInteraction, useEditingGuard } from "@/contexts/ui-interaction-context";
 import { useTeam } from "@/contexts/team-context";
 import { FollowButton } from "@/components/follow-button";
-import { GoalCollaborators } from "@/components/goal-collaborators";
 import { FilePreviewDialog } from "@/components/file-preview-dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SetupChecklistCard, type SetupStep } from "@/components/goals/setup-checklist-card";
@@ -2282,13 +2281,6 @@ export default function GoalDetailsPage() {
                     </AlertDialogFooter>
                   </AlertDialogContent>
                 </AlertDialog>
-              </div>
-
-              <div className="mt-4">
-                <GoalCollaborators
-                  goalId={goalId!}
-                  canEdit={goal?.assigneeId === user?.id || (teamMembers?.some(m => m.id === user?.id) ?? false) || isRaciAssignee}
-                />
               </div>
 
               {/* AI Analysis Dialog */}
