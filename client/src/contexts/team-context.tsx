@@ -24,26 +24,8 @@ interface TeamProviderProps {
   children: ReactNode;
 }
 
-const LEGACY_KEY = 'selectedTeamId';
-const perCompanyKey = (companyId: string) => `selectedTeamId:${companyId}`;
-
-function readStoredTeamId(companyId: string | null | undefined): string {
-  if (!companyId) return "";
-  try {
-    const scoped = localStorage.getItem(perCompanyKey(companyId));
-    if (scoped !== null) return scoped;
-    // One-time migration of legacy global key to the active company on first read
-    const legacy = localStorage.getItem(LEGACY_KEY);
-    if (legacy) {
-      localStorage.setItem(perCompanyKey(companyId), legacy);
-      localStorage.removeItem(LEGACY_KEY);
-      return legacy;
-    }
-  } catch {
-    // ignore storage failures
-  }
-  return "";
-}
+import { LEGACY_KEY, perCompanyKey, readStoredTeamId } from "./team-storage";
+export { LEGACY_KEY, perCompanyKey, readStoredTeamId } from "./team-storage";
 
 export function TeamProvider({ children }: TeamProviderProps) {
   const queryClient = useQueryClient();
