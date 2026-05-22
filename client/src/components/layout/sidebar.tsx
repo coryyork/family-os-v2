@@ -210,15 +210,34 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange, isC
     }
   }, [expandedMenus]);
 
-  // Fetch dashboard stats to get overdue todos count
+  // Fetch dashboard stats to get overdue todos count.
+  // Key includes the active companyId so an org switch can't render the prior
+  // org's cached stats while the refetch is in flight; server also rejects
+  // requests that don't match the session's active company with a 409.
   const { data: dashboardStats } = useQuery({
-    queryKey: ["/api/dashboard/stats", selectedTeamId],
-    enabled: !!selectedTeamId,
+    queryKey: ["/api/dashboard/stats", selectedTeamId, user?.companyId],
+    queryFn: async () => {
+      const res = await apiRequest(
+        "GET",
+        `/api/dashboard/stats/${selectedTeamId}${user?.companyId ? `?companyId=${user.companyId}` : ""}`
+      );
+      return res.json();
+    },
+    enabled: !!selectedTeamId && !!user?.companyId,
   });
 
-  // Fetch room presence data to show who's in rooms
+  // Fetch room presence data to show who's in rooms. Keyed/guarded by
+  // companyId for the same reason as dashboard stats.
   const { data: roomPresenceData } = useQuery({
-    queryKey: ["/api/rooms/presence"],
+    queryKey: ["/api/rooms/presence", user?.companyId],
+    queryFn: async () => {
+      const res = await apiRequest(
+        "GET",
+        `/api/rooms/presence${user?.companyId ? `?companyId=${user.companyId}` : ""}`
+      );
+      return res.json();
+    },
+    enabled: !!user?.companyId,
     refetchInterval: 10000,
   });
 

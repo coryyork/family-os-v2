@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
+import { apiRequest } from "@/lib/queryClient";
 import { useTeam } from "@/contexts/team-context";
 import { Helmet } from "react-helmet-async";
 import Sidebar from "@/components/layout/sidebar";
@@ -226,11 +227,21 @@ interface MeetingPrepData {
 }
 
 function MeetingPrepSection({ teams }: { teams: any[] }) {
+  const { user } = useAuth();
   const [selectedPrepTeamId, setSelectedPrepTeamId] = useState<string>("");
 
+  // Key includes active companyId so an org switch can't render the prior
+  // org's cached briefing; server returns 409 on mismatched pins.
   const { data: prepData, isLoading: prepLoading } = useQuery<MeetingPrepData>({
-    queryKey: ["/api/integrator/meeting-prep", selectedPrepTeamId],
-    enabled: !!selectedPrepTeamId,
+    queryKey: ["/api/integrator/meeting-prep", selectedPrepTeamId, user?.companyId],
+    queryFn: async () => {
+      const res = await apiRequest(
+        "GET",
+        `/api/integrator/meeting-prep/${selectedPrepTeamId}${user?.companyId ? `?companyId=${user.companyId}` : ""}`
+      );
+      return res.json();
+    },
+    enabled: !!selectedPrepTeamId && !!user?.companyId,
   });
 
   return (
@@ -353,14 +364,32 @@ export default function IntegratorPage() {
   const { teams, selectedTeamId, handleTeamChange } = useTeam();
   const [showFullReport, setShowFullReport] = useState(false);
 
+  // Keys include the active companyId so an org switch can't render the
+  // previous org's cached snapshot/report; server returns 409 on mismatched
+  // pins (matches the /api/goals/company-level pattern).
   const { data: snapshot, isLoading: snapshotLoading } = useQuery<SnapshotData>({
-    queryKey: ["/api/integrator/snapshot"],
+    queryKey: ["/api/integrator/snapshot", user?.companyId],
+    queryFn: async () => {
+      const res = await apiRequest(
+        "GET",
+        `/api/integrator/snapshot${user?.companyId ? `?companyId=${user.companyId}` : ""}`
+      );
+      return res.json();
+    },
+    enabled: !!user?.companyId,
     refetchInterval: 5 * 60 * 1000,
   });
 
   const { data: report, isLoading: reportLoading, refetch: refetchReport, isFetching: reportFetching } = useQuery<IntegratorReport>({
-    queryKey: ["/api/integrator/report"],
-    enabled: showFullReport,
+    queryKey: ["/api/integrator/report", user?.companyId],
+    queryFn: async () => {
+      const res = await apiRequest(
+        "GET",
+        `/api/integrator/report${user?.companyId ? `?companyId=${user.companyId}` : ""}`
+      );
+      return res.json();
+    },
+    enabled: showFullReport && !!user?.companyId,
     staleTime: 10 * 60 * 1000,
   });
 

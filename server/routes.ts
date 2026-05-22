@@ -755,7 +755,28 @@ export function registerRoutes(app: Express): Server {
       const { teamId } = req.params;
       const userId = req.user!.id;
       const userCompanyId = req.user!.companyId;
-      
+
+      // Same active-company guard pattern as /api/goals/company-level: if the
+      // client pins this request to a specific companyId (via ?companyId= or
+      // X-Active-Company-Id) and that doesn't match the session, return 409 so
+      // we never leak the previous org's dashboard stats during a switch.
+      const requestedCompanyId =
+        (typeof req.query.companyId === "string" && req.query.companyId) ||
+        (typeof req.headers["x-active-company-id"] === "string" &&
+          (req.headers["x-active-company-id"] as string)) ||
+        null;
+      if (requestedCompanyId && requestedCompanyId !== userCompanyId) {
+        const hasAccess = await storage.isUserInCompany(userId, requestedCompanyId);
+        if (!hasAccess) {
+          return res.status(403).json({ message: "Access denied to this company" });
+        }
+        return res.status(409).json({
+          message: "Active company is being switched. Refetch after switch completes.",
+          sessionCompanyId: userCompanyId,
+          requestedCompanyId,
+        });
+      }
+
       if (teamId === "ALL") {
         // For company admins requesting ALL teams data
         const stats = await storage.getDashboardStatsForAllTeams(userId);
@@ -4159,6 +4180,26 @@ export function registerRoutes(app: Express): Server {
     try {
       const userId = req.user!.id;
       const companyId = req.user!.companyId;
+
+      // Active-company guard: room presence is filtered by the user's teams in
+      // the active company, so a stale session could leak the previous org's
+      // rooms during a switch. Mirror /api/goals/company-level.
+      const requestedCompanyId =
+        (typeof req.query.companyId === "string" && req.query.companyId) ||
+        (typeof req.headers["x-active-company-id"] === "string" &&
+          (req.headers["x-active-company-id"] as string)) ||
+        null;
+      if (requestedCompanyId && requestedCompanyId !== companyId) {
+        const hasAccess = await storage.isUserInCompany(userId, requestedCompanyId);
+        if (!hasAccess) {
+          return res.status(403).json({ message: "Access denied to this company" });
+        }
+        return res.status(409).json({
+          message: "Active company is being switched. Refetch after switch completes.",
+          sessionCompanyId: companyId,
+          requestedCompanyId,
+        });
+      }
       
       // Get all rooms user has access to (personal + team rooms)
       const userTeams = await storage.getUserTeams(userId, companyId);
@@ -5874,8 +5915,35 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Helper: same active-company guard pattern as /api/goals/company-level.
+  // Returns a 409/403 response if the caller pinned a different company,
+  // otherwise returns null and the caller proceeds with req.user!.companyId.
+  const enforceActiveCompany = async (req: any, res: any): Promise<boolean> => {
+    const sessionCompanyId = req.user!.companyId;
+    const requestedCompanyId =
+      (typeof req.query.companyId === "string" && req.query.companyId) ||
+      (typeof req.headers["x-active-company-id"] === "string" &&
+        (req.headers["x-active-company-id"] as string)) ||
+      null;
+    if (requestedCompanyId && requestedCompanyId !== sessionCompanyId) {
+      const hasAccess = await storage.isUserInCompany(req.user!.id, requestedCompanyId);
+      if (!hasAccess) {
+        res.status(403).json({ message: "Access denied to this company" });
+        return false;
+      }
+      res.status(409).json({
+        message: "Active company is being switched. Refetch after switch completes.",
+        sessionCompanyId,
+        requestedCompanyId,
+      });
+      return false;
+    }
+    return true;
+  };
+
   app.get("/api/integrator/snapshot", requireAuth, async (req, res, next) => {
     try {
+      if (!(await enforceActiveCompany(req, res))) return;
       const companyId = req.user!.companyId;
       const snapshot = await getIntegratorSnapshot(companyId);
       res.json(snapshot);
@@ -5886,6 +5954,7 @@ export function registerRoutes(app: Express): Server {
 
   app.get("/api/integrator/report", requireAuth, async (req, res, next) => {
     try {
+      if (!(await enforceActiveCompany(req, res))) return;
       const companyId = req.user!.companyId;
       const report = await generateIntegratorReport(companyId);
       res.json(report);
@@ -5896,6 +5965,7 @@ export function registerRoutes(app: Express): Server {
 
   app.get("/api/integrator/meeting-prep/:teamId", requireAuth, async (req, res, next) => {
     try {
+      if (!(await enforceActiveCompany(req, res))) return;
       const { teamId } = req.params;
       const companyId = req.user!.companyId;
       const userId = req.user!.id;

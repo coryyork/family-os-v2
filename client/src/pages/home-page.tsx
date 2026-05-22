@@ -87,14 +87,25 @@ export default function HomePage() {
     }
   }, [onboardingStatus]);
 
-  // My Day Zero always shows ALL teams data, independent of team selector
+  // My Day Zero always shows ALL teams data, independent of team selector.
+  // Key includes the active companyId so an org switch can't render the prior
+  // org's cached stats while the refetch is in flight; server rejects requests
+  // that don't match the session's active company with a 409.
   const { data: dashboardStats, isLoading: statsLoading } = useQuery<{
     activeGoals: number;
     openTodos: number;
     openIssues: number;
     criticalIssues: number;
   }>({
-    queryKey: ["/api/dashboard/stats", "ALL"],
+    queryKey: ["/api/dashboard/stats", "ALL", user?.companyId],
+    queryFn: async () => {
+      const res = await apiRequest(
+        "GET",
+        `/api/dashboard/stats/ALL${user?.companyId ? `?companyId=${user.companyId}` : ""}`
+      );
+      return res.json();
+    },
+    enabled: !!user?.companyId,
   });
 
   // Refresh active timers when visiting My Day Zero page
