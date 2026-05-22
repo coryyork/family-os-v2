@@ -279,8 +279,25 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange, isC
 
   const handleCompanySwitch = async (companyId: string) => {
     try {
+      // 1. Switch on the server first so subsequent requests see the new company
       await apiRequest("POST", "/api/switch-company", { companyId });
-      // Invalidate all queries to refresh data for new company
+
+      // 2. Refresh the cached user so anything keyed off user.companyId sees the
+      //    new value before team-scoped queries are allowed to refetch.
+      await queryClient.refetchQueries({ queryKey: ["/api/user"] });
+
+      // 3. Clear team selection (both per-company and legacy) for the OLD company
+      //    so no team-scoped request can fire with a team id from the previous org
+      //    while the team list is reloading. The new company's saved team (if any)
+      //    will be restored by TeamContext via the company-change effect.
+      try {
+        localStorage.removeItem('selectedTeamId');
+      } catch {
+        // ignore
+      }
+
+      // 4. Drop all cached company-scoped data and refetch
+      queryClient.removeQueries();
       queryClient.invalidateQueries();
     } catch (error) {
       console.error('Failed to switch company:', error);

@@ -27,6 +27,33 @@ export class PWAManager {
       return;
     }
 
+    // Recovery for users stuck on the old (v1) service worker that broke
+    // HTML navigations like /issues with ERR_FAILED. We unregister any
+    // existing SW registration once per build, then reload so the browser
+    // re-registers the fixed SW from scratch.
+    try {
+      const RECOVERY_KEY = 'pwa-sw-recovery-v2';
+      if (!sessionStorage.getItem(RECOVERY_KEY) && navigator.serviceWorker.controller) {
+        const existing = await navigator.serviceWorker.getRegistrations();
+        const hasOld = existing.length > 0;
+        sessionStorage.setItem(RECOVERY_KEY, '1');
+        if (hasOld) {
+          await Promise.all(existing.map(r => r.unregister().catch(() => false)));
+          // Drop any caches the previous SW populated so stale HTML/JS can't
+          // resurface from cacheFirst on next paint.
+          if ('caches' in window) {
+            const keys = await caches.keys();
+            await Promise.all(keys.map(k => caches.delete(k).catch(() => false)));
+          }
+          // One-shot reload to pick up the new SW with a clean slate
+          location.reload();
+          return;
+        }
+      }
+    } catch (err) {
+      console.warn('SW recovery skipped:', err);
+    }
+
     try {
       console.log('🔄 Registering service worker...');
       

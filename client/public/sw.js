@@ -1,310 +1,117 @@
 // DayZero.TEAM Service Worker
-// Provides offline functionality, caching, and background sync
+// Provides offline caching for static assets only. Navigations (HTML) and API
+// requests are always network-only to avoid serving stale per-company data and
+// to prevent the SW from ever turning a route load into ERR_FAILED.
 
-const CACHE_NAME = 'dayzero-team-v1';
-const STATIC_CACHE = 'dayzero-static-v1';
-const DYNAMIC_CACHE = 'dayzero-dynamic-v1';
+// Bumped (v2): previous versions intercepted HTML navigations with a
+// stale-while-revalidate strategy that could resolve to `undefined`, which made
+// passReq to respondWith reject and surfaced in the browser as
+// "ERR_FAILED / This site can't be reached" on routes like /issues.
+const CACHE_VERSION = 'v2';
+const STATIC_CACHE = `dayzero-static-${CACHE_VERSION}`;
 
-// Resources to cache immediately
+// Only cache the manifest and icons — everything else (JS/CSS hashes, HTML,
+// API) goes straight to the network so org-scoped data is never stale.
 const STATIC_ASSETS = [
-  '/',
-  '/src/main.tsx',
-  '/src/index.css',
   '/manifest.json',
-  // Add other critical assets here
 ];
 
-// API endpoints that should be cached
-const API_CACHE_PATTERNS = [
-  '/api/user',
-  '/api/teams',
-  '/api/companies',
-  '/api/dashboard/stats',
-  '/api/notifications/unread-count'
-];
-
-// Install event - cache static assets
+// Install event - cache the few truly-static assets and activate immediately
 self.addEventListener('install', (event) => {
-  console.log('[SW] Installing service worker...');
-  
   event.waitUntil(
     caches.open(STATIC_CACHE)
-      .then(cache => {
-        console.log('[SW] Caching static assets');
-        return cache.addAll(STATIC_ASSETS);
-      })
-      .catch(err => {
-        console.error('[SW] Failed to cache static assets:', err);
-      })
+      .then(cache => cache.addAll(STATIC_ASSETS).catch(() => undefined))
   );
-  
-  // Activate immediately
   self.skipWaiting();
 });
 
-// Activate event - cleanup old caches
+// Activate event - cleanup old caches from previous SW versions
 self.addEventListener('activate', (event) => {
-  console.log('[SW] Activating service worker...');
-  
   event.waitUntil(
-    caches.keys()
-      .then(cacheNames => {
-        return Promise.all(
-          cacheNames
-            .filter(cacheName => {
-              return cacheName !== STATIC_CACHE && 
-                     cacheName !== DYNAMIC_CACHE &&
-                     cacheName !== CACHE_NAME;
-            })
-            .map(cacheName => {
-              console.log('[SW] Deleting old cache:', cacheName);
-              return caches.delete(cacheName);
-            })
-        );
-      })
+    caches.keys().then(cacheNames =>
+      Promise.all(
+        cacheNames
+          .filter(name => name !== STATIC_CACHE)
+          .map(name => caches.delete(name))
+      )
+    )
   );
-  
-  // Take control of all clients
   self.clients.claim();
 });
 
-// Fetch event - serve from cache with network fallback
+// Fetch event - network-only for navigations and APIs, cache-first for icons
 self.addEventListener('fetch', (event) => {
   const request = event.request;
-  const url = new URL(request.url);
-  
-  // Skip non-http(s) requests
-  if (!url.protocol.startsWith('http')) {
+
+  // Only handle GET; let the browser deal with everything else
+  if (request.method !== 'GET') return;
+
+  let url;
+  try {
+    url = new URL(request.url);
+  } catch {
     return;
   }
-  
-  // Handle different types of requests
-  if (request.method === 'GET') {
-    if (isStaticAsset(url.pathname)) {
-      // Static assets - cache first
-      event.respondWith(cacheFirst(request));
-    } else if (isApiRequest(url.pathname)) {
-      // API requests - network first with cache fallback
-      event.respondWith(networkFirst(request));
-    } else {
-      // Pages - stale while revalidate
-      event.respondWith(staleWhileRevalidate(request));
-    }
-  }
-});
+  if (!url.protocol.startsWith('http')) return;
 
-// Background sync for offline actions
-self.addEventListener('sync', (event) => {
-  console.log('[SW] Background sync event:', event.tag);
-  
-  if (event.tag === 'sync-todos') {
-    event.waitUntil(syncPendingTodos());
-  } else if (event.tag === 'sync-offline-actions') {
-    event.waitUntil(syncOfflineActions());
+  // CRITICAL: never intercept HTML navigations. Browsers must reach the network
+  // directly so routes like /issues can't be broken by a misbehaving SW handler.
+  if (request.mode === 'navigate') return;
+  const accept = request.headers.get('accept') || '';
+  if (accept.includes('text/html')) return;
+
+  // Never intercept API requests — they are user/company scoped and stale
+  // cached responses are dangerous after an org switch.
+  if (url.pathname.startsWith('/api/')) return;
+
+  // Only cache the manifest and icon assets. Everything else falls through.
+  if (url.pathname === '/manifest.json' || url.pathname.startsWith('/icons/')) {
+    event.respondWith(cacheFirst(request));
   }
 });
 
 // Push notification handling
 self.addEventListener('push', (event) => {
-  console.log('[SW] Push notification received');
-  
   const options = {
     body: event.data ? event.data.text() : 'New notification from DayZero.TEAM',
     icon: '/icons/icon-192x192.png',
     badge: '/icons/icon-72x72.png',
     vibrate: [200, 100, 200],
-    data: {
-      url: '/'
-    },
+    data: { url: '/' },
     actions: [
-      {
-        action: 'open',
-        title: 'Open App'
-      },
-      {
-        action: 'close',
-        title: 'Dismiss'
-      }
-    ]
+      { action: 'open', title: 'Open App' },
+      { action: 'close', title: 'Dismiss' },
+    ],
   };
-  
-  event.waitUntil(
-    self.registration.showNotification('DayZero.TEAM', options)
-  );
+  event.waitUntil(self.registration.showNotification('DayZero.TEAM', options));
 });
 
-// Notification click handling
 self.addEventListener('notificationclick', (event) => {
-  console.log('[SW] Notification clicked');
-  
   event.notification.close();
-  
   if (event.action === 'open' || !event.action) {
-    event.waitUntil(
-      clients.openWindow(event.notification.data?.url || '/')
-    );
+    event.waitUntil(clients.openWindow(event.notification.data?.url || '/'));
   }
 });
 
-// Helper Functions
-
-function isStaticAsset(pathname) {
-  return pathname.startsWith('/src/') || 
-         pathname.startsWith('/icons/') || 
-         pathname.endsWith('.js') || 
-         pathname.endsWith('.css') || 
-         pathname.endsWith('.png') || 
-         pathname.endsWith('.jpg') || 
-         pathname.endsWith('.svg') ||
-         pathname === '/manifest.json';
-}
-
-function isApiRequest(pathname) {
-  return pathname.startsWith('/api/');
-}
-
-// Cache strategies
+// Allow the page to ask the SW to activate immediately after an update
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
+});
 
 async function cacheFirst(request) {
   try {
-    const cachedResponse = await caches.match(request);
-    if (cachedResponse) {
-      return cachedResponse;
-    }
-    
+    const cached = await caches.match(request);
+    if (cached) return cached;
     const networkResponse = await fetch(request);
-    if (networkResponse.ok) {
+    if (networkResponse && networkResponse.ok) {
       const cache = await caches.open(STATIC_CACHE);
-      cache.put(request, networkResponse.clone());
+      cache.put(request, networkResponse.clone()).catch(() => undefined);
     }
-    
     return networkResponse;
-  } catch (error) {
-    console.error('[SW] Cache first strategy failed:', error);
-    return new Response('Offline', { status: 503 });
+  } catch {
+    // Always return a Response so respondWith never rejects
+    return new Response('', { status: 504, statusText: 'Offline' });
   }
 }
-
-async function networkFirst(request) {
-  try {
-    const networkResponse = await fetch(request);
-    
-    if (networkResponse.ok) {
-      // Cache successful API responses
-      const cache = await caches.open(DYNAMIC_CACHE);
-      cache.put(request, networkResponse.clone());
-    }
-    
-    return networkResponse;
-  } catch (error) {
-    console.log('[SW] Network failed, trying cache:', request.url);
-    
-    const cachedResponse = await caches.match(request);
-    if (cachedResponse) {
-      return cachedResponse;
-    }
-    
-    // Return offline response for API requests
-    return new Response(JSON.stringify({
-      error: 'offline',
-      message: 'This request failed because you are offline.'
-    }), {
-      status: 503,
-      headers: { 'Content-Type': 'application/json' }
-    });
-  }
-}
-
-async function staleWhileRevalidate(request) {
-  const cache = await caches.open(DYNAMIC_CACHE);
-  const cachedResponse = await cache.match(request);
-  
-  const networkFetch = fetch(request).then(response => {
-    if (response.ok) {
-      cache.put(request, response.clone());
-    }
-    return response;
-  }).catch(() => cachedResponse);
-  
-  return cachedResponse || networkFetch;
-}
-
-// Offline sync functions
-
-async function syncPendingTodos() {
-  console.log('[SW] Syncing pending todos...');
-  
-  try {
-    // Get pending todos from IndexedDB or localStorage
-    const pendingTodos = await getPendingTodos();
-    
-    for (const todo of pendingTodos) {
-      try {
-        const response = await fetch('/api/todos', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(todo)
-        });
-        
-        if (response.ok) {
-          await removePendingTodo(todo.tempId);
-          console.log('[SW] Successfully synced todo:', todo.title);
-        }
-      } catch (error) {
-        console.error('[SW] Failed to sync todo:', error);
-      }
-    }
-  } catch (error) {
-    console.error('[SW] Todo sync failed:', error);
-  }
-}
-
-async function syncOfflineActions() {
-  console.log('[SW] Syncing offline actions...');
-  
-  try {
-    const pendingActions = await getPendingActions();
-    
-    for (const action of pendingActions) {
-      try {
-        const response = await fetch(action.url, {
-          method: action.method,
-          headers: action.headers,
-          body: action.body
-        });
-        
-        if (response.ok) {
-          await removePendingAction(action.id);
-          console.log('[SW] Successfully synced action:', action.type);
-        }
-      } catch (error) {
-        console.error('[SW] Failed to sync action:', error);
-      }
-    }
-  } catch (error) {
-    console.error('[SW] Action sync failed:', error);
-  }
-}
-
-// IndexedDB helpers for offline storage
-async function getPendingTodos() {
-  // Implementation would use IndexedDB to retrieve pending todos
-  return [];
-}
-
-async function removePendingTodo(tempId) {
-  // Implementation would remove todo from IndexedDB
-  console.log('[SW] Removing pending todo:', tempId);
-}
-
-async function getPendingActions() {
-  // Implementation would use IndexedDB to retrieve pending actions
-  return [];
-}
-
-async function removePendingAction(actionId) {
-  // Implementation would remove action from IndexedDB
-  console.log('[SW] Removing pending action:', actionId);
-}
-
-console.log('[SW] Service worker script loaded');

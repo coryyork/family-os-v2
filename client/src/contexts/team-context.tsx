@@ -1,6 +1,6 @@
-import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import { createContext, useContext, useState, useEffect, useRef, ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Team } from '@shared/schema';
+import { Team, User } from '@shared/schema';
 
 interface TeamContextType {
   selectedTeamId: string;
@@ -24,60 +24,94 @@ interface TeamProviderProps {
   children: ReactNode;
 }
 
+const LEGACY_KEY = 'selectedTeamId';
+const perCompanyKey = (companyId: string) => `selectedTeamId:${companyId}`;
+
+function readStoredTeamId(companyId: string | null | undefined): string {
+  if (!companyId) return "";
+  try {
+    const scoped = localStorage.getItem(perCompanyKey(companyId));
+    if (scoped !== null) return scoped;
+    // One-time migration of legacy global key to the active company on first read
+    const legacy = localStorage.getItem(LEGACY_KEY);
+    if (legacy) {
+      localStorage.setItem(perCompanyKey(companyId), legacy);
+      localStorage.removeItem(LEGACY_KEY);
+      return legacy;
+    }
+  } catch {
+    // ignore storage failures
+  }
+  return "";
+}
+
 export function TeamProvider({ children }: TeamProviderProps) {
   const queryClient = useQueryClient();
-  const [selectedTeamId, setSelectedTeamIdState] = useState<string>(() => {
-    // Initialize from localStorage if available
-    const storedTeamId = localStorage.getItem('selectedTeamId') || "";
-    console.log("TeamContext INIT - Reading from localStorage:", storedTeamId);
-    return storedTeamId;
-  });
 
-  // Fetch user's teams
+  // Track which company we are currently scoped to so we can react to switches
+  const { data: user } = useQuery<User | undefined>({ queryKey: ["/api/user"] });
+  const companyId = user?.companyId ?? null;
+  const prevCompanyIdRef = useRef<string | null>(companyId);
+
+  const [selectedTeamId, setSelectedTeamIdState] = useState<string>(() =>
+    readStoredTeamId(companyId)
+  );
+
+  // Fetch user's teams (scoped to the active company on the server)
   const { data: teams, isLoading: teamsLoading } = useQuery<Team[]>({
     queryKey: ["/api/teams"],
   });
 
+  // When the active company changes, clear team selection BEFORE any team-scoped
+  // queries can refetch with a stale id from the previous org, then restore the
+  // per-company saved selection if one exists.
+  useEffect(() => {
+    if (prevCompanyIdRef.current === companyId) return;
+    prevCompanyIdRef.current = companyId;
+
+    const restored = readStoredTeamId(companyId);
+    setSelectedTeamIdState(restored);
+  }, [companyId]);
+
   // Centralized team change handler
   const handleTeamChange = (teamId: string) => {
-    console.log("TeamContext - Team changed to:", teamId, "Team name:", teams?.find(t => t.id === teamId)?.name);
-    
-    // Save to localStorage FIRST (synchronously)
+    // Persist per-company so switching back to a prior org restores its team
     try {
-      localStorage.setItem('selectedTeamId', teamId);
-      console.log("TeamContext - Saved to localStorage:", localStorage.getItem('selectedTeamId'));
+      if (companyId) {
+        localStorage.setItem(perCompanyKey(companyId), teamId);
+      }
+      // Keep legacy key in sync for any older code paths still reading it
+      localStorage.setItem(LEGACY_KEY, teamId);
     } catch (e) {
       console.error("TeamContext - Failed to save team selection:", e);
     }
-    
-    // Then update state
+
     setSelectedTeamIdState(teamId);
-    
-    // Force refresh all team-dependent queries
+
+    // Force refresh team-dependent queries for the new selection
     queryClient.invalidateQueries({ queryKey: ["/api/teams", teamId] });
     queryClient.invalidateQueries({ queryKey: ["/api/dashboard/stats", teamId] });
     queryClient.invalidateQueries({ queryKey: ["/api/dashboard/team-todos"] });
     queryClient.invalidateQueries({ queryKey: ["/api/dashboard/teammates"] });
   };
 
-  // Centralized team validation - only runs once in the context
+  // Centralized team validation - clears a selection that doesn't belong to the
+  // user's currently-active company.
   useEffect(() => {
-    console.log("TeamContext validation - Teams:", teams?.length, "Loading:", teamsLoading, "Selected:", selectedTeamId);
-    // Only validate if teams are fully loaded and we have a selected team
-    if (!teamsLoading && teams?.length && selectedTeamId) {
-      // Check if stored team still exists in user's teams or is the special "ALL" option
+    if (!teamsLoading && teams && selectedTeamId) {
       const teamExists = selectedTeamId === "ALL" || teams.some(team => team.id === selectedTeamId);
-      console.log("TeamContext - Team exists check:", teamExists, "for team:", selectedTeamId);
       if (!teamExists) {
-        console.log("TeamContext - Clearing invalid team selection:", selectedTeamId, "Available teams:", teams.map(t => ({id: t.id, name: t.name})));
-        // Clear invalid selection but don't auto-select
         setSelectedTeamIdState("");
-        localStorage.removeItem('selectedTeamId');
+        try {
+          if (companyId) localStorage.removeItem(perCompanyKey(companyId));
+          localStorage.removeItem(LEGACY_KEY);
+        } catch {
+          // ignore
+        }
       }
     }
-  }, [teams?.length, teamsLoading, selectedTeamId]);
+  }, [teams, teamsLoading, selectedTeamId, companyId]);
 
-  // Provide a safe setter that also updates localStorage
   const setSelectedTeamId = (teamId: string) => {
     if (teamId !== selectedTeamId) {
       handleTeamChange(teamId);

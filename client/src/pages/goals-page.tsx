@@ -721,9 +721,20 @@ export default function GoalsPage({ embedded = false, teamId: propTeamId }: { em
     enabled: !!selectedTeamId
   });
 
-  // Get company-level goals (goals with companyPriority set)
+  // Get company-level goals (goals with companyPriority set).
+  // Key includes the active companyId so switching orgs doesn't render the
+  // previous org's cached company goals while the refetch is in flight, and so
+  // a stale `req.user` worker can't serve another org's data into this cache.
   const { data: companyLevelGoals = [] } = useQuery<GoalWithMilestones[]>({
-    queryKey: ["/api/goals/company-level"],
+    queryKey: ["/api/goals/company-level", user?.companyId],
+    queryFn: async () => {
+      const res = await apiRequest(
+        "GET",
+        `/api/goals/company-level${user?.companyId ? `?companyId=${user.companyId}` : ""}`
+      );
+      return res.json();
+    },
+    enabled: !!user?.companyId,
   });
   
   // State for company goals section
@@ -950,6 +961,7 @@ export default function GoalsPage({ embedded = false, teamId: propTeamId }: { em
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "goals"] });
       queryClient.invalidateQueries({ queryKey: ["/api/goals/company-level"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/goals/company-level", user?.companyId] });
       toast({
         title: "Success",
         description: "Goal priority updated successfully",

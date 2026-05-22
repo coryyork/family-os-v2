@@ -6034,10 +6034,36 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
-  // Get company-level goals (goals with companyPriority set)
+  // Get company-level goals (goals with companyPriority set).
+  // Accepts an optional ?companyId= (or X-Active-Company-Id header) so the client
+  // can pin the request to the org it currently *thinks* is active. If that id
+  // doesn't match the user's session companyId we return 409 instead of leaking
+  // another org's goals — this catches the multi-org switch race where the
+  // session still reflects the previous org on a worker process.
   app.get("/api/goals/company-level", requireAuth, async (req, res, next) => {
     try {
-      const companyId = req.user!.companyId;
+      const sessionCompanyId = req.user!.companyId;
+      const requestedCompanyId =
+        (typeof req.query.companyId === "string" && req.query.companyId) ||
+        (typeof req.headers["x-active-company-id"] === "string" &&
+          (req.headers["x-active-company-id"] as string)) ||
+        null;
+
+      if (requestedCompanyId && requestedCompanyId !== sessionCompanyId) {
+        // Verify the user actually has access to the requested company before
+        // deciding how to respond — unauthorized requests still get 403.
+        const hasAccess = await storage.isUserInCompany(req.user!.id, requestedCompanyId);
+        if (!hasAccess) {
+          return res.status(403).json({ message: "Access denied to this company" });
+        }
+        return res.status(409).json({
+          message: "Active company is being switched. Refetch after switch completes.",
+          sessionCompanyId,
+          requestedCompanyId,
+        });
+      }
+
+      const companyId = sessionCompanyId;
       const companyGoals = await storage.getCompanyLevelGoals(companyId);
       
       // Fetch latest update for each goal

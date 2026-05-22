@@ -1057,9 +1057,18 @@ export default function GoalDetailsPage() {
     staleTime: 5 * 60 * 1000, // 5 minutes
   });
 
-  // Fetch company-level goals to compute next available priority
+  // Fetch company-level goals to compute next available priority.
+  // Scoped by companyId so a switch to another org never sees the prior org's cache.
   const { data: companyLevelGoals = [] } = useQuery<{ companyPriority?: number | null }[]>({
-    queryKey: ['/api/goals/company-level'],
+    queryKey: ['/api/goals/company-level', user?.companyId],
+    queryFn: async () => {
+      const res = await apiRequest(
+        "GET",
+        `/api/goals/company-level${user?.companyId ? `?companyId=${user.companyId}` : ""}`
+      );
+      return res.json();
+    },
+    enabled: !!user?.companyId,
     refetchOnWindowFocus: false,
     staleTime: 2 * 60 * 1000,
   });
