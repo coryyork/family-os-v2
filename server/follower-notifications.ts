@@ -34,45 +34,11 @@ export async function notifyFollowers(params: NotifyFollowersParams): Promise<{ 
   try {
     const followersData = await storage.getFollowers(entityType, entityId);
 
-    // Expand recipients to include goal collaborators for goal/todo/issue events.
-    // Collaborators are added when the entity is a goal they collaborate on, or a
-    // todo/issue linked to such a goal. Dedupe against existing followers/excludes.
-    const followerUserIds = new Set(followersData.map(f => f.userId));
-    const collaboratorRecipients: Array<{ userId: string; user: { id: string; name: string | null; email: string | null; emailNotificationsEnabled: boolean | null } }> = [];
-    let collabGoalIds: string[] = [];
-    if (entityType === 'goal') {
-      collabGoalIds = [entityId];
-    } else if (entityType === 'todo') {
-      collabGoalIds = await storage.getLinkedGoalIdsForTodo(entityId);
-    } else if (entityType === 'issue') {
-      collabGoalIds = await storage.getLinkedGoalIdsForIssue(entityId);
-    }
-    const seenCollabUserIds = new Set<string>();
-    for (const gid of collabGoalIds) {
-      const collabs = await storage.getGoalCollaborators(gid);
-      for (const c of collabs) {
-        if (seenCollabUserIds.has(c.userId)) continue;
-        if (followerUserIds.has(c.userId)) continue;
-        if (c.userId === actorId) continue;
-        if (excludeUserIds.includes(c.userId)) continue;
-        seenCollabUserIds.add(c.userId);
-        collaboratorRecipients.push({
-          userId: c.userId,
-          user: {
-            id: c.user.id,
-            name: c.user.name,
-            email: c.user.email,
-            emailNotificationsEnabled: c.user.emailNotificationsEnabled ?? true,
-          },
-        });
-      }
-    }
-
     const followersToNotify = followersData.filter(
       f => f.userId !== actorId && !excludeUserIds.includes(f.userId)
     );
 
-    if (followersToNotify.length === 0 && collaboratorRecipients.length === 0) {
+    if (followersToNotify.length === 0) {
       return { notified: 0, emailed: 0 };
     }
     
@@ -118,38 +84,7 @@ export async function notifyFollowers(params: NotifyFollowersParams): Promise<{ 
       }
     }
     
-    // Also notify collaborators (deduped against followers/exclude/actor above)
-    for (const recipient of collaboratorRecipients) {
-      try {
-        await storage.createNotification({
-          userId: recipient.userId,
-          type: `${entityType}_${action}`,
-          title,
-          message,
-          relatedEntityId: entityId,
-          relatedEntityType: entityType,
-          read: false,
-        });
-        notified++;
-
-        if (recipient.user?.email && recipient.user?.emailNotificationsEnabled !== false) {
-          const emailSent = await sendFollowerNotificationEmail({
-            toEmail: recipient.user.email,
-            toName: recipient.user.name || 'User',
-            entityType: entityLabel,
-            entityTitle,
-            action: actionLabel,
-            actorName,
-            details,
-          });
-          if (emailSent) emailed++;
-        }
-      } catch (error) {
-        console.error(`Failed to notify collaborator ${recipient.userId}:`, error);
-      }
-    }
-
-    console.log(`📢 Notified ${notified} (followers + collaborators), ${emailed} emails sent for ${entityType} ${entityId}`);
+    console.log(`📢 Notified ${notified} followers, ${emailed} emails sent for ${entityType} ${entityId}`);
     return { notified, emailed };
   } catch (error) {
     console.error(`Error notifying followers for ${entityType} ${entityId}:`, error);

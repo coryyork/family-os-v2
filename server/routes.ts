@@ -406,9 +406,9 @@ export function registerRoutes(app: Express): Server {
     return false;
   }
 
-  // Unified collaborator-aware read guard for an issue. Grants access when the
-  // user has normal issue access OR is a collaborator on any goal linked to the
-  // issue (via issue.goalId or the goalIssues junction).
+  // Unified RACI-aware read guard for an issue. Grants access when the
+  // user has normal issue access OR is a RACI assignee on any goal linked to
+  // the issue (via issue.goalId or the goalIssues junction).
   async function canReadIssueById(userId: string, issueId: string, userCompanyId: string): Promise<boolean> {
     const issue = await storage.getIssue(issueId);
     if (!issue) return false;
@@ -423,21 +423,21 @@ export function registerRoutes(app: Express): Server {
     if (issue.teamId && await checkIssueAccess(userId, issue, userCompanyId)) return true;
     const linkedGoalIds = await storage.getLinkedGoalIdsForIssue(issue.id);
     for (const gid of linkedGoalIds) {
-      if (await storage.isGoalCollaborator(userId, gid)) return true;
+      if (await storage.isGoalRaciAssignee(userId, gid)) return true;
     }
     return false;
   }
 
-  // Unified collaborator-aware read guard for a todo. Grants access when the
-  // user has normal team access OR is a collaborator on any goal linked to the
-  // todo (via todos.goalId or the goalTodos junction).
+  // Unified RACI-aware read guard for a todo. Grants access when the
+  // user has normal team access OR is a RACI assignee on any goal linked to
+  // the todo (via todos.goalId or the goalTodos junction).
   async function canReadTodoById(userId: string, todoId: string, userCompanyId: string): Promise<boolean> {
     const todo = await storage.getTodo(todoId);
     if (!todo) return false;
     if (todo.teamId && await checkUserAccessToTeam(userId, todo.teamId, userCompanyId)) return true;
     const linkedGoalIds = await storage.getLinkedGoalIdsForTodo(todoId);
     for (const gid of linkedGoalIds) {
-      if (await storage.isGoalCollaborator(userId, gid)) return true;
+      if (await storage.isGoalRaciAssignee(userId, gid)) return true;
     }
     return false;
   }
@@ -585,10 +585,6 @@ export function registerRoutes(app: Express): Server {
         if (verifiedGoal.assigneeId === userId) {
           return { allowed: true };
         }
-        // Collaborators have view access even on teamless/personal goals
-        if (await storage.isGoalCollaborator(userId, goalId)) {
-          return { allowed: true };
-        }
         // RACI assignees have view access even on teamless/personal goals
         if (await storage.isGoalRaciAssignee(userId, goalId)) {
           return { allowed: true };
@@ -604,11 +600,6 @@ export function registerRoutes(app: Express): Server {
         if (teamAccess.allowed) {
           return { allowed: true };
         }
-      }
-
-      // Collaborators have view access even without team membership
-      if (await storage.isGoalCollaborator(userId, goalId)) {
-        return { allowed: true };
       }
 
       // RACI assignees have view access even without team membership
@@ -7431,98 +7422,6 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
-  // --- Goal Collaborators ---
-  // List collaborators on a goal (view permission)
-  app.get("/api/goals/:goalId/collaborators", requireAuth, async (req, res, next) => {
-    try {
-      const { goalId } = req.params;
-      const userId = req.user!.id;
-      const userCompanyId = req.user!.companyId;
-      const access = await checkUserAccessToGoal(userId, goalId, userCompanyId);
-      if (!access.allowed) return res.status(403).json({ error: access.reason || "Access denied" });
-      const collaborators = await storage.getGoalCollaborators(goalId);
-      res.json(collaborators);
-    } catch (error) { next(error); }
-  });
-
-  // Add a collaborator (requires edit permission on goal)
-  app.post("/api/goals/:goalId/collaborators", requireAuth, async (req, res, next) => {
-    try {
-      const { goalId } = req.params;
-      const { userId: targetUserId } = req.body || {};
-      const userId = req.user!.id;
-      const userCompanyId = req.user!.companyId;
-      if (!targetUserId || typeof targetUserId !== 'string') {
-        return res.status(400).json({ error: "userId is required" });
-      }
-
-      const editCheck = await checkUserCanEditGoal(userId, goalId, userCompanyId);
-      if (!editCheck.allowed) return res.status(403).json({ error: editCheck.reason || "You cannot edit this goal" });
-
-      // Restrict to users in the same company
-      const targetUser = await storage.getUser(targetUserId);
-      if (!targetUser || targetUser.companyId !== userCompanyId) {
-        return res.status(400).json({ error: "User not found in your company" });
-      }
-
-      const { collaborator: collab, created } = await storage.addGoalCollaborator({ goalId, userId: targetUserId, addedById: userId });
-
-      // Notify the new collaborator (in-app + email) only if the insert actually
-      // created a new row (atomic with the DB unique constraint, so concurrent
-      // adders won't both send notifications), and not when adding yourself.
-      if (created && targetUserId !== userId) {
-        try {
-          const goal = await storage.getGoal(goalId);
-          const adder = await storage.getUser(userId);
-          const adderName = adder?.name || 'Someone';
-          const goalTitle = goal?.title || 'a goal';
-
-          await storage.createNotification({
-            userId: targetUserId,
-            type: 'goal_collaborator_added',
-            title: `${adderName} added you as a collaborator`,
-            message: `You were added as a collaborator on goal "${goalTitle}"`,
-            relatedEntityId: goalId,
-            relatedEntityType: 'goal',
-            read: false,
-          });
-
-          if (targetUser.email && targetUser.emailNotificationsEnabled !== false) {
-            const { sendGoalCollaboratorAddedEmail } = await import('./email');
-            await sendGoalCollaboratorAddedEmail(
-              targetUser.email,
-              targetUser.name || 'User',
-              adderName,
-              goalTitle,
-              goalId,
-            );
-          }
-        } catch (notifyErr) {
-          console.error('Failed to notify new goal collaborator:', notifyErr);
-        }
-      }
-
-      res.status(201).json(collab);
-    } catch (error) { next(error); }
-  });
-
-  // Remove a collaborator (requires edit permission on goal, OR removing self)
-  app.delete("/api/goals/:goalId/collaborators/:userId", requireAuth, async (req, res, next) => {
-    try {
-      const { goalId, userId: targetUserId } = req.params;
-      const userId = req.user!.id;
-      const userCompanyId = req.user!.companyId;
-
-      if (targetUserId !== userId) {
-        const editCheck = await checkUserCanEditGoal(userId, goalId, userCompanyId);
-        if (!editCheck.allowed) return res.status(403).json({ error: editCheck.reason || "You cannot edit this goal" });
-      }
-
-      await storage.removeGoalCollaborator(goalId, targetUserId);
-      res.json({ success: true });
-    } catch (error) { next(error); }
-  });
-
   // Update goal team associations
   app.post("/api/goals/:id/teams", requireAuth, async (req, res, next) => {
     try {
@@ -8391,7 +8290,7 @@ export function registerRoutes(app: Express): Server {
         console.error('Failed to create milestone addition activity:', activityError);
       }
 
-      // Notify followers + collaborators about new milestone (in-app + email)
+      // Notify followers about new milestone (in-app + email)
       if (goal) {
         try {
           await notifyFollowers({
@@ -8404,7 +8303,7 @@ export function registerRoutes(app: Express): Server {
             details: `Added milestone "${title.trim()}"${dueDate ? ` (due ${new Date(dueDate).toLocaleDateString()})` : ''}`,
           });
         } catch (notifyErr) {
-          console.error('Failed to notify followers/collaborators about new milestone:', notifyErr);
+          console.error('Failed to notify followers about new milestone:', notifyErr);
         }
       }
 
@@ -8626,7 +8525,7 @@ export function registerRoutes(app: Express): Server {
         }
       }
 
-      // Notify followers + collaborators about milestone changes (in-app + email)
+      // Notify followers about milestone changes (in-app + email)
       try {
         const goalTitle = goal?.title || originalMilestone.title || 'Goal';
         const changeMessages: string[] = [];
@@ -8660,7 +8559,7 @@ export function registerRoutes(app: Express): Server {
           });
         }
       } catch (notifyErr) {
-        console.error('Failed to notify followers/collaborators about milestone update:', notifyErr);
+        console.error('Failed to notify followers about milestone update:', notifyErr);
       }
 
       // Send notification and email when milestone todo is assigned or reassigned
@@ -8822,7 +8721,7 @@ export function registerRoutes(app: Express): Server {
         return res.status(404).json({ error: "Todo not found" });
       }
       
-      // SECURITY: Check team membership OR collaborator-on-linked-goal access
+      // SECURITY: Check team membership OR RACI-assignee-on-linked-goal access
       if (!await canReadTodoById(userId, id, userCompanyId)) {
         return res.status(403).json({ error: "Access denied. You must be a member of this team." });
       }
@@ -10856,7 +10755,7 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
         return res.status(404).json({ message: "Issue not found" });
       }
       
-      // SECURITY: Check if user can access this issue (respects delegation + collaborators)
+      // SECURITY: Check if user can access this issue (respects delegation + RACI assignees)
       if (!await canReadIssueByObj(userId, issue, userCompanyId)) {
         return res.status(403).json({ message: "Access denied." });
       }
@@ -14110,7 +14009,7 @@ Keep the tone professional but conversational. Be specific about which metrics y
       const userId = req.user!.id;
       const userCompanyId = req.user!.companyId;
       
-      // Verify issue exists and user has access (team/delegation OR collaborator)
+      // Verify issue exists and user has access (team/delegation OR RACI assignee)
       const issue = await storage.getIssue(issueId);
       if (!issue) {
         return res.status(404).json({ error: "Issue not found" });
@@ -14133,7 +14032,7 @@ Keep the tone professional but conversational. Be specific about which metrics y
       const userId = req.user!.id;
       const userCompanyId = req.user!.companyId;
       
-      // Verify issue exists and user has access (team/delegation OR collaborator)
+      // Verify issue exists and user has access (team/delegation OR RACI assignee)
       const issue = await storage.getIssue(issueId);
       if (!issue) {
         return res.status(404).json({ error: "Issue not found" });
@@ -14195,7 +14094,7 @@ Keep the tone professional but conversational. Be specific about which metrics y
       const userId = req.user!.id;
       const userCompanyId = req.user!.companyId;
       
-      // Verify issue exists and user has access (team/delegation OR collaborator)
+      // Verify issue exists and user has access (team/delegation OR RACI assignee)
       const issue = await storage.getIssue(issueId);
       if (!issue) {
         return res.status(404).json({ error: "Issue not found" });
@@ -14634,7 +14533,7 @@ Keep the tone professional but conversational. Be specific about which metrics y
         return res.status(404).json({ error: "Todo not found" });
       }
 
-      // SECURITY: Allow team members OR collaborators on a linked goal
+      // SECURITY: Allow team members OR RACI assignees on a linked goal
       if (!await canReadTodoById(userId, todoId, userCompanyId)) {
         return res.status(403).json({ message: "Access denied. You can only view files for todos within your teams." });
       }
@@ -14659,7 +14558,7 @@ Keep the tone professional but conversational. Be specific about which metrics y
         return res.status(404).json({ error: "Todo not found" });
       }
 
-      // SECURITY: Allow team members OR collaborators on a linked goal
+      // SECURITY: Allow team members OR RACI assignees on a linked goal
       if (!await canReadTodoById(userId, todoId, userCompanyId)) {
         return res.status(403).json({ message: "Access denied. You can only download files from todos within your teams." });
       }

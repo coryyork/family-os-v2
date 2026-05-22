@@ -478,19 +478,6 @@ export const goalIssues = pgTable("goal_issues", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
-// Goal Collaborators table - per-goal user list granting view + notifications
-export const goalCollaborators = pgTable("goal_collaborators", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  goalId: varchar("goal_id").references(() => goals.id, { onDelete: "cascade" }).notNull(),
-  userId: varchar("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
-  addedById: varchar("added_by_id").references(() => users.id),
-  createdAt: timestamp("created_at").defaultNow(),
-}, (table) => ({
-  uniqueGoalCollaborator: unique().on(table.goalId, table.userId),
-  goalIdIdx: sql`CREATE INDEX IF NOT EXISTS "goal_collaborators_goal_id_idx" ON "goal_collaborators" ("goal_id")`,
-  userIdIdx: sql`CREATE INDEX IF NOT EXISTS "goal_collaborators_user_id_idx" ON "goal_collaborators" ("user_id")`,
-}));
-
 // Goal Milestones table
 export const goalMilestones = pgTable("goal_milestones", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -1589,7 +1576,6 @@ export const insertTodoCommentSchema = createInsertSchema(todoComments).omit({ i
 export const insertGoalCommentSchema = createInsertSchema(goalComments).omit({ id: true, createdAt: true, updatedAt: true });
 export const insertGoalTodoSchema = createInsertSchema(goalTodos).omit({ id: true, createdAt: true });
 export const insertGoalIssueSchema = createInsertSchema(goalIssues).omit({ id: true, createdAt: true });
-export const insertGoalCollaboratorSchema = createInsertSchema(goalCollaborators).omit({ id: true, createdAt: true });
 export const insertGoalMilestoneSchema = createInsertSchema(goalMilestones).omit({ id: true, createdAt: true, updatedAt: true });
 export const insertGoalFileSchema = createInsertSchema(goalFiles).omit({ id: true, createdAt: true });
 export const insertIssueFileSchema = createInsertSchema(issueFiles).omit({ id: true, createdAt: true });
@@ -1625,8 +1611,6 @@ export type InsertGoalTodo = z.infer<typeof insertGoalTodoSchema>;
 export type GoalIssue = typeof goalIssues.$inferSelect;
 export type InsertGoalIssue = z.infer<typeof insertGoalIssueSchema>;
 
-export type GoalCollaborator = typeof goalCollaborators.$inferSelect;
-export type InsertGoalCollaborator = z.infer<typeof insertGoalCollaboratorSchema>;
 
 export type GoalMilestone = typeof goalMilestones.$inferSelect;
 export type InsertGoalMilestone = z.infer<typeof insertGoalMilestoneSchema>;

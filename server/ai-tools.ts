@@ -5989,7 +5989,7 @@ export const aiToolFunctions: ToolFunction[] = [
         await (storage as any).closeAssistantSession(context.userId);
       }
 
-      // Build eligible goal list: all editable active goals (owner OR team member OR collaborator).
+      // Build eligible goal list: all editable active goals (owner OR team member OR RACI assignee).
       const editable: any[] = await (storage as any).getEditableActiveGoalsForUser(context.userId, context.companyId);
       const withMeta = editable.map((g: any) => ({
         goal: g,
@@ -6161,9 +6161,9 @@ export const aiToolFunctions: ToolFunction[] = [
       const userTeams = await storage.getUserTeams(context.userId, context.companyId);
       const userTeamIds = new Set(userTeams.map((t: any) => t.id));
       const isOwner = goal.assigneeId === context.userId;
-      const isCollab = await storage.isGoalCollaborator(context.userId, params.goalId);
+      const isRaci = await storage.isGoalRaciAssignee(context.userId, params.goalId);
       const hasTeamAccess = goalTeamsList.some((t: any) => userTeamIds.has(t.id));
-      if (!isOwner && !hasTeamAccess && !isCollab) {
+      if (!isOwner && !hasTeamAccess && !isRaci) {
         return { success: false, error: "Access denied: not allowed to update this goal." };
       }
 

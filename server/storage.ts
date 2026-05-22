@@ -1,6 +1,6 @@
 import { 
   companies, teams, teamMembers, userCompanies, goals, goalTeams, goalTemplates, goalPublicVisitors, goalPublicVisitorEvents, goalUpdates, issueUpdates, todos, issues, users, userSessions, dashboardPreferences, notifications, followers,
-  goalComments, goalTodos, goalIssues, goalCollaborators, goalRaciAssignments, goalMilestones, goalFiles, issueFiles, issueRecordings, todoFiles, teamActivities, activityLikes, activityComments, userWorldClocks, recordings, rooms, scratchPad, aiMeetingSuggestions, quarterlyDiscussions, quarterlyDiscussionFeedback, peopleAnalyzerEntries, peopleAnalyzerReports,
+  goalComments, goalTodos, goalIssues, goalRaciAssignments, goalMilestones, goalFiles, issueFiles, issueRecordings, todoFiles, teamActivities, activityLikes, activityComments, userWorldClocks, recordings, rooms, scratchPad, aiMeetingSuggestions, quarterlyDiscussions, quarterlyDiscussionFeedback, peopleAnalyzerEntries, peopleAnalyzerReports,
   warGameOrders, warGamePlayerCountries, warGameTerritoryOwnership, warGameBattleResults, warGameResourceAwards, warGameAnnualSeasons,
   todoActivities, todoComments, issueActivities, issueComments, goalActivities, timeEntries, scorecards, scorecardLineItems, scorecardLineItemAssignments, scorecardEntries, headlines,
   orgChartSeats, orgChartRoles, orgChartSeatAssignments, aiKnowledgeItems, aiKnowledgeItemTeams, aiKnowledgeItemVersions, aiKnowledgeItemComments, aiKnowledgeFiles, aiKnowledgeItemViews, aiSettings, aiConversations, googleCalendarConnections, pipefyConnections,
@@ -22,7 +22,6 @@ import {
   type GoalComment, type InsertGoalComment,
   type GoalTodo, type InsertGoalTodo,
   type GoalIssue, type InsertGoalIssue,
-  type GoalCollaborator, type InsertGoalCollaborator,
   type GoalMilestone, type InsertGoalMilestone,
   type GoalUpdate, type InsertGoalUpdate,
   type IssueUpdate, type InsertIssueUpdate,
@@ -204,13 +203,7 @@ export interface IStorage {
   }): Promise<Goal>;
   getGoalWithDetails(goalId: string, userCompanyId?: string): Promise<any>;
 
-  // Goal collaborators (per-goal user list granting view + notifications)
-  getGoalCollaborators(goalId: string): Promise<(GoalCollaborator & { user: Pick<User, 'id' | 'name' | 'profilePhotoPath' | 'emailNotificationsEnabled'> & { email: string } })[]>;
-  addGoalCollaborator(data: InsertGoalCollaborator): Promise<{ collaborator: GoalCollaborator; created: boolean }>;
-  removeGoalCollaborator(goalId: string, userId: string): Promise<void>;
-  isGoalCollaborator(userId: string, goalId: string): Promise<boolean>;
   isGoalRaciAssignee(userId: string, goalId: string): Promise<boolean>;
-  getUserCollaboratorGoalIds(userId: string, companyId?: string): Promise<string[]>;
   getLinkedGoalIdsForTodo(todoId: string): Promise<string[]>;
   getLinkedGoalIdsForIssue(issueId: string): Promise<string[]>;
   reorderOwnerGoals(ownerId: string, goalIds: string[]): Promise<void>;
@@ -3058,9 +3051,6 @@ export class DatabaseStorage implements IStorage {
       ? associatedTeams.filter(team => team.companyId === userCompanyId)
       : associatedTeams;
 
-    // Get collaborators with user info
-    const collaborators = await this.getGoalCollaborators(goalId);
-
     return {
       ...goal,
       assignee,
@@ -3069,70 +3059,9 @@ export class DatabaseStorage implements IStorage {
       goalTodos: relatedTodos,
       goalIssues: relatedIssues,
       teams: filteredTeams, // Return only teams from user's company
-      collaborators,
       needsTeamMigration, // Include flag to indicate migration is needed
       companyVerified // Include flag to indicate company was verified
     };
-  }
-
-  // Goal Collaborators methods
-  async getGoalCollaborators(goalId: string): Promise<(GoalCollaborator & { user: Pick<User, 'id' | 'name' | 'profilePhotoPath' | 'emailNotificationsEnabled'> & { email: string } })[]> {
-    const results = await db
-      .select({
-        collaborator: goalCollaborators,
-        user: {
-          id: users.id,
-          name: users.name,
-          email: users.username,
-          profilePhotoPath: users.profilePhotoPath,
-          emailNotificationsEnabled: users.emailNotificationsEnabled,
-        },
-      })
-      .from(goalCollaborators)
-      .innerJoin(users, eq(goalCollaborators.userId, users.id))
-      .where(eq(goalCollaborators.goalId, goalId))
-      .orderBy(desc(goalCollaborators.createdAt));
-    return results.map(r => ({ ...r.collaborator, user: r.user }));
-  }
-
-  async addGoalCollaborator(data: InsertGoalCollaborator): Promise<{ collaborator: GoalCollaborator; created: boolean }> {
-    const [result] = await db
-      .insert(goalCollaborators)
-      .values(data)
-      .onConflictDoNothing()
-      .returning();
-    if (!result) {
-      const [existing] = await db
-        .select()
-        .from(goalCollaborators)
-        .where(and(
-          eq(goalCollaborators.goalId, data.goalId),
-          eq(goalCollaborators.userId, data.userId),
-        ));
-      return { collaborator: existing, created: false };
-    }
-    return { collaborator: result, created: true };
-  }
-
-  async removeGoalCollaborator(goalId: string, userId: string): Promise<void> {
-    await db
-      .delete(goalCollaborators)
-      .where(and(
-        eq(goalCollaborators.goalId, goalId),
-        eq(goalCollaborators.userId, userId),
-      ));
-  }
-
-  async isGoalCollaborator(userId: string, goalId: string): Promise<boolean> {
-    const [row] = await db
-      .select({ id: goalCollaborators.id })
-      .from(goalCollaborators)
-      .where(and(
-        eq(goalCollaborators.userId, userId),
-        eq(goalCollaborators.goalId, goalId),
-      ))
-      .limit(1);
-    return !!row;
   }
 
   async isGoalRaciAssignee(userId: string, goalId: string): Promise<boolean> {
@@ -3167,37 +3096,6 @@ export class DatabaseStorage implements IStorage {
     if (direct[0]?.goalId) ids.push(direct[0].goalId);
     for (const r of junction) if (r.goalId) ids.push(r.goalId);
     return Array.from(new Set(ids));
-  }
-
-  async getUserCollaboratorGoalIds(userId: string, companyId?: string): Promise<string[]> {
-    if (!companyId) {
-      const rows = await db
-        .select({ goalId: goalCollaborators.goalId })
-        .from(goalCollaborators)
-        .where(eq(goalCollaborators.userId, userId));
-      return rows.map(r => r.goalId);
-    }
-    // Filter to goals associated with teams in the given company.
-    // Goals without teams: fall back to assignee.companyId match.
-    const viaTeams = await db
-      .selectDistinct({ goalId: goalCollaborators.goalId })
-      .from(goalCollaborators)
-      .innerJoin(goalTeams, eq(goalCollaborators.goalId, goalTeams.goalId))
-      .innerJoin(teams, eq(goalTeams.teamId, teams.id))
-      .where(and(
-        eq(goalCollaborators.userId, userId),
-        eq(teams.companyId, companyId),
-      ));
-    const viaAssignee = await db
-      .selectDistinct({ goalId: goalCollaborators.goalId })
-      .from(goalCollaborators)
-      .innerJoin(goals, eq(goalCollaborators.goalId, goals.id))
-      .innerJoin(users, eq(goals.assigneeId, users.id))
-      .where(and(
-        eq(goalCollaborators.userId, userId),
-        eq(users.companyId, companyId),
-      ));
-    return Array.from(new Set([...viaTeams.map(r => r.goalId), ...viaAssignee.map(r => r.goalId)]));
   }
 
   async createGoalComment(comment: any) {
@@ -5437,30 +5335,8 @@ export class DatabaseStorage implements IStorage {
     const userTeams = await userTeamsQuery;
     const teamIds = userTeams.map(t => t.teamId);
 
-    // Include activities related to goals (and their linked todos/issues) where the
-    // user is a collaborator, even if they're not on any of the goal's teams.
-    const collabGoalIds = await this.getUserCollaboratorGoalIds(userId, companyId);
-    let collabTodoIds: string[] = [];
-    let collabIssueIds: string[] = [];
-    if (collabGoalIds.length > 0) {
-      const [linkedTodos1, linkedTodos2, linkedIssues1, linkedIssues2] = await Promise.all([
-        db.select({ id: goalTodos.todoId }).from(goalTodos).where(inArray(goalTodos.goalId, collabGoalIds)),
-        db.select({ id: todos.id }).from(todos).where(inArray(todos.goalId, collabGoalIds)),
-        db.select({ id: goalIssues.issueId }).from(goalIssues).where(inArray(goalIssues.goalId, collabGoalIds)),
-        db.select({ id: issues.id }).from(issues).where(inArray(issues.goalId, collabGoalIds)),
-      ]);
-      collabTodoIds = Array.from(new Set([...linkedTodos1.map(r => r.id), ...linkedTodos2.map(r => r.id)]));
-      collabIssueIds = Array.from(new Set([...linkedIssues1.map(r => r.id), ...linkedIssues2.map(r => r.id)]));
-    }
-
-    const whereParts: any[] = [];
-    if (teamIds.length > 0) whereParts.push(inArray(teamActivities.teamId, teamIds));
-    if (collabGoalIds.length > 0) whereParts.push(and(eq(teamActivities.entityType, 'goal'), inArray(teamActivities.entityId, collabGoalIds)));
-    if (collabTodoIds.length > 0) whereParts.push(and(eq(teamActivities.entityType, 'todo'), inArray(teamActivities.entityId, collabTodoIds)));
-    if (collabIssueIds.length > 0) whereParts.push(and(eq(teamActivities.entityType, 'issue'), inArray(teamActivities.entityId, collabIssueIds)));
-
-    if (whereParts.length === 0) return [];
-    const whereClause = whereParts.length === 1 ? whereParts[0] : or(...whereParts);
+    if (teamIds.length === 0) return [];
+    const whereClause = inArray(teamActivities.teamId, teamIds);
 
     const results = await db
       .select({
@@ -14882,7 +14758,7 @@ export interface AssistantSessionData {
 
 /**
  * Get all goals the user is allowed to UPDATE within a company: owner OR
- * member of any team the goal is attached to OR explicit collaborator. Active
+ * member of any team the goal is attached to OR explicit RACI assignee. Active
  * statuses only (on_track / off_track), excluding archived and templates.
  */
 (DatabaseStorage.prototype as any).getEditableActiveGoalsForUser = async function (
@@ -14905,12 +14781,12 @@ export interface AssistantSessionData {
     .where(and(eq(teamMembers.userId, userId), inArray(teamMembers.teamId, companyTeamIds)));
   const userTeamIds = userTeamRows.map(r => r.teamId);
 
-  // Goal IDs the user collaborates on (cross-team)
-  const collabGoalRows = await db
-    .select({ goalId: goalCollaborators.goalId })
-    .from(goalCollaborators)
-    .where(eq(goalCollaborators.userId, userId));
-  const collabGoalIds = collabGoalRows.map(r => r.goalId);
+  // Goal IDs where the user has a RACI assignment (cross-team)
+  const raciGoalRows = await db
+    .selectDistinct({ goalId: goalRaciAssignments.goalId })
+    .from(goalRaciAssignments)
+    .where(eq(goalRaciAssignments.userId, userId));
+  const collabGoalIds = raciGoalRows.map(r => r.goalId);
 
   // Company-scoping for the direct (owner/collab) path: goal must be linked to
   // some team in this company, either via goals.teamId or via goalTeams.
@@ -14947,7 +14823,7 @@ export interface AssistantSessionData {
         ))
     : null;
 
-  // Goals reached via assignee or collaborator (must still be in this company)
+  // Goals reached via assignee or RACI assignment (must still be in this company)
   const ownerOrCollabConds: any[] = [eq(goals.assigneeId, userId)];
   if (collabGoalIds.length > 0) ownerOrCollabConds.push(inArray(goals.id, collabGoalIds));
   const directQuery = db
