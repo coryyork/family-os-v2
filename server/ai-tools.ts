@@ -4724,6 +4724,63 @@ export const aiToolFunctions: ToolFunction[] = [
     }
   },
 
+  {
+    name: "send_sms",
+    description: "TEXT THE SIGNED-IN USER VIA SMS - Use when the user asks you to text them, SMS them, or send them a text message (e.g. \"text me hi\", \"sms me the summary\"). Sends to the current user's own phone number on file in Settings → Profile. This tool can ONLY send to the signed-in user — it cannot be used to text other people or arbitrary numbers.",
+    parameters: {
+      type: "object",
+      properties: {
+        message: { type: "string", description: "The SMS message body to send to the signed-in user." }
+      },
+      required: ["message"]
+    },
+    execute: async (params, context) => {
+      try {
+        if (!params?.message || typeof params.message !== 'string' || !params.message.trim()) {
+          return { success: false, message: "Please provide a message to text." };
+        }
+
+        const user = await storage.getUser(context.userId);
+        if (!user) {
+          return { success: false, message: "Could not find your user record." };
+        }
+
+        const rawPhone = (user.phoneNumber || '').trim();
+        if (!rawPhone) {
+          return { success: false, message: "You don't have a phone number saved yet. Add your phone number in Settings → Profile, then ask me to text you again." };
+        }
+
+        const { sendSMS, normalizePhoneNumber, getTwilioClient } = await import('./twilio-sms-service');
+
+        let normalized: string;
+        try {
+          normalized = normalizePhoneNumber(rawPhone);
+        } catch {
+          return { success: false, message: "The phone number on your profile doesn't look valid. Update it in Settings → Profile and try again." };
+        }
+
+        const e164Regex = /^\+[1-9]\d{1,14}$/;
+        if (!e164Regex.test(normalized)) {
+          return { success: false, message: "The phone number on your profile doesn't look valid. Update it in Settings → Profile and try again." };
+        }
+
+        try {
+          await getTwilioClient();
+        } catch (err: any) {
+          console.error('[AI Tool] send_sms: Twilio not configured:', err?.message || err);
+          return { success: false, message: "SMS isn't configured on this server right now, so I can't text you. Please contact your administrator." };
+        }
+
+        await sendSMS(normalized, params.message);
+        console.log(`[AI Tool] send_sms: sent to user ${context.userId} (${normalized}), len=${params.message.length}`);
+        return { success: true, message: `Texted you: "${params.message}"` };
+      } catch (error: any) {
+        console.error('[AI Tool] send_sms error:', error?.message || error);
+        return { success: false, message: `Failed to send SMS: ${error?.message || 'unknown error'}` };
+      }
+    }
+  },
+
   // Google Chat Tools
   {
     name: "list_chat_spaces",

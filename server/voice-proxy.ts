@@ -52,6 +52,7 @@ const CORE_VOICE_TOOLS = new Set([
   'get_dashboard_stats',
   'navigate_to_page', 'search_and_navigate',
   'list_scorecard_metrics',
+  'send_sms',
 ]);
 
 const TOOL_GROUPS: Record<string, { tools: string[]; keywords: string[] }> = {
@@ -575,8 +576,9 @@ LOADING ADDITIONAL TOOLS:
 SMS TEXT MESSAGING:
 - You (${aiName}) are also available via SMS text message at +1 (606) 708-8966
 - Users can text that number to interact with you anytime
-- To activate SMS, users must save their phone number in Settings > Profile
+- To activate inbound SMS (texting you), users must save their phone number in Settings > Profile
 - If someone asks for your phone number, give them +1 (606) 708-8966
+- If the user asks you to "text me", "SMS me", or send them a text, USE the send_sms tool — it texts the signed-in user at the number on their profile. Only fall back to telling them to add their number in Settings > Profile if send_sms returns a failure saying no number is saved. Do not guess — always call send_sms first.
 
 CONVERSATION GUIDELINES:
 - Remember: Your name is ${aiName}. Always use this name when identifying yourself.
