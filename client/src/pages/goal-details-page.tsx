@@ -71,7 +71,6 @@ import { useUIInteraction, useEditingGuard } from "@/contexts/ui-interaction-con
 import { useTeam } from "@/contexts/team-context";
 import { FollowButton } from "@/components/follow-button";
 import { FilePreviewDialog } from "@/components/file-preview-dialog";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SetupChecklistCard, type SetupStep } from "@/components/goals/setup-checklist-card";
 import { OutcomeCard } from "@/components/goals/outcome-card";
 import { StrategiesCard } from "@/components/goals/strategies-card";
@@ -3311,17 +3310,7 @@ export default function GoalDetailsPage() {
                     </CardTitle>
                   </CardHeader>
                   <CardContent>
-                    <Tabs defaultValue="todos" className="w-full">
-                      <TabsList className="grid w-full grid-cols-2 max-w-sm">
-                        <TabsTrigger value="todos" data-testid="tab-linked-todos">
-                          Todos ({(goal.goalTodos?.filter(gt => showArchivedTodos || !gt.todo.archived) ?? []).length})
-                        </TabsTrigger>
-                        <TabsTrigger value="issues" data-testid="tab-linked-issues">
-                          Issues ({(goal.goalIssues?.filter(gi => showArchivedIssues || !gi.issue.archived) ?? []).length})
-                        </TabsTrigger>
-                      </TabsList>
-                      <TabsContent value="issues" className="mt-4">
-                <div className="grid grid-cols-1 gap-6">
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                   {/* Related Issues */}
                     <Card>
                   <CardHeader className="pb-3">
@@ -3680,11 +3669,7 @@ export default function GoalDetailsPage() {
                     </div>
                   </CardContent>
                 </Card>
-                </div>
-                      </TabsContent>
-                      <TabsContent value="todos" className="mt-4">
-                        <div className="grid grid-cols-1 gap-6">
-                {/* Related Todos */}
+                  {/* Related Todos */}
                 <Card>
                   <CardHeader className="pb-3">
                     <div className="flex items-center justify-between">
@@ -4059,9 +4044,7 @@ export default function GoalDetailsPage() {
                     </div>
                   </CardContent>
                 </Card>
-                        </div>
-                      </TabsContent>
-                    </Tabs>
+                    </div>
                   </CardContent>
                 </Card>
 
