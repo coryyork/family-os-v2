@@ -15,6 +15,8 @@ import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
 import { useAuth } from "@/hooks/use-auth";
 import { useTeam } from "@/contexts/team-context";
+import { useDeepLinkOrgSwitch } from "@/hooks/use-deep-link-org-switch";
+import { useSearch } from "wouter";
 
 type Recording = {
   id: string;
@@ -801,6 +803,23 @@ export default function RecordingsPage() {
     setIsPlaybackOpen(false);
     setSelectedRecording(null);
   };
+
+  // If a deep link points at a specific recording (?id=<id>) that lives in a
+  // different org the user belongs to, auto-switch the active org so the list
+  // can show it.
+  const searchString = useSearch();
+  const deepLinkRecordingId = new URLSearchParams(searchString).get('id');
+  const recordingsLoaded = !isLoadingPersonal && !isLoadingTeam;
+  const deepLinkRecordingMissing =
+    !!deepLinkRecordingId &&
+    recordingsLoaded &&
+    !personalRecordings.some(r => r.id === deepLinkRecordingId) &&
+    !teamRecordings.some(r => r.id === deepLinkRecordingId);
+  useDeepLinkOrgSwitch({
+    entityType: "recording",
+    entityId: deepLinkRecordingId,
+    hasError: deepLinkRecordingMissing,
+  });
 
   return (
     <div className="flex h-screen bg-background">

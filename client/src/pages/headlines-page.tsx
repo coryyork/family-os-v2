@@ -1,6 +1,8 @@
 import { useState } from "react";
+import { useSearch } from "wouter";
 import { useAuth } from "@/hooks/use-auth";
 import { useTeam } from "@/contexts/team-context";
+import { useDeepLinkOrgSwitch } from "@/hooks/use-deep-link-org-switch";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -87,6 +89,25 @@ export default function HeadlinesPage({ embedded = false, teamId: propTeamId }: 
   const archivedUserHeadlines = userHeadlines?.filter(h => h.status === 'archived') || [];
   const activeTeamHeadlines = teamHeadlines?.filter(h => h.status !== 'archived') || [];
   const archivedTeamHeadlines = teamHeadlines?.filter(h => h.status === 'archived') || [];
+
+  // If a deep link points at a specific headline (?highlight=<id>) that lives in
+  // a different org the user belongs to, auto-switch the active org so the list
+  // can show it.
+  const searchString = useSearch();
+  const highlightHeadlineId = new URLSearchParams(searchString).get('highlight');
+  const headlinesLoaded =
+    !!user && !userHeadlinesLoading &&
+    (!selectedTeamId || selectedTeamId === "ALL" || !teamHeadlinesLoading);
+  const highlightedHeadlineMissing =
+    !!highlightHeadlineId &&
+    headlinesLoaded &&
+    !(userHeadlines ?? []).some(h => h.id === highlightHeadlineId) &&
+    !(teamHeadlines ?? []).some(h => h.id === highlightHeadlineId);
+  useDeepLinkOrgSwitch({
+    entityType: "headline",
+    entityId: highlightHeadlineId,
+    hasError: highlightedHeadlineMissing,
+  });
 
   // Create headline mutation
   const createHeadlineMutation = useMutation({

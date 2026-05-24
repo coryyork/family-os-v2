@@ -23,6 +23,7 @@ import { useToast } from "@/hooks/use-toast";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
 import { MeasurablePickerDialog } from "@/components/measurable-picker-dialog";
+import { useDeepLinkOrgSwitch } from "@/hooks/use-deep-link-org-switch";
 import { cn } from "@/lib/utils";
 
 // Formula token types for building formulas
@@ -146,6 +147,22 @@ export default function ScorecardLineItemsPage() {
       setPulseFormData(prev => ({ ...prev, ownerId: prev.ownerId || user.id }));
     }
   }, [user?.id]);
+
+  // If the highlighted line item lives in a different org the user belongs to,
+  // auto-switch the active org so the page can find and scroll to it.
+  // Gate on user.id because the underlying query is `enabled: !!user?.id` and
+  // would otherwise report `isLoading: false` with an empty list before auth is
+  // hydrated — which would burn the one-shot attempt in useDeepLinkOrgSwitch.
+  const highlightedItemMissing =
+    !!highlightId &&
+    !!user?.id &&
+    !isLoading &&
+    !lineItems.some((item) => item.id === highlightId);
+  useDeepLinkOrgSwitch({
+    entityType: "scorecard_line_item",
+    entityId: highlightId,
+    hasError: highlightedItemMissing,
+  });
 
   // Scroll to highlighted item when loaded and data is ready
   useEffect(() => {

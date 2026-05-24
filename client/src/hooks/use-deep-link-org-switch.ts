@@ -24,6 +24,10 @@ export function useDeepLinkOrgSwitch(opts: {
 
   useEffect(() => {
     if (!entityId || !hasError) return;
+    // Wait until the active user (and therefore active company) is hydrated.
+    // Otherwise we'd "use up" our one-shot attempt before we can compare orgs.
+    const activeCompanyId = user?.companyId ?? null;
+    if (!activeCompanyId) return;
     if (attemptedRef.current === entityId) return;
     attemptedRef.current = entityId;
 
@@ -38,8 +42,7 @@ export function useDeepLinkOrgSwitch(opts: {
         const data = await res.json();
         const targetCompanyId: string | undefined = data?.companyId;
         const targetCompanyName: string | undefined = data?.companyName;
-        const activeCompanyId = user?.companyId ?? null;
-        if (!targetCompanyId || !activeCompanyId || targetCompanyId === activeCompanyId) {
+        if (!targetCompanyId || targetCompanyId === activeCompanyId) {
           return;
         }
         await apiRequest("POST", "/api/switch-company", { companyId: targetCompanyId });
