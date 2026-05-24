@@ -15,7 +15,7 @@ import { scrypt, randomBytes, timingSafeEqual, createHmac } from "crypto";
 import { promisify } from "util";
 import * as QRCode from "qrcode";
 import { sendInvitationEmail, sendWelcomeEmail, sendRingChallengeEmail, sendTeamAddedEmail, sendGoalVisitorActionEmail, sendBadgeNotificationEmail, sendTeamTalkCommentEmail, sendIssueCreatedEmail } from "./email";
-import { notifyFollowers } from "./follower-notifications";
+import { notifyFollowers, notifyIssueRaciAssignees } from "./follower-notifications";
 import { notifyPublicGoalEvent } from "./public-goal-notifications";
 import { milestoneReminderScheduler } from "./milestone-reminder-scheduler";
 import { metricReminderScheduler } from "./metric-reminder-scheduler";
@@ -11438,12 +11438,25 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
           }
         }
         
-        // Notify followers about the update
+        // Notify RACI assignees + followers about the update
         try {
           const notificationAction = action === 'resolved' ? 'completed' 
             : action === 'status_changed' ? 'status_changed' 
             : 'updated';
           const details = Object.keys(changes).map(k => k).join(', ') + ' changed';
+
+          // Notify ALL RACI assignees first (even if they're also assignee/reporter),
+          // then exclude them from follower notifications to avoid duplicates.
+          const raciResult = await notifyIssueRaciAssignees({
+            issueId: id,
+            issueTitle: issue.title,
+            action: notificationAction as any,
+            actorName: req.user!.name,
+            actorId: req.user!.id,
+            details,
+            companyId: req.user!.companyId,
+          });
+
           await notifyFollowers({
             entityType: 'issue',
             entityId: id,
@@ -11452,10 +11465,14 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
             actorName: req.user!.name,
             actorId: req.user!.id,
             details,
-            excludeUserIds: [issue.assigneeId, issue.reporterId].filter(Boolean) as string[],
+            excludeUserIds: [
+              issue.assigneeId,
+              issue.reporterId,
+              ...raciResult.notifiedUserIds,
+            ].filter(Boolean) as string[],
           });
         } catch (notifyError) {
-          console.error('Failed to notify issue followers:', notifyError);
+          console.error('Failed to notify issue followers/RACI:', notifyError);
         }
       }
       
@@ -11888,10 +11905,25 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
         }
       }
       
-      // Notify followers about the comment
+      // Notify RACI assignees + followers about the comment
       try {
         const issue = await storage.getIssue(issueId);
         if (issue) {
+          const commentDetails = content.substring(0, 100) + (content.length > 100 ? '...' : '');
+          const commentExcludes = [...allMentionedUserIds, issue.assigneeId, issue.reporterId].filter(Boolean) as string[];
+
+          // Notify ALL RACI assignees (including mentioned users / assignee / reporter
+          // if they're on the RACI list); only the actor is skipped by the helper.
+          const raciResult = await notifyIssueRaciAssignees({
+            issueId,
+            issueTitle: issue.title,
+            action: 'commented',
+            actorName: req.user!.name,
+            actorId: req.user!.id,
+            details: commentDetails,
+            companyId: req.user!.companyId,
+          });
+
           await notifyFollowers({
             entityType: 'issue',
             entityId: issueId,
@@ -11899,8 +11931,8 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
             action: 'commented',
             actorName: req.user!.name,
             actorId: req.user!.id,
-            details: content.substring(0, 100) + (content.length > 100 ? '...' : ''),
-            excludeUserIds: [...allMentionedUserIds, issue.assigneeId, issue.reporterId].filter(Boolean) as string[],
+            details: commentDetails,
+            excludeUserIds: [...commentExcludes, ...raciResult.notifiedUserIds],
           });
           
           // Create team activity for the My Day Zero feed
@@ -14865,6 +14897,37 @@ Keep the tone professional but conversational. Be specific about which metrics y
         videoThumbnailUrl: videoThumbnailUrl || null,
         createdById: userId,
       });
+
+      // Notify RACI assignees + followers about the status update
+      try {
+        const updateDetails = content.trim().substring(0, 100) + (content.trim().length > 100 ? '...' : '');
+        const updateExcludes = [issue.assigneeId, issue.reporterId].filter(Boolean) as string[];
+
+        // Notify ALL RACI assignees, including assignee/reporter if they're on the list.
+        const raciResult = await notifyIssueRaciAssignees({
+          issueId,
+          issueTitle: issue.title,
+          action: 'updated',
+          actorName: req.user!.name,
+          actorId: userId,
+          details: updateDetails,
+          companyId: userCompanyId,
+        });
+
+        await notifyFollowers({
+          entityType: 'issue',
+          entityId: issueId,
+          entityTitle: issue.title,
+          action: 'updated',
+          actorName: req.user!.name,
+          actorId: userId,
+          details: updateDetails,
+          excludeUserIds: [...updateExcludes, ...raciResult.notifiedUserIds],
+          companyId: userCompanyId,
+        });
+      } catch (notifyError) {
+        console.error('Failed to notify issue followers/RACI on update:', notifyError);
+      }
 
       res.status(201).json(update);
     } catch (error) {
