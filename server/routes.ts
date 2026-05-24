@@ -10614,6 +10614,14 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
         activePriorityBreakdown.push({ priority: `L${priority}`, count });
       });
       const totalActive = activeIssues.length;
+
+      // Calculate status breakdown across all (non-archived) issues in scope
+      const statusBreakdown: { status: string; count: number }[] = [
+        { status: 'open', count: issuesList.filter(i => i.status === 'open').length },
+        { status: 'in_progress', count: issuesList.filter(i => i.status === 'in_progress').length },
+        { status: 'resolved', count: issuesList.filter(i => i.status === 'resolved').length },
+        { status: 'cancelled', count: issuesList.filter(i => i.status === 'cancelled').length },
+      ];
       
       // Helper function to calculate days open
       const calculateDaysOpen = (issue: typeof resolvedIssues[0]) => {
@@ -10730,6 +10738,7 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
         daysLeftInQuarter,
         activePriorityBreakdown,
         totalActive,
+        statusBreakdown,
       });
     } catch (error) {
       next(error);

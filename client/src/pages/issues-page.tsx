@@ -56,6 +56,11 @@ interface QuarterlyStats {
   priorityBreakdown: PriorityBreakdown[];
 }
 
+interface StatusBreakdown {
+  status: string;
+  count: number;
+}
+
 interface IssueStats {
   quarterlyStats: QuarterlyStats[];
   currentQuarter: number;
@@ -64,6 +69,7 @@ interface IssueStats {
   daysLeftInQuarter: number;
   activePriorityBreakdown: ActivePriorityBreakdown[];
   totalActive: number;
+  statusBreakdown: StatusBreakdown[];
 }
 
 export default function IssuesPage({ embedded = false, teamId: propTeamId }: { embedded?: boolean; teamId?: string } = {}) {
@@ -978,7 +984,34 @@ export default function IssuesPage({ embedded = false, teamId: propTeamId }: { e
             {/* Issue Statistics Dashboard - Day Zero Style */}
             {issueStats && (
               <Card className="border border-border/50 bg-card/50 backdrop-blur-sm">
-                <CardContent className="p-4 sm:p-6">
+                <CardContent className="p-4 sm:p-6 space-y-6">
+                  {issueStats.statusBreakdown && issueStats.statusBreakdown.length > 0 && (
+                    <div className="space-y-3">
+                      <div className="flex items-center gap-2">
+                        <div className="h-2 w-2 rounded-full bg-indigo-500" />
+                        <h3 className="text-sm font-medium text-foreground">By Status</h3>
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        {issueStats.statusBreakdown.map((sb) => (
+                          <div
+                            key={sb.status}
+                            data-testid={`stat-status-${sb.status}`}
+                            className={`rounded-xl border px-3 py-3 transition-all hover:scale-105 ${getStatusBadgeStyles(sb.status)}`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                {getStatusIcon(sb.status)}
+                                <span className="text-[11px] font-semibold uppercase tracking-wider truncate">
+                                  {formatStatus(sb.status)}
+                                </span>
+                              </div>
+                              <span className="text-xl font-bold flex-shrink-0">{sb.count}</span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                     {/* Active Issues Section */}
                     <div className="space-y-4">
