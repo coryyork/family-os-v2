@@ -2279,7 +2279,20 @@ export const aiToolFunctions: ToolFunction[] = [
       } catch (raciError) {
         console.error('Failed to auto-add issue creator as Informed:', raciError);
       }
-      
+
+      try {
+        const { notifyTeamOnIssueCreated } = await import('./issue-notifications');
+        const creator = await storage.getUser(context.userId);
+        await notifyTeamOnIssueCreated(issue, {
+          id: context.userId,
+          name: (creator as any)?.name,
+          username: (creator as any)?.username,
+          companyId: context.companyId,
+        });
+      } catch (notifyError) {
+        console.error('Failed to notify team on AI issue creation:', notifyError);
+      }
+
       // Broadcast cache invalidation for issue-related data
       const cacheKeys = [
         `/api/issues`,

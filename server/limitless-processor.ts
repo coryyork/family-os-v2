@@ -225,6 +225,19 @@ async function createIssueFromTranscript(
       userId
     });
 
+    try {
+      const { notifyTeamOnIssueCreated } = await import('./issue-notifications');
+      const creator = await storage.getUser(userId);
+      await notifyTeamOnIssueCreated(issue, {
+        id: userId,
+        name: (creator as any)?.name,
+        username: (creator as any)?.username,
+        companyId,
+      });
+    } catch (notifyError) {
+      console.error('Failed to notify team on Limitless issue creation:', notifyError);
+    }
+
     console.log(`✅ Created issue "${title}" from Limitless transcript`);
     return { type: 'issue', id: issue.id, title };
   } catch (error) {
