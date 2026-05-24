@@ -2929,7 +2929,7 @@ export default function IssueDetailsPage() {
                                 <p className="text-xs text-gray-500 dark:text-gray-400">
                                   {'fileSize' in file && file.fileSize ? `${(file.fileSize / 1024 / 1024).toFixed(2)} MB • ` : ''}
                                   {'uploadedBy' in file ? (file.uploadedBy?.name || 'Visitor') : 'Visitor'}
-                                  {'createdAt' in file && file.createdAt ? ` • ${format(new Date(file.createdAt), 'MMM d, yyyy')}` : ''}
+                                  {'createdAt' in file && file.createdAt ? ` • ${format(new Date(file.createdAt), 'MMM d, yyyy h:mm a')}` : ''}
                                 </p>
                               </div>
                               <div className="flex gap-1">
