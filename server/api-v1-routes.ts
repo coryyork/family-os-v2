@@ -3,7 +3,7 @@ import { storage } from "./storage";
 import { db } from "./db";
 import { eq, and, inArray, desc, sql, or, isNull } from "drizzle-orm";
 import {
-  apiKeys, users, teams, teamMembers, companies, todos, issues, goals, goalMilestones,
+  apiKeys, users, teams, teamMembers, companies, todos, issues, issueFiles, goals, goalMilestones,
   headlines, orgChartSeats, orgChartRoles, orgChartSeatAssignments, rooms, recordings,
   goalTeams, scorecards, scorecardLineItems, scorecardLineItemAssignments, scorecardEntries,
   aiKnowledgeItems, aiKnowledgeItemTeams, aiKnowledgeItemVersions, aiKnowledgeItemComments,
@@ -365,7 +365,19 @@ export function registerApiV1Routes(app: Express) {
         .limit(limit)
         .offset(offset);
 
-      res.json(result);
+      const issueIds = result.map(i => i.id);
+      let countsByIssue = new Map<string, number>();
+      if (issueIds.length > 0) {
+        const counts = await db
+          .select({ issueId: issueFiles.issueId, count: sql<number>`count(*)::int` })
+          .from(issueFiles)
+          .where(inArray(issueFiles.issueId, issueIds))
+          .groupBy(issueFiles.issueId);
+        countsByIssue = new Map(counts.map(c => [c.issueId, Number(c.count)]));
+      }
+
+      const withCounts = result.map(i => ({ ...i, attachmentCount: countsByIssue.get(i.id) ?? 0 }));
+      res.json(withCounts);
     } catch (error) {
       next(error);
     }
@@ -380,7 +392,8 @@ export function registerApiV1Routes(app: Express) {
       const [team] = await db.select().from(teams).where(eq(teams.id, issue.teamId));
       if (!team || team.companyId !== companyId) return res.status(404).json({ error: "Issue not found" });
 
-      res.json(issue);
+      const attachments = await listIssueAttachments(req, issue.id);
+      res.json({ ...issue, attachments });
     } catch (error) {
       next(error);
     }
@@ -457,6 +470,198 @@ export function registerApiV1Routes(app: Express) {
 
       const [updated] = await db.update(issues).set(updateData).where(eq(issues.id, req.params.id)).returning();
       res.json(updated);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // ─── ISSUE ATTACHMENTS ─────────────────────────────────────────────────────
+
+  // Verify issue belongs to a team in the API key's company. Returns the issue or null.
+  async function loadCompanyIssue(req: Request, res: Response, issueId: string) {
+    const companyId = req.apiKey!.companyId;
+    const [issue] = await db.select().from(issues).where(eq(issues.id, issueId));
+    if (!issue) {
+      res.status(404).json({ error: "Issue not found" });
+      return null;
+    }
+    const [team] = await db.select().from(teams).where(eq(teams.id, issue.teamId));
+    if (!team || team.companyId !== companyId) {
+      res.status(404).json({ error: "Issue not found" });
+      return null;
+    }
+    return issue;
+  }
+
+  function buildAttachmentDownloadUrl(req: Request, issueId: string, fileId: string) {
+    return `${req.protocol}://${req.get("host")}/api/v1/issues/${issueId}/attachments/${fileId}`;
+  }
+
+  async function listIssueAttachments(req: Request, issueId: string) {
+    const rows = await db
+      .select()
+      .from(issueFiles)
+      .where(eq(issueFiles.issueId, issueId))
+      .orderBy(desc(issueFiles.createdAt));
+    return rows.map(f => ({
+      id: f.id,
+      issueId: f.issueId,
+      fileName: f.originalFileName,
+      mimeType: f.mimeType,
+      fileSize: f.fileSize,
+      uploadedBy: f.uploadedBy,
+      createdAt: f.createdAt,
+      downloadUrl: buildAttachmentDownloadUrl(req, issueId, f.id),
+    }));
+  }
+
+  // List attachments standalone
+  app.get("/api/v1/issues/:id/attachments", apiKeyAuth, requirePermission("read"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const issue = await loadCompanyIssue(req, res, req.params.id);
+      if (!issue) return;
+      const attachments = await listIssueAttachments(req, issue.id);
+      res.json(attachments);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Stream attachment bytes
+  app.get("/api/v1/issues/:id/attachments/:fileId", apiKeyAuth, requirePermission("read"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const issue = await loadCompanyIssue(req, res, req.params.id);
+      if (!issue) return;
+
+      const [file] = await db.select().from(issueFiles).where(eq(issueFiles.id, req.params.fileId));
+      if (!file || file.issueId !== issue.id) {
+        return res.status(404).json({ error: "Attachment not found" });
+      }
+
+      const { ObjectStorageService, ObjectNotFoundError } = await import("./objectStorage");
+      const objectStorageService = new ObjectStorageService();
+      try {
+        const objectFile = await objectStorageService.getObjectEntityFile(file.objectPath);
+        const disposition = file.mimeType?.startsWith("image/") ? "inline" : "attachment";
+        const safeName = encodeURIComponent(file.originalFileName);
+        res.setHeader("Content-Disposition", `${disposition}; filename="${safeName}"; filename*=UTF-8''${safeName}`);
+        await objectStorageService.downloadObject(objectFile, res);
+      } catch (err) {
+        if (err instanceof ObjectNotFoundError) {
+          return res.status(404).json({ error: "File bytes not found in storage" });
+        }
+        throw err;
+      }
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Request an upload URL (step 1 of upload flow)
+  app.post("/api/v1/issues/:id/attachments/upload-url", apiKeyAuth, requirePermission("write"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const issue = await loadCompanyIssue(req, res, req.params.id);
+      if (!issue) return;
+      const objectStorageService = new ObjectStorageService();
+      const uploadURL = await objectStorageService.getObjectEntityUploadURL();
+      res.json({
+        uploadURL,
+        method: "PUT",
+        expiresInSeconds: 900,
+        note: "PUT the file bytes to uploadURL, then POST /api/v1/issues/:id/attachments with { fileUrl, fileName, fileSize, mimeType } to register it.",
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Register an uploaded file (step 2 of upload flow)
+  app.post("/api/v1/issues/:id/attachments", apiKeyAuth, requirePermission("write"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyId = req.apiKey!.companyId;
+      const issue = await loadCompanyIssue(req, res, req.params.id);
+      if (!issue) return;
+
+      const bodySchema = z.object({
+        fileUrl: z.string().min(1),
+        fileName: z.string().min(1),
+        fileSize: z.number().int().nonnegative(),
+        mimeType: z.string().min(1),
+      });
+      const body = bodySchema.parse(req.body);
+
+      const objectStorageService = new ObjectStorageService();
+      const objectPath = objectStorageService.normalizeObjectEntityPath(body.fileUrl);
+      if (!objectPath.startsWith("/objects/")) {
+        return res.status(400).json({ error: "Invalid file URL - upload the file first via the upload-url endpoint" });
+      }
+
+      const ownerUserId = issue.reporterId
+        || issue.assigneeId
+        || (await db.select({ id: users.id }).from(users).where(eq(users.companyId, companyId)).limit(1))[0]?.id;
+      if (!ownerUserId) {
+        return res.status(400).json({ error: "No valid user found to own the uploaded file" });
+      }
+
+      try {
+        await objectStorageService.getObjectEntityFile(objectPath);
+        await objectStorageService.trySetObjectEntityAclPolicy(objectPath, {
+          owner: ownerUserId,
+          visibility: "private",
+          aclRules: [],
+        });
+      } catch (e) {
+        return res.status(400).json({ error: "File verification failed - file not found in storage" });
+      }
+
+      const saved = await storage.createIssueFile({
+        issueId: issue.id,
+        fileName: body.fileName,
+        originalFileName: body.fileName,
+        fileSize: body.fileSize,
+        mimeType: body.mimeType,
+        objectPath,
+        uploadedBy: ownerUserId,
+      });
+
+      res.status(201).json({
+        id: saved.id,
+        issueId: saved.issueId,
+        fileName: saved.originalFileName,
+        mimeType: saved.mimeType,
+        fileSize: saved.fileSize,
+        uploadedBy: saved.uploadedBy,
+        createdAt: saved.createdAt,
+        downloadUrl: buildAttachmentDownloadUrl(req, issue.id, saved.id),
+      });
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid file data", details: error.errors });
+      }
+      next(error);
+    }
+  });
+
+  // Delete attachment
+  app.delete("/api/v1/issues/:id/attachments/:fileId", apiKeyAuth, requirePermission("write"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const issue = await loadCompanyIssue(req, res, req.params.id);
+      if (!issue) return;
+
+      const [file] = await db.select().from(issueFiles).where(eq(issueFiles.id, req.params.fileId));
+      if (!file || file.issueId !== issue.id) {
+        return res.status(404).json({ error: "Attachment not found" });
+      }
+
+      const objectStorageService = new ObjectStorageService();
+      try {
+        await objectStorageService.deleteObjectEntity(file.objectPath);
+      } catch (e) {
+        // best-effort: continue removing DB row even if storage delete fails
+      }
+
+      await storage.deleteIssueFile(file.id);
+      res.status(204).send();
     } catch (error) {
       next(error);
     }
