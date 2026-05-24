@@ -1,5 +1,6 @@
-import { Clock, ArrowRight, BarChart3, Trophy, Circle, CheckCircle2 } from "lucide-react";
+import { Clock, ArrowRight, BarChart3, Trophy, Circle, CheckCircle2, Building2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { Notification } from "@shared/schema";
 import { useNavigateToEntity } from "@/hooks/use-navigate-to-entity";
@@ -141,7 +142,7 @@ export function NotificationItem({ notification, onMarkAsRead, onMarkAsUnread, i
               </div>
             </div>
           )}
-          <div className="flex items-center gap-2 text-xs text-gray-500">
+          <div className="flex items-center gap-2 text-xs text-gray-500 flex-wrap">
             <Clock className="h-3 w-3" />
             <span>{timeAgo}</span>
             {notification.type && (
@@ -151,6 +152,16 @@ export function NotificationItem({ notification, onMarkAsRead, onMarkAsUnread, i
                   {notification.type.replace("_", " ")}
                 </span>
               </>
+            )}
+            {notification.companyName && (
+              <Badge
+                variant="outline"
+                className="h-4 px-1.5 py-0 text-[10px] font-medium border-cyan-500/30 text-cyan-300 bg-cyan-500/5 gap-1"
+                data-testid={`badge-org-${notification.id}`}
+              >
+                <Building2 className="h-2.5 w-2.5" />
+                <span className="truncate max-w-[120px]">{notification.companyName}</span>
+              </Badge>
             )}
           </div>
         </div>
