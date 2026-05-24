@@ -4897,7 +4897,7 @@ export const aiToolFunctions: ToolFunction[] = [
 
   {
     name: "send_sms",
-    description: "TEXT THE SIGNED-IN USER VIA SMS - Use when the user asks you to text them, SMS them, or send them a text message (e.g. \"text me hi\", \"sms me the summary\"). Sends to the current user's own phone number on file in Settings → Profile. This tool can ONLY send to the signed-in user — it cannot be used to text other people or arbitrary numbers.",
+    description: "TEXT THE SIGNED-IN USER VIA SMS - Use when the user asks you to text them, SMS them, or send them a text message (e.g. \"text me hi\", \"sms me the summary\"). Sends to the current user's own phone number on file in Settings → Profile. This tool can ONLY send to the signed-in user — it cannot be used to text other people or arbitrary numbers. IMPORTANT: When this tool returns success:false, relay the returned `message` to the user verbatim — it already contains the specific reason and the concrete next step (e.g. add phone in Settings → Profile, ask admin to verify the number in Twilio, ask admin to set the from-number). Do NOT paraphrase it as a generic \"technical issue\".",
     parameters: {
       type: "object",
       properties: {
@@ -4939,15 +4939,41 @@ export const aiToolFunctions: ToolFunction[] = [
           await getTwilioClient();
         } catch (err: any) {
           console.error('[AI Tool] send_sms: Twilio not configured:', err?.message || err);
-          return { success: false, message: "SMS isn't configured on this server right now, so I can't text you. Please contact your administrator." };
+          return { success: false, message: "SMS isn't configured on this server right now (Twilio credentials are missing). Please ask your administrator to connect Twilio." };
         }
 
-        await sendSMS(normalized, params.message);
-        console.log(`[AI Tool] send_sms: sent to user ${context.userId} (${normalized}), len=${params.message.length}`);
-        return { success: true, message: `Texted you: "${params.message}"` };
+        try {
+          await sendSMS(normalized, params.message);
+          console.log(`[AI Tool] send_sms: sent to user ${context.userId}, len=${params.message.length}`);
+          return { success: true, message: `Texted you: "${params.message}"` };
+        } catch (error: any) {
+          const code = error?.code;
+          const status = error?.status;
+          const moreInfo = error?.moreInfo;
+          const rawMsg: string = error?.message || 'unknown error';
+          console.error('[AI Tool] send_sms error:', { code, status, moreInfo, message: rawMsg });
+
+          if (code === 'TWILIO_NO_FROM_NUMBER' || /phone number not configured/i.test(rawMsg)) {
+            return { success: false, message: "SMS isn't fully configured — there's no Twilio sending number set up. Please ask your administrator to set the Twilio phone number." };
+          }
+          if (code === 21608) {
+            return { success: false, message: "I can't text you yet because your number isn't verified on this Twilio account. An admin needs to verify it in the Twilio console (or upgrade the Twilio account out of trial mode), then try again." };
+          }
+          if (code === 21211 || code === 21614) {
+            return { success: false, message: "The phone number on your profile isn't a valid mobile number Twilio can reach. Update it in Settings → Profile and try again." };
+          }
+          if (code === 21610) {
+            return { success: false, message: "Your number has unsubscribed from SMS from this sender. Text START to the Twilio number to opt back in, then try again." };
+          }
+          if (code === 20003) {
+            return { success: false, message: "SMS credentials are invalid (Twilio auth failed). Please ask your administrator to reconnect Twilio." };
+          }
+          const codeSuffix = code ? ` (Twilio error ${code})` : '';
+          return { success: false, message: `I couldn't send the SMS${codeSuffix}: ${rawMsg}. Please share this with your administrator.` };
+        }
       } catch (error: any) {
-        console.error('[AI Tool] send_sms error:', error?.message || error);
-        return { success: false, message: `Failed to send SMS: ${error?.message || 'unknown error'}` };
+        console.error('[AI Tool] send_sms outer error:', error?.message || error);
+        return { success: false, message: `I couldn't send the SMS: ${error?.message || 'unknown error'}. Please share this with your administrator.` };
       }
     }
   },

@@ -88,10 +88,20 @@ async function getTwilioClient() {
 
 async function getTwilioPhoneNumber(): Promise<string> {
   const creds = await getTwilioCredentials();
-  if (!creds.phoneNumber) {
-    throw new Error('Twilio phone number not configured');
-  }
-  return creds.phoneNumber;
+  const fromConnector = (creds.phoneNumber || '').trim();
+  if (fromConnector) return fromConnector;
+  const fromEnv = (process.env.TWILIO_PHONE_NUMBER || '').trim();
+  if (fromEnv) return fromEnv;
+  const err: any = new Error('Twilio phone number not configured');
+  err.code = 'TWILIO_NO_FROM_NUMBER';
+  throw err;
+}
+
+function maskPhone(phone: string | undefined | null): string {
+  if (!phone) return '(none)';
+  const s = String(phone);
+  if (s.length <= 4) return '***' + s;
+  return s.slice(0, 3) + '***' + s.slice(-2);
 }
 
 function normalizePhoneNumber(phone: string): string {
@@ -624,11 +634,23 @@ export async function sendSMS(to: string, body: string): Promise<void> {
   const parts = splitSMSMessage(body);
 
   for (const part of parts) {
-    await client.messages.create({
-      to,
-      from: fromNumber,
-      body: part
-    });
+    try {
+      await client.messages.create({
+        to,
+        from: fromNumber,
+        body: part,
+      });
+    } catch (error: any) {
+      console.error('[Twilio SMS] sendSMS failed', {
+        code: error?.code,
+        status: error?.status,
+        moreInfo: error?.moreInfo,
+        message: error?.message,
+        to: maskPhone(to),
+        from: maskPhone(fromNumber),
+      });
+      throw error;
+    }
   }
 }
 
