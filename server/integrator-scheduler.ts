@@ -242,6 +242,7 @@ export class IntegratorScheduler {
       title: 'Integrator Health Alert',
       message: `Company health check: ${alerts.join(', ')}. Review the Integrator Dashboard for details.`,
       relatedEntityType: 'integrator',
+      companyId: admin.companyId,
     });
   }
 }

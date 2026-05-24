@@ -48,6 +48,7 @@ export async function notifyPublicGoalEvent(params: NotifyPublicGoalEventParams)
             relatedEntityId: goalId,
             relatedEntityType: 'goal',
             read: false,
+            companyId: owner.companyId ?? null,
           });
           ownerNotified = true;
           console.log(`📢 [PublicGoalNotifications] In-app notification sent to goal owner ${owner.id}`);

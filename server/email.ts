@@ -385,7 +385,8 @@ export async function notifyTodoAssignment(
         ? `${assignerName} reassigned you a task: "${todoTitle}"`
         : `${assignerName} assigned you a new task: "${todoTitle}"`,
       relatedEntityId: todoId,
-      relatedEntityType: 'todo'
+      relatedEntityType: 'todo',
+      companyId: team.companyId,
     });
 
     // Send email if enabled
@@ -791,6 +792,7 @@ export interface StaleItemInfo {
   title: string;
   type: 'goal' | 'issue';
   daysSinceUpdate: number;
+  companyId?: string | null;
 }
 
 export async function sendStaleUpdateReminderEmail(

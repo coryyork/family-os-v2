@@ -229,7 +229,8 @@ async function createIssueFromTranscript(
 
 async function createNotificationForProcessedItem(
   userId: string,
-  item: ProcessedItem
+  item: ProcessedItem,
+  companyId?: string | null
 ): Promise<void> {
   try {
     const notificationType = item.type === 'todo' ? 'ai_created_todo' : 'ai_created_issue';
@@ -242,7 +243,8 @@ async function createNotificationForProcessedItem(
       message: `AI Assistant created a new ${item.type}: "${item.title}"`,
       relatedEntityId: item.id,
       relatedEntityType: item.type,
-      read: false
+      read: false,
+      companyId: companyId ?? null,
     });
 
     console.log(`🔔 Created notification for ${item.type} "${item.title}"`);
@@ -377,7 +379,7 @@ async function fetchAndProcessUserTranscripts(user: User): Promise<void> {
       }
 
       if (processedItem) {
-        await createNotificationForProcessedItem(user.id, processedItem);
+        await createNotificationForProcessedItem(user.id, processedItem, user.companyId);
       }
 
       if (!latestProcessedTime || lifelogStartTime > latestProcessedTime) {

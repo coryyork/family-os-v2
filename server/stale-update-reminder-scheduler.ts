@@ -132,6 +132,7 @@ export class StaleUpdateReminderScheduler {
         userName: users.name,
         userEmail: users.username,
         emailNotificationsEnabled: users.emailNotificationsEnabled,
+        companyId: teams.companyId,
       })
       .from(goals)
       .innerJoin(goalTeams, eq(goals.id, goalTeams.goalId))
@@ -166,6 +167,7 @@ export class StaleUpdateReminderScheduler {
         userName: users.name,
         userEmail: users.username,
         emailNotificationsEnabled: users.emailNotificationsEnabled,
+        companyId: teams.companyId,
       })
       .from(issues)
       .innerJoin(teams, eq(issues.teamId, teams.id))
@@ -213,6 +215,7 @@ export class StaleUpdateReminderScheduler {
         title: goal.goalTitle,
         type: 'goal',
         daysSinceUpdate,
+        companyId: goal.companyId,
       });
     }
 
@@ -237,6 +240,7 @@ export class StaleUpdateReminderScheduler {
         title: issue.issueTitle,
         type: 'issue',
         daysSinceUpdate,
+        companyId: issue.companyId,
       });
     }
 
@@ -289,6 +293,7 @@ export class StaleUpdateReminderScheduler {
               message: `"${item.title}" hasn't been updated in ${item.daysSinceUpdate} days. Please review and update it.`,
               relatedEntityId: item.id,
               relatedEntityType: item.type,
+              companyId: item.companyId ?? null,
             });
             notificationCount++;
           }

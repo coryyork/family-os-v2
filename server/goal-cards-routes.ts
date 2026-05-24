@@ -202,6 +202,7 @@ export function registerGoalCardsRoutes(app: Express, deps: Deps) {
                 relatedEntityId: req.params.goalId,
                 relatedEntityType: "goal",
                 read: false,
+                companyId: actorCompanyId ?? null,
               });
 
               const recipient = await storage.getUser(userId);

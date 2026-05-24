@@ -352,7 +352,8 @@ export async function evaluateAndCompleteChallenge(challengeId: string): Promise
         title: "Shared Victory!",
         message: `You and ${challengee.name} both completed all rings every day! You both earn trophies!`,
         link: "/trophy-case",
-        isRead: false
+        isRead: false,
+        companyId: challenge.companyId,
       });
 
       await storage.createNotification({
@@ -361,7 +362,8 @@ export async function evaluateAndCompleteChallenge(challengeId: string): Promise
         title: "Shared Victory!",
         message: `You and ${challenger.name} both completed all rings every day! You both earn trophies!`,
         link: "/trophy-case",
-        isRead: false
+        isRead: false,
+        companyId: challenge.companyId,
       });
       
       // Send email notifications for shared victory
@@ -424,7 +426,8 @@ export async function evaluateAndCompleteChallenge(challengeId: string): Promise
         title: "Challenge Won!",
         message: `Congratulations! You won the Activity Ring Challenge against ${loser.name}!`,
         link: "/trophy-case",
-        isRead: false
+        isRead: false,
+        companyId: challenge.companyId,
       });
 
       // Notify loser
@@ -434,7 +437,8 @@ export async function evaluateAndCompleteChallenge(challengeId: string): Promise
         title: "Challenge Complete",
         message: `Your Activity Ring Challenge against ${winner.name} has ended. Better luck next time!`,
         link: "/my-day-zero",
-        isRead: false
+        isRead: false,
+        companyId: challenge.companyId,
       });
       
       // Send email notification to winner

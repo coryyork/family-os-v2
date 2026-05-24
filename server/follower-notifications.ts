@@ -10,6 +10,7 @@ interface NotifyFollowersParams {
   actorId: string;
   details?: string;
   excludeUserIds?: string[];
+  companyId?: string | null;
 }
 
 const entityTypeLabels: Record<string, string> = {
@@ -29,7 +30,7 @@ const actionLabels: Record<string, string> = {
 };
 
 export async function notifyFollowers(params: NotifyFollowersParams): Promise<{ notified: number; emailed: number }> {
-  const { entityType, entityId, entityTitle, action, actorName, actorId, details, excludeUserIds = [] } = params;
+  const { entityType, entityId, entityTitle, action, actorName, actorId, details, excludeUserIds = [], companyId } = params;
   
   try {
     const followersData = await storage.getFollowers(entityType, entityId);
@@ -62,6 +63,7 @@ export async function notifyFollowers(params: NotifyFollowersParams): Promise<{ 
           relatedEntityId: entityId,
           relatedEntityType: entityType,
           read: false,
+          companyId: companyId ?? null,
         });
         notified++;
         

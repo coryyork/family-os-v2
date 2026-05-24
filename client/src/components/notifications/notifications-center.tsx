@@ -13,6 +13,11 @@ import { Notification } from "@shared/schema";
 import { useLocation } from "wouter";
 import { useUIInteraction } from "@/contexts/ui-interaction-context";
 import { NotificationItem } from "./notification-item";
+import {
+  OrganizationFilter,
+  filterNotificationsByOrg,
+  useOrganizationFilter,
+} from "./organization-filter";
 
 export function NotificationsCenter() {
   const [isOpen, setIsOpen] = useState(false);
@@ -157,12 +162,16 @@ export function NotificationsCenter() {
     },
   });
 
-  const filteredNotifications = mentionsOnly
-    ? notifications.filter(n => n.type?.includes('mention'))
-    : notifications;
+  const orgFilter = useOrganizationFilter();
 
-  const unreadNotifications = notifications.filter(n => !n.read);
-  const readNotifications = notifications.filter(n => n.read && !n.archived);
+  const orgFilteredNotifications = filterNotificationsByOrg(notifications, orgFilter);
+
+  const filteredNotifications = mentionsOnly
+    ? orgFilteredNotifications.filter(n => n.type?.includes('mention'))
+    : orgFilteredNotifications;
+
+  const unreadNotifications = orgFilteredNotifications.filter(n => !n.read);
+  const readNotifications = orgFilteredNotifications.filter(n => n.read && !n.archived);
 
   return (
     <Popover open={isOpen} onOpenChange={setIsOpen}>
@@ -246,6 +255,9 @@ export function NotificationsCenter() {
                 Archive read
               </Button>
             )}
+          </div>
+          <div className="flex items-center justify-end">
+            <OrganizationFilter value={orgFilter} />
           </div>
         </div>
         

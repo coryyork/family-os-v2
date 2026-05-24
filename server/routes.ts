@@ -3245,7 +3245,8 @@ export function registerRoutes(app: Express): Server {
           type: "activity_liked",
           title: "Activity Liked",
           message: `${req.user!.name} liked your activity`,
-          metadata: { activityId, likedBy: userId }
+          metadata: { activityId, likedBy: userId },
+          companyId: req.user!.companyId,
         });
       }
       
@@ -3357,7 +3358,8 @@ export function registerRoutes(app: Express): Server {
             type: "activity_commented",
             title: "New Comment",
             message: `${req.user!.name} commented on your ${activity.entityType}`,
-            metadata: { activityId, commentId: comment.id, entityType: activity.entityType, entityId: activity.entityId }
+            metadata: { activityId, commentId: comment.id, entityType: activity.entityType, entityId: activity.entityId },
+            companyId: req.user!.companyId,
           });
         }
       } else {
@@ -3370,7 +3372,8 @@ export function registerRoutes(app: Express): Server {
               type: "comment_replied",
               title: "Comment Reply",
               message: `${req.user!.name} replied to your comment`,
-              metadata: { activityId, commentId: comment.id, parentCommentId }
+              metadata: { activityId, commentId: comment.id, parentCommentId },
+              companyId: req.user!.companyId,
             });
           }
         } else if (activity.userId !== userId) {
@@ -3379,7 +3382,8 @@ export function registerRoutes(app: Express): Server {
             type: "activity_commented",
             title: "New Comment",
             message: `${req.user!.name} commented on your activity`,
-            metadata: { activityId, commentId: comment.id }
+            metadata: { activityId, commentId: comment.id },
+            companyId: req.user!.companyId,
           });
         }
       }
@@ -7547,6 +7551,7 @@ export function registerRoutes(app: Express): Server {
                     message: `Congratulations! You completed the rock "${goal.title}" and earned a trophy badge.`,
                     relatedEntityId: trophyBadge.id,
                     relatedEntityType: 'badge',
+                    companyId: req.user.companyId,
                   });
                 } catch (notifyError) {
                   console.error('Failed to create badge notification:', notifyError);
@@ -8118,6 +8123,7 @@ export function registerRoutes(app: Express): Server {
               relatedEntityId: goalId,
               relatedEntityType: 'goal',
               read: false,
+              companyId: req.user!.companyId,
             });
 
             // Send email and SMS notifications
@@ -9548,7 +9554,8 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
                   title: 'Todo linked to your goal',
                   message: `${req.user!.name} linked todo "${todo.title}" to goal "${goal.title}"`,
                   relatedEntityId: goal.id,
-                  relatedEntityType: 'goal'
+                  relatedEntityType: 'goal',
+                  companyId: req.user!.companyId,
                 });
               }
               
@@ -9692,7 +9699,8 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
                 title: 'Todo status changed on your goal',
                 message: `${req.user.name} ${statusLabel} todo "${todo.title}" on goal "${linkedGoal.title}"`,
                 relatedEntityId: linkedGoal.id,
-                relatedEntityType: 'goal'
+                relatedEntityType: 'goal',
+                companyId: req.user.companyId,
               });
             }
             
@@ -9809,7 +9817,8 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
                 title: 'You were mentioned in a comment',
                 message: `${commenter.name} mentioned you in a comment on "${todo?.title}"`,
                 relatedEntityId: todoId,
-                relatedEntityType: 'todo'
+                relatedEntityType: 'todo',
+                companyId: req.user!.companyId,
               });
 
               // Send email and SMS notifications
@@ -11090,6 +11099,7 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
                       relatedEntityId: issue.id,
                       relatedEntityType: 'issue',
                       read: false,
+                      companyId: req.user!.companyId,
                     }).catch((e) => console.error('Create issue_created notification failed:', e)),
                     (async () => {
                       const recipientEmail = (recipient as any).email || (recipient as any).username;
@@ -11265,7 +11275,8 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
                   title: 'Issue linked to your goal',
                   message: `${req.user!.name} linked issue "${issue.title}" to goal "${goal.title}"`,
                   relatedEntityId: goal.id,
-                  relatedEntityType: 'goal'
+                  relatedEntityType: 'goal',
+                  companyId: req.user!.companyId,
                 });
               }
               
@@ -11411,7 +11422,8 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
                 title: 'Issue status changed on your goal',
                 message: `${req.user.name} ${statusLabel} issue "${issue.title}" on goal "${linkedGoal.title}"`,
                 relatedEntityId: linkedGoal.id,
-                relatedEntityType: 'goal'
+                relatedEntityType: 'goal',
+                companyId: req.user.companyId,
               });
             }
             
@@ -11755,7 +11767,8 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
                 title: 'You were mentioned in a comment',
                 message: `${commenter.name} mentioned you in a comment on issue "${issue?.title}"`,
                 relatedEntityId: issueId,
-                relatedEntityType: 'issue'
+                relatedEntityType: 'issue',
+                companyId: req.user!.companyId,
               });
 
               // Send email and SMS notifications
@@ -13844,7 +13857,8 @@ Keep the tone professional but conversational. Be specific about which metrics y
                   type: 'new_headline',
                   title: 'New Headline',
                   message: `${creatorName} posted a headline: "${headline.title}"`,
-                  metadata: { headlineId: headline.id, teamNames: memberTeamNames }
+                  metadata: { headlineId: headline.id, teamNames: memberTeamNames },
+                  companyId: req.user!.companyId,
                 })
               );
               
@@ -17220,7 +17234,8 @@ Keep the tone professional but conversational. Be specific about which metrics y
                 title: 'You were mentioned in a knowledge item comment',
                 message: `${commenter.name} mentioned you in a comment on "${knowledgeItem?.title}"`,
                 relatedEntityId: id,
-                relatedEntityType: 'knowledge'
+                relatedEntityType: 'knowledge',
+                companyId: req.user!.companyId,
               });
             } catch (notificationError) {
               console.error('Failed to create notification:', notificationError);
@@ -21571,7 +21586,8 @@ Example output:
         title: "New Activity Ring Challenge!",
         message: `${user.name} has challenged you to a 5-day Activity Ring Challenge!`,
         link: "/my-day-zero",
-        isRead: false
+        isRead: false,
+        companyId: user.companyId,
       });
       
       // Send email notification if enabled
@@ -21693,7 +21709,8 @@ Example output:
         title: `Challenge ${action}`,
         message: `${user.name} has ${action} your Activity Ring Challenge!`,
         link: "/my-day-zero",
-        isRead: false
+        isRead: false,
+        companyId: user.companyId,
       });
       
       // Send email notification if enabled
@@ -21753,7 +21770,8 @@ Example output:
           title: "Challenge Cancelled",
           message: "Your Activity Ring Challenge has been cancelled by an administrator.",
           link: "/my-day-zero",
-          isRead: false
+          isRead: false,
+          companyId: user.companyId,
         });
         
         await storage.createNotification({
@@ -21762,7 +21780,8 @@ Example output:
           title: "Challenge Cancelled",
           message: "Your Activity Ring Challenge has been cancelled by an administrator.",
           link: "/my-day-zero",
-          isRead: false
+          isRead: false,
+          companyId: user.companyId,
         });
         
         const enrichedChallenge = await storage.getActivityRingChallenge(updated.id);
@@ -21780,7 +21799,8 @@ Example output:
         title: "Opponent Forfeited",
         message: `${user.name} has forfeited the Activity Ring Challenge. You win!`,
         link: "/my-day-zero",
-        isRead: false
+        isRead: false,
+        companyId: user.companyId,
       });
       
       // Create trophy for the winner
@@ -24300,6 +24320,7 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
             message: `You received the "${badge.name}" badge${note ? `: ${note}` : ''}.`,
             relatedEntityId: badge.id,
             relatedEntityType: 'badge',
+            companyId: user.companyId,
           });
         } catch (notifyError) {
           console.error('Failed to create badge notification:', notifyError);
@@ -25785,6 +25806,7 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
           relatedEntityId: id,
           relatedEntityType: "team_talk_recording",
           read: false,
+          companyId: recording.companyId,
         });
         console.log(`📹 Notified user ${recording.creatorId} that Team Talk "${sanitizedTitle}" is ready`);
       } catch (notifyError) {
@@ -25836,6 +25858,7 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
               relatedEntityId: id,
               relatedEntityType: "team_talk_recording",
               read: false,
+              companyId: recording.companyId,
             });
             console.log(`📹 Notified mentioned user ${mentionedUserId} about Team Talk "${sanitizedTitle}"`);
           } catch (notifyError) {
@@ -26059,7 +26082,8 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
                 recordingId: id,
                 commentId: comment.id,
                 commenterId: user.id
-              }
+              },
+              companyId: recording.companyId,
             });
             
             // Use cached user data for email notification
@@ -26117,7 +26141,8 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
               commentId: comment.id,
               commenterId: user.id,
               timestampSeconds: timestampSeconds
-            }
+            },
+            companyId: recording.companyId,
           });
         } catch (notificationError) {
           console.error("Error creating Team Talk comment notification:", notificationError);

@@ -234,6 +234,7 @@ export class MetricReminderScheduler {
             title: 'Daily Metrics Reminder',
             message: `You have ${user.metrics.length} daily metric${user.metrics.length > 1 ? 's' : ''} to update today: ${user.metrics.map(m => m.title).join(', ')}`,
             relatedEntityType: 'scorecard',
+            companyId: user.companyId,
           });
           notificationCount++;
           console.log(`📊 Created notification for user ${user.userName} (${user.companyTimezone})`);
@@ -290,6 +291,7 @@ export class MetricReminderScheduler {
           title: 'Daily Metrics Reminder',
           message: `You have ${user.metrics.length} daily metric${user.metrics.length > 1 ? 's' : ''} to update today: ${user.metrics.map(m => m.title).join(', ')}`,
           relatedEntityType: 'scorecard',
+          companyId: user.companyId,
         });
         notificationCount++;
 

@@ -464,6 +464,7 @@ export const notifications = pgTable("notifications", {
   archived: boolean("archived").default(false),
   relatedEntityId: varchar("related_entity_id"), // ID of the todo, issue, etc.
   relatedEntityType: text("related_entity_type"), // 'todo', 'issue', 'goal', etc.
+  companyId: varchar("company_id").references(() => companies.id), // Org context for filtering; null for unscoped notifications
   createdAt: timestamp("created_at").defaultNow(),
 });
 

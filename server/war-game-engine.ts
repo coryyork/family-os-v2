@@ -175,6 +175,7 @@ export async function getOrCreateCurrentSeason(companyId: string): Promise<WarGa
         message: `The ${quarterName} War Game season has begun! Claim territories and conquer the map.`,
         relatedEntityId: newSeason.id,
         relatedEntityType: "war_game_season",
+        companyId,
       });
     }
   } catch (e) {
@@ -677,6 +678,7 @@ export async function awardResourcesFromTimeEntry(
         message: `You earned ${rewardParts.join(" and ")} from your ${goalLevel}-level work.`,
         relatedEntityId: award.id,
         relatedEntityType: "war_game_award",
+        companyId,
       });
     } catch (e) {
       console.error("Failed to create resource notification:", e);
@@ -1246,6 +1248,13 @@ async function resolveCombat(
       : `Defeat. Lost ${attackerLosses} troops, defender lost ${defenderLosses}`
   );
   
+  // Look up the season once for companyId on notifications
+  const [battleSeason] = await db
+    .select({ companyId: warGameAnnualSeasons.companyId })
+    .from(warGameAnnualSeasons)
+    .where(eq(warGameAnnualSeasons.id, order.seasonId));
+  const battleCompanyId = battleSeason?.companyId ?? null;
+
   // Notify attacker of battle result
   try {
     await storage.createNotification({
@@ -1257,6 +1266,7 @@ async function resolveCombat(
         : `Your attack on ${territoryName} failed. Lost ${attackerLosses} troops.`,
       relatedEntityId: battleResult.id,
       relatedEntityType: "war_game_battle",
+      companyId: battleCompanyId,
     });
   } catch (e) {
     console.error("Failed to create attacker battle notification:", e);
@@ -1274,6 +1284,7 @@ async function resolveCombat(
           : `You defended ${territoryName}! Lost ${defenderLosses} troops, enemy lost ${attackerLosses}.`,
         relatedEntityId: battleResult.id,
         relatedEntityType: "war_game_battle",
+        companyId: battleCompanyId,
       });
     } catch (e) {
       console.error("Failed to create defender battle notification:", e);

@@ -9,6 +9,11 @@ import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
 import { Helmet } from "react-helmet-async";
 import { NotificationItem } from "@/components/notifications/notification-item";
+import {
+  OrganizationFilter,
+  filterNotificationsByOrg,
+  useOrganizationFilter,
+} from "@/components/notifications/organization-filter";
 
 export default function NotificationsPage() {
   const [showArchived, setShowArchived] = useState(false);
@@ -84,12 +89,16 @@ export default function NotificationsPage() {
     },
   });
 
-  const filteredNotifications = mentionsOnly
-    ? notifications.filter((n) => n.type?.includes("mention"))
-    : notifications;
+  const orgFilter = useOrganizationFilter();
 
-  const unreadNotifications = notifications.filter((n) => !n.read);
-  const readNotifications = notifications.filter((n) => n.read && !n.archived);
+  const orgFilteredNotifications = filterNotificationsByOrg(notifications, orgFilter);
+
+  const filteredNotifications = mentionsOnly
+    ? orgFilteredNotifications.filter((n) => n.type?.includes("mention"))
+    : orgFilteredNotifications;
+
+  const unreadNotifications = orgFilteredNotifications.filter((n) => !n.read);
+  const readNotifications = orgFilteredNotifications.filter((n) => n.read && !n.archived);
 
   return (
     <div className="flex h-screen bg-gray-950">
@@ -154,19 +163,22 @@ export default function NotificationsPage() {
                     </Label>
                   </div>
                 </div>
-                {readNotifications.length > 0 && !showArchived && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => archiveAllReadMutation.mutate()}
-                    disabled={archiveAllReadMutation.isPending}
-                    className="text-gray-400 hover:text-cyan-300 hover:bg-cyan-500/10 text-sm"
-                    data-testid="button-archive-all-read"
-                  >
-                    <Archive className="h-4 w-4 mr-1" />
-                    Archive read
-                  </Button>
-                )}
+                <div className="flex items-center gap-2">
+                  <OrganizationFilter value={orgFilter} />
+                  {readNotifications.length > 0 && !showArchived && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => archiveAllReadMutation.mutate()}
+                      disabled={archiveAllReadMutation.isPending}
+                      className="text-gray-400 hover:text-cyan-300 hover:bg-cyan-500/10 text-sm"
+                      data-testid="button-archive-all-read"
+                    >
+                      <Archive className="h-4 w-4 mr-1" />
+                      Archive read
+                    </Button>
+                  )}
+                </div>
               </div>
             </div>
 
