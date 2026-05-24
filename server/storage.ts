@@ -415,7 +415,7 @@ export interface IStorage {
   }>;
 
   // Notification methods
-  getUserNotifications(userId: string, includeArchived?: boolean): Promise<Notification[]>;
+  getUserNotifications(userId: string, includeArchived?: boolean, options?: { limit?: number; offset?: number }): Promise<Notification[]>;
   createNotification(notification: InsertNotification): Promise<Notification>;
   markNotificationAsRead(notificationId: string): Promise<Notification>;
   markNotificationAsUnread(notificationId: string): Promise<Notification>;
@@ -5235,22 +5235,31 @@ export class DatabaseStorage implements IStorage {
 
 
   // Notification methods
-  async getUserNotifications(userId: string, includeArchived: boolean = false): Promise<Notification[]> {
-    if (includeArchived) {
-      return await db
-        .select()
-        .from(notifications)
-        .where(eq(notifications.userId, userId))
-        .orderBy(desc(notifications.createdAt));
-    }
-    return await db
+  async getUserNotifications(
+    userId: string,
+    includeArchived: boolean = false,
+    options: { limit?: number; offset?: number } = {},
+  ): Promise<Notification[]> {
+    const where = includeArchived
+      ? eq(notifications.userId, userId)
+      : and(
+          eq(notifications.userId, userId),
+          eq(notifications.archived, false),
+        );
+
+    let q = db
       .select()
       .from(notifications)
-      .where(and(
-        eq(notifications.userId, userId),
-        eq(notifications.archived, false)
-      ))
-      .orderBy(desc(notifications.createdAt));
+      .where(where)
+      .orderBy(desc(notifications.createdAt)) as any;
+
+    if (typeof options.limit === "number" && options.limit > 0) {
+      q = q.limit(options.limit);
+    }
+    if (typeof options.offset === "number" && options.offset > 0) {
+      q = q.offset(options.offset);
+    }
+    return await q;
   }
 
   async resolveEntityCompany(entityType: string, entityId: string): Promise<{ companyId: string; companyName: string } | null> {

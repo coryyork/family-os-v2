@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { Bell, BellRing, Check, ArrowRight, Archive, AtSign } from "lucide-react";
+import { Bell, BellRing, Check, ArrowRight, Archive, AtSign, ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
@@ -28,16 +28,56 @@ export function NotificationsCenter() {
   const { isEditingForm } = useUIInteraction();
   const [, setLocation] = useLocation();
 
-  // Fetch notifications - refetch immediately when popover opens
-  const { data: notifications = [], isLoading, isError, refetch: refetchNotifications } = useQuery<Notification[]>({
+  // Page size for the dropdown — keeps each fetch small and bounded even for
+  // users with thousands of notifications. Older pages are fetched on demand
+  // via the "Load more" button below using offset-based pagination so we
+  // never re-request earlier rows.
+  const PAGE_SIZE = 50;
+
+  type NotificationPage = {
+    items: Notification[];
+    hasMore: boolean;
+    nextOffset: number | null;
+  };
+
+  const [pages, setPages] = useState<NotificationPage[]>([]);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+
+  // Fetch the most-recent page. Reset accumulated pages whenever the
+  // underlying query (archived filter) flips, so we always start fresh.
+  const { isLoading, isError, refetch: refetchNotifications } = useQuery<NotificationPage>({
     queryKey: ["/api/notifications", { includeArchived: showArchived }],
     queryFn: async () => {
-      const response = await fetch(`/api/notifications?includeArchived=${showArchived}`);
+      const response = await fetch(
+        `/api/notifications?includeArchived=${showArchived}&limit=${PAGE_SIZE}&offset=0`,
+      );
       if (!response.ok) throw new Error('Failed to fetch notifications');
-      return response.json();
+      const data = (await response.json()) as NotificationPage;
+      setPages([data]);
+      return data;
     },
     enabled: isOpen,
   });
+
+  const notifications = pages.flatMap((p) => p.items);
+  const lastPage = pages[pages.length - 1];
+  const hasMore = lastPage?.hasMore ?? false;
+  const nextOffset = lastPage?.nextOffset ?? null;
+
+  const loadMore = async () => {
+    if (!hasMore || nextOffset === null || isLoadingMore) return;
+    setIsLoadingMore(true);
+    try {
+      const response = await fetch(
+        `/api/notifications?includeArchived=${showArchived}&limit=${PAGE_SIZE}&offset=${nextOffset}`,
+      );
+      if (!response.ok) throw new Error('Failed to fetch notifications');
+      const data = (await response.json()) as NotificationPage;
+      setPages((prev) => [...prev, data]);
+    } finally {
+      setIsLoadingMore(false);
+    }
+  };
 
   // Fetch unread count - smart polling that respects user interaction
   const { data: unreadCountData, refetch: refetchUnreadCount } = useQuery<{ count: number }>({
@@ -331,6 +371,21 @@ export function NotificationsCenter() {
                   isMarking={markAsReadMutation.isPending || markAsUnreadMutation.isPending}
                 />
               ))}
+              {hasMore && (
+                <div className="p-2 flex justify-center">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={loadMore}
+                    disabled={isLoadingMore}
+                    className="text-cyan-400 hover:text-cyan-300 hover:bg-cyan-500/10 text-xs"
+                    data-testid="button-load-more-notifications"
+                  >
+                    <ChevronDown className="h-3 w-3 mr-1" />
+                    {isLoadingMore ? "Loading…" : "Load more"}
+                  </Button>
+                </div>
+              )}
             </div>
           )}
         </div>

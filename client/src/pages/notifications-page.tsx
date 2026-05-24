@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Bell, Check, Archive, AtSign } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Bell, Check, Archive, AtSign, ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
@@ -20,14 +20,57 @@ export default function NotificationsPage() {
   const [mentionsOnly, setMentionsOnly] = useState(false);
   const queryClient = useQueryClient();
 
-  const { data: notifications = [], isLoading } = useQuery<Notification[]>({
+  // Page size for the full notifications page. Larger than the dropdown but
+  // still bounded so a single request never returns the entire history.
+  const PAGE_SIZE = 100;
+
+  type NotificationPage = {
+    items: Notification[];
+    hasMore: boolean;
+    nextOffset: number | null;
+  };
+
+  const [pages, setPages] = useState<NotificationPage[]>([]);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+
+  // Reset accumulated pages whenever the filter that changes the underlying
+  // server query flips, so the first useQuery fetch starts from offset 0.
+  useEffect(() => {
+    setPages([]);
+  }, [showArchived]);
+
+  const { isLoading } = useQuery<NotificationPage>({
     queryKey: ["/api/notifications", { includeArchived: showArchived }],
     queryFn: async () => {
-      const response = await fetch(`/api/notifications?includeArchived=${showArchived}`);
+      const response = await fetch(
+        `/api/notifications?includeArchived=${showArchived}&limit=${PAGE_SIZE}&offset=0`,
+      );
       if (!response.ok) throw new Error("Failed to fetch notifications");
-      return response.json();
+      const data = (await response.json()) as NotificationPage;
+      setPages([data]);
+      return data;
     },
   });
+
+  const notifications = pages.flatMap((p) => p.items);
+  const lastPage = pages[pages.length - 1];
+  const hasMore = lastPage?.hasMore ?? false;
+  const nextOffset = lastPage?.nextOffset ?? null;
+
+  const loadMore = async () => {
+    if (!hasMore || nextOffset === null || isLoadingMore) return;
+    setIsLoadingMore(true);
+    try {
+      const response = await fetch(
+        `/api/notifications?includeArchived=${showArchived}&limit=${PAGE_SIZE}&offset=${nextOffset}`,
+      );
+      if (!response.ok) throw new Error("Failed to fetch notifications");
+      const data = (await response.json()) as NotificationPage;
+      setPages((prev) => [...prev, data]);
+    } finally {
+      setIsLoadingMore(false);
+    }
+  };
 
   const markAsReadMutation = useMutation({
     mutationFn: async (notificationId: string) => {
@@ -221,6 +264,21 @@ export default function NotificationsPage() {
                       isMarking={markAsReadMutation.isPending || markAsUnreadMutation.isPending}
                     />
                   ))}
+                  {hasMore && (
+                    <div className="p-3 flex justify-center">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={loadMore}
+                        disabled={isLoadingMore}
+                        className="text-cyan-400 hover:text-cyan-300 hover:bg-cyan-500/10 text-sm"
+                        data-testid="button-load-more-notifications"
+                      >
+                        <ChevronDown className="h-4 w-4 mr-1" />
+                        {isLoadingMore ? "Loading…" : "Load more"}
+                      </Button>
+                    </div>
+                  )}
                 </div>
               )}
             </div>

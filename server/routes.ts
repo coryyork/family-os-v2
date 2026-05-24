@@ -12502,7 +12502,35 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
     try {
       const userId = req.user!.id;
       const includeArchived = req.query.includeArchived === 'true';
-      const notifications = await storage.getUserNotifications(userId, includeArchived);
+
+      // Pagination is always on. Default page size is 50 and capped at 200
+      // so a single request can never return the entire history for a heavy
+      // user. We fetch limit+1 rows to determine `hasMore` without a second
+      // COUNT query, then trim back to `limit` before returning.
+      const rawLimit = req.query.limit;
+      const rawOffset = req.query.offset;
+      const limit = Math.min(
+        Math.max(
+          typeof rawLimit === "string" && rawLimit.length > 0
+            ? parseInt(rawLimit, 10) || 50
+            : 50,
+          1,
+        ),
+        200,
+      );
+      const offset = Math.max(
+        typeof rawOffset === "string" && rawOffset.length > 0
+          ? parseInt(rawOffset, 10) || 0
+          : 0,
+        0,
+      );
+
+      const rows = await storage.getUserNotifications(userId, includeArchived, {
+        limit: limit + 1,
+        offset,
+      });
+      const hasMore = rows.length > limit;
+      const notifications = hasMore ? rows.slice(0, limit) : rows;
 
       // Enrich each notification with the owning org so the client can auto-switch
       // when a notification points to a resource in a different org than the active one.
@@ -12528,7 +12556,11 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
         }
         return { ...n, companyId: org?.companyId ?? null, companyName: org?.companyName ?? null };
       }));
-      res.json(enriched);
+      res.json({
+        items: enriched,
+        hasMore,
+        nextOffset: hasMore ? offset + limit : null,
+      });
     } catch (error) {
       next(error);
     }
