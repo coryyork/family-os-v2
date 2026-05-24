@@ -190,6 +190,10 @@ export function OrganizationFilter({ value, size = "sm" }: OrganizationFilterPro
   );
 }
 
+// IMPORTANT: in the "All organizations" view we MUST pass through notifications
+// whose companyId is null (e.g. server-side org resolve failed for a deleted
+// related entity). Dropping them here would re-introduce the bug where the
+// unread badge says N but the dropdown shows "No notifications yet".
 export function filterNotificationsByOrg<T extends { companyId?: string | null }>(
   notifications: T[],
   value: OrganizationFilterValue,

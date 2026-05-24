@@ -29,7 +29,7 @@ export function NotificationsCenter() {
   const [, setLocation] = useLocation();
 
   // Fetch notifications - refetch immediately when popover opens
-  const { data: notifications = [], isLoading, refetch: refetchNotifications } = useQuery<Notification[]>({
+  const { data: notifications = [], isLoading, isError, refetch: refetchNotifications } = useQuery<Notification[]>({
     queryKey: ["/api/notifications", { includeArchived: showArchived }],
     queryFn: async () => {
       const response = await fetch(`/api/notifications?includeArchived=${showArchived}`);
@@ -173,6 +173,15 @@ export function NotificationsCenter() {
   const unreadNotifications = orgFilteredNotifications.filter(n => !n.read);
   const readNotifications = orgFilteredNotifications.filter(n => n.read && !n.archived);
 
+  // Mismatch guard: when default filters are active (All orgs, Archived off,
+  // Mentions off) but the badge says there are unread notifications and the
+  // fetched list came back empty, the badge and list have diverged — treat
+  // this as a failed-load state rather than misleading the user with
+  // "No notifications yet". This is the second half of the bug from task #104.
+  const isDefaultView = orgFilter.isAll && !showArchived && !mentionsOnly;
+  const hasCountListMismatch =
+    isDefaultView && unreadCount > 0 && !isLoading && !isError && filteredNotifications.length === 0;
+
   return (
     <Popover open={isOpen} onOpenChange={setIsOpen}>
       <PopoverTrigger asChild>
@@ -266,6 +275,28 @@ export function NotificationsCenter() {
             <div className="p-4 text-center text-gray-400">
               <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-cyan-400 mx-auto"></div>
               <p className="mt-2">Loading notifications...</p>
+            </div>
+          ) : isError || hasCountListMismatch ? (
+            <div className="p-8 text-center text-gray-400" data-testid="notifications-error">
+              <Bell className="h-12 w-12 mx-auto mb-4 opacity-50 text-red-400" />
+              <p className="text-lg font-medium text-red-300">Couldn't load notifications</p>
+              <p className="text-sm mt-1">
+                {hasCountListMismatch
+                  ? `You have ${unreadCount} unread notification${unreadCount === 1 ? "" : "s"}, but we couldn't load them right now.`
+                  : "Something went wrong fetching your notifications."}
+              </p>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  refetchNotifications();
+                  refetchUnreadCount();
+                }}
+                className="mt-3 text-cyan-400 hover:text-cyan-300 hover:bg-cyan-500/10"
+                data-testid="button-retry-notifications"
+              >
+                Retry
+              </Button>
             </div>
           ) : filteredNotifications.length === 0 ? (
             <div className="p-8 text-center text-gray-400">
