@@ -1820,6 +1820,90 @@ You received this email because someone commented on your Team Talk video.`;
 }
 
 
+export async function sendIssueCreatedEmail(
+  recipientEmail: string,
+  recipientName: string,
+  issueTitle: string,
+  issueId: string,
+  teamName: string,
+  creatorName: string,
+  issueDescription?: string | null,
+): Promise<boolean> {
+  const baseUrl = getBaseUrl();
+  const issueUrl = `${baseUrl}/issues?issueId=${issueId}`;
+  const settingsUrl = `${baseUrl}/settings`;
+
+  const subject = `New issue on ${teamName}: ${issueTitle}`;
+
+  const text = `Hi ${recipientName},
+
+${creatorName} created a new issue on the team "${teamName}":
+
+"${issueTitle}"${issueDescription ? `\n\n${issueDescription}` : ''}
+
+You'll receive notifications when this issue is updated.
+
+View the issue: ${issueUrl}
+
+---
+You received this email because you're on the auto-notify list for new issues on ${teamName}.
+To manage your notification preferences, visit: ${settingsUrl}`;
+
+  const html = `
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    </head>
+    <body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background-color: #f9fafb;">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width: 600px; margin: 0 auto; background-color: #ffffff;">
+        <tr>
+          <td style="padding: 32px 24px;">
+            <p style="margin: 0 0 16px 0; font-size: 16px; line-height: 24px; color: #374151;">Hi ${recipientName},</p>
+
+            <p style="margin: 0 0 24px 0; font-size: 16px; line-height: 24px; color: #374151;">
+              <strong>${creatorName}</strong> created a new issue on team <strong>${teamName}</strong>:
+            </p>
+
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin: 0 0 16px 0;">
+              <tr>
+                <td style="padding: 16px; background-color: #f3f4f6; border-left: 4px solid #ef4444; border-radius: 4px;">
+                  <p style="margin: 0; font-size: 16px; font-weight: 600; color: #1f2937;">${issueTitle}</p>
+                  ${issueDescription ? `<p style="margin: 8px 0 0 0; font-size: 14px; color: #6b7280;">${escapeHtml(issueDescription).replace(/\n/g, '<br>')}</p>` : ''}
+                </td>
+              </tr>
+            </table>
+
+            <table role="presentation" cellspacing="0" cellpadding="0" style="margin: 0 0 24px 0;">
+              <tr>
+                <td style="background-color: #ef4444; border-radius: 6px;">
+                  <a href="${issueUrl}" style="display: inline-block; padding: 12px 24px; font-size: 14px; font-weight: 600; color: #ffffff; text-decoration: none;">View Issue</a>
+                </td>
+              </tr>
+            </table>
+
+            <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 24px 0;">
+
+            <p style="margin: 0; font-size: 12px; line-height: 18px; color: #9ca3af;">
+              You received this email because you're on the auto-notify list for new issues on ${teamName}.<br>
+              <a href="${settingsUrl}" style="color: #6b7280;">Manage notification preferences</a>
+            </p>
+          </td>
+        </tr>
+      </table>
+    </body>
+    </html>
+  `;
+
+  return sendEmail({
+    to: recipientEmail,
+    subject,
+    html,
+    text,
+  });
+}
+
 export async function sendGoalRaciAssignedEmail(
   recipientEmail: string,
   recipientName: string,

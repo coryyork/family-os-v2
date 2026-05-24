@@ -112,7 +112,9 @@ import {
   stockPortfolios, stockHoldings, stockTransactions,
   type StockPortfolio, type InsertStockPortfolio,
   type StockHolding, type InsertStockHolding,
-  type StockTransaction, type InsertStockTransaction
+  type StockTransaction, type InsertStockTransaction,
+  teamIssueSettings, teamIssueNotificationRecipients,
+  type TeamIssueSettings, type InsertTeamIssueSettings,
 } from "@shared/schema";
 import { db, pool } from "./db";
 import { eq, and, or, desc, count, isNull, isNotNull, inArray, ne, sql, lt, gt, asc, gte, lte, ilike } from "drizzle-orm";
@@ -178,6 +180,10 @@ export interface IStorage {
   removeTeamMember(teamId: string, userId: string): Promise<void>;
   getTeamMembers(teamId: string): Promise<User[]>;
   getAllTeamMembers(userId: string, companyId?: string): Promise<User[]>;
+
+  // Per-team Issues settings
+  getTeamIssueSettings(teamId: string): Promise<{ notifyOnIssueCreated: boolean; recipientUserIds: string[] }>;
+  upsertTeamIssueSettings(teamId: string, settings: { notifyOnIssueCreated: boolean; recipientUserIds: string[] }): Promise<{ notifyOnIssueCreated: boolean; recipientUserIds: string[] }>;
   getTeamMembershipByUserAndTeam(userId: string, teamId: string): Promise<TeamMember | undefined>;
   getTeamsByNames(names: string[], companyId: string): Promise<Team[]>;
   updateTeamQRCode(teamId: string, qrCode: string): Promise<Team>;
@@ -1966,6 +1972,79 @@ export class DatabaseStorage implements IStorage {
       .where(eq(teamMembers.teamId, teamId));
     
     return result.map(r => r.user);
+  }
+
+  async getTeamIssueSettings(teamId: string): Promise<{ notifyOnIssueCreated: boolean; recipientUserIds: string[] }> {
+    const [row] = await db.select().from(teamIssueSettings).where(eq(teamIssueSettings.teamId, teamId));
+    const recipients = await db
+      .select({ userId: teamIssueNotificationRecipients.userId })
+      .from(teamIssueNotificationRecipients)
+      .where(eq(teamIssueNotificationRecipients.teamId, teamId));
+    return {
+      notifyOnIssueCreated: row?.notifyOnIssueCreated ?? false,
+      recipientUserIds: recipients.map(r => r.userId),
+    };
+  }
+
+  async upsertTeamIssueSettings(
+    teamId: string,
+    settings: { notifyOnIssueCreated: boolean; recipientUserIds: string[] },
+  ): Promise<{ notifyOnIssueCreated: boolean; recipientUserIds: string[] }> {
+    const team = await this.getTeam(teamId);
+    if (!team) {
+      throw new Error("Team not found");
+    }
+
+    // Validate every recipient belongs to the team's company.
+    const uniqueIds = Array.from(new Set(settings.recipientUserIds));
+    if (uniqueIds.length > 0) {
+      const validUsers = await db
+        .select({ id: users.id })
+        .from(users)
+        .where(and(inArray(users.id, uniqueIds), eq(users.companyId, team.companyId)));
+      const validUsersInOtherOrgs = await db
+        .select({ userId: userCompanies.userId })
+        .from(userCompanies)
+        .where(and(inArray(userCompanies.userId, uniqueIds), eq(userCompanies.companyId, team.companyId)));
+      const allowed = new Set<string>([
+        ...validUsers.map(u => u.id),
+        ...validUsersInOtherOrgs.map(u => u.userId),
+      ]);
+      const invalid = uniqueIds.filter(id => !allowed.has(id));
+      if (invalid.length > 0) {
+        throw new Error(`Invalid recipient(s): ${invalid.join(", ")}`);
+      }
+    }
+
+    await db.transaction(async (tx) => {
+      await tx
+        .insert(teamIssueSettings)
+        .values({
+          teamId,
+          notifyOnIssueCreated: settings.notifyOnIssueCreated,
+          updatedAt: new Date(),
+        })
+        .onConflictDoUpdate({
+          target: teamIssueSettings.teamId,
+          set: { notifyOnIssueCreated: settings.notifyOnIssueCreated, updatedAt: new Date() },
+        });
+
+      // Simple, atomic sync: delete all then re-insert desired set inside the transaction.
+      await tx
+        .delete(teamIssueNotificationRecipients)
+        .where(eq(teamIssueNotificationRecipients.teamId, teamId));
+      if (uniqueIds.length > 0) {
+        await tx
+          .insert(teamIssueNotificationRecipients)
+          .values(uniqueIds.map(userId => ({ teamId, userId })))
+          .onConflictDoNothing();
+      }
+    });
+
+    return {
+      notifyOnIssueCreated: settings.notifyOnIssueCreated,
+      recipientUserIds: uniqueIds,
+    };
   }
 
   async getAllTeamMembers(userId: string, companyId?: string): Promise<User[]> {

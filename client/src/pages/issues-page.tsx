@@ -20,10 +20,11 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Bug, Plus, AlertCircle, CheckCircle, Clock, Search, Filter, User as UserIcon, CheckCheck, Eye, ArrowRight, Undo2, Users, Merge, Building2, Calendar, TrendingDown, TrendingUp, ChevronLeft, ChevronRight, Timer, MessageSquare } from "lucide-react";
+import { Bug, Plus, AlertCircle, CheckCircle, Clock, Search, Filter, User as UserIcon, CheckCheck, Eye, ArrowRight, Undo2, Users, Merge, Building2, Calendar, TrendingDown, TrendingUp, ChevronLeft, ChevronRight, Timer, MessageSquare, Settings } from "lucide-react";
 import { useLocation } from "wouter";
 import { differenceInDays } from "date-fns";
 import { CombineIssuesDialog } from "@/components/combine-issues-dialog";
+import { TeamIssueSettingsDialog } from "@/components/issues/team-issue-settings-dialog";
 
 const createIssueSchema = z.object({
   title: z.string().min(1, "Title is required"),
@@ -87,6 +88,7 @@ export default function IssuesPage({ embedded = false, teamId: propTeamId }: { e
   const [selectedTargetTeam, setSelectedTargetTeam] = useState<string>("");
   const [combineDialogOpen, setCombineDialogOpen] = useState<boolean>(false);
   const [selectedIssueForCombine, setSelectedIssueForCombine] = useState<Issue | null>(null);
+  const [settingsDialogOpen, setSettingsDialogOpen] = useState<boolean>(false);
   const [selectedQuarterIndex, setSelectedQuarterIndex] = useState<number>(0);
   const [groupBy, setGroupBy] = useState<string>("none");
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
@@ -716,10 +718,31 @@ export default function IssuesPage({ embedded = false, teamId: propTeamId }: { e
                         data-testid="toggle-show-archived-issues"
                       />
                     </div>
+
+                    {selectedTeamId && selectedTeamId !== "ALL" && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setSettingsDialogOpen(true)}
+                        title="Issues settings for this team"
+                        data-testid="button-team-issue-settings"
+                      >
+                        <Settings className="h-4 w-4" />
+                      </Button>
+                    )}
                   </div>
                 </div>
               </div>
             </div>
+
+            {selectedTeamId && selectedTeamId !== "ALL" && (
+              <TeamIssueSettingsDialog
+                teamId={selectedTeamId}
+                teamName={teams?.find((t) => t.id === selectedTeamId)?.name}
+                open={settingsDialogOpen}
+                onOpenChange={setSettingsDialogOpen}
+              />
+            )}
 
             {selectedTeamId ? (
               <div className="space-y-6">

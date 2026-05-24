@@ -36,6 +36,13 @@
       "when": 1779240093311,
       "tag": "0004_drop_goal_collaborators",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1779240093312,
+      "tag": "0005_team_issue_settings",
+      "breakpoints": true
     }
   ]
 }

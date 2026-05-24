@@ -139,6 +139,34 @@ export const teamMembers = pgTable("team_members", {
   joinedAt: timestamp("joined_at").defaultNow(),
 });
 
+// Per-team Issues settings (one row per team)
+export const teamIssueSettings = pgTable("team_issue_settings", {
+  teamId: varchar("team_id").primaryKey().references(() => teams.id, { onDelete: "cascade" }),
+  notifyOnIssueCreated: boolean("notify_on_issue_created").notNull().default(false),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Users to auto-notify when a new issue is created on a given team
+export const teamIssueNotificationRecipients = pgTable("team_issue_notification_recipients", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  teamId: varchar("team_id").notNull().references(() => teams.id, { onDelete: "cascade" }),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => ({
+  uniqueTeamUser: unique().on(table.teamId, table.userId),
+}));
+
+export const insertTeamIssueSettingsSchema = createInsertSchema(teamIssueSettings);
+export type InsertTeamIssueSettings = z.infer<typeof insertTeamIssueSettingsSchema>;
+export type TeamIssueSettings = typeof teamIssueSettings.$inferSelect;
+
+export const insertTeamIssueNotificationRecipientSchema = createInsertSchema(teamIssueNotificationRecipients).omit({
+  id: true,
+  createdAt: true,
+});
+export type InsertTeamIssueNotificationRecipient = z.infer<typeof insertTeamIssueNotificationRecipientSchema>;
+export type TeamIssueNotificationRecipient = typeof teamIssueNotificationRecipients.$inferSelect;
+
 // Goal timeframe enum for annual vs quarterly goals
 export const goalTimeframeEnum = pgEnum("goal_timeframe", ["annual", "quarterly"]);
 

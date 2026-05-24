@@ -14,7 +14,7 @@ import { z } from "zod";
 import { scrypt, randomBytes, timingSafeEqual, createHmac } from "crypto";
 import { promisify } from "util";
 import * as QRCode from "qrcode";
-import { sendInvitationEmail, sendWelcomeEmail, sendRingChallengeEmail, sendTeamAddedEmail, sendGoalVisitorActionEmail, sendBadgeNotificationEmail, sendTeamTalkCommentEmail } from "./email";
+import { sendInvitationEmail, sendWelcomeEmail, sendRingChallengeEmail, sendTeamAddedEmail, sendGoalVisitorActionEmail, sendBadgeNotificationEmail, sendTeamTalkCommentEmail, sendIssueCreatedEmail } from "./email";
 import { notifyFollowers } from "./follower-notifications";
 import { notifyPublicGoalEvent } from "./public-goal-notifications";
 import { milestoneReminderScheduler } from "./milestone-reminder-scheduler";
@@ -2878,6 +2878,110 @@ export function registerRoutes(app: Express): Server {
         res.json(sanitizeUsers(members));
       }
     } catch (error) {
+      next(error);
+    }
+  });
+
+  // Per-team Issues settings (auto-notify recipients on issue created)
+  async function checkTeamIssueSettingsAccess(userId: string, teamId: string, userCompanyId: string): Promise<{ allowed: boolean; reason?: string }> {
+    const team = await storage.getTeam(teamId);
+    if (!team) return { allowed: false, reason: "Team not found" };
+    const belongs = await storage.isUserInCompany(userId, team.companyId);
+    if (!belongs) return { allowed: false, reason: "Access denied" };
+    // Allow company admins
+    const [link] = await db
+      .select({ role: userCompanies.role })
+      .from(userCompanies)
+      .where(and(eq(userCompanies.userId, userId), eq(userCompanies.companyId, team.companyId)));
+    if (link?.role === 'company_admin') return { allowed: true };
+    // Or team members (and personal-space owner)
+    const access = await checkPrivateTeamAccess(userId, teamId, team.companyId);
+    return access;
+  }
+
+  app.get("/api/teams/:teamId/issue-settings", requireAuth, async (req, res, next) => {
+    try {
+      const { teamId } = req.params;
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
+      const access = await checkTeamIssueSettingsAccess(userId, teamId, userCompanyId);
+      if (!access.allowed) return res.status(403).json({ message: access.reason || "Access denied" });
+
+      const team = await storage.getTeam(teamId);
+      const settings = await storage.getTeamIssueSettings(teamId);
+      let recipients: Array<{ id: string; name: string | null; email: string | null }> = [];
+      if (settings.recipientUserIds.length > 0 && team) {
+        const primaryRows = await db
+          .select({ id: users.id, name: users.name, username: users.username })
+          .from(users)
+          .where(and(inArray(users.id, settings.recipientUserIds), eq(users.companyId, team.companyId)));
+        const linkedRows = await db
+          .select({ id: users.id, name: users.name, username: users.username })
+          .from(users)
+          .innerJoin(userCompanies, eq(userCompanies.userId, users.id))
+          .where(and(inArray(users.id, settings.recipientUserIds), eq(userCompanies.companyId, team.companyId)));
+        const map = new Map<string, { id: string; name: string | null; email: string | null }>();
+        for (const r of [...primaryRows, ...linkedRows]) {
+          map.set(r.id, { id: r.id, name: r.name, email: r.username });
+        }
+        recipients = Array.from(map.values());
+      }
+      res.json({
+        notifyOnIssueCreated: settings.notifyOnIssueCreated,
+        recipientUserIds: settings.recipientUserIds,
+        recipients,
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.put("/api/teams/:teamId/issue-settings", requireAuth, async (req, res, next) => {
+    try {
+      const { teamId } = req.params;
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
+      const access = await checkTeamIssueSettingsAccess(userId, teamId, userCompanyId);
+      if (!access.allowed) return res.status(403).json({ message: access.reason || "Access denied" });
+
+      const bodySchema = z.object({
+        notifyOnIssueCreated: z.boolean(),
+        recipientUserIds: z.array(z.string()).default([]),
+      });
+      const parsed = bodySchema.parse(req.body);
+
+      const result = await storage.upsertTeamIssueSettings(teamId, parsed);
+      const team = await storage.getTeam(teamId);
+      let recipients: Array<{ id: string; name: string | null; email: string | null }> = [];
+      if (result.recipientUserIds.length > 0 && team) {
+        const primaryRows = await db
+          .select({ id: users.id, name: users.name, username: users.username })
+          .from(users)
+          .where(and(inArray(users.id, result.recipientUserIds), eq(users.companyId, team.companyId)));
+        const linkedRows = await db
+          .select({ id: users.id, name: users.name, username: users.username })
+          .from(users)
+          .innerJoin(userCompanies, eq(userCompanies.userId, users.id))
+          .where(and(inArray(users.id, result.recipientUserIds), eq(userCompanies.companyId, team.companyId)));
+        const map = new Map<string, { id: string; name: string | null; email: string | null }>();
+        for (const r of [...primaryRows, ...linkedRows]) {
+          map.set(r.id, { id: r.id, name: r.name, email: r.username });
+        }
+        recipients = Array.from(map.values());
+      }
+      res.json({
+        notifyOnIssueCreated: result.notifyOnIssueCreated,
+        recipientUserIds: result.recipientUserIds,
+        recipients,
+      });
+    } catch (error: any) {
+      if (error?.name === 'ZodError') {
+        return res.status(400).json({ message: 'Invalid request', errors: error.errors });
+      }
+      const msg = error?.message || '';
+      if (msg.startsWith('Invalid recipient')) {
+        return res.status(400).json({ message: msg });
+      }
       next(error);
     }
   });
@@ -10934,7 +11038,75 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
       } catch (activityError) {
         console.error('Failed to create issue activity entry:', activityError);
       }
-      
+
+      // Per-team Issues settings: auto-notify configured recipients
+      try {
+        const settings = await storage.getTeamIssueSettings(issue.teamId);
+        if (settings.notifyOnIssueCreated && settings.recipientUserIds.length > 0) {
+          const team = await storage.getTeam(issue.teamId);
+          const creator = req.user!;
+          const creatorName = (creator as any).name || (creator as any).username || 'Someone';
+          const teamName = team?.name || 'your team';
+
+          await Promise.allSettled(
+            settings.recipientUserIds
+              .filter((recipientId) => recipientId !== creator.id)
+              .map(async (recipientId) => {
+                try {
+                  const recipient = await storage.getUser(recipientId);
+                  if (!recipient) return;
+                  if (recipient.companyId !== creator.companyId && team && recipient.companyId !== team.companyId) {
+                    const belongs = await storage.isUserInCompany(recipientId, team?.companyId || creator.companyId);
+                    if (!belongs) return;
+                  }
+
+                  await Promise.allSettled([
+                    storage.followEntity(recipientId, 'issue', issue.id).catch((e) =>
+                      console.error('Auto-follow recipient failed:', e),
+                    ),
+                    storage.createNotification({
+                      userId: recipientId,
+                      type: 'issue_created',
+                      title: `New issue: ${issue.title}`,
+                      message: `${creatorName} created a new issue on ${teamName}`,
+                      relatedEntityId: issue.id,
+                      relatedEntityType: 'issue',
+                      read: false,
+                    }).catch((e) => console.error('Create issue_created notification failed:', e)),
+                    (async () => {
+                      const recipientEmail = (recipient as any).email || (recipient as any).username;
+                      if (
+                        recipientEmail &&
+                        typeof recipientEmail === 'string' &&
+                        recipientEmail.includes('@') &&
+                        (recipient as any).emailNotificationsEnabled !== false
+                      ) {
+                        try {
+                          await sendIssueCreatedEmail(
+                            recipientEmail,
+                            (recipient as any).name || 'there',
+                            issue.title,
+                            issue.id,
+                            teamName,
+                            creatorName,
+                            issue.description,
+                          );
+                        } catch (e) {
+                          console.error('Send issue_created email failed:', e);
+                        }
+                      }
+                    })(),
+                  ]);
+                } catch (e) {
+                  console.error(`Issue auto-notify failed for recipient ${recipientId}:`, e);
+                }
+              }),
+          );
+        }
+      } catch (settingsError) {
+        console.error('Failed to apply team issue settings auto-notify:', settingsError);
+      }
+
       res.status(201).json(issue);
     } catch (error) {
       next(error);
