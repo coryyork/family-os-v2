@@ -2363,7 +2363,159 @@ export const aiToolFunctions: ToolFunction[] = [
       return updatedIssue;
     }
   },
-  
+
+  {
+    name: "get_issue_raci",
+    description: "GET RACI ASSIGNMENTS FOR AN ISSUE - Lists who is Responsible, Accountable, Consulted, and Informed on a specific issue. Use this when the user asks 'who is on issue X?', 'who is accountable for this issue?', or before adding/removing RACI assignments so you can show the current state.",
+    parameters: {
+      type: "object",
+      properties: {
+        issueId: { type: "string", description: "Issue ID to fetch RACI assignments for" }
+      },
+      required: ["issueId"]
+    },
+    execute: async (params, context) => {
+      const teams = await storage.getUserTeams(context.userId);
+      const teamIds = new Set(teams.map((t: any) => t.id));
+      const issue = await storage.getIssue(params.issueId);
+      if (!issue || !teamIds.has(issue.teamId)) {
+        throw new Error("Issue not found or access denied");
+      }
+      const assignments = await storage.getIssueRaciAssignments(params.issueId);
+      return {
+        issueId: issue.id,
+        title: issue.title,
+        assignments: assignments.map((a: any) => ({
+          id: a.id,
+          role: a.role,
+          userId: a.userId,
+          userName: a.user?.name || null,
+        })),
+      };
+    }
+  },
+
+  {
+    name: "add_issue_raci",
+    description: "ADD A RACI ASSIGNMENT TO AN ISSUE - Assigns a person to be Responsible, Accountable, Consulted, or Informed on an issue. Use when the user says things like 'make Sarah accountable for issue X' or 'add John as consulted on this issue'. The assignee can be a user ID, full name, first name, or username.",
+    parameters: {
+      type: "object",
+      properties: {
+        issueId: { type: "string", description: "Issue ID to add the RACI assignment to" },
+        assigneeId: { type: "string", description: "User ID, first name, full name, or username of the person to assign. Examples: 'Wisdom', 'John Smith', 'jsmith'." },
+        role: { type: "string", enum: ["responsible", "accountable", "consulted", "informed"], description: "RACI role to assign" }
+      },
+      required: ["issueId", "assigneeId", "role"]
+    },
+    execute: async (params, context) => {
+      const teams = await storage.getUserTeams(context.userId);
+      const teamIds = new Set(teams.map((t: any) => t.id));
+      const issue = await storage.getIssue(params.issueId);
+      if (!issue || !teamIds.has(issue.teamId)) {
+        throw new Error("Issue not found or access denied");
+      }
+
+      const resolvedUserId = await validateAssigneeId(params.assigneeId, context.userId, context.companyId, storage);
+
+      const result = await storage.addIssueRaciAssignment(params.issueId, resolvedUserId, params.role);
+
+      await webSocketBroadcaster.broadcastCacheInvalidation(context.companyId, [
+        `/api/issues`,
+        `/api/issues/${params.issueId}`,
+        `/api/issues/${params.issueId}/raci`,
+        `/api/teams/${issue.teamId}/issues`,
+      ], {
+        action: 'update',
+        entityType: 'issue_raci',
+        entityId: params.issueId,
+        userId: context.userId
+      });
+
+      if (!result) {
+        return {
+          success: true,
+          alreadyAssigned: true,
+          issueId: params.issueId,
+          userId: resolvedUserId,
+          role: params.role,
+          message: `User already assigned as ${params.role} on this issue.`
+        };
+      }
+
+      return {
+        success: true,
+        assignment: result,
+        issueId: params.issueId,
+        userId: resolvedUserId,
+        role: params.role,
+      };
+    }
+  },
+
+  {
+    name: "remove_issue_raci",
+    description: "REMOVE A RACI ASSIGNMENT FROM AN ISSUE - Removes a person from a RACI role on an issue. Use when the user says 'remove Sarah from issue X' or 'take John off accountable for this issue'. Call get_issue_raci first to find the assignment ID if needed.",
+    parameters: {
+      type: "object",
+      properties: {
+        issueId: { type: "string", description: "Issue ID the assignment belongs to" },
+        assignmentId: { type: "string", description: "Specific RACI assignment ID to remove. If not provided, you must also supply assigneeId (and optionally role) and the tool will look it up." },
+        assigneeId: { type: "string", description: "Optional - user ID, first name, full name, or username to remove. Used when assignmentId is not provided." },
+        role: { type: "string", enum: ["responsible", "accountable", "consulted", "informed"], description: "Optional - if provided alongside assigneeId, only the assignment for that role is removed." }
+      },
+      required: ["issueId"]
+    },
+    execute: async (params, context) => {
+      const teams = await storage.getUserTeams(context.userId);
+      const teamIds = new Set(teams.map((t: any) => t.id));
+      const issue = await storage.getIssue(params.issueId);
+      if (!issue || !teamIds.has(issue.teamId)) {
+        throw new Error("Issue not found or access denied");
+      }
+
+      const existing = await storage.getIssueRaciAssignments(params.issueId);
+
+      let toRemove: any[] = [];
+      if (params.assignmentId) {
+        const match = existing.find((a: any) => a.id === params.assignmentId);
+        if (!match) {
+          throw new Error("RACI assignment not found on this issue");
+        }
+        toRemove = [match];
+      } else if (params.assigneeId) {
+        const resolvedUserId = await validateAssigneeId(params.assigneeId, context.userId, context.companyId, storage);
+        toRemove = existing.filter((a: any) => a.userId === resolvedUserId && (!params.role || a.role === params.role));
+        if (toRemove.length === 0) {
+          throw new Error(`No matching RACI assignment found for that user${params.role ? ` with role ${params.role}` : ''}`);
+        }
+      } else {
+        throw new Error("Provide either assignmentId or assigneeId to remove a RACI assignment");
+      }
+
+      for (const a of toRemove) {
+        await storage.removeIssueRaciAssignment(params.issueId, a.id);
+      }
+
+      await webSocketBroadcaster.broadcastCacheInvalidation(context.companyId, [
+        `/api/issues`,
+        `/api/issues/${params.issueId}`,
+        `/api/issues/${params.issueId}/raci`,
+        `/api/teams/${issue.teamId}/issues`,
+      ], {
+        action: 'update',
+        entityType: 'issue_raci',
+        entityId: params.issueId,
+        userId: context.userId
+      });
+
+      return {
+        success: true,
+        issueId: params.issueId,
+        removed: toRemove.map((a: any) => ({ id: a.id, userId: a.userId, role: a.role })),
+      };
+    }
+  },
+
   // Headlines - Read/Write
   {
     name: "list_headlines",

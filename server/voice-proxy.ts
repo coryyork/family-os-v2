@@ -44,6 +44,7 @@ const CORE_VOICE_TOOLS = new Set([
   'start_goal_update_mode', 'get_next_goal_to_update', 'record_goal_update',
   'pause_goal_update_mode', 'end_goal_update_mode', 'get_stale_goals_for_user',
   'list_issues', 'create_issue', 'update_issue',
+  'get_issue_raci', 'add_issue_raci', 'remove_issue_raci',
   'list_teams', 'get_team_members', 'list_company_users',
   'search_knowledge',
   'list_knowledge',
