@@ -4,6 +4,7 @@ import { db } from "./db";
 import { eq, and, inArray, desc, sql, or, isNull } from "drizzle-orm";
 import {
   apiKeys, users, teams, teamMembers, companies, todos, todoFiles, issues, issueFiles, goals, goalFiles, goalMilestones,
+  goalStrategies, goalRaciAssignments,
   headlines, orgChartSeats, orgChartRoles, orgChartSeatAssignments, rooms, recordings,
   goalTeams, scorecards, scorecardLineItems, scorecardLineItemAssignments, scorecardEntries,
   aiKnowledgeItems, aiKnowledgeItemTeams, aiKnowledgeItemVersions, aiKnowledgeItemComments,
@@ -1015,6 +1016,12 @@ export function registerApiV1Routes(app: Express) {
       const multiTeamGoals = goalIds.length > 0
         ? await db.select().from(goalTeams).where(inArray(goalTeams.goalId, goalIds))
         : [];
+      const strategiesRows = goalIds.length > 0
+        ? await db.select().from(goalStrategies).where(inArray(goalStrategies.goalId, goalIds))
+        : [];
+      const raciRows = goalIds.length > 0
+        ? await db.select().from(goalRaciAssignments).where(inArray(goalRaciAssignments.goalId, goalIds))
+        : [];
 
       let countsByGoal = new Map<string, number>();
       if (goalIds.length > 0) {
@@ -1030,6 +1037,10 @@ export function registerApiV1Routes(app: Express) {
         ...g,
         teamIds: multiTeamGoals.filter(gt => gt.goalId === g.id).map(gt => gt.teamId),
         attachmentCount: countsByGoal.get(g.id) ?? 0,
+        strategies: strategiesRows
+          .filter(s => s.goalId === g.id)
+          .sort((a, b) => (a.position ?? 0) - (b.position ?? 0)),
+        raci: raciRows.filter(r => r.goalId === g.id),
       }));
 
       res.json(goalsWithTeams);
@@ -1046,8 +1057,13 @@ export function registerApiV1Routes(app: Express) {
       const milestones = await db.select().from(goalMilestones).where(eq(goalMilestones.goalId, goal.id));
       const goalTeamRows = await db.select().from(goalTeams).where(eq(goalTeams.goalId, goal.id));
       const attachments = await listGoalAttachments(req, goal.id);
+      const strategies = await db.select().from(goalStrategies)
+        .where(eq(goalStrategies.goalId, goal.id))
+        .orderBy(goalStrategies.position, goalStrategies.createdAt);
+      const raci = await db.select().from(goalRaciAssignments)
+        .where(eq(goalRaciAssignments.goalId, goal.id));
 
-      res.json({ ...goal, milestones, teamIds: goalTeamRows.map(gt => gt.teamId), attachments });
+      res.json({ ...goal, milestones, teamIds: goalTeamRows.map(gt => gt.teamId), attachments, strategies, raci });
     } catch (error) {
       next(error);
     }
@@ -1059,6 +1075,7 @@ export function registerApiV1Routes(app: Express) {
       const bodySchema = z.object({
         title: z.string().min(1),
         description: z.string().optional(),
+        outcome: z.string().optional(),
         teamId: z.string(),
         assigneeId: z.string().optional(),
         status: z.enum(["on_track", "off_track", "completed", "failed", "cancelled", "archived"]).optional(),
@@ -1077,6 +1094,7 @@ export function registerApiV1Routes(app: Express) {
       const [created] = await db.insert(goals).values({
         title: body.title,
         description: body.description,
+        outcome: body.outcome,
         teamId: body.teamId,
         assigneeId: body.assigneeId,
         status: body.status as any,
@@ -1106,6 +1124,7 @@ export function registerApiV1Routes(app: Express) {
       const bodySchema = z.object({
         title: z.string().min(1).optional(),
         description: z.string().optional().nullable(),
+        outcome: z.string().optional().nullable(),
         assigneeId: z.string().optional().nullable(),
         status: z.enum(["on_track", "off_track", "completed", "failed", "cancelled", "archived"]).optional(),
         priority: z.enum(["company", "team", "personal"]).optional(),
@@ -1118,6 +1137,7 @@ export function registerApiV1Routes(app: Express) {
       const updateData: any = {};
       if (body.title !== undefined) updateData.title = body.title;
       if (body.description !== undefined) updateData.description = body.description;
+      if (body.outcome !== undefined) updateData.outcome = body.outcome;
       if (body.assigneeId !== undefined) updateData.assigneeId = body.assigneeId;
       if (body.status !== undefined) updateData.status = body.status;
       if (body.priority !== undefined) updateData.priority = body.priority;
@@ -1425,6 +1445,171 @@ export function registerApiV1Routes(app: Express) {
     } catch (error) {
       next(error);
     }
+  });
+
+  // ─── GOAL STRATEGIES ───────────────────────────────────────────────────────
+
+  // Helper: load goal and verify it belongs to the API key's company.
+  async function loadGoalForCompany(goalId: string, companyId: string) {
+    const [goal] = await db.select().from(goals).where(eq(goals.id, goalId));
+    if (!goal) return null;
+    if (goal.teamId) {
+      const [team] = await db.select().from(teams).where(eq(teams.id, goal.teamId));
+      if (!team || team.companyId !== companyId) return null;
+    }
+    return goal;
+  }
+
+  app.get("/api/v1/goals/:goalId/strategies", apiKeyAuth, requirePermission("read"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyId = req.apiKey!.companyId;
+      const goal = await loadGoalForCompany(req.params.goalId, companyId);
+      if (!goal) return res.status(404).json({ error: "Goal not found" });
+      const rows = await db.select().from(goalStrategies)
+        .where(eq(goalStrategies.goalId, goal.id))
+        .orderBy(goalStrategies.position, goalStrategies.createdAt);
+      res.json(rows);
+    } catch (error) { next(error); }
+  });
+
+  app.post("/api/v1/goals/:goalId/strategies", apiKeyAuth, requirePermission("write"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyId = req.apiKey!.companyId;
+      const goal = await loadGoalForCompany(req.params.goalId, companyId);
+      if (!goal) return res.status(404).json({ error: "Goal not found" });
+
+      const bodySchema = z.object({
+        text: z.string().min(1),
+        completed: z.boolean().optional(),
+        position: z.number().int().optional(),
+      });
+      const body = bodySchema.parse(req.body);
+
+      let position = body.position;
+      if (position === undefined) {
+        const existing = await db.select().from(goalStrategies).where(eq(goalStrategies.goalId, goal.id));
+        position = existing.length;
+      }
+
+      const [created] = await db.insert(goalStrategies).values({
+        goalId: goal.id,
+        text: body.text,
+        completed: body.completed ?? false,
+        position,
+      }).returning();
+      res.status(201).json(created);
+    } catch (error) { next(error); }
+  });
+
+  app.patch("/api/v1/goals/:goalId/strategies/:strategyId", apiKeyAuth, requirePermission("write"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyId = req.apiKey!.companyId;
+      const goal = await loadGoalForCompany(req.params.goalId, companyId);
+      if (!goal) return res.status(404).json({ error: "Goal not found" });
+
+      const bodySchema = z.object({
+        text: z.string().min(1).optional(),
+        completed: z.boolean().optional(),
+        position: z.number().int().optional(),
+      });
+      const body = bodySchema.parse(req.body);
+
+      const [updated] = await db.update(goalStrategies)
+        .set(body)
+        .where(and(eq(goalStrategies.id, req.params.strategyId), eq(goalStrategies.goalId, goal.id)))
+        .returning();
+      if (!updated) return res.status(404).json({ error: "Strategy not found" });
+      res.json(updated);
+    } catch (error) { next(error); }
+  });
+
+  app.delete("/api/v1/goals/:goalId/strategies/:strategyId", apiKeyAuth, requirePermission("write"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyId = req.apiKey!.companyId;
+      const goal = await loadGoalForCompany(req.params.goalId, companyId);
+      if (!goal) return res.status(404).json({ error: "Goal not found" });
+
+      await db.delete(goalStrategies)
+        .where(and(eq(goalStrategies.id, req.params.strategyId), eq(goalStrategies.goalId, goal.id)));
+      res.status(204).end();
+    } catch (error) { next(error); }
+  });
+
+  // ─── GOAL RACI ─────────────────────────────────────────────────────────────
+
+  app.get("/api/v1/goals/:goalId/raci", apiKeyAuth, requirePermission("read"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyId = req.apiKey!.companyId;
+      const goal = await loadGoalForCompany(req.params.goalId, companyId);
+      if (!goal) return res.status(404).json({ error: "Goal not found" });
+
+      // Lazily ensure the goal owner is recorded as Accountable (mirrors in-app behavior).
+      if (goal.assigneeId) {
+        await db.insert(goalRaciAssignments)
+          .values({ goalId: goal.id, userId: goal.assigneeId, role: "accountable" })
+          .onConflictDoNothing();
+      }
+
+      const rows = await db.select().from(goalRaciAssignments)
+        .where(eq(goalRaciAssignments.goalId, goal.id));
+      res.json(rows);
+    } catch (error) { next(error); }
+  });
+
+  app.post("/api/v1/goals/:goalId/raci", apiKeyAuth, requirePermission("write"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyId = req.apiKey!.companyId;
+      const goal = await loadGoalForCompany(req.params.goalId, companyId);
+      if (!goal) return res.status(404).json({ error: "Goal not found" });
+
+      const bodySchema = z.object({
+        userId: z.string().min(1),
+        role: z.enum(["responsible", "accountable", "consulted", "informed"]),
+      });
+      const { userId, role } = bodySchema.parse(req.body);
+
+      if (!(await storage.isUserInCompany(userId, companyId))) {
+        return res.status(400).json({ error: "Target user is not in your company" });
+      }
+
+      try {
+        const [created] = await db.insert(goalRaciAssignments)
+          .values({ goalId: goal.id, userId, role })
+          .returning();
+        res.status(201).json(created);
+      } catch (err: any) {
+        if (err?.code === "23505") {
+          return res.status(409).json({ error: "Assignment already exists" });
+        }
+        throw err;
+      }
+    } catch (error) { next(error); }
+  });
+
+  app.delete("/api/v1/goals/:goalId/raci/:assignmentId", apiKeyAuth, requirePermission("write"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyId = req.apiKey!.companyId;
+      const goal = await loadGoalForCompany(req.params.goalId, companyId);
+      if (!goal) return res.status(404).json({ error: "Goal not found" });
+
+      const [assignment] = await db.select().from(goalRaciAssignments)
+        .where(and(
+          eq(goalRaciAssignments.id, req.params.assignmentId),
+          eq(goalRaciAssignments.goalId, goal.id),
+        ));
+      if (assignment && goal.assigneeId
+          && assignment.userId === goal.assigneeId
+          && assignment.role === "accountable") {
+        return res.status(400).json({ error: "The goal owner cannot be removed from Accountable." });
+      }
+
+      await db.delete(goalRaciAssignments)
+        .where(and(
+          eq(goalRaciAssignments.id, req.params.assignmentId),
+          eq(goalRaciAssignments.goalId, goal.id),
+        ));
+      res.status(204).end();
+    } catch (error) { next(error); }
   });
 
   // ─── DIRECTORY (Users) ─────────────────────────────────────────────────────

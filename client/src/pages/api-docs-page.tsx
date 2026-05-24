@@ -247,7 +247,7 @@ const apiGroups: EndpointGroup[] = [
           { name: "offset", type: "number", description: "Pagination offset" },
         ],
       },
-      { method: "GET", path: "/api/v1/goals/:id", description: "Get a single goal with its milestones" },
+      { method: "GET", path: "/api/v1/goals/:id", description: "Get a single goal with milestones, strategies, and RACI assignments" },
       {
         method: "POST",
         path: "/api/v1/goals",
@@ -255,6 +255,7 @@ const apiGroups: EndpointGroup[] = [
         bodyParams: [
           { name: "title", type: "string", required: true, description: "Goal title" },
           { name: "description", type: "string", description: "Goal description" },
+          { name: "outcome", type: "string", description: "Outcome statement (what success looks like)" },
           { name: "teamId", type: "string", required: true, description: "Team ID" },
           { name: "assigneeId", type: "string", description: "Owner user ID" },
           { name: "status", type: "string", description: "Status" },
@@ -270,6 +271,7 @@ const apiGroups: EndpointGroup[] = [
         bodyParams: [
           { name: "title", type: "string", description: "Updated title" },
           { name: "description", type: "string", description: "Updated description" },
+          { name: "outcome", type: "string", description: "Updated outcome statement" },
           { name: "status", type: "string", description: "Updated status" },
           { name: "progress", type: "number", description: "Updated progress" },
           { name: "dueDate", type: "string", description: "Updated due date" },
@@ -306,6 +308,51 @@ const apiGroups: EndpointGroup[] = [
         path: "/api/v1/goals/:id/attachments/:fileId",
         description: "Remove an attachment from a goal (deletes the DB row and the underlying object bytes).",
       },
+    ],
+  },
+  {
+    name: "Goal Strategies",
+    description: "Manage completable strategy items on a goal",
+    endpoints: [
+      { method: "GET", path: "/api/v1/goals/:goalId/strategies", description: "List strategies for a goal (ordered by position)" },
+      {
+        method: "POST",
+        path: "/api/v1/goals/:goalId/strategies",
+        description: "Add a strategy to a goal",
+        bodyParams: [
+          { name: "text", type: "string", required: true, description: "Strategy text" },
+          { name: "completed", type: "boolean", description: "Completion state (default false)" },
+          { name: "position", type: "number", description: "Order position (defaults to end)" },
+        ],
+      },
+      {
+        method: "PATCH",
+        path: "/api/v1/goals/:goalId/strategies/:strategyId",
+        description: "Update a strategy",
+        bodyParams: [
+          { name: "text", type: "string", description: "Updated text" },
+          { name: "completed", type: "boolean", description: "Toggle completion" },
+          { name: "position", type: "number", description: "Reorder position" },
+        ],
+      },
+      { method: "DELETE", path: "/api/v1/goals/:goalId/strategies/:strategyId", description: "Remove a strategy" },
+    ],
+  },
+  {
+    name: "Goal RACI",
+    description: "Manage Responsible / Accountable / Consulted / Informed assignments on a goal. The goal owner is auto-added as Accountable and cannot be removed from that role.",
+    endpoints: [
+      { method: "GET", path: "/api/v1/goals/:goalId/raci", description: "List RACI assignments for a goal" },
+      {
+        method: "POST",
+        path: "/api/v1/goals/:goalId/raci",
+        description: "Assign a user to a RACI role on the goal",
+        bodyParams: [
+          { name: "userId", type: "string", required: true, description: "Target user ID (must be in your company)" },
+          { name: "role", type: "string", required: true, description: "responsible | accountable | consulted | informed" },
+        ],
+      },
+      { method: "DELETE", path: "/api/v1/goals/:goalId/raci/:assignmentId", description: "Remove a RACI assignment" },
     ],
   },
   {
