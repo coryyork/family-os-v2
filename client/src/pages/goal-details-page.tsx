@@ -923,7 +923,29 @@ export default function GoalDetailsPage() {
   // Archive state for related items
   const [showArchivedTodos, setShowArchivedTodos] = useState(false);
   const [showArchivedIssues, setShowArchivedIssues] = useState(false);
-  const [issueSortBy, setIssueSortBy] = useState<"priority" | "dueDate" | "status" | "title" | "createdNewest" | "createdOldest">("priority");
+  type IssueSortBy = "priority" | "dueDate" | "status" | "title" | "createdNewest" | "createdOldest";
+  const ISSUE_SORT_STORAGE_KEY = "goalDetails.relatedIssues.sortBy";
+  const VALID_ISSUE_SORTS: IssueSortBy[] = ["priority", "dueDate", "status", "title", "createdNewest", "createdOldest"];
+  const [issueSortBy, setIssueSortBy] = useState<IssueSortBy>(() => {
+    if (typeof window === "undefined") return "priority";
+    try {
+      const saved = window.localStorage.getItem(ISSUE_SORT_STORAGE_KEY);
+      if (saved && (VALID_ISSUE_SORTS as string[]).includes(saved)) {
+        return saved as IssueSortBy;
+      }
+    } catch {
+      // ignore (e.g. storage disabled)
+    }
+    return "priority";
+  });
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      window.localStorage.setItem(ISSUE_SORT_STORAGE_KEY, issueSortBy);
+    } catch {
+      // ignore
+    }
+  }, [issueSortBy]);
   
   // Memoized callbacks for MilestoneForm to prevent focus loss during typing
   const handleMilestoneCreated = useCallback(() => {
