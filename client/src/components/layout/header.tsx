@@ -206,9 +206,8 @@ export default function Header({ teams = [], selectedTeamId, onTeamChange, user,
                   size="sm"
                   data-testid="button-new-item"
                 >
-                  <Plus className="w-4 h-4 sm:mr-1" />
+                  <Plus className="w-4 h-4 sm:mr-2" />
                   <span className="hidden sm:inline">New Item</span>
-                  <ChevronDown className="w-3 h-3 ml-1" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
