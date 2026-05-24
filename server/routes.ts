@@ -8903,7 +8903,29 @@ export function registerRoutes(app: Express): Server {
       const userCompanyId = req.user!.companyId;
       const limit = Math.min(parseInt(req.query.limit as string) || 100, 500);
       const offset = parseInt(req.query.offset as string) || 0;
-      
+
+      // Optional server-side People filter for the All Teams view. Accepts
+      // either a repeated ?assigneeIds=... param or a single comma-separated
+      // value. Pushing this to the server prevents pagination from hiding
+      // matches that sit beyond the first page in larger orgs.
+      const rawAssigneeIds = req.query.assigneeIds;
+      let assigneeIdsFilter: string[] | undefined;
+      if (Array.isArray(rawAssigneeIds)) {
+        assigneeIdsFilter = rawAssigneeIds
+          .map(v => String(v))
+          .flatMap(v => v.split(','))
+          .map(v => v.trim())
+          .filter(Boolean);
+      } else if (typeof rawAssigneeIds === 'string' && rawAssigneeIds.length > 0) {
+        assigneeIdsFilter = rawAssigneeIds
+          .split(',')
+          .map(v => v.trim())
+          .filter(Boolean);
+      }
+      if (assigneeIdsFilter && assigneeIdsFilter.length === 0) {
+        assigneeIdsFilter = undefined;
+      }
+
       let todosList: Todo[];
       
       if (teamId === "ALL") {
@@ -8911,19 +8933,21 @@ export function registerRoutes(app: Express): Server {
         // non-personal teams in their company. Privacy is preserved by excluding
         // teams flagged as personal space or private. The People filter on the
         // client narrows this list down by assignee.
+        const allTeamsConditions = [
+          eq(teams.companyId, userCompanyId),
+          eq(teams.isPersonalSpace, false),
+          eq(teams.isPrivate, false),
+        ];
+        if (assigneeIdsFilter && assigneeIdsFilter.length > 0) {
+          allTeamsConditions.push(inArray(todos.assigneeId, assigneeIdsFilter));
+        }
         todosList = await db
           .select({
             todo: todos
           })
           .from(todos)
           .innerJoin(teams, eq(todos.teamId, teams.id))
-          .where(
-            and(
-              eq(teams.companyId, userCompanyId),
-              eq(teams.isPersonalSpace, false),
-              eq(teams.isPrivate, false)
-            )
-          )
+          .where(and(...allTeamsConditions))
           .orderBy(desc(todos.createdAt))
           .limit(limit)
           .offset(offset)

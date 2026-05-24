@@ -213,9 +213,28 @@ export default function TodosPage({ embedded = false, teamId: propTeamId }: { em
     }
   }, [searchQuery, statusFilter, priorityFilter, selectedUserIds, showArchived, showOverdueOnly, sortBy, sortDirection, groupBy]);
 
-  // Fetch todos for selected team (or all teams when none selected)
+  // Fetch todos for selected team (or all teams when none selected).
+  // In the All Teams view we push the People filter to the server so that
+  // matching todos beyond the first page aren't hidden by pagination.
+  const isAllTeamsView = effectiveTeamId === "ALL";
+  const serverAssigneeIds = isAllTeamsView && selectedUserIds.length > 0
+    ? [...selectedUserIds].sort()
+    : [];
   const { data: todos, isLoading: todosLoading } = useQuery<Todo[]>({
-    queryKey: ["/api/teams", effectiveTeamId, "todos"],
+    queryKey: ["/api/teams", effectiveTeamId, "todos", { assigneeIds: serverAssigneeIds }],
+    queryFn: async () => {
+      const params = new URLSearchParams();
+      if (serverAssigneeIds.length > 0) {
+        params.set("assigneeIds", serverAssigneeIds.join(","));
+      }
+      const qs = params.toString();
+      const url = `/api/teams/${encodeURIComponent(effectiveTeamId)}/todos${qs ? `?${qs}` : ""}`;
+      const res = await fetch(url, { credentials: "include" });
+      if (!res.ok) {
+        throw new Error(`Failed to load todos: ${res.status}`);
+      }
+      return res.json();
+    },
   });
 
   // Fetch team members for assignee selection
