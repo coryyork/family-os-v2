@@ -421,6 +421,9 @@ export interface IStorage {
   archiveNotification(notificationId: string, userId: string): Promise<Notification | undefined>;
   archiveAllReadNotifications(userId: string): Promise<void>;
 
+  // Cross-org entity resolution
+  resolveEntityCompany(entityType: string, entityId: string): Promise<{ companyId: string; companyName: string } | null>;
+
   // Follower methods
   followEntity(userId: string, entityType: string, entityId: string): Promise<Follower>;
   unfollowEntity(userId: string, entityType: string, entityId: string): Promise<void>;
@@ -5200,6 +5203,122 @@ export class DatabaseStorage implements IStorage {
         eq(notifications.archived, false)
       ))
       .orderBy(desc(notifications.createdAt));
+  }
+
+  async resolveEntityCompany(entityType: string, entityId: string): Promise<{ companyId: string; companyName: string } | null> {
+    if (!entityType || !entityId) return null;
+
+    const fetchCompany = async (companyId: string | null | undefined) => {
+      if (!companyId) return null;
+      const [c] = await db.select().from(companies).where(eq(companies.id, companyId));
+      return c ? { companyId: c.id, companyName: c.name } : null;
+    };
+
+    try {
+      switch (entityType) {
+        case "todo": {
+          const [r] = await db
+            .select({ companyId: teams.companyId })
+            .from(todos)
+            .innerJoin(teams, eq(todos.teamId, teams.id))
+            .where(eq(todos.id, entityId));
+          return fetchCompany(r?.companyId);
+        }
+        case "issue": {
+          const [r] = await db
+            .select({ companyId: teams.companyId })
+            .from(issues)
+            .innerJoin(teams, eq(issues.teamId, teams.id))
+            .where(eq(issues.id, entityId));
+          return fetchCompany(r?.companyId);
+        }
+        case "goal": {
+          const [r] = await db
+            .select({ companyId: teams.companyId })
+            .from(goals)
+            .innerJoin(teams, eq(goals.teamId, teams.id))
+            .where(eq(goals.id, entityId));
+          if (r?.companyId) return fetchCompany(r.companyId);
+          const [m] = await db
+            .select({ companyId: teams.companyId })
+            .from(goalTeams)
+            .innerJoin(teams, eq(goalTeams.teamId, teams.id))
+            .where(eq(goalTeams.goalId, entityId));
+          return fetchCompany(m?.companyId);
+        }
+        case "milestone":
+        case "goal_milestone": {
+          const [r] = await db
+            .select({ companyId: teams.companyId })
+            .from(goalMilestones)
+            .innerJoin(goals, eq(goalMilestones.goalId, goals.id))
+            .innerJoin(teams, eq(goals.teamId, teams.id))
+            .where(eq(goalMilestones.id, entityId));
+          return fetchCompany(r?.companyId);
+        }
+        case "headline": {
+          const [h] = await db.select().from(headlines).where(eq(headlines.id, entityId));
+          const firstTeamId = h?.teamIds?.[0];
+          if (!firstTeamId) return null;
+          const [t] = await db.select({ companyId: teams.companyId }).from(teams).where(eq(teams.id, firstTeamId));
+          return fetchCompany(t?.companyId);
+        }
+        case "scorecard": {
+          const [r] = await db
+            .select({ companyId: teams.companyId })
+            .from(scorecards)
+            .innerJoin(teams, eq(scorecards.teamId, teams.id))
+            .where(eq(scorecards.id, entityId));
+          return fetchCompany(r?.companyId);
+        }
+        case "scorecard_line_item":
+        case "metric": {
+          const [r] = await db
+            .select({ companyId: teams.companyId })
+            .from(scorecardLineItems)
+            .innerJoin(teams, eq(scorecardLineItems.teamId, teams.id))
+            .where(eq(scorecardLineItems.id, entityId));
+          return fetchCompany(r?.companyId);
+        }
+        case "recording": {
+          const [r] = await db
+            .select({ companyId: teams.companyId })
+            .from(recordings)
+            .innerJoin(rooms, eq(recordings.roomId, rooms.id))
+            .innerJoin(teams, eq(rooms.teamId, teams.id))
+            .where(eq(recordings.id, entityId));
+          return fetchCompany(r?.companyId);
+        }
+        case "team_talk_recording": {
+          const [r] = await db
+            .select({ companyId: teamTalkRecordings.companyId })
+            .from(teamTalkRecordings)
+            .where(eq(teamTalkRecordings.id, entityId));
+          return fetchCompany(r?.companyId);
+        }
+        case "knowledge":
+        case "ai_knowledge_item": {
+          const [r] = await db
+            .select({ companyId: aiKnowledgeItems.companyId })
+            .from(aiKnowledgeItems)
+            .where(eq(aiKnowledgeItems.id, entityId));
+          return fetchCompany(r?.companyId);
+        }
+        case "badge":
+        case "user_badge": {
+          const [r] = await db
+            .select({ companyId: users.companyId })
+            .from(users)
+            .where(eq(users.id, entityId));
+          return fetchCompany(r?.companyId);
+        }
+        default:
+          return null;
+      }
+    } catch (err) {
+      console.error(`resolveEntityCompany(${entityType}, ${entityId}) failed:`, err);
+      return null;
+    }
   }
 
   async createNotification(notification: InsertNotification): Promise<Notification> {

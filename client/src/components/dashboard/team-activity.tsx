@@ -14,6 +14,7 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { Textarea } from "@/components/ui/textarea";
 import { Separator } from "@/components/ui/separator";
 import { useLocation } from "wouter";
+import { useNavigateToEntity } from "@/hooks/use-navigate-to-entity";
 
 interface TeamActivityProps {
   teamId: string;
@@ -399,6 +400,7 @@ export default function TeamActivity({ teamId }: TeamActivityProps) {
   };
 
   const [, setLocation] = useLocation();
+  const navigateToEntity = useNavigateToEntity();
 
   // Collapsible state with localStorage persistence
   const [isWidgetExpanded, setIsWidgetExpanded] = useState(() => {
@@ -415,9 +417,16 @@ export default function TeamActivity({ teamId }: TeamActivityProps) {
 
   const handleActivityClick = (activity: ActivityWithUser) => {
     const url = getActivityNavigationUrl(activity);
-    if (url) {
-      setLocation(url);
-    }
+    if (!url) return;
+    const targetCompanyId = activity.teamId
+      ? teamCompanyMap.get(activity.teamId) ?? null
+      : null;
+    void navigateToEntity({
+      url,
+      companyId: targetCompanyId,
+      entityType: activity.entityType ?? null,
+      entityId: activity.entityId ?? null,
+    });
   };
 
   const filteredActivities = (activities ?? []).filter(activity => {

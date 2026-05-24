@@ -2,7 +2,14 @@ import { Clock, ArrowRight, BarChart3, Trophy, Circle, CheckCircle2 } from "luci
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Notification } from "@shared/schema";
-import { useLocation } from "wouter";
+import { useNavigateToEntity } from "@/hooks/use-navigate-to-entity";
+
+// API returns notifications enriched with the owning org so cross-org links
+// can auto-switch the active company before navigating.
+export type NotificationWithOrg = Notification & {
+  companyId?: string | null;
+  companyName?: string | null;
+};
 
 export function getTimeAgo(date: Date): string {
   const now = new Date();
@@ -47,7 +54,7 @@ export function getNotificationUrl(notification: Notification): string | null {
 }
 
 export interface NotificationItemProps {
-  notification: Notification;
+  notification: NotificationWithOrg;
   onMarkAsRead: (id: string) => void;
   onMarkAsUnread: (id: string) => void;
   isMarking: boolean;
@@ -55,7 +62,7 @@ export interface NotificationItemProps {
 
 export function NotificationItem({ notification, onMarkAsRead, onMarkAsUnread, isMarking }: NotificationItemProps) {
   const timeAgo = getTimeAgo(notification.createdAt ? new Date(notification.createdAt) : new Date());
-  const [, setLocation] = useLocation();
+  const navigateToEntity = useNavigateToEntity();
   const navigationUrl = getNotificationUrl(notification);
 
   const handleNotificationClick = () => {
@@ -74,7 +81,13 @@ export function NotificationItem({ notification, onMarkAsRead, onMarkAsUnread, i
         }
       }
 
-      setLocation(navigationUrl);
+      void navigateToEntity({
+        url: navigationUrl,
+        companyId: notification.companyId,
+        companyName: notification.companyName,
+        entityType: notification.relatedEntityType ?? null,
+        entityId: notification.relatedEntityId ?? null,
+      });
     }
   };
 

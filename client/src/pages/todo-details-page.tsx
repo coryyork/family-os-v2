@@ -52,6 +52,7 @@ import UniversalNewItemDialog from "@/components/forms/universal-new-item-dialog
 import { TemplateLibraryDialog, AppliedTemplatesPanel } from "@/components/todo-templates";
 import { FollowButton } from "@/components/follow-button";
 import { FilePreviewDialog } from "@/components/file-preview-dialog";
+import { useDeepLinkOrgSwitch } from "@/hooks/use-deep-link-org-switch";
 
 // Isolated Todo Title Component - Shows edit button when clicked, then edit mode when edit button is clicked
 const IsolatedTodoTitle = memo(({ 
@@ -578,8 +579,24 @@ export default function TodoDetailsPage() {
   // Fetch todo details
   const { data: todo, isLoading, error } = useQuery<Todo>({
     queryKey: ["/api/todos", todoId],
-    queryFn: () => fetch(`/api/todos/${todoId}`).then(res => res.json()),
+    queryFn: async () => {
+      const res = await fetch(`/api/todos/${todoId}`, { credentials: "include" });
+      if (!res.ok) {
+        throw new Error(`Failed to fetch todo: ${res.status}`);
+      }
+      return res.json();
+    },
     enabled: !!todoId,
+    retry: 1,
+  });
+
+  // If the todo lives in a different org the user belongs to (e.g. they opened
+  // a deep link from a notification or email), auto-switch the active org and
+  // let the page refetch against the correct company.
+  useDeepLinkOrgSwitch({
+    entityType: "todo",
+    entityId: todoId,
+    hasError: !!error,
   });
 
   // Fetch applied templates for this todo

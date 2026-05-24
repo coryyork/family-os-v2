@@ -9,6 +9,7 @@ import { Issue, Team, User, IssueFile, Todo, Goal, insertTodoSchema, type Insert
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useLocation, useParams } from "wouter";
+import { useDeepLinkOrgSwitch } from "@/hooks/use-deep-link-org-switch";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -718,6 +719,13 @@ export default function IssueDetailsPage() {
     retry: 1,
     staleTime: 5 * 60 * 1000, // 5 minutes - prevent automatic refetches while typing
     refetchOnWindowFocus: false, // Don't refetch when window regains focus
+  });
+
+  // Auto-switch active org if this issue lives in a different one the user belongs to.
+  useDeepLinkOrgSwitch({
+    entityType: "issue",
+    entityId: issueId,
+    hasError: !!issueError,
   });
 
   // Fetch goals for the current team (for linking to issue)

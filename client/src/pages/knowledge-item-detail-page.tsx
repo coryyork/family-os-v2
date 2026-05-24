@@ -15,6 +15,7 @@ import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
 import { sanitizeHTML } from "@/lib/sanitize-html";
 import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useDeepLinkOrgSwitch } from "@/hooks/use-deep-link-org-switch";
 import { RichTextEditor } from "@/components/rich-text-editor";
 import { 
   FileText, 
@@ -85,6 +86,15 @@ export default function KnowledgeItemDetailPage() {
       return await res.json();
     },
     enabled: !!id,
+    retry: 1,
+  });
+
+  // Auto-switch active org if this knowledge item lives in a different one
+  // the user belongs to (e.g. opened from a notification or pasted deep link).
+  useDeepLinkOrgSwitch({
+    entityType: "knowledge",
+    entityId: id,
+    hasError: !!error,
   });
 
   const { data: companyUsers = [] } = useQuery<User[]>({

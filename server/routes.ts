@@ -12416,7 +12416,45 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
       const userId = req.user!.id;
       const includeArchived = req.query.includeArchived === 'true';
       const notifications = await storage.getUserNotifications(userId, includeArchived);
-      res.json(notifications);
+
+      // Enrich each notification with the owning org so the client can auto-switch
+      // when a notification points to a resource in a different org than the active one.
+      const orgCache = new Map<string, { companyId: string; companyName: string } | null>();
+      const enriched = await Promise.all(notifications.map(async (n) => {
+        if (!n.relatedEntityType || !n.relatedEntityId) return n;
+        const key = `${n.relatedEntityType}:${n.relatedEntityId}`;
+        let org = orgCache.get(key);
+        if (org === undefined) {
+          org = await storage.resolveEntityCompany(n.relatedEntityType, n.relatedEntityId);
+          orgCache.set(key, org);
+        }
+        return { ...n, companyId: org?.companyId ?? null, companyName: org?.companyName ?? null };
+      }));
+      res.json(enriched);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Resolve which org owns a given entity. Returns the owning companyId+name
+  // only if the requester belongs to that org; otherwise 404. Used by client
+  // navigation helpers to auto-switch orgs before opening cross-org deep links.
+  app.get("/api/resolve-entity-org", requireAuth, async (req, res, next) => {
+    try {
+      const type = typeof req.query.type === "string" ? req.query.type : "";
+      const id = typeof req.query.id === "string" ? req.query.id : "";
+      if (!type || !id) {
+        return res.status(400).json({ message: "type and id are required" });
+      }
+      const resolved = await storage.resolveEntityCompany(type, id);
+      if (!resolved) {
+        return res.status(404).json({ message: "Entity not found" });
+      }
+      const inCompany = await storage.isUserInCompany(req.user!.id, resolved.companyId);
+      if (!inCompany) {
+        return res.status(404).json({ message: "Entity not accessible" });
+      }
+      res.json(resolved);
     } catch (error) {
       next(error);
     }

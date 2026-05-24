@@ -1,6 +1,7 @@
 import { useState, memo, useCallback, useEffect, type ChangeEvent } from "react";
 import jsPDF from "jspdf";
 import { useParams, useLocation } from "wouter";
+import { useDeepLinkOrgSwitch } from "@/hooks/use-deep-link-org-switch";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -951,6 +952,13 @@ export default function GoalDetailsPage() {
     refetchOnMount: false,
     refetchOnReconnect: false,
     staleTime: 5 * 60 * 1000, // 5 minutes
+  });
+
+  // Auto-switch active org if this goal lives in a different one the user belongs to.
+  useDeepLinkOrgSwitch({
+    entityType: "goal",
+    entityId: goalId,
+    hasError: !!error,
   });
 
   // Fetch total time spent on goal-related todos
