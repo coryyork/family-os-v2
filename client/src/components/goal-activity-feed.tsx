@@ -317,6 +317,8 @@ export default function GoalActivityFeed({ goalId }: GoalActivityFeedProps) {
         return <Edit className="h-4 w-4 text-blue-500" />;
       case 'status_changed':
         return <Flag className="h-4 w-4 text-orange-500" />;
+      case 'progress_changed':
+        return <Target className="h-4 w-4 text-emerald-500" />;
       case 'assigned':
         return <UserPlus className="h-4 w-4 text-purple-500" />;
       case 'due_date_changed':
@@ -426,7 +428,26 @@ export default function GoalActivityFeed({ goalId }: GoalActivityFeedProps) {
         return `updated ${activity.details || 'this goal'}`;
       case 'assigned':
         return `assigned this goal to ${activity.details || 'someone'}`;
+      case 'progress_changed':
+        if (changes && typeof changes.to === 'number') {
+          if (typeof changes.from === 'number') {
+            return `changed progress from ${changes.from}% to ${changes.to}%`;
+          }
+          return `set progress to ${changes.to}%`;
+        }
+        return 'updated progress';
       case 'due_date_changed':
+        if (changes && 'to' in changes) {
+          const fmt = (v: any) => {
+            if (!v) return 'none';
+            const d = new Date(v);
+            return isNaN(d.getTime()) ? String(v) : d.toLocaleDateString();
+          };
+          if ('from' in changes) {
+            return `changed due date from ${fmt(changes.from)} to ${fmt(changes.to)}`;
+          }
+          return `changed due date to ${fmt(changes.to)}`;
+        }
         return `changed due date to ${activity.details || 'unknown'}`;
       case 'completed':
         return 'marked this goal as completed';

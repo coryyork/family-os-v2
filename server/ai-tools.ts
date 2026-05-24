@@ -6377,7 +6377,7 @@ export const aiToolFunctions: ToolFunction[] = [
 
   {
     name: "record_goal_update",
-    description: "Record the user's update for the current goal in Goal Update Mode. Use action='save' with updateText (the user's status note) and optionally newStatus ('on_track'|'off_track') and/or newProgress (0-100). Use action='skip' to skip this goal with no update. After calling this, call get_next_goal_to_update to advance.",
+    description: "Record the user's update for the current goal in Goal Update Mode. Use action='save' with updateText (the user's status note) and optionally newStatus ('on_track'|'off_track'), newProgress (0-100), and/or newDueDate (ISO date or YYYY-MM-DD) when they mention them. Use action='skip' to skip this goal with no update. After calling this, call get_next_goal_to_update to advance. IMPORTANT: When the user mentions a number/percentage (e.g. 'we're at 60%'), a status word ('on track', 'off track', 'slipping', 'behind'), or a new deadline ('push it to next Friday', 'move due date to June 30'), ASK them to confirm and pass the value as newStatus/newProgress/newDueDate — do not just put it in updateText.",
     parameters: {
       type: "object",
       properties: {
@@ -6386,6 +6386,7 @@ export const aiToolFunctions: ToolFunction[] = [
         updateText: { type: "string", description: "The user's update text. Required when action='save'." },
         newStatus: { type: "string", enum: ["on_track", "off_track"], description: "Optional new status if the user changed it." },
         newProgress: { type: "number", minimum: 0, maximum: 100, description: "Optional new progress percentage." },
+        newDueDate: { type: "string", description: "Optional new due date in ISO 8601 format (e.g. '2026-06-30' or full ISO timestamp). Pass null or omit to leave the due date unchanged. Pass an empty string to clear the due date." },
       },
       required: ["goalId", "action"],
     },
@@ -6433,15 +6434,77 @@ export const aiToolFunctions: ToolFunction[] = [
       });
 
       const goalPatch: any = {};
-      if (params.newStatus) goalPatch.status = params.newStatus;
-      if (typeof params.newProgress === 'number') goalPatch.progress = Math.round(params.newProgress);
+      const prevStatus = goal.status;
+      const prevProgress = goal.progress;
+      const prevDueDate = goal.dueDate ? new Date(goal.dueDate).toISOString() : null;
+
+      if (params.newStatus && params.newStatus !== prevStatus) {
+        goalPatch.status = params.newStatus;
+      }
+      if (typeof params.newProgress === 'number') {
+        const rounded = Math.round(params.newProgress);
+        if (rounded !== prevProgress) goalPatch.progress = rounded;
+      }
+
+      let dueDateChanged = false;
+      let newDueDateIso: string | null = null;
+      if (typeof params.newDueDate === 'string') {
+        if (params.newDueDate.trim() === '') {
+          if (prevDueDate !== null) {
+            goalPatch.dueDate = null;
+            dueDateChanged = true;
+          }
+        } else {
+          const parsed = new Date(params.newDueDate);
+          if (isNaN(parsed.getTime())) {
+            return { success: false, error: `Could not parse newDueDate "${params.newDueDate}". Use ISO format like 2026-06-30.` };
+          }
+          newDueDateIso = parsed.toISOString();
+          if (newDueDateIso !== prevDueDate) {
+            goalPatch.dueDate = parsed;
+            dueDateChanged = true;
+          }
+        }
+      }
+
       if (Object.keys(goalPatch).length > 0) {
         await storage.updateGoal(params.goalId, goalPatch);
+
+        try {
+          if (goalPatch.status) {
+            await storage.createGoalActivity({
+              goalId: params.goalId,
+              userId: context.userId,
+              action: 'status_changed',
+              changes: JSON.stringify({ from: prevStatus, to: goalPatch.status }),
+            });
+          }
+          if (typeof goalPatch.progress === 'number') {
+            await storage.createGoalActivity({
+              goalId: params.goalId,
+              userId: context.userId,
+              action: 'progress_changed',
+              changes: JSON.stringify({ from: prevProgress, to: goalPatch.progress }),
+            });
+          }
+          if (dueDateChanged) {
+            await storage.createGoalActivity({
+              goalId: params.goalId,
+              userId: context.userId,
+              action: 'due_date_changed',
+              changes: JSON.stringify({ from: prevDueDate, to: goalPatch.dueDate ? (goalPatch.dueDate as Date).toISOString() : null }),
+            });
+          }
+        } catch (activityError) {
+          console.error('Failed to create goal activity from record_goal_update:', activityError);
+        }
       }
 
       webSocketBroadcaster.broadcastCacheInvalidation(context.companyId, [
         `/api/goals/${params.goalId}/updates`,
         `/api/goals/${params.goalId}/updates/latest`,
+        `/api/goals/${params.goalId}`,
+        `/api/goals/${params.goalId}/activity`,
         `/api/users/${context.userId}/goals`,
         `/api/goals`,
       ], { userId: context.userId, action: 'create', entityType: 'goal_update', entityId: update.id });
@@ -6455,8 +6518,12 @@ export const aiToolFunctions: ToolFunction[] = [
         goalId: params.goalId,
         goalTitle: goal.title,
         updateId: update.id,
-        statusChanged: !!params.newStatus,
-        progressChanged: typeof params.newProgress === 'number',
+        statusChanged: !!goalPatch.status,
+        progressChanged: typeof goalPatch.progress === 'number',
+        dueDateChanged,
+        newStatus: goalPatch.status ?? null,
+        newProgress: typeof goalPatch.progress === 'number' ? goalPatch.progress : null,
+        newDueDate: dueDateChanged ? (goalPatch.dueDate ? (goalPatch.dueDate as Date).toISOString() : null) : null,
       };
     },
   },

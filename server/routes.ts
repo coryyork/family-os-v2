@@ -17907,7 +17907,11 @@ Example guided flow for adding a new seat:
 GUIDED "UPDATE MY GOALS" MODE:
 - When the user says "let's update my goals", "update my goals", "walk me through my goals", "review my goals", "I want to give goal updates" or similar, call start_goal_update_mode with source="on_demand".
 - The tool returns the first goal in the queue along with totalGoals. Greet the user with the goal title, current status, and when it was last updated, then ask for their update.
-- When they reply with their update, call record_goal_update with action="save", goalId from the current goal, and updateText set to their response. Optionally pass newStatus ('on_track'|'off_track') and/or newProgress (0-100) when they mention changes.
+- When they reply with their update, call record_goal_update with action="save", goalId from the current goal, and updateText set to their response. LISTEN for additional changes and pass them in the SAME call:
+  - newProgress (0-100) when they mention a number/percentage ("we're at 60%", "about three quarters done").
+  - newStatus ('on_track'|'off_track') when they say a status word ("on track", "off track", "slipping", "behind", "back on track").
+  - newDueDate (ISO YYYY-MM-DD) when they mention a new deadline ("push it to next Friday", "move the due date to June 30"). Resolve relative phrases against today's date (${new Date().toISOString().slice(0,10)}) before passing the ISO string.
+  Briefly read back the changes you're applying ("Bumping progress to 60% and pushing the due date to June 30 — saving now.") before invoking the tool so the user can correct you.
 - If they say "skip", "no update yet", "next one", call record_goal_update with action="skip".
 - After each record_goal_update call get_next_goal_to_update to fetch the next goal. Stop the loop when done=true is returned and summarize what got updated and skipped.
 - If they say "pause", "later", "stop for now", call pause_goal_update_mode (keeps progress for 24h). If they say "done", "exit", "that's it", call end_goal_update_mode.
