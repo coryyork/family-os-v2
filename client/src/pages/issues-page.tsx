@@ -719,17 +719,25 @@ export default function IssuesPage({ embedded = false, teamId: propTeamId }: { e
                       />
                     </div>
 
-                    {selectedTeamId && selectedTeamId !== "ALL" && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setSettingsDialogOpen(true)}
-                        title="Issues settings for this team"
-                        data-testid="button-team-issue-settings"
-                      >
-                        <Settings className="h-4 w-4" />
-                      </Button>
-                    )}
+                    {(() => {
+                      if (!selectedTeamId || selectedTeamId === "ALL") return null;
+                      const team = teams?.find((t) => t.id === selectedTeamId);
+                      const isCompanyAdmin = (user as any)?.role === "company_admin";
+                      const isLeader = !!team && (team as any).leaderId === user?.id;
+                      const isMember = !!teamMembers?.some((m) => m.id === user?.id);
+                      if (!isCompanyAdmin && !isLeader && !isMember) return null;
+                      return (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setSettingsDialogOpen(true)}
+                          title="Issues settings for this team"
+                          data-testid="button-team-issue-settings"
+                        >
+                          <Settings className="h-4 w-4" />
+                        </Button>
+                      );
+                    })()}
                   </div>
                 </div>
               </div>

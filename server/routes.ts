@@ -2883,20 +2883,29 @@ export function registerRoutes(app: Express): Server {
   });
 
   // Per-team Issues settings (auto-notify recipients on issue created)
-  async function checkTeamIssueSettingsAccess(userId: string, teamId: string, userCompanyId: string): Promise<{ allowed: boolean; reason?: string }> {
+  // Allowed: company_admin of the team's company, OR team leader, OR team member.
+  async function checkTeamIssueSettingsAccess(userId: string, teamId: string, _userCompanyId: string): Promise<{ allowed: boolean; reason?: string }> {
     const team = await storage.getTeam(teamId);
     if (!team) return { allowed: false, reason: "Team not found" };
-    const belongs = await storage.isUserInCompany(userId, team.companyId);
-    if (!belongs) return { allowed: false, reason: "Access denied" };
-    // Allow company admins
+
+    // Company admin for the team's company
     const [link] = await db
       .select({ role: userCompanies.role })
       .from(userCompanies)
       .where(and(eq(userCompanies.userId, userId), eq(userCompanies.companyId, team.companyId)));
     if (link?.role === 'company_admin') return { allowed: true };
-    // Or team members (and personal-space owner)
-    const access = await checkPrivateTeamAccess(userId, teamId, team.companyId);
-    return access;
+
+    // Team leader
+    if (team.leaderId && team.leaderId === userId) return { allowed: true };
+
+    // Team member (membership row)
+    const [membership] = await db
+      .select({ userId: teamMembers.userId })
+      .from(teamMembers)
+      .where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, userId)));
+    if (membership) return { allowed: true };
+
+    return { allowed: false, reason: "Access denied" };
   }
 
   app.get("/api/teams/:teamId/issue-settings", requireAuth, async (req, res, next) => {
