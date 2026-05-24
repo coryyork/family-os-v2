@@ -1151,12 +1151,32 @@ export class DatabaseStorage implements IStorage {
   }
 
   async removeUserFromCompany(userId: string, companyId: string): Promise<void> {
-    await db.delete(userCompanies).where(
-      and(
-        eq(userCompanies.userId, userId),
-        eq(userCompanies.companyId, companyId)
-      )
-    );
+    await db.transaction(async (tx) => {
+      await tx.delete(userCompanies).where(
+        and(
+          eq(userCompanies.userId, userId),
+          eq(userCompanies.companyId, companyId)
+        )
+      );
+
+      // Clean up auto-notify recipient entries for this user across all teams in this company
+      // so stale rows don't linger in the picker UI or get silently skipped at notify-time.
+      const companyTeams = await tx
+        .select({ id: teams.id })
+        .from(teams)
+        .where(eq(teams.companyId, companyId));
+      const teamIds = companyTeams.map(t => t.id);
+      if (teamIds.length > 0) {
+        await tx
+          .delete(teamIssueNotificationRecipients)
+          .where(
+            and(
+              eq(teamIssueNotificationRecipients.userId, userId),
+              inArray(teamIssueNotificationRecipients.teamId, teamIds),
+            )
+          );
+      }
+    });
   }
 
   async getUserCompanyLinks(userId: string): Promise<Array<{ company: Company; role: string; isOwner: boolean; joinedAt: Date | null }>> {
@@ -1964,12 +1984,23 @@ export class DatabaseStorage implements IStorage {
   }
 
   async removeTeamMember(teamId: string, userId: string): Promise<void> {
-    await db
-      .delete(teamMembers)
-      .where(and(
-        eq(teamMembers.teamId, teamId),
-        eq(teamMembers.userId, userId)
-      ));
+    await db.transaction(async (tx) => {
+      await tx
+        .delete(teamMembers)
+        .where(and(
+          eq(teamMembers.teamId, teamId),
+          eq(teamMembers.userId, userId)
+        ));
+
+      // Also drop any auto-notify recipient entry for this user on this team
+      // so stale rows don't linger in the Issues settings picker.
+      await tx
+        .delete(teamIssueNotificationRecipients)
+        .where(and(
+          eq(teamIssueNotificationRecipients.teamId, teamId),
+          eq(teamIssueNotificationRecipients.userId, userId),
+        ));
+    });
   }
 
   async getTeamMembers(teamId: string): Promise<User[]> {
