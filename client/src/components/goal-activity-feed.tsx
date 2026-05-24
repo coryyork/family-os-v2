@@ -341,6 +341,10 @@ export default function GoalActivityFeed({ goalId }: GoalActivityFeedProps) {
         return <Flag className="h-4 w-4 text-purple-500" />;
       case 'issue_unlinked':
         return <Circle className="h-4 w-4 text-gray-500" />;
+      case 'raci_assigned':
+        return <UserPlus className="h-4 w-4 text-purple-500" />;
+      case 'raci_removed':
+        return <UserPlus className="h-4 w-4 text-gray-500" />;
       default:
         return <History className="h-4 w-4 text-gray-500" />;
     }
@@ -451,6 +455,16 @@ export default function GoalActivityFeed({ goalId }: GoalActivityFeedProps) {
         return `changed due date to ${activity.details || 'unknown'}`;
       case 'completed':
         return 'marked this goal as completed';
+      case 'raci_assigned':
+        if (changes?.userName && changes?.roleLabel) {
+          return `added ${changes.userName} as ${changes.roleLabel}`;
+        }
+        return 'added a RACI assignee';
+      case 'raci_removed':
+        if (changes?.userName && changes?.roleLabel) {
+          return `removed ${changes.userName} as ${changes.roleLabel}`;
+        }
+        return 'removed a RACI assignee';
       default:
         return activity.details || 'performed an action';
     }

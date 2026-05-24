@@ -183,6 +183,27 @@ export function registerGoalCardsRoutes(app: Express, deps: Deps) {
           .values({ goalId: req.params.goalId, userId, role })
           .returning();
 
+        // Log activity for the assignment (non-blocking)
+        const actorIdForActivity = (req as any).user?.id as string | undefined;
+        if (actorIdForActivity) {
+          try {
+            const targetUser = await storage.getUser(userId);
+            await storage.createGoalActivity({
+              goalId: req.params.goalId,
+              userId: actorIdForActivity,
+              action: "raci_assigned",
+              changes: JSON.stringify({
+                userId,
+                userName: targetUser?.name || "someone",
+                role,
+                roleLabel: RACI_ROLE_LABELS[role],
+              }),
+            });
+          } catch (activityErr) {
+            console.error("Failed to log RACI assignment activity:", activityErr);
+          }
+        }
+
         // Notify the newly assigned user (in-app + email) and auto-follow the goal.
         // Skip self-assignments. Never let notify/follow failures block the request.
         const actorId = (req as any).user?.id as string | undefined;
@@ -258,6 +279,29 @@ export function registerGoalCardsRoutes(app: Express, deps: Deps) {
       }
       await db.delete(goalRaciAssignments)
         .where(and(eq(goalRaciAssignments.id, req.params.assignmentId), eq(goalRaciAssignments.goalId, req.params.goalId)));
+
+      // Log activity for the removal (non-blocking)
+      const actorIdForActivity = (req as any).user?.id as string | undefined;
+      if (assignment && actorIdForActivity) {
+        try {
+          const targetUser = await storage.getUser(assignment.userId);
+          const role = assignment.role as "responsible" | "accountable" | "consulted" | "informed";
+          await storage.createGoalActivity({
+            goalId: req.params.goalId,
+            userId: actorIdForActivity,
+            action: "raci_removed",
+            changes: JSON.stringify({
+              userId: assignment.userId,
+              userName: targetUser?.name || "someone",
+              role,
+              roleLabel: RACI_ROLE_LABELS[role],
+            }),
+          });
+        } catch (activityErr) {
+          console.error("Failed to log RACI removal activity:", activityErr);
+        }
+      }
+
       res.status(204).end();
     } catch (e) { next(e); }
   });
