@@ -43,6 +43,13 @@
       "when": 1779240093312,
       "tag": "0005_team_issue_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1779638400000,
+      "tag": "0006_issue_raci_assignments",
+      "breakpoints": true
     }
   ]
 }

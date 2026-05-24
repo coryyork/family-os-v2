@@ -173,6 +173,9 @@ export const goalTimeframeEnum = pgEnum("goal_timeframe", ["annual", "quarterly"
 // Goal RACI role enum
 export const goalRaciRoleEnum = pgEnum("goal_raci_role", ["responsible", "accountable", "consulted", "informed"]);
 
+// Issue RACI role enum
+export const issueRaciRoleEnum = pgEnum("issue_raci_role", ["responsible", "accountable", "consulted", "informed"]);
+
 // Goals table
 export const goals = pgTable("goals", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -1462,6 +1465,25 @@ export const insertGoalRaciAssignmentSchema = createInsertSchema(goalRaciAssignm
 });
 export type InsertGoalRaciAssignment = z.infer<typeof insertGoalRaciAssignmentSchema>;
 export type GoalRaciAssignment = typeof goalRaciAssignments.$inferSelect;
+
+// Issue RACI assignments — mirrors goalRaciAssignments for issues.
+export const issueRaciAssignments = pgTable("issue_raci_assignments", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  issueId: varchar("issue_id").references(() => issues.id, { onDelete: "cascade" }).notNull(),
+  userId: varchar("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+  role: issueRaciRoleEnum("role").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => ({
+  issueIdIdx: sql`CREATE INDEX IF NOT EXISTS "issue_raci_issue_id_idx" ON "issue_raci_assignments" ("issue_id")`,
+  uniqueAssignment: sql`CREATE UNIQUE INDEX IF NOT EXISTS "issue_raci_unique_idx" ON "issue_raci_assignments" ("issue_id", "user_id", "role")`,
+}));
+
+export const insertIssueRaciAssignmentSchema = createInsertSchema(issueRaciAssignments).omit({
+  id: true,
+  createdAt: true,
+});
+export type InsertIssueRaciAssignment = z.infer<typeof insertIssueRaciAssignmentSchema>;
+export type IssueRaciAssignment = typeof issueRaciAssignments.$inferSelect;
 
 // Goal Template schema and types
 export const insertGoalTemplateSchema = createInsertSchema(goalTemplates).omit({

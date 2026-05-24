@@ -2273,6 +2273,12 @@ export const aiToolFunctions: ToolFunction[] = [
         issueType: params.issueType || "short_term",
         goalId: params.goalId
       });
+
+      try {
+        await storage.addIssueRaciAssignment(issue.id, context.userId, 'informed');
+      } catch (raciError) {
+        console.error('Failed to auto-add issue creator as Informed:', raciError);
+      }
       
       // Broadcast cache invalidation for issue-related data
       const cacheKeys = [

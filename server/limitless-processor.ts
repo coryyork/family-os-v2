@@ -198,6 +198,12 @@ async function createIssueFromTranscript(
       issueType: 'short_term'
     });
 
+    try {
+      await storage.addIssueRaciAssignment(issue.id, userId, 'informed');
+    } catch (raciError) {
+      console.error('Failed to auto-add issue creator as Informed:', raciError);
+    }
+
     await storage.createTeamActivity({
       teamId,
       userId,

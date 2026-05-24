@@ -84,6 +84,7 @@ import { FollowButton } from "@/components/follow-button";
 import { FilePreviewDialog } from "@/components/file-preview-dialog";
 import { IssueRecorder } from "@/components/issue-recorder";
 import { IssueUpdates } from "@/components/IssueUpdates";
+import { IssueRaciCard } from "@/components/issues/raci-card";
 
 interface IssueWithDetails extends Issue {
   assignee?: User;
@@ -2057,6 +2058,9 @@ export default function IssueDetailsPage() {
                 currentUserId={user?.id || ""}
               />
             </div>
+
+            {/* RACI assignments */}
+            <IssueRaciCard issueId={issueId || ''} canManage={true} />
 
             {/* IDS Workflow Section - Main Feature */}
             <Collapsible open={idsExpanded} onOpenChange={setIdsExpanded}>

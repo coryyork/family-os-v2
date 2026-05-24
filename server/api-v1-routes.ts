@@ -433,6 +433,14 @@ export function registerApiV1Routes(app: Express) {
         dueDate: body.dueDate ? new Date(body.dueDate) : undefined,
       }).returning();
 
+      if (reporterId) {
+        try {
+          await storage.addIssueRaciAssignment(created.id, reporterId, 'informed');
+        } catch (raciError) {
+          console.error('Failed to auto-add issue creator as Informed:', raciError);
+        }
+      }
+
       res.status(201).json(created);
     } catch (error) {
       next(error);

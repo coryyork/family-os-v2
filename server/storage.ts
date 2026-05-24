@@ -1,6 +1,6 @@
 import { 
   companies, teams, teamMembers, userCompanies, goals, goalTeams, goalTemplates, goalPublicVisitors, goalPublicVisitorEvents, goalUpdates, issueUpdates, todos, issues, users, userSessions, dashboardPreferences, notifications, followers,
-  goalComments, goalTodos, goalIssues, goalRaciAssignments, goalMilestones, goalFiles, issueFiles, issueRecordings, todoFiles, teamActivities, activityLikes, activityComments, userWorldClocks, recordings, rooms, scratchPad, aiMeetingSuggestions, quarterlyDiscussions, quarterlyDiscussionFeedback, peopleAnalyzerEntries, peopleAnalyzerReports,
+  goalComments, goalTodos, goalIssues, goalRaciAssignments, issueRaciAssignments, goalMilestones, goalFiles, issueFiles, issueRecordings, todoFiles, teamActivities, activityLikes, activityComments, userWorldClocks, recordings, rooms, scratchPad, aiMeetingSuggestions, quarterlyDiscussions, quarterlyDiscussionFeedback, peopleAnalyzerEntries, peopleAnalyzerReports,
   warGameOrders, warGamePlayerCountries, warGameTerritoryOwnership, warGameBattleResults, warGameResourceAwards, warGameAnnualSeasons,
   todoActivities, todoComments, issueActivities, issueComments, goalActivities, timeEntries, scorecards, scorecardLineItems, scorecardLineItemAssignments, scorecardEntries, headlines,
   orgChartSeats, orgChartRoles, orgChartSeatAssignments, aiKnowledgeItems, aiKnowledgeItemTeams, aiKnowledgeItemVersions, aiKnowledgeItemComments, aiKnowledgeFiles, aiKnowledgeItemViews, aiSettings, aiConversations, googleCalendarConnections, pipefyConnections,
@@ -210,6 +210,9 @@ export interface IStorage {
   getGoalWithDetails(goalId: string, userCompanyId?: string): Promise<any>;
 
   isGoalRaciAssignee(userId: string, goalId: string): Promise<boolean>;
+  getIssueRaciAssignments(issueId: string): Promise<any[]>;
+  addIssueRaciAssignment(issueId: string, userId: string, role: "responsible" | "accountable" | "consulted" | "informed"): Promise<any | null>;
+  removeIssueRaciAssignment(issueId: string, assignmentId: string): Promise<void>;
   getLinkedGoalIdsForTodo(todoId: string): Promise<string[]>;
   getLinkedGoalIdsForIssue(issueId: string): Promise<string[]>;
   reorderOwnerGoals(ownerId: string, goalIds: string[]): Promise<void>;
@@ -3146,6 +3149,41 @@ export class DatabaseStorage implements IStorage {
     };
   }
 
+  async getIssueRaciAssignments(issueId: string): Promise<any[]> {
+    return await db
+      .select({
+        id: issueRaciAssignments.id,
+        issueId: issueRaciAssignments.issueId,
+        userId: issueRaciAssignments.userId,
+        role: issueRaciAssignments.role,
+        createdAt: issueRaciAssignments.createdAt,
+        user: { id: users.id, name: users.name, email: users.username, profileImageUrl: users.profilePhotoPath },
+      })
+      .from(issueRaciAssignments)
+      .leftJoin(users, eq(users.id, issueRaciAssignments.userId))
+      .where(eq(issueRaciAssignments.issueId, issueId));
+  }
+
+  async addIssueRaciAssignment(
+    issueId: string,
+    userId: string,
+    role: "responsible" | "accountable" | "consulted" | "informed",
+  ): Promise<any | null> {
+    const rows = await db.insert(issueRaciAssignments)
+      .values({ issueId, userId, role })
+      .onConflictDoNothing()
+      .returning();
+    return rows[0] ?? null;
+  }
+
+  async removeIssueRaciAssignment(issueId: string, assignmentId: string): Promise<void> {
+    await db.delete(issueRaciAssignments)
+      .where(and(
+        eq(issueRaciAssignments.id, assignmentId),
+        eq(issueRaciAssignments.issueId, issueId),
+      ));
+  }
+
   async isGoalRaciAssignee(userId: string, goalId: string): Promise<boolean> {
     const [row] = await db
       .select({ id: goalRaciAssignments.id })
@@ -4673,6 +4711,16 @@ export class DatabaseStorage implements IStorage {
           goalId: issue.goalId,
           issueId: issue.id,
         });
+    }
+
+    // Auto-add the creator (reporter) to the Informed RACI list.
+    // Skipped automatically for anonymous visitor-created issues (no reporterId).
+    if (issue.reporterId) {
+      try {
+        await this.addIssueRaciAssignment(issue.id, issue.reporterId, "informed");
+      } catch (err) {
+        console.error("Failed to auto-add creator to issue RACI (informed):", err);
+      }
     }
     
     return issue;

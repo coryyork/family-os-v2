@@ -4789,6 +4789,13 @@ export function registerRoutes(app: Express): Server {
 
           result = { type: 'issue', item: createdIssue };
 
+          // Auto-add creator to the Informed RACI list (non-blocking)
+          try {
+            await storage.addIssueRaciAssignment(createdIssue.id, userId, "informed");
+          } catch (err) {
+            console.error("Failed to auto-add creator to issue RACI (informed):", err);
+          }
+
         } else {
           await tx
             .update(aiMeetingSuggestions)
@@ -11037,6 +11044,13 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
       } catch (followError) {
         console.error('Failed to auto-follow issue for creator:', followError);
       }
+
+      // Auto-RACI: Creator automatically added to Informed
+      try {
+        await storage.addIssueRaciAssignment(issue.id, req.user!.id, 'informed');
+      } catch (raciError) {
+        console.error('Failed to auto-add issue creator as Informed:', raciError);
+      }
       
       // Auto-follow: If issue is linked to a goal, make the goal owner a follower
       if (issue.goalId) {
@@ -11138,6 +11152,67 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
     } catch (error) {
       next(error);
     }
+  });
+
+  // -------- Issue RACI --------
+  app.get("/api/issues/:id/raci", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
+      const issue = await storage.getIssue(req.params.id);
+      if (!issue) return res.status(404).json({ message: "Issue not found" });
+      if (!await canReadIssueByObj(userId, issue, userCompanyId)) {
+        return res.status(403).json({ message: "Access denied." });
+      }
+      const rows = await storage.getIssueRaciAssignments(req.params.id);
+      res.json(rows);
+    } catch (e) { next(e); }
+  });
+
+  app.post("/api/issues/:id/raci", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
+      const issue = await storage.getIssue(req.params.id);
+      if (!issue) return res.status(404).json({ message: "Issue not found" });
+      if (!await canReadIssueByObj(userId, issue, userCompanyId)) {
+        return res.status(403).json({ message: "Access denied." });
+      }
+      const schema = z.object({
+        userId: z.string().min(1),
+        role: z.enum(["responsible", "accountable", "consulted", "informed"]),
+      });
+      const { userId: targetUserId, role } = schema.parse(req.body);
+      const target = await storage.getUser(targetUserId);
+      if (!target) return res.status(400).json({ error: "Target user not found" });
+      if (!userCompanyId || !(await storage.isUserInCompany(targetUserId, userCompanyId))) {
+        return res.status(403).json({ error: "Target user is not in your company" });
+      }
+      try {
+        const row = await storage.addIssueRaciAssignment(req.params.id, targetUserId, role);
+        if (!row) return res.status(409).json({ error: "Assignment already exists" });
+        res.status(201).json(row);
+      } catch (err: any) {
+        if (err?.code === "23505") {
+          return res.status(409).json({ error: "Assignment already exists" });
+        }
+        throw err;
+      }
+    } catch (e) { next(e); }
+  });
+
+  app.delete("/api/issues/:id/raci/:assignmentId", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
+      const issue = await storage.getIssue(req.params.id);
+      if (!issue) return res.status(404).json({ message: "Issue not found" });
+      if (!await canReadIssueByObj(userId, issue, userCompanyId)) {
+        return res.status(403).json({ message: "Access denied." });
+      }
+      await storage.removeIssueRaciAssignment(req.params.id, req.params.assignmentId);
+      res.status(204).end();
+    } catch (e) { next(e); }
   });
 
   app.patch("/api/issues/:id", requireAuth, async (req, res, next) => {
@@ -17364,7 +17439,13 @@ Keep the tone professional but conversational. Be specific about which metrics y
         issueType: issueType || "short_term",
         status: "open",
       });
-      
+
+      try {
+        await storage.addIssueRaciAssignment(issue.id, userId, 'informed');
+      } catch (raciError) {
+        console.error('Failed to auto-add issue creator as Informed:', raciError);
+      }
+
       res.status(201).json(issue);
     } catch (error) {
       next(error);
@@ -22393,6 +22474,12 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
         createdById: user.id,
         priority: 3, // Default to medium priority
       });
+
+      try {
+        await storage.addIssueRaciAssignment(newIssue.id, user.id, 'informed');
+      } catch (raciError) {
+        console.error('Failed to auto-add issue creator as Informed:', raciError);
+      }
       
       // Update the idea with the linked item reference
       await storage.updateIceIdea(ideaId, {
