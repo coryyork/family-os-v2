@@ -100,6 +100,7 @@ export default function IssuesPage({ embedded = false, teamId: propTeamId }: { e
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
   const [selectedPeopleFilter, setSelectedPeopleFilter] = useState<Set<string>>(new Set());
   const quickIssueInputRef = useRef<HTMLInputElement>(null);
+  const issuesListRef = useRef<HTMLDivElement>(null);
 
   const togglePersonFilter = (personId: string) => {
     setSelectedPeopleFilter(prev => {
@@ -992,23 +993,34 @@ export default function IssuesPage({ embedded = false, teamId: propTeamId }: { e
                         <h3 className="text-sm font-medium text-foreground">By Status</h3>
                       </div>
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                        {issueStats.statusBreakdown.map((sb) => (
-                          <div
-                            key={sb.status}
-                            data-testid={`stat-status-${sb.status}`}
-                            className={`rounded-xl border px-3 py-3 transition-all hover:scale-105 ${getStatusBadgeStyles(sb.status)}`}
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <div className="flex items-center gap-1.5 min-w-0">
-                                {getStatusIcon(sb.status)}
-                                <span className="text-[11px] font-semibold uppercase tracking-wider truncate">
-                                  {formatStatus(sb.status)}
-                                </span>
+                        {issueStats.statusBreakdown.map((sb) => {
+                          const isActive = statusFilter === sb.status;
+                          return (
+                            <button
+                              key={sb.status}
+                              type="button"
+                              data-testid={`stat-status-${sb.status}`}
+                              aria-pressed={isActive}
+                              onClick={() => {
+                                setStatusFilter(isActive ? "active" : sb.status);
+                                requestAnimationFrame(() => {
+                                  issuesListRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+                                });
+                              }}
+                              className={`text-left rounded-xl border px-3 py-3 transition-all hover:scale-105 cursor-pointer ${getStatusBadgeStyles(sb.status)} ${isActive ? "ring-2 ring-offset-2 ring-offset-background ring-indigo-500 shadow-md" : ""}`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  {getStatusIcon(sb.status)}
+                                  <span className="text-[11px] font-semibold uppercase tracking-wider truncate">
+                                    {formatStatus(sb.status)}
+                                  </span>
+                                </div>
+                                <span className="text-xl font-bold flex-shrink-0">{sb.count}</span>
                               </div>
-                              <span className="text-xl font-bold flex-shrink-0">{sb.count}</span>
-                            </div>
-                          </div>
-                        ))}
+                            </button>
+                          );
+                        })}
                       </div>
                     </div>
                   )}
@@ -1140,6 +1152,7 @@ export default function IssuesPage({ embedded = false, teamId: propTeamId }: { e
             )}
 
             {/* Issues List */}
+            <div ref={issuesListRef} className="scroll-mt-4" />
             {issuesLoading ? (
               <div className="flex items-center justify-center py-12">
                 <div className="text-muted-foreground">Loading issues...</div>
