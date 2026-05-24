@@ -8056,16 +8056,20 @@ export function registerRoutes(app: Express): Server {
         return res.status(404).json({ error: 'Goal not found' });
       }
 
-      // Verify user is a member of at least one of the goal's teams
+      // Use the lenient checkPrivateTeamAccess helper so that any company member
+      // who can VIEW the goal (i.e., goal lives on at least one non-private team
+      // in their company, or they are a direct member of a private team it's on)
+      // can also post a comment. Private team / personal space goals continue
+      // to block non-members.
       const goalTeams = goalWithDetails.teams || [];
-      const userTeams = await storage.getUserTeams(userId!);
-      const userTeamIds = new Set(userTeams.map((t: any) => t.id));
-      
-      const hasTeamAccess = goalTeams.some((team: any) => userTeamIds.has(team.id));
+      const teamAccessResults = await Promise.all(
+        goalTeams.map((team: any) => checkPrivateTeamAccess(userId!, team.id, userCompanyId))
+      );
+      const hasTeamAccess = teamAccessResults.some(result => result.allowed);
       if (!hasTeamAccess) {
         return res.status(403).json({ 
           error: 'Access denied',
-          message: 'You must be a member of one of this goal\'s teams to comment.'
+          message: 'You do not have access to this goal.'
         });
       }
 
@@ -8319,16 +8323,19 @@ export function registerRoutes(app: Express): Server {
       // Goal owner/assignee can always post updates
       const isGoalOwner = goalWithDetails.goal?.assigneeId === userId;
       
-      // Team members can also post updates
+      // Use the lenient checkPrivateTeamAccess helper so that any company
+      // member who can VIEW the goal can also post a status update. Private
+      // team / personal space goals continue to block non-members.
       const goalTeams = goalWithDetails.teams || [];
-      const userTeams = await storage.getUserTeams(userId);
-      const userTeamIds = new Set(userTeams.map((t: any) => t.id));
-      const hasTeamAccess = goalTeams.some((team: any) => userTeamIds.has(team.id));
+      const teamAccessResults = await Promise.all(
+        goalTeams.map((team: any) => checkPrivateTeamAccess(userId, team.id, userCompanyId))
+      );
+      const hasTeamAccess = teamAccessResults.some(result => result.allowed);
       
       if (!isGoalOwner && !hasTeamAccess) {
         return res.status(403).json({ 
           error: 'Access denied',
-          message: 'You must be the goal owner or a member of at least one of the teams associated with this goal'
+          message: 'You do not have access to this goal.'
         });
       }
 
@@ -8416,7 +8423,10 @@ export function registerRoutes(app: Express): Server {
         return res.status(400).json({ error: 'Milestone title is required' });
       }
 
-      // Security: Verify EDIT permission - requires team MEMBERSHIP
+      // POLICY: Milestone creation is intentionally stricter than commenting /
+      // posting goal updates. Assigning a milestone auto-creates a linked todo
+      // in the goal's primary team, so the actor must be a MEMBER of one of
+      // the goal's teams (not just any company member who can view it).
       const editCheck = await checkUserCanEditGoal(userId, goalId, userCompanyId);
       if (!editCheck.allowed) {
         return res.status(403).json({ error: editCheck.reason || "You can only add milestones to goals for teams you're a member of." });
