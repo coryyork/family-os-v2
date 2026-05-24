@@ -11077,7 +11077,6 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
 
           await Promise.allSettled(
             settings.recipientUserIds
-              .filter((recipientId) => recipientId !== creator.id)
               .map(async (recipientId) => {
                 try {
                   const recipient = await storage.getUser(recipientId);
