@@ -8,7 +8,7 @@ import { z } from "zod";
 import { Issue, Team, User, IssueFile, Todo, Goal, insertTodoSchema, type InsertTodo } from "@shared/schema";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
-import { useLocation, useParams } from "wouter";
+import { Link, useLocation, useParams } from "wouter";
 import { useDeepLinkOrgSwitch } from "@/hooks/use-deep-link-org-switch";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
@@ -2034,6 +2034,18 @@ export default function IssueDetailsPage() {
                       ))}
                     </SelectContent>
                   </Select>
+                  {issue.goalId && (
+                    <Link
+                      href={`/goals/${issue.goalId}`}
+                      className="inline-flex items-center gap-1.5 text-sm font-medium text-purple-600 hover:text-purple-700 dark:text-purple-400 dark:hover:text-purple-300 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:ring-offset-2 rounded-md px-1 py-0.5"
+                      data-testid="link-related-goal"
+                    >
+                      <Target className="h-4 w-4" />
+                      <span className="truncate max-w-[200px]">
+                        {teamGoals?.find(g => g.id === issue.goalId)?.title || "View goal"}
+                      </span>
+                    </Link>
+                  )}
                 </div>
 
                 {issue.createdAt && (
