@@ -15,6 +15,7 @@ import { Link } from "wouter";
 import { format, differenceInDays } from "date-fns";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
+import { IssueRaciSummary } from "@/components/issues/raci-summary";
 
 interface MyAssignedIssuesProps {
   teamId: string;
@@ -401,6 +402,9 @@ export default function MyAssignedIssues({ teamId }: MyAssignedIssuesProps) {
                         <span className="text-xs text-muted-foreground ml-1">
                           {issue.assigneeId ? "Assigned" : "Unassigned"}
                         </span>
+
+                        {/* RACI Summary */}
+                        <IssueRaciSummary assignments={(issue as any).raciAssignments} />
                       </div>
                     </div>
                   </div>

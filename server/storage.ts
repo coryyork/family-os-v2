@@ -211,6 +211,7 @@ export interface IStorage {
 
   isGoalRaciAssignee(userId: string, goalId: string): Promise<boolean>;
   getIssueRaciAssignments(issueId: string): Promise<any[]>;
+  getIssueRaciAssignmentsBatch(issueIds: string[]): Promise<Record<string, any[]>>;
   addIssueRaciAssignment(issueId: string, userId: string, role: "responsible" | "accountable" | "consulted" | "informed"): Promise<any | null>;
   removeIssueRaciAssignment(issueId: string, assignmentId: string): Promise<void>;
   getLinkedGoalIdsForTodo(todoId: string): Promise<string[]>;
@@ -3163,6 +3164,28 @@ export class DatabaseStorage implements IStorage {
       .from(issueRaciAssignments)
       .leftJoin(users, eq(users.id, issueRaciAssignments.userId))
       .where(eq(issueRaciAssignments.issueId, issueId));
+  }
+
+  async getIssueRaciAssignmentsBatch(issueIds: string[]): Promise<Record<string, any[]>> {
+    const result: Record<string, any[]> = {};
+    if (issueIds.length === 0) return result;
+    const rows = await db
+      .select({
+        id: issueRaciAssignments.id,
+        issueId: issueRaciAssignments.issueId,
+        userId: issueRaciAssignments.userId,
+        role: issueRaciAssignments.role,
+        createdAt: issueRaciAssignments.createdAt,
+        user: { id: users.id, name: users.name, email: users.username, profileImageUrl: users.profilePhotoPath },
+      })
+      .from(issueRaciAssignments)
+      .leftJoin(users, eq(users.id, issueRaciAssignments.userId))
+      .where(inArray(issueRaciAssignments.issueId, issueIds));
+    for (const row of rows) {
+      if (!result[row.issueId]) result[row.issueId] = [];
+      result[row.issueId].push(row);
+    }
+    return result;
   }
 
   async addIssueRaciAssignment(

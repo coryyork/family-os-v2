@@ -6342,7 +6342,8 @@ export function registerRoutes(app: Express): Server {
       const userId = req.user!.id;
       const companyId = req.user!.companyId;
       const issues = await storage.getUserAssignedIssues(userId, companyId);
-      res.json(issues);
+      const raciByIssue = await storage.getIssueRaciAssignmentsBatch(issues.map((i) => i.id));
+      res.json(issues.map((i) => ({ ...i, raciAssignments: raciByIssue[i.id] || [] })));
     } catch (error) {
       next(error);
     }
@@ -6354,7 +6355,8 @@ export function registerRoutes(app: Express): Server {
       const { userId } = req.params;
       const companyId = req.user!.companyId;
       const issues = await storage.getUserAssignedIssues(userId, companyId);
-      res.json(issues);
+      const raciByIssue = await storage.getIssueRaciAssignmentsBatch(issues.map((i) => i.id));
+      res.json(issues.map((i) => ({ ...i, raciAssignments: raciByIssue[i.id] || [] })));
     } catch (error) {
       next(error);
     }
@@ -10561,8 +10563,17 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
           };
         })
       );
-      
-      res.json(issuesWithUpdates);
+
+      // Batch fetch RACI assignments for all issues
+      const raciByIssue = await storage.getIssueRaciAssignmentsBatch(
+        issuesList.map((i) => i.id)
+      );
+      const issuesWithRaci = issuesWithUpdates.map((issue) => ({
+        ...issue,
+        raciAssignments: raciByIssue[issue.id] || [],
+      }));
+
+      res.json(issuesWithRaci);
     } catch (error) {
       next(error);
     }
@@ -10766,7 +10777,8 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
       const userId = req.user!.id;
       const companyId = req.user!.companyId;
       const issues = await storage.getCompanyLevel5Issues(userId, companyId);
-      res.json(issues);
+      const raciByIssue = await storage.getIssueRaciAssignmentsBatch(issues.map((i) => i.id));
+      res.json(issues.map((i) => ({ ...i, raciAssignments: raciByIssue[i.id] || [] })));
     } catch (error) {
       next(error);
     }

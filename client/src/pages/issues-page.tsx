@@ -25,6 +25,7 @@ import { useLocation } from "wouter";
 import { differenceInDays } from "date-fns";
 import { CombineIssuesDialog } from "@/components/combine-issues-dialog";
 import { TeamIssueSettingsDialog } from "@/components/issues/team-issue-settings-dialog";
+import { IssueRaciSummary } from "@/components/issues/raci-summary";
 
 const createIssueSchema = z.object({
   title: z.string().min(1, "Title is required"),
@@ -1245,6 +1246,7 @@ export default function IssuesPage({ embedded = false, teamId: propTeamId }: { e
                                             {teams?.find(t => t.id === issue.teamId)?.name || "Unknown Team"}
                                           </Badge>
                                         )}
+                                        <IssueRaciSummary assignments={(issue as any).raciAssignments} />
                                       </div>
                                     </div>
                                     
@@ -1396,6 +1398,7 @@ export default function IssuesPage({ embedded = false, teamId: propTeamId }: { e
                                     }
                                   </Badge>
                                 )}
+                                <IssueRaciSummary assignments={(issue as any).raciAssignments} />
                               </div>
                             </div>
                             
