@@ -14,6 +14,7 @@ import { seedTodoTemplates, seedQuizTemplates, seedDefaultMeetingAgendasForAllTe
 import { initializeWarGameScheduler, runCatchUpSeasonCheck } from "./war-game-scheduler";
 import { staleUpdateReminderScheduler } from "./stale-update-reminder-scheduler";
 import { integratorScheduler } from "./integrator-scheduler";
+import { notificationCleanupScheduler } from "./notification-cleanup-scheduler";
 
 async function runStartupMigrations() {
   await db.execute(sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS share_location boolean DEFAULT true`);
@@ -136,6 +137,16 @@ async function initializeSchedulersAsync() {
     console.error('❌ Failed to initialize integrator scheduler:', error);
   }
 
+  // Initialize notification cleanup scheduler
+  try {
+    notificationCleanupScheduler.initialize();
+    notificationCleanupScheduler.start();
+    log('🧹 Notification cleanup scheduler initialized and started successfully');
+  } catch (error) {
+    console.error('❌ Failed to initialize notification cleanup scheduler:', error);
+    // Don't fail the server startup for scheduler issues
+  }
+
   // Initialize Limitless transcript processor
   try {
     await new Promise(resolve => setTimeout(resolve, 100)); // Small delay between initializations
@@ -219,6 +230,7 @@ process.on('uncaughtException', (error) => {
   dailyPulseReminderScheduler.stop();
   staleUpdateReminderScheduler.stop();
   integratorScheduler.stop();
+  notificationCleanupScheduler.stop();
   process.exit(1);
 });
 
@@ -231,6 +243,7 @@ process.on('unhandledRejection', (reason, promise) => {
   dailyPulseReminderScheduler.stop();
   staleUpdateReminderScheduler.stop();
   integratorScheduler.stop();
+  notificationCleanupScheduler.stop();
   process.exit(1);
 });
 
@@ -244,6 +257,7 @@ process.on('SIGINT', () => {
   dailyPulseReminderScheduler.stop();
   staleUpdateReminderScheduler.stop();
   integratorScheduler.stop();
+  notificationCleanupScheduler.stop();
   process.exit(0);
 });
 
@@ -256,6 +270,7 @@ process.on('SIGTERM', () => {
   dailyPulseReminderScheduler.stop();
   staleUpdateReminderScheduler.stop();
   integratorScheduler.stop();
+  notificationCleanupScheduler.stop();
   process.exit(0);
 });
 

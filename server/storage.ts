@@ -423,6 +423,7 @@ export interface IStorage {
   getUnreadNotificationCount(userId: string): Promise<number>;
   archiveNotification(notificationId: string, userId: string): Promise<Notification | undefined>;
   archiveAllReadNotifications(userId: string): Promise<void>;
+  deleteOldNotifications(thresholds: { archivedOlderThanDays: number; readOlderThanDays: number }): Promise<{ archivedDeleted: number; readDeleted: number }>;
 
   // Cross-org entity resolution
   resolveEntityCompany(entityType: string, entityId: string): Promise<{ companyId: string; companyName: string } | null>;
@@ -5444,6 +5445,36 @@ export class DatabaseStorage implements IStorage {
         eq(notifications.read, true),
         eq(notifications.archived, false)
       ));
+  }
+
+  async deleteOldNotifications(
+    thresholds: { archivedOlderThanDays: number; readOlderThanDays: number },
+  ): Promise<{ archivedDeleted: number; readDeleted: number }> {
+    const now = Date.now();
+    const archivedCutoff = new Date(now - thresholds.archivedOlderThanDays * 24 * 60 * 60 * 1000);
+    const readCutoff = new Date(now - thresholds.readOlderThanDays * 24 * 60 * 60 * 1000);
+
+    // Safety invariant: unread notifications are NEVER auto-deleted, even if
+    // they've been archived. Both branches below require read = true.
+    const archivedRows = await db
+      .delete(notifications)
+      .where(and(
+        eq(notifications.read, true),
+        eq(notifications.archived, true),
+        lt(notifications.createdAt, archivedCutoff),
+      ))
+      .returning({ id: notifications.id });
+
+    const readRows = await db
+      .delete(notifications)
+      .where(and(
+        eq(notifications.read, true),
+        eq(notifications.archived, false),
+        lt(notifications.createdAt, readCutoff),
+      ))
+      .returning({ id: notifications.id });
+
+    return { archivedDeleted: archivedRows.length, readDeleted: readRows.length };
   }
 
   // Follower methods
