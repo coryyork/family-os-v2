@@ -3,7 +3,7 @@ import { storage } from "./storage";
 import { db } from "./db";
 import { eq, and, inArray, desc, sql, or, isNull } from "drizzle-orm";
 import {
-  apiKeys, users, teams, teamMembers, companies, todos, issues, issueFiles, goals, goalMilestones,
+  apiKeys, users, teams, teamMembers, companies, todos, todoFiles, issues, issueFiles, goals, goalFiles, goalMilestones,
   headlines, orgChartSeats, orgChartRoles, orgChartSeatAssignments, rooms, recordings,
   goalTeams, scorecards, scorecardLineItems, scorecardLineItemAssignments, scorecardEntries,
   aiKnowledgeItems, aiKnowledgeItemTeams, aiKnowledgeItemVersions, aiKnowledgeItemComments,
@@ -240,7 +240,19 @@ export function registerApiV1Routes(app: Express) {
         .limit(limit)
         .offset(offset);
 
-      res.json(result);
+      const todoIds = result.map(t => t.id);
+      let countsByTodo = new Map<string, number>();
+      if (todoIds.length > 0) {
+        const counts = await db
+          .select({ todoId: todoFiles.todoId, count: sql<number>`count(*)::int` })
+          .from(todoFiles)
+          .where(inArray(todoFiles.todoId, todoIds))
+          .groupBy(todoFiles.todoId);
+        countsByTodo = new Map(counts.map(c => [c.todoId, Number(c.count)]));
+      }
+
+      const withCounts = result.map(t => ({ ...t, attachmentCount: countsByTodo.get(t.id) ?? 0 }));
+      res.json(withCounts);
     } catch (error) {
       next(error);
     }
@@ -255,7 +267,8 @@ export function registerApiV1Routes(app: Express) {
       const [team] = await db.select().from(teams).where(eq(teams.id, todo.teamId));
       if (!team || team.companyId !== companyId) return res.status(404).json({ error: "Todo not found" });
 
-      res.json(todo);
+      const attachments = await listTodoAttachments(req, todo.id);
+      res.json({ ...todo, attachments });
     } catch (error) {
       next(error);
     }
@@ -333,6 +346,192 @@ export function registerApiV1Routes(app: Express) {
 
       const [updated] = await db.update(todos).set(updateData).where(eq(todos.id, req.params.id)).returning();
       res.json(updated);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // ─── TODO ATTACHMENTS ──────────────────────────────────────────────────────
+
+  async function loadCompanyTodo(req: Request, res: Response, todoId: string) {
+    const companyId = req.apiKey!.companyId;
+    const [todo] = await db.select().from(todos).where(eq(todos.id, todoId));
+    if (!todo) {
+      res.status(404).json({ error: "Todo not found" });
+      return null;
+    }
+    const [team] = await db.select().from(teams).where(eq(teams.id, todo.teamId));
+    if (!team || team.companyId !== companyId) {
+      res.status(404).json({ error: "Todo not found" });
+      return null;
+    }
+    return todo;
+  }
+
+  function buildTodoAttachmentDownloadUrl(req: Request, todoId: string, fileId: string) {
+    return `${req.protocol}://${req.get("host")}/api/v1/todos/${todoId}/attachments/${fileId}`;
+  }
+
+  async function listTodoAttachments(req: Request, todoId: string) {
+    const rows = await db
+      .select()
+      .from(todoFiles)
+      .where(eq(todoFiles.todoId, todoId))
+      .orderBy(desc(todoFiles.createdAt));
+    return rows.map(f => ({
+      id: f.id,
+      todoId: f.todoId,
+      fileName: f.originalFileName,
+      mimeType: f.mimeType,
+      fileSize: f.fileSize,
+      uploadedBy: f.uploadedBy,
+      createdAt: f.createdAt,
+      downloadUrl: buildTodoAttachmentDownloadUrl(req, todoId, f.id),
+    }));
+  }
+
+  app.get("/api/v1/todos/:id/attachments", apiKeyAuth, requirePermission("read"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const todo = await loadCompanyTodo(req, res, req.params.id);
+      if (!todo) return;
+      const attachments = await listTodoAttachments(req, todo.id);
+      res.json(attachments);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/v1/todos/:id/attachments/:fileId", apiKeyAuth, requirePermission("read"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const todo = await loadCompanyTodo(req, res, req.params.id);
+      if (!todo) return;
+
+      const [file] = await db.select().from(todoFiles).where(eq(todoFiles.id, req.params.fileId));
+      if (!file || file.todoId !== todo.id) {
+        return res.status(404).json({ error: "Attachment not found" });
+      }
+
+      const { ObjectStorageService, ObjectNotFoundError } = await import("./objectStorage");
+      const objectStorageService = new ObjectStorageService();
+      try {
+        const objectFile = await objectStorageService.getObjectEntityFile(file.objectPath);
+        const disposition = file.mimeType?.startsWith("image/") ? "inline" : "attachment";
+        const safeName = encodeURIComponent(file.originalFileName);
+        res.setHeader("Content-Disposition", `${disposition}; filename="${safeName}"; filename*=UTF-8''${safeName}`);
+        await objectStorageService.downloadObject(objectFile, res);
+      } catch (err) {
+        if (err instanceof ObjectNotFoundError) {
+          return res.status(404).json({ error: "File bytes not found in storage" });
+        }
+        throw err;
+      }
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/v1/todos/:id/attachments/upload-url", apiKeyAuth, requirePermission("write"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const todo = await loadCompanyTodo(req, res, req.params.id);
+      if (!todo) return;
+      const objectStorageService = new ObjectStorageService();
+      const uploadURL = await objectStorageService.getObjectEntityUploadURL();
+      res.json({
+        uploadURL,
+        method: "PUT",
+        expiresInSeconds: 900,
+        note: "PUT the file bytes to uploadURL, then POST /api/v1/todos/:id/attachments with { fileUrl, fileName, fileSize, mimeType } to register it.",
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/v1/todos/:id/attachments", apiKeyAuth, requirePermission("write"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyId = req.apiKey!.companyId;
+      const todo = await loadCompanyTodo(req, res, req.params.id);
+      if (!todo) return;
+
+      const bodySchema = z.object({
+        fileUrl: z.string().min(1),
+        fileName: z.string().min(1),
+        fileSize: z.number().int().nonnegative(),
+        mimeType: z.string().min(1),
+      });
+      const body = bodySchema.parse(req.body);
+
+      const objectStorageService = new ObjectStorageService();
+      const objectPath = objectStorageService.normalizeObjectEntityPath(body.fileUrl);
+      if (!objectPath.startsWith("/objects/")) {
+        return res.status(400).json({ error: "Invalid file URL - upload the file first via the upload-url endpoint" });
+      }
+
+      const ownerUserId = todo.createdBy
+        || todo.assigneeId
+        || (await db.select({ id: users.id }).from(users).where(eq(users.companyId, companyId)).limit(1))[0]?.id;
+      if (!ownerUserId) {
+        return res.status(400).json({ error: "No valid user found to own the uploaded file" });
+      }
+
+      try {
+        await objectStorageService.getObjectEntityFile(objectPath);
+        await objectStorageService.trySetObjectEntityAclPolicy(objectPath, {
+          owner: ownerUserId,
+          visibility: "private",
+          aclRules: [],
+        });
+      } catch (e) {
+        return res.status(400).json({ error: "File verification failed - file not found in storage" });
+      }
+
+      const saved = await storage.createTodoFile({
+        todoId: todo.id,
+        fileName: body.fileName,
+        originalFileName: body.fileName,
+        fileSize: body.fileSize,
+        mimeType: body.mimeType,
+        objectPath,
+        uploadedBy: ownerUserId,
+      });
+
+      res.status(201).json({
+        id: saved.id,
+        todoId: saved.todoId,
+        fileName: saved.originalFileName,
+        mimeType: saved.mimeType,
+        fileSize: saved.fileSize,
+        uploadedBy: saved.uploadedBy,
+        createdAt: saved.createdAt,
+        downloadUrl: buildTodoAttachmentDownloadUrl(req, todo.id, saved.id),
+      });
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid file data", details: error.errors });
+      }
+      next(error);
+    }
+  });
+
+  app.delete("/api/v1/todos/:id/attachments/:fileId", apiKeyAuth, requirePermission("write"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const todo = await loadCompanyTodo(req, res, req.params.id);
+      if (!todo) return;
+
+      const [file] = await db.select().from(todoFiles).where(eq(todoFiles.id, req.params.fileId));
+      if (!file || file.todoId !== todo.id) {
+        return res.status(404).json({ error: "Attachment not found" });
+      }
+
+      const objectStorageService = new ObjectStorageService();
+      try {
+        await objectStorageService.deleteObjectEntity(file.objectPath);
+      } catch (e) {
+        // best-effort: continue removing DB row even if storage delete fails
+      }
+
+      await storage.deleteTodoFile(file.id);
+      res.status(204).send();
     } catch (error) {
       next(error);
     }
@@ -817,9 +1016,20 @@ export function registerApiV1Routes(app: Express) {
         ? await db.select().from(goalTeams).where(inArray(goalTeams.goalId, goalIds))
         : [];
 
+      let countsByGoal = new Map<string, number>();
+      if (goalIds.length > 0) {
+        const counts = await db
+          .select({ goalId: goalFiles.goalId, count: sql<number>`count(*)::int` })
+          .from(goalFiles)
+          .where(inArray(goalFiles.goalId, goalIds))
+          .groupBy(goalFiles.goalId);
+        countsByGoal = new Map(counts.map(c => [c.goalId, Number(c.count)]));
+      }
+
       const goalsWithTeams = filteredGoals.map(g => ({
         ...g,
         teamIds: multiTeamGoals.filter(gt => gt.goalId === g.id).map(gt => gt.teamId),
+        attachmentCount: countsByGoal.get(g.id) ?? 0,
       }));
 
       res.json(goalsWithTeams);
@@ -830,19 +1040,14 @@ export function registerApiV1Routes(app: Express) {
 
   app.get("/api/v1/goals/:id", apiKeyAuth, requirePermission("read"), async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const companyId = req.apiKey!.companyId;
-      const [goal] = await db.select().from(goals).where(eq(goals.id, req.params.id));
-      if (!goal) return res.status(404).json({ error: "Goal not found" });
-
-      if (goal.teamId) {
-        const [team] = await db.select().from(teams).where(eq(teams.id, goal.teamId));
-        if (!team || team.companyId !== companyId) return res.status(404).json({ error: "Goal not found" });
-      }
+      const goal = await loadCompanyGoal(req, res, req.params.id);
+      if (!goal) return;
 
       const milestones = await db.select().from(goalMilestones).where(eq(goalMilestones.goalId, goal.id));
       const goalTeamRows = await db.select().from(goalTeams).where(eq(goalTeams.goalId, goal.id));
+      const attachments = await listGoalAttachments(req, goal.id);
 
-      res.json({ ...goal, milestones, teamIds: goalTeamRows.map(gt => gt.teamId) });
+      res.json({ ...goal, milestones, teamIds: goalTeamRows.map(gt => gt.teamId), attachments });
     } catch (error) {
       next(error);
     }
@@ -923,6 +1128,204 @@ export function registerApiV1Routes(app: Express) {
 
       const [updated] = await db.update(goals).set(updateData).where(eq(goals.id, req.params.id)).returning();
       res.json(updated);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // ─── GOAL ATTACHMENTS ──────────────────────────────────────────────────────
+
+  async function loadCompanyGoal(req: Request, res: Response, goalId: string) {
+    const companyId = req.apiKey!.companyId;
+    const [goal] = await db.select().from(goals).where(eq(goals.id, goalId));
+    if (!goal) {
+      res.status(404).json({ error: "Goal not found" });
+      return null;
+    }
+    if (goal.teamId) {
+      const [team] = await db.select().from(teams).where(eq(teams.id, goal.teamId));
+      if (!team || team.companyId !== companyId) {
+        res.status(404).json({ error: "Goal not found" });
+        return null;
+      }
+    } else {
+      const goalTeamRows = await db.select().from(goalTeams).where(eq(goalTeams.goalId, goal.id));
+      if (goalTeamRows.length === 0) {
+        res.status(404).json({ error: "Goal not found" });
+        return null;
+      }
+      const teamRows = await db.select().from(teams).where(inArray(teams.id, goalTeamRows.map(gt => gt.teamId)));
+      if (!teamRows.some(t => t.companyId === companyId)) {
+        res.status(404).json({ error: "Goal not found" });
+        return null;
+      }
+    }
+    return goal;
+  }
+
+  function buildGoalAttachmentDownloadUrl(req: Request, goalId: string, fileId: string) {
+    return `${req.protocol}://${req.get("host")}/api/v1/goals/${goalId}/attachments/${fileId}`;
+  }
+
+  async function listGoalAttachments(req: Request, goalId: string) {
+    const rows = await db
+      .select()
+      .from(goalFiles)
+      .where(eq(goalFiles.goalId, goalId))
+      .orderBy(desc(goalFiles.createdAt));
+    return rows.map(f => ({
+      id: f.id,
+      goalId: f.goalId,
+      fileName: f.originalFileName,
+      mimeType: f.mimeType,
+      fileSize: f.fileSize,
+      uploadedBy: f.uploadedBy,
+      createdAt: f.createdAt,
+      downloadUrl: buildGoalAttachmentDownloadUrl(req, goalId, f.id),
+    }));
+  }
+
+  app.get("/api/v1/goals/:id/attachments", apiKeyAuth, requirePermission("read"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const goal = await loadCompanyGoal(req, res, req.params.id);
+      if (!goal) return;
+      const attachments = await listGoalAttachments(req, goal.id);
+      res.json(attachments);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/v1/goals/:id/attachments/:fileId", apiKeyAuth, requirePermission("read"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const goal = await loadCompanyGoal(req, res, req.params.id);
+      if (!goal) return;
+
+      const [file] = await db.select().from(goalFiles).where(eq(goalFiles.id, req.params.fileId));
+      if (!file || file.goalId !== goal.id) {
+        return res.status(404).json({ error: "Attachment not found" });
+      }
+
+      const { ObjectStorageService, ObjectNotFoundError } = await import("./objectStorage");
+      const objectStorageService = new ObjectStorageService();
+      try {
+        const objectFile = await objectStorageService.getObjectEntityFile(file.objectPath);
+        const disposition = file.mimeType?.startsWith("image/") ? "inline" : "attachment";
+        const safeName = encodeURIComponent(file.originalFileName);
+        res.setHeader("Content-Disposition", `${disposition}; filename="${safeName}"; filename*=UTF-8''${safeName}`);
+        await objectStorageService.downloadObject(objectFile, res);
+      } catch (err) {
+        if (err instanceof ObjectNotFoundError) {
+          return res.status(404).json({ error: "File bytes not found in storage" });
+        }
+        throw err;
+      }
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/v1/goals/:id/attachments/upload-url", apiKeyAuth, requirePermission("write"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const goal = await loadCompanyGoal(req, res, req.params.id);
+      if (!goal) return;
+      const objectStorageService = new ObjectStorageService();
+      const uploadURL = await objectStorageService.getObjectEntityUploadURL();
+      res.json({
+        uploadURL,
+        method: "PUT",
+        expiresInSeconds: 900,
+        note: "PUT the file bytes to uploadURL, then POST /api/v1/goals/:id/attachments with { fileUrl, fileName, fileSize, mimeType } to register it.",
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/v1/goals/:id/attachments", apiKeyAuth, requirePermission("write"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyId = req.apiKey!.companyId;
+      const goal = await loadCompanyGoal(req, res, req.params.id);
+      if (!goal) return;
+
+      const bodySchema = z.object({
+        fileUrl: z.string().min(1),
+        fileName: z.string().min(1),
+        fileSize: z.number().int().nonnegative(),
+        mimeType: z.string().min(1),
+      });
+      const body = bodySchema.parse(req.body);
+
+      const objectStorageService = new ObjectStorageService();
+      const objectPath = objectStorageService.normalizeObjectEntityPath(body.fileUrl);
+      if (!objectPath.startsWith("/objects/")) {
+        return res.status(400).json({ error: "Invalid file URL - upload the file first via the upload-url endpoint" });
+      }
+
+      const ownerUserId = goal.assigneeId
+        || (await db.select({ id: users.id }).from(users).where(eq(users.companyId, companyId)).limit(1))[0]?.id;
+      if (!ownerUserId) {
+        return res.status(400).json({ error: "No valid user found to own the uploaded file" });
+      }
+
+      try {
+        await objectStorageService.getObjectEntityFile(objectPath);
+        await objectStorageService.trySetObjectEntityAclPolicy(objectPath, {
+          owner: ownerUserId,
+          visibility: "private",
+          aclRules: [],
+        });
+      } catch (e) {
+        return res.status(400).json({ error: "File verification failed - file not found in storage" });
+      }
+
+      const saved = await storage.createGoalFile({
+        goalId: goal.id,
+        fileName: body.fileName,
+        originalFileName: body.fileName,
+        fileSize: body.fileSize,
+        mimeType: body.mimeType,
+        objectPath,
+        uploadedBy: ownerUserId,
+      });
+
+      res.status(201).json({
+        id: saved.id,
+        goalId: saved.goalId,
+        fileName: saved.originalFileName,
+        mimeType: saved.mimeType,
+        fileSize: saved.fileSize,
+        uploadedBy: saved.uploadedBy,
+        createdAt: saved.createdAt,
+        downloadUrl: buildGoalAttachmentDownloadUrl(req, goal.id, saved.id),
+      });
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid file data", details: error.errors });
+      }
+      next(error);
+    }
+  });
+
+  app.delete("/api/v1/goals/:id/attachments/:fileId", apiKeyAuth, requirePermission("write"), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const goal = await loadCompanyGoal(req, res, req.params.id);
+      if (!goal) return;
+
+      const [file] = await db.select().from(goalFiles).where(eq(goalFiles.id, req.params.fileId));
+      if (!file || file.goalId !== goal.id) {
+        return res.status(404).json({ error: "Attachment not found" });
+      }
+
+      const objectStorageService = new ObjectStorageService();
+      try {
+        await objectStorageService.deleteObjectEntity(file.objectPath);
+      } catch (e) {
+        // best-effort: continue removing DB row even if storage delete fails
+      }
+
+      await storage.deleteGoalFile(file.id);
+      res.status(204).send();
     } catch (error) {
       next(error);
     }

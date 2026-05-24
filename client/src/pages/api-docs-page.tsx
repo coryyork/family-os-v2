@@ -91,6 +91,37 @@ const apiGroups: EndpointGroup[] = [
           { name: "dueDate", type: "string", description: "Updated due date (ISO 8601 or null)" },
         ],
       },
+      {
+        method: "GET",
+        path: "/api/v1/todos/:id/attachments",
+        description: "List file attachments on a todo. Each item includes id, fileName, mimeType, fileSize, uploadedBy, createdAt, and a downloadUrl. The list endpoint /api/v1/todos returns an attachmentCount per todo; the single-todo GET /api/v1/todos/:id returns the full attachments array inline.",
+      },
+      {
+        method: "GET",
+        path: "/api/v1/todos/:id/attachments/:fileId",
+        description: "Stream a single attachment's bytes. Images return inline (Content-Disposition: inline) so you can embed them via <img src=\"…\">; other files return as attachment downloads. Authorization: Bearer <api_key> header is required.",
+      },
+      {
+        method: "POST",
+        path: "/api/v1/todos/:id/attachments/upload-url",
+        description: "Step 1 of upload: returns { uploadURL, method: 'PUT', expiresInSeconds } — a pre-signed URL to PUT the raw file bytes to. Do not send Authorization on the PUT.",
+      },
+      {
+        method: "POST",
+        path: "/api/v1/todos/:id/attachments",
+        description: "Step 2 of upload: register the uploaded file against the todo after PUTting bytes to the upload URL.",
+        bodyParams: [
+          { name: "fileUrl", type: "string", required: true, description: "The uploadURL returned in step 1 (or its normalized /objects/... path)" },
+          { name: "fileName", type: "string", required: true, description: "Original filename to display" },
+          { name: "fileSize", type: "number", required: true, description: "Size in bytes" },
+          { name: "mimeType", type: "string", required: true, description: "MIME type (e.g. image/png, application/pdf)" },
+        ],
+      },
+      {
+        method: "DELETE",
+        path: "/api/v1/todos/:id/attachments/:fileId",
+        description: "Remove an attachment from a todo (deletes the DB row and the underlying object bytes).",
+      },
     ],
   },
   {
@@ -243,6 +274,37 @@ const apiGroups: EndpointGroup[] = [
           { name: "progress", type: "number", description: "Updated progress" },
           { name: "dueDate", type: "string", description: "Updated due date" },
         ],
+      },
+      {
+        method: "GET",
+        path: "/api/v1/goals/:id/attachments",
+        description: "List file attachments on a goal. Each item includes id, fileName, mimeType, fileSize, uploadedBy, createdAt, and a downloadUrl. The list endpoint /api/v1/goals returns an attachmentCount per goal; the single-goal GET /api/v1/goals/:id returns the full attachments array inline.",
+      },
+      {
+        method: "GET",
+        path: "/api/v1/goals/:id/attachments/:fileId",
+        description: "Stream a single attachment's bytes. Images return inline (Content-Disposition: inline) so you can embed them via <img src=\"…\">; other files return as attachment downloads. Authorization: Bearer <api_key> header is required.",
+      },
+      {
+        method: "POST",
+        path: "/api/v1/goals/:id/attachments/upload-url",
+        description: "Step 1 of upload: returns { uploadURL, method: 'PUT', expiresInSeconds } — a pre-signed URL to PUT the raw file bytes to. Do not send Authorization on the PUT.",
+      },
+      {
+        method: "POST",
+        path: "/api/v1/goals/:id/attachments",
+        description: "Step 2 of upload: register the uploaded file against the goal after PUTting bytes to the upload URL.",
+        bodyParams: [
+          { name: "fileUrl", type: "string", required: true, description: "The uploadURL returned in step 1 (or its normalized /objects/... path)" },
+          { name: "fileName", type: "string", required: true, description: "Original filename to display" },
+          { name: "fileSize", type: "number", required: true, description: "Size in bytes" },
+          { name: "mimeType", type: "string", required: true, description: "MIME type (e.g. image/png, application/pdf)" },
+        ],
+      },
+      {
+        method: "DELETE",
+        path: "/api/v1/goals/:id/attachments/:fileId",
+        description: "Remove an attachment from a goal (deletes the DB row and the underlying object bytes).",
       },
     ],
   },
