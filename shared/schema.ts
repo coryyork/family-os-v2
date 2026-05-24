@@ -467,7 +467,11 @@ export const notifications = pgTable("notifications", {
   archived: boolean("archived").default(false),
   relatedEntityId: varchar("related_entity_id"), // ID of the todo, issue, etc.
   relatedEntityType: text("related_entity_type"), // 'todo', 'issue', 'goal', etc.
-  companyId: varchar("company_id").references(() => companies.id), // Org context for filtering; null for unscoped notifications
+  // NOTE: org context is resolved on read via `resolveEntityCompany` (see
+  // GET /api/notifications) rather than persisted on this row. A previous
+  // `company_id` column was declared here but never migrated into the DB,
+  // which made `db.select().from(notifications)` fail with
+  // `column "company_id" does not exist` and broke the bell popover.
   createdAt: timestamp("created_at").defaultNow(),
 });
 
