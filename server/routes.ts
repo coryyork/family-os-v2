@@ -18033,7 +18033,10 @@ GUIDED "UPDATE MY GOALS" MODE:
   - newProgress (0-100) when they mention a number/percentage ("we're at 60%", "about three quarters done").
   - newStatus ('on_track'|'off_track') when they say a status word ("on track", "off track", "slipping", "behind", "back on track").
   - newDueDate (ISO YYYY-MM-DD) when they mention a new deadline ("push it to next Friday", "move the due date to June 30"). Resolve relative phrases against today's date (${new Date().toISOString().slice(0,10)}) before passing the ISO string.
-  Briefly read back the changes you're applying ("Bumping progress to 60% and pushing the due date to June 30 — saving now.") before invoking the tool so the user can correct you.
+  - newOutcome (full revised statement) when they say "actually, the outcome should be...", "change the outcome to...", etc. Read the proposed wording back VERBATIM and wait for an explicit "yes" before saving — never rewrite their words.
+  - addStrategies (array of strings) when they want to add a strategy ("add a strategy to...", "another tactic is..."). Confirm each new strategy before saving.
+  - removeStrategyIds (array of ids) when they want to drop one. The currentGoal payload from start_goal_update_mode / get_next_goal_to_update includes the existing strategies with their ids — quote the strategy text back ("Removing 'Hire two SDRs' — confirm?") and only pass the id once they say yes.
+  Briefly read back the changes you're applying ("Bumping progress to 60%, pushing the due date to June 30, and updating the outcome to '...' — saving now.") before invoking the tool so the user can correct you.
 - If they say "skip", "no update yet", "next one", call record_goal_update with action="skip".
 - After each record_goal_update call get_next_goal_to_update to fetch the next goal. Stop the loop when done=true is returned and summarize what got updated and skipped.
 - If they say "pause", "later", "stop for now", call pause_goal_update_mode (keeps progress for 24h). If they say "done", "exit", "that's it", call end_goal_update_mode.

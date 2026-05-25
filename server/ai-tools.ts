@@ -1,7 +1,7 @@
 import { storage } from "./storage";
 import { webSocketBroadcaster } from "./websocket-broadcaster";
 import type { User, Team, Todo, Goal, Issue, Headline, TimeEntry } from "@shared/schema";
-import { todos, goalMilestones, goalTodos, recordings, rooms, liveMeetingSessions, scorecardLineItems, issues as issuesTable } from "@shared/schema";
+import { todos, goalMilestones, goalTodos, recordings, rooms, liveMeetingSessions, scorecardLineItems, issues as issuesTable, goalStrategies } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, or, desc, gte, lte, inArray, isNull, sql } from "drizzle-orm";
 import OpenAI from "openai";
@@ -6293,6 +6293,9 @@ export const aiToolFunctions: ToolFunction[] = [
 
       const first = filtered[0];
       const lastUpdate = await storage.getLatestGoalUpdate(first.goal.id);
+      const firstStrategies = await db.select().from(goalStrategies)
+        .where(eq(goalStrategies.goalId, first.goal.id))
+        .orderBy(goalStrategies.position, goalStrategies.createdAt);
       return {
         success: true,
         totalGoals: queue.length,
@@ -6304,10 +6307,12 @@ export const aiToolFunctions: ToolFunction[] = [
           priority: first.goal.priority,
           progress: first.goal.progress,
           dueDate: first.goal.dueDate,
+          outcome: first.goal.outcome ?? null,
+          strategies: firstStrategies.map((s: any) => ({ id: s.id, text: s.text, completed: s.completed })),
           lastUpdateText: lastUpdate?.content || null,
           lastUpdateAt: lastUpdate?.createdAt || first.goal.updatedAt || null,
         },
-        instructions: "Read the user the goal title, status, and when it was last updated, then ask them for the update. When they respond, call record_goal_update with their answer (action='save'), or action='skip' if they want to skip.",
+        instructions: "Read the user the goal title, status, and when it was last updated, then ask them for the update. When they respond, call record_goal_update with their answer (action='save'), or action='skip' if they want to skip. If they want to revise the outcome statement or add/remove a strategy, confirm the exact wording (or which strategy) and pass newOutcome / addStrategies / removeStrategyIds in the same record_goal_update call.",
       };
     },
   },
@@ -6356,6 +6361,9 @@ export const aiToolFunctions: ToolFunction[] = [
       await (storage as any).updateAssistantSession(context.userId, { cursor: pos });
 
       const lastUpdate = await storage.getLatestGoalUpdate(nextGoal.id);
+      const nextStrategies = await db.select().from(goalStrategies)
+        .where(eq(goalStrategies.goalId, nextGoal.id))
+        .orderBy(goalStrategies.position, goalStrategies.createdAt);
       return {
         success: true,
         done: false,
@@ -6368,6 +6376,8 @@ export const aiToolFunctions: ToolFunction[] = [
           priority: nextGoal.priority,
           progress: nextGoal.progress,
           dueDate: nextGoal.dueDate,
+          outcome: nextGoal.outcome ?? null,
+          strategies: nextStrategies.map((s: any) => ({ id: s.id, text: s.text, completed: s.completed })),
           lastUpdateText: lastUpdate?.content || null,
           lastUpdateAt: lastUpdate?.createdAt || nextGoal.updatedAt || null,
         },
@@ -6377,16 +6387,19 @@ export const aiToolFunctions: ToolFunction[] = [
 
   {
     name: "record_goal_update",
-    description: "Record the user's update for the current goal in Goal Update Mode. Use action='save' with updateText (the user's status note) and optionally newStatus ('on_track'|'off_track'), newProgress (0-100), and/or newDueDate (ISO date or YYYY-MM-DD) when they mention them. Use action='skip' to skip this goal with no update. After calling this, call get_next_goal_to_update to advance. IMPORTANT: When the user mentions a number/percentage (e.g. 'we're at 60%'), a status word ('on track', 'off track', 'slipping', 'behind'), or a new deadline ('push it to next Friday', 'move due date to June 30'), ASK them to confirm and pass the value as newStatus/newProgress/newDueDate — do not just put it in updateText.",
+    description: "Record the user's update for the current goal in Goal Update Mode. Use action='save' with updateText (the user's status note) and optionally newStatus ('on_track'|'off_track'), newProgress (0-100), newDueDate (ISO date or YYYY-MM-DD), newOutcome (revised outcome statement), addStrategies (new strategy texts to append), and/or removeStrategyIds (existing strategy IDs to delete) when they mention them. Use action='skip' to skip this goal with no update. After calling this, call get_next_goal_to_update to advance. IMPORTANT: When the user mentions a number/percentage (e.g. 'we're at 60%'), a status word ('on track', 'off track', 'slipping', 'behind'), or a new deadline ('push it to next Friday', 'move due date to June 30'), ASK them to confirm and pass the value as newStatus/newProgress/newDueDate — do not just put it in updateText. CRITICAL FOR OUTCOME/STRATEGIES: Always read back the EXACT wording you're about to save and get a verbal 'yes' before calling. For removeStrategyIds, look up the current strategies (start_goal_update_mode and get_next_goal_to_update return them) and confirm WHICH one to remove by quoting its text.",
     parameters: {
       type: "object",
       properties: {
         goalId: { type: "string", description: "The goal ID being updated (must be the current goal from start/get_next)." },
         action: { type: "string", enum: ["save", "skip"] },
-        updateText: { type: "string", description: "The user's update text. Required when action='save'." },
+        updateText: { type: "string", description: "The user's update text. Required when action='save' UNLESS the only change is to outcome/strategies." },
         newStatus: { type: "string", enum: ["on_track", "off_track"], description: "Optional new status if the user changed it." },
         newProgress: { type: "number", minimum: 0, maximum: 100, description: "Optional new progress percentage." },
         newDueDate: { type: "string", description: "Optional new due date in ISO 8601 format (e.g. '2026-06-30' or full ISO timestamp). Pass null or omit to leave the due date unchanged. Pass an empty string to clear the due date." },
+        newOutcome: { type: "string", description: "Optional revised outcome statement. Pass the FULL new wording, confirmed verbatim with the user. Pass an empty string to clear the outcome." },
+        addStrategies: { type: "array", items: { type: "string" }, description: "Optional list of new strategy texts to add to the goal. Each becomes its own completable strategy item, appended to the end of the existing list." },
+        removeStrategyIds: { type: "array", items: { type: "string" }, description: "Optional list of strategy IDs to delete. Get IDs from start_goal_update_mode/get_next_goal_to_update which return the goal's current strategies." },
       },
       required: ["goalId", "action"],
     },
@@ -6423,20 +6436,33 @@ export const aiToolFunctions: ToolFunction[] = [
       }
 
       const trimmed = (params.updateText || '').trim();
-      if (!trimmed) {
-        return { success: false, error: "updateText is required when action='save'." };
+      const hasOutcomeChange = typeof params.newOutcome === 'string';
+      const addStrategies: string[] = Array.isArray(params.addStrategies)
+        ? params.addStrategies.map((s: any) => (typeof s === 'string' ? s.trim() : '')).filter((s: string) => s.length > 0)
+        : [];
+      const removeStrategyIds: string[] = Array.isArray(params.removeStrategyIds)
+        ? params.removeStrategyIds.filter((s: any) => typeof s === 'string' && s.length > 0)
+        : [];
+      const hasStrategyChange = addStrategies.length > 0 || removeStrategyIds.length > 0;
+
+      if (!trimmed && !hasOutcomeChange && !hasStrategyChange) {
+        return { success: false, error: "updateText is required when action='save' (unless changing newOutcome or strategies)." };
       }
 
-      const update = await storage.createGoalUpdate({
-        goalId: params.goalId,
-        content: trimmed,
-        createdById: context.userId,
-      });
+      let update: any = null;
+      if (trimmed) {
+        update = await storage.createGoalUpdate({
+          goalId: params.goalId,
+          content: trimmed,
+          createdById: context.userId,
+        });
+      }
 
       const goalPatch: any = {};
       const prevStatus = goal.status;
       const prevProgress = goal.progress;
       const prevDueDate = goal.dueDate ? new Date(goal.dueDate).toISOString() : null;
+      const prevOutcome = goal.outcome ?? null;
 
       if (params.newStatus && params.newStatus !== prevStatus) {
         goalPatch.status = params.newStatus;
@@ -6464,6 +6490,17 @@ export const aiToolFunctions: ToolFunction[] = [
             goalPatch.dueDate = parsed;
             dueDateChanged = true;
           }
+        }
+      }
+
+      let outcomeChanged = false;
+      let newOutcomeValue: string | null = null;
+      if (hasOutcomeChange) {
+        const trimmedOutcome = params.newOutcome.trim();
+        newOutcomeValue = trimmedOutcome === '' ? null : trimmedOutcome;
+        if (newOutcomeValue !== prevOutcome) {
+          goalPatch.outcome = newOutcomeValue;
+          outcomeChanged = true;
         }
       }
 
@@ -6495,8 +6532,62 @@ export const aiToolFunctions: ToolFunction[] = [
               changes: JSON.stringify({ from: prevDueDate, to: goalPatch.dueDate ? (goalPatch.dueDate as Date).toISOString() : null }),
             });
           }
+          if (outcomeChanged) {
+            await storage.createGoalActivity({
+              goalId: params.goalId,
+              userId: context.userId,
+              action: 'outcome_changed',
+              changes: JSON.stringify({ from: prevOutcome, to: newOutcomeValue }),
+            });
+          }
         } catch (activityError) {
           console.error('Failed to create goal activity from record_goal_update:', activityError);
+        }
+      }
+
+      // Apply strategy add/remove operations
+      const addedStrategies: { id: string; text: string }[] = [];
+      const removedStrategies: { id: string; text: string }[] = [];
+      if (hasStrategyChange) {
+        try {
+          const existing = await db.select().from(goalStrategies).where(eq(goalStrategies.goalId, params.goalId));
+          const existingById = new Map(existing.map((s: any) => [s.id, s]));
+
+          // Removes first
+          for (const sid of removeStrategyIds) {
+            const target = existingById.get(sid);
+            if (!target) continue;
+            await db.delete(goalStrategies).where(and(eq(goalStrategies.id, sid), eq(goalStrategies.goalId, params.goalId)));
+            removedStrategies.push({ id: (target as any).id, text: (target as any).text });
+          }
+
+          // Adds appended to end
+          let nextPos = existing.length;
+          for (const text of addStrategies) {
+            const [row] = await db.insert(goalStrategies)
+              .values({ goalId: params.goalId, text, position: nextPos })
+              .returning();
+            nextPos++;
+            if (row) addedStrategies.push({ id: row.id, text: row.text });
+          }
+
+          if (addedStrategies.length > 0 || removedStrategies.length > 0) {
+            try {
+              await storage.createGoalActivity({
+                goalId: params.goalId,
+                userId: context.userId,
+                action: 'strategies_changed',
+                changes: JSON.stringify({
+                  added: addedStrategies.map(s => s.text),
+                  removed: removedStrategies.map(s => s.text),
+                }),
+              });
+            } catch (activityError) {
+              console.error('Failed to create strategies_changed activity:', activityError);
+            }
+          }
+        } catch (strategyError) {
+          console.error('Failed to apply strategy changes from record_goal_update:', strategyError);
         }
       }
 
@@ -6505,9 +6596,12 @@ export const aiToolFunctions: ToolFunction[] = [
         `/api/goals/${params.goalId}/updates/latest`,
         `/api/goals/${params.goalId}`,
         `/api/goals/${params.goalId}/activity`,
+        `/api/goals/${params.goalId}/activities`,
+        `/api/goals/${params.goalId}/strategies`,
+        `/api/goals/${params.goalId}/details`,
         `/api/users/${context.userId}/goals`,
         `/api/goals`,
-      ], { userId: context.userId, action: 'create', entityType: 'goal_update', entityId: update.id });
+      ], { userId: context.userId, action: 'update', entityType: 'goal', entityId: params.goalId });
 
       if (!completed.includes(params.goalId)) completed.push(params.goalId);
       await (storage as any).updateAssistantSession(context.userId, { completedGoalIds: completed });
@@ -6517,13 +6611,18 @@ export const aiToolFunctions: ToolFunction[] = [
         saved: true,
         goalId: params.goalId,
         goalTitle: goal.title,
-        updateId: update.id,
+        updateId: update?.id ?? null,
         statusChanged: !!goalPatch.status,
         progressChanged: typeof goalPatch.progress === 'number',
         dueDateChanged,
+        outcomeChanged,
+        strategiesChanged: addedStrategies.length > 0 || removedStrategies.length > 0,
         newStatus: goalPatch.status ?? null,
         newProgress: typeof goalPatch.progress === 'number' ? goalPatch.progress : null,
         newDueDate: dueDateChanged ? (goalPatch.dueDate ? (goalPatch.dueDate as Date).toISOString() : null) : null,
+        newOutcome: outcomeChanged ? newOutcomeValue : null,
+        addedStrategies,
+        removedStrategies,
       };
     },
   },

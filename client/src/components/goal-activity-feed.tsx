@@ -345,6 +345,10 @@ export default function GoalActivityFeed({ goalId }: GoalActivityFeedProps) {
         return <UserPlus className="h-4 w-4 text-purple-500" />;
       case 'raci_removed':
         return <UserPlus className="h-4 w-4 text-gray-500" />;
+      case 'outcome_changed':
+        return <Edit className="h-4 w-4 text-teal-500" />;
+      case 'strategies_changed':
+        return <Target className="h-4 w-4 text-violet-500" />;
       default:
         return <History className="h-4 w-4 text-gray-500" />;
     }
@@ -465,6 +469,24 @@ export default function GoalActivityFeed({ goalId }: GoalActivityFeedProps) {
           return `removed ${changes.userName} as ${changes.roleLabel}`;
         }
         return 'removed a RACI assignee';
+      case 'outcome_changed': {
+        const fromTxt = (changes?.from ?? '').toString().trim();
+        const toTxt = (changes?.to ?? '').toString().trim();
+        if (!fromTxt && toTxt) return `set the outcome to "${toTxt}"`;
+        if (fromTxt && !toTxt) return `cleared the outcome`;
+        if (fromTxt && toTxt) return `updated the outcome to "${toTxt}"`;
+        return 'updated the outcome';
+      }
+      case 'strategies_changed': {
+        const added: string[] = Array.isArray(changes?.added) ? changes.added : [];
+        const removed: string[] = Array.isArray(changes?.removed) ? changes.removed : [];
+        const parts: string[] = [];
+        if (added.length === 1) parts.push(`added strategy "${added[0]}"`);
+        else if (added.length > 1) parts.push(`added ${added.length} strategies`);
+        if (removed.length === 1) parts.push(`removed strategy "${removed[0]}"`);
+        else if (removed.length > 1) parts.push(`removed ${removed.length} strategies`);
+        return parts.length > 0 ? parts.join(' and ') : 'updated strategies';
+      }
       default:
         return activity.details || 'performed an action';
     }
