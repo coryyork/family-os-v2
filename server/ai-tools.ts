@@ -6312,7 +6312,7 @@ export const aiToolFunctions: ToolFunction[] = [
           lastUpdateText: lastUpdate?.content || null,
           lastUpdateAt: lastUpdate?.createdAt || first.goal.updatedAt || null,
         },
-        instructions: "Read the user the goal title, status, and when it was last updated, then ask them for the update. When they respond, call record_goal_update with their answer (action='save'), or action='skip' if they want to skip. If they want to revise the outcome statement or add/remove a strategy, confirm the exact wording (or which strategy) and pass newOutcome / addStrategies / removeStrategyIds in the same record_goal_update call.",
+        instructions: "Read the user the goal title, status, and when it was last updated, then ask them for the update. When they respond, call record_goal_update with their answer (action='save'), or action='skip' if they want to skip. If they want to rename the goal, revise its description, revise the outcome statement, or add/remove a strategy, confirm the EXACT wording verbatim (or which strategy) and pass newTitle / newDescription / newOutcome / addStrategies / removeStrategyIds in the same record_goal_update call.",
       };
     },
   },
@@ -6387,7 +6387,7 @@ export const aiToolFunctions: ToolFunction[] = [
 
   {
     name: "record_goal_update",
-    description: "Record the user's update for the current goal in Goal Update Mode. Use action='save' with updateText (the user's status note) and optionally newStatus ('on_track'|'off_track'), newProgress (0-100), newDueDate (ISO date or YYYY-MM-DD), newOutcome (revised outcome statement), addStrategies (new strategy texts to append), and/or removeStrategyIds (existing strategy IDs to delete) when they mention them. Use action='skip' to skip this goal with no update. After calling this, call get_next_goal_to_update to advance. IMPORTANT: When the user mentions a number/percentage (e.g. 'we're at 60%'), a status word ('on track', 'off track', 'slipping', 'behind'), or a new deadline ('push it to next Friday', 'move due date to June 30'), ASK them to confirm and pass the value as newStatus/newProgress/newDueDate — do not just put it in updateText. CRITICAL FOR OUTCOME/STRATEGIES: Always read back the EXACT wording you're about to save and get a verbal 'yes' before calling. For removeStrategyIds, look up the current strategies (start_goal_update_mode and get_next_goal_to_update return them) and confirm WHICH one to remove by quoting its text.",
+    description: "Record the user's update for the current goal in Goal Update Mode. Use action='save' with updateText (the user's status note) and optionally newStatus ('on_track'|'off_track'), newProgress (0-100), newDueDate (ISO date or YYYY-MM-DD), newOutcome (revised outcome statement), newTitle (renamed goal), newDescription (revised long-form description), addStrategies (new strategy texts to append), and/or removeStrategyIds (existing strategy IDs to delete) when they mention them. Use action='skip' to skip this goal with no update. After calling this, call get_next_goal_to_update to advance. IMPORTANT: When the user mentions a number/percentage (e.g. 'we're at 60%'), a status word ('on track', 'off track', 'slipping', 'behind'), or a new deadline ('push it to next Friday', 'move due date to June 30'), ASK them to confirm and pass the value as newStatus/newProgress/newDueDate — do not just put it in updateText. CRITICAL FOR TITLE/DESCRIPTION/OUTCOME/STRATEGIES: Always read back the EXACT wording you're about to save and get a verbal 'yes' before calling — never rephrase the user's words. For removeStrategyIds, look up the current strategies (start_goal_update_mode and get_next_goal_to_update return them) and confirm WHICH one to remove by quoting its text.",
     parameters: {
       type: "object",
       properties: {
@@ -6398,6 +6398,8 @@ export const aiToolFunctions: ToolFunction[] = [
         newProgress: { type: "number", minimum: 0, maximum: 100, description: "Optional new progress percentage." },
         newDueDate: { type: "string", description: "Optional new due date in ISO 8601 format (e.g. '2026-06-30' or full ISO timestamp). Pass null or omit to leave the due date unchanged. Pass an empty string to clear the due date." },
         newOutcome: { type: "string", description: "Optional revised outcome statement. Pass the FULL new wording, confirmed verbatim with the user. Pass an empty string to clear the outcome." },
+        newTitle: { type: "string", description: "Optional renamed goal title. Pass the FULL new title, confirmed verbatim with the user. Must be a non-empty string — titles cannot be cleared." },
+        newDescription: { type: "string", description: "Optional revised long-form description. Pass the FULL new wording, confirmed verbatim with the user. Pass an empty string to clear the description." },
         addStrategies: { type: "array", items: { type: "string" }, description: "Optional list of new strategy texts to add to the goal. Each becomes its own completable strategy item, appended to the end of the existing list." },
         removeStrategyIds: { type: "array", items: { type: "string" }, description: "Optional list of strategy IDs to delete. Get IDs from start_goal_update_mode/get_next_goal_to_update which return the goal's current strategies." },
       },
@@ -6437,6 +6439,8 @@ export const aiToolFunctions: ToolFunction[] = [
 
       const trimmed = (params.updateText || '').trim();
       const hasOutcomeChange = typeof params.newOutcome === 'string';
+      const hasTitleChange = typeof params.newTitle === 'string';
+      const hasDescriptionChange = typeof params.newDescription === 'string';
       const addStrategies: string[] = Array.isArray(params.addStrategies)
         ? params.addStrategies.map((s: any) => (typeof s === 'string' ? s.trim() : '')).filter((s: string) => s.length > 0)
         : [];
@@ -6445,8 +6449,12 @@ export const aiToolFunctions: ToolFunction[] = [
         : [];
       const hasStrategyChange = addStrategies.length > 0 || removeStrategyIds.length > 0;
 
-      if (!trimmed && !hasOutcomeChange && !hasStrategyChange) {
-        return { success: false, error: "updateText is required when action='save' (unless changing newOutcome or strategies)." };
+      if (!trimmed && !hasOutcomeChange && !hasTitleChange && !hasDescriptionChange && !hasStrategyChange) {
+        return { success: false, error: "updateText is required when action='save' (unless changing newTitle, newDescription, newOutcome, or strategies)." };
+      }
+
+      if (hasTitleChange && params.newTitle.trim() === '') {
+        return { success: false, error: "newTitle cannot be empty — goal titles are required." };
       }
 
       let update: any = null;
@@ -6463,6 +6471,8 @@ export const aiToolFunctions: ToolFunction[] = [
       const prevProgress = goal.progress;
       const prevDueDate = goal.dueDate ? new Date(goal.dueDate).toISOString() : null;
       const prevOutcome = goal.outcome ?? null;
+      const prevTitle = goal.title ?? '';
+      const prevDescription = goal.description ?? null;
 
       if (params.newStatus && params.newStatus !== prevStatus) {
         goalPatch.status = params.newStatus;
@@ -6504,6 +6514,28 @@ export const aiToolFunctions: ToolFunction[] = [
         }
       }
 
+      let titleChanged = false;
+      let newTitleValue: string = prevTitle;
+      if (hasTitleChange) {
+        const trimmedTitle = params.newTitle.trim();
+        if (trimmedTitle !== prevTitle) {
+          goalPatch.title = trimmedTitle;
+          newTitleValue = trimmedTitle;
+          titleChanged = true;
+        }
+      }
+
+      let descriptionChanged = false;
+      let newDescriptionValue: string | null = prevDescription;
+      if (hasDescriptionChange) {
+        const trimmedDescription = params.newDescription.trim();
+        newDescriptionValue = trimmedDescription === '' ? null : trimmedDescription;
+        if (newDescriptionValue !== prevDescription) {
+          goalPatch.description = newDescriptionValue;
+          descriptionChanged = true;
+        }
+      }
+
       if (Object.keys(goalPatch).length > 0) {
         await storage.updateGoal(params.goalId, goalPatch);
 
@@ -6538,6 +6570,22 @@ export const aiToolFunctions: ToolFunction[] = [
               userId: context.userId,
               action: 'outcome_changed',
               changes: JSON.stringify({ from: prevOutcome, to: newOutcomeValue }),
+            });
+          }
+          if (titleChanged) {
+            await storage.createGoalActivity({
+              goalId: params.goalId,
+              userId: context.userId,
+              action: 'title_changed',
+              changes: JSON.stringify({ from: prevTitle, to: newTitleValue }),
+            });
+          }
+          if (descriptionChanged) {
+            await storage.createGoalActivity({
+              goalId: params.goalId,
+              userId: context.userId,
+              action: 'description_changed',
+              changes: JSON.stringify({ from: prevDescription, to: newDescriptionValue }),
             });
           }
         } catch (activityError) {
@@ -6616,11 +6664,15 @@ export const aiToolFunctions: ToolFunction[] = [
         progressChanged: typeof goalPatch.progress === 'number',
         dueDateChanged,
         outcomeChanged,
+        titleChanged,
+        descriptionChanged,
         strategiesChanged: addedStrategies.length > 0 || removedStrategies.length > 0,
         newStatus: goalPatch.status ?? null,
         newProgress: typeof goalPatch.progress === 'number' ? goalPatch.progress : null,
         newDueDate: dueDateChanged ? (goalPatch.dueDate ? (goalPatch.dueDate as Date).toISOString() : null) : null,
         newOutcome: outcomeChanged ? newOutcomeValue : null,
+        newTitle: titleChanged ? newTitleValue : null,
+        newDescription: descriptionChanged ? newDescriptionValue : null,
         addedStrategies,
         removedStrategies,
       };
