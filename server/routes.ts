@@ -10554,6 +10554,9 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
         }
         
         // Get all issues from all teams in the company (excluding personal spaces only - company admins can see private teams)
+        // Note: no row limit here — the frontend filters/sorts client-side, and a
+        // 100-row cap caused the "no issues found" bug when the newest 100 rows
+        // were mostly resolved/cancelled or long-term.
         issuesList = await db
           .select({
             issue: issues
@@ -10567,8 +10570,6 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
             )
           )
           .orderBy(desc(issues.createdAt))
-          .limit(limit)
-          .offset(offset)
           .then(results => results.map(r => r.issue));
       } else {
         // PRIVACY: Check access for private teams
@@ -10580,24 +10581,25 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
         issuesList = await storage.getIssuesByTeam(teamId);
       }
       
-      // Fetch latest update for each issue
-      const issuesWithUpdates = await Promise.all(
-        issuesList.map(async (issue) => {
-          const latestUpdate = await storage.getLatestIssueUpdate(issue.id);
-          return {
-            ...issue,
-            latestUpdate: latestUpdate ? {
-              id: latestUpdate.id,
-              content: latestUpdate.content,
-              createdAt: latestUpdate.createdAt,
-              createdBy: latestUpdate.createdBy ? { 
-                id: latestUpdate.createdBy.id, 
-                name: latestUpdate.createdBy.name 
-              } : null
-            } : null
-          };
-        })
+      // Batch fetch latest updates for all issues in one query (avoid N+1)
+      const latestUpdateByIssue = await storage.getLatestIssueUpdatesBatch(
+        issuesList.map((i) => i.id)
       );
+      const issuesWithUpdates = issuesList.map((issue) => {
+        const latestUpdate = latestUpdateByIssue[issue.id];
+        return {
+          ...issue,
+          latestUpdate: latestUpdate ? {
+            id: latestUpdate.id,
+            content: latestUpdate.content,
+            createdAt: latestUpdate.createdAt,
+            createdBy: latestUpdate.createdBy ? {
+              id: latestUpdate.createdBy.id,
+              name: latestUpdate.createdBy.name,
+            } : null,
+          } : null,
+        };
+      });
 
       // Batch fetch RACI assignments for all issues
       const raciByIssue = await storage.getIssueRaciAssignmentsBatch(

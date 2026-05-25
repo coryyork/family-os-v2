@@ -268,6 +268,7 @@ export interface IStorage {
   createIssueUpdate(update: InsertIssueUpdate): Promise<IssueUpdate>;
   getIssueUpdates(issueId: string): Promise<(IssueUpdate & { createdBy: User })[]>;
   getLatestIssueUpdate(issueId: string): Promise<(IssueUpdate & { createdBy: User }) | undefined>;
+  getLatestIssueUpdatesBatch(issueIds: string[]): Promise<Record<string, IssueUpdate & { createdBy: User | null }>>;
   deleteIssueUpdate(updateId: string): Promise<void>;
   
   // Vision Map methods
@@ -3494,6 +3495,32 @@ export class DatabaseStorage implements IStorage {
       ...update.update,
       createdBy: update.createdBy!
     };
+  }
+
+  async getLatestIssueUpdatesBatch(issueIds: string[]): Promise<Record<string, IssueUpdate & { createdBy: User | null }>> {
+    const result: Record<string, IssueUpdate & { createdBy: User | null }> = {};
+    if (issueIds.length === 0) return result;
+    const rows = await db.execute(sql`
+      SELECT DISTINCT ON (iu.issue_id) iu.*, row_to_json(u.*) AS created_by_json
+      FROM ${issueUpdates} iu
+      LEFT JOIN ${users} u ON u.id = iu.created_by_id
+      WHERE iu.issue_id IN (${sql.join(issueIds.map(id => sql`${id}`), sql`, `)})
+      ORDER BY iu.issue_id, iu.created_at DESC
+    `);
+    const rowList = (rows as any).rows ?? (rows as any);
+    for (const row of rowList) {
+      const update: any = {
+        id: row.id,
+        issueId: row.issue_id,
+        content: row.content,
+        createdById: row.created_by_id,
+        createdAt: row.created_at,
+      };
+      const cb = row.created_by_json;
+      update.createdBy = cb ? cb : null;
+      result[update.issueId] = update;
+    }
+    return result;
   }
 
   async deleteIssueUpdate(updateId: string): Promise<void> {
