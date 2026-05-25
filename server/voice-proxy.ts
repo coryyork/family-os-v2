@@ -36,7 +36,7 @@ interface VoiceSession {
 }
 
 const SERVER_POST_RESPONSE_COOLDOWN_MS = 500;
-const SERVER_POST_INTERRUPT_COOLDOWN_MS = 1500;
+const SERVER_POST_INTERRUPT_COOLDOWN_MS = 600;
 
 const CORE_VOICE_TOOLS = new Set([
   'list_todos', 'create_todo', 'find_and_close_todo', 'find_and_update_todo', 'update_todo',

@@ -349,7 +349,7 @@ export function VoiceAssistant() {
       
       const INTERRUPT_COOLDOWN = isMobileDevice ? 500 : 400;
       
-      const MIN_SPEECH_DURATION_MS = 300;
+      const MIN_SPEECH_DURATION_MS = 150;
       const SPEECH_HANGOVER_MS = 400;
       let speechStartTime: number | null = null;
       let lastSpeechTime: number | null = null;
@@ -380,7 +380,7 @@ export function VoiceAssistant() {
           }
           const rms = Math.sqrt(sumSquares / inputData.length);
           
-          const INTERRUPT_RMS_THRESHOLD = isMobileDevice ? 0.45 : 0.35;
+          const INTERRUPT_RMS_THRESHOLD = isMobileDevice ? 0.08 : 0.06;
           
           const now = Date.now();
           const aiCurrentlySpeaking = isSpeakingRef.current || activeAudioSourcesRef.current.length > 0;
