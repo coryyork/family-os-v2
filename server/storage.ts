@@ -210,6 +210,7 @@ export interface IStorage {
   getGoalWithDetails(goalId: string, userCompanyId?: string): Promise<any>;
 
   isGoalRaciAssignee(userId: string, goalId: string): Promise<boolean>;
+  getGoalRaciAssignments(goalId: string): Promise<any[]>;
   getIssueRaciAssignments(issueId: string): Promise<any[]>;
   getIssueRaciAssignmentsBatch(issueIds: string[]): Promise<Record<string, any[]>>;
   addIssueRaciAssignment(issueId: string, userId: string, role: "responsible" | "accountable" | "consulted" | "informed"): Promise<any | null>;
@@ -3238,6 +3239,21 @@ export class DatabaseStorage implements IStorage {
         eq(issueRaciAssignments.id, assignmentId),
         eq(issueRaciAssignments.issueId, issueId),
       ));
+  }
+
+  async getGoalRaciAssignments(goalId: string): Promise<any[]> {
+    return await db
+      .select({
+        id: goalRaciAssignments.id,
+        goalId: goalRaciAssignments.goalId,
+        userId: goalRaciAssignments.userId,
+        role: goalRaciAssignments.role,
+        createdAt: goalRaciAssignments.createdAt,
+        user: { id: users.id, name: users.name, email: users.username, profileImageUrl: users.profilePhotoPath },
+      })
+      .from(goalRaciAssignments)
+      .leftJoin(users, eq(users.id, goalRaciAssignments.userId))
+      .where(eq(goalRaciAssignments.goalId, goalId));
   }
 
   async isGoalRaciAssignee(userId: string, goalId: string): Promise<boolean> {

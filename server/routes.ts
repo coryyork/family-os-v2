@@ -16,7 +16,7 @@ import { promisify } from "util";
 import * as QRCode from "qrcode";
 import { sendInvitationEmail, sendWelcomeEmail, sendRingChallengeEmail, sendTeamAddedEmail, sendGoalVisitorActionEmail, sendBadgeNotificationEmail, sendTeamTalkCommentEmail, sendIssueCreatedEmail } from "./email";
 import { notifyTeamOnIssueCreated } from "./issue-notifications";
-import { notifyFollowers, notifyIssueRaciAssignees } from "./follower-notifications";
+import { notifyFollowers, notifyIssueRaciAssignees, notifyGoalRaciAssignees } from "./follower-notifications";
 import { notifyPublicGoalEvent } from "./public-goal-notifications";
 import { milestoneReminderScheduler } from "./milestone-reminder-scheduler";
 import { metricReminderScheduler } from "./metric-reminder-scheduler";
@@ -7415,7 +7415,19 @@ export function registerRoutes(app: Express): Server {
         
         if (changes.length > 0) {
           try {
-            const action = goal.status === 'completed' ? 'completed' : 'updated';
+            const action = goal.status === 'completed' ? 'completed'
+              : originalGoal.status !== goal.status ? 'status_changed'
+              : 'updated';
+            const details = changes.join(', ') + ' changed';
+            const raciResult = await notifyGoalRaciAssignees({
+              goalId: id,
+              goalTitle: goal.title,
+              action: action as any,
+              actorName: req.user.name,
+              actorId: req.user.id,
+              details,
+              companyId: req.user.companyId,
+            });
             await notifyFollowers({
               entityType: 'goal',
               entityId: id,
@@ -7423,10 +7435,11 @@ export function registerRoutes(app: Express): Server {
               action: action as any,
               actorName: req.user.name,
               actorId: req.user.id,
-              details: changes.join(', ') + ' changed',
+              details,
+              excludeUserIds: raciResult.notifiedUserIds,
             });
           } catch (notifyError) {
-            console.error('Failed to notify goal followers:', notifyError);
+            console.error('Failed to notify goal followers/RACI:', notifyError);
           }
         }
         
@@ -8237,6 +8250,17 @@ export function registerRoutes(app: Express): Server {
       try {
         const goal = await storage.getGoal(goalId);
         if (goal) {
+          const commentDetails = content.substring(0, 100) + (content.length > 100 ? '...' : '');
+          const raciResult = await notifyGoalRaciAssignees({
+            goalId,
+            goalTitle: goal.title,
+            action: 'commented',
+            actorName: req.user!.name,
+            actorId: req.user!.id,
+            details: commentDetails,
+            excludeUserIds: mentionedUserIds,
+            companyId: req.user!.companyId,
+          });
           await notifyFollowers({
             entityType: 'goal',
             entityId: goalId,
@@ -8244,8 +8268,8 @@ export function registerRoutes(app: Express): Server {
             action: 'commented',
             actorName: req.user!.name,
             actorId: req.user!.id,
-            details: content.substring(0, 100) + (content.length > 100 ? '...' : ''),
-            excludeUserIds: mentionedUserIds,
+            details: commentDetails,
+            excludeUserIds: [...mentionedUserIds, ...raciResult.notifiedUserIds],
           });
           
           // Notify public goal visitors when authenticated user comments
@@ -8421,6 +8445,37 @@ export function registerRoutes(app: Express): Server {
         console.error('Failed to create goal update activity:', activityError);
       }
       
+      // Notify RACI assignees + followers about the new status update
+      try {
+        const goal = await storage.getGoal(goalId);
+        if (goal) {
+          const updateDetails = content?.trim()
+            ? `Posted update: ${content.trim().substring(0, 120)}${content.trim().length > 120 ? '...' : ''}`
+            : 'Posted a video update';
+          const raciResult = await notifyGoalRaciAssignees({
+            goalId,
+            goalTitle: goal.title,
+            action: 'updated',
+            actorName: req.user!.name,
+            actorId: userId,
+            details: updateDetails,
+            companyId: req.user!.companyId,
+          });
+          await notifyFollowers({
+            entityType: 'goal',
+            entityId: goalId,
+            entityTitle: goal.title,
+            action: 'updated',
+            actorName: req.user!.name,
+            actorId: userId,
+            details: updateDetails,
+            excludeUserIds: raciResult.notifiedUserIds,
+          });
+        }
+      } catch (notifyErr) {
+        console.error('Failed to notify followers/RACI about goal status update:', notifyErr);
+      }
+
       // Fetch the user who created the update for the response
       const createdByUser = await storage.getUser(userId);
       res.status(201).json({
@@ -8581,6 +8636,16 @@ export function registerRoutes(app: Express): Server {
       // Notify followers about new milestone (in-app + email)
       if (goal) {
         try {
+          const milestoneDetails = `Added milestone "${title.trim()}"${dueDate ? ` (due ${new Date(dueDate).toLocaleDateString()})` : ''}`;
+          const raciResult = await notifyGoalRaciAssignees({
+            goalId,
+            goalTitle: goal.title,
+            action: 'updated',
+            actorName: req.user!.name,
+            actorId: userId,
+            details: milestoneDetails,
+            companyId: req.user!.companyId,
+          });
           await notifyFollowers({
             entityType: 'goal',
             entityId: goalId,
@@ -8588,10 +8653,11 @@ export function registerRoutes(app: Express): Server {
             action: 'updated',
             actorName: req.user!.name,
             actorId: userId,
-            details: `Added milestone "${title.trim()}"${dueDate ? ` (due ${new Date(dueDate).toLocaleDateString()})` : ''}`,
+            details: milestoneDetails,
+            excludeUserIds: raciResult.notifiedUserIds,
           });
         } catch (notifyErr) {
-          console.error('Failed to notify followers about new milestone:', notifyErr);
+          console.error('Failed to notify followers/RACI about new milestone:', notifyErr);
         }
       }
 
@@ -8836,6 +8902,16 @@ export function registerRoutes(app: Express): Server {
           changeMessages.push(`Milestone "${originalMilestone.title}" assignee changed`);
         }
         if (changeMessages.length > 0) {
+          const milestoneUpdateDetails = changeMessages.join('; ');
+          const raciResult = await notifyGoalRaciAssignees({
+            goalId: originalMilestone.goalId,
+            goalTitle,
+            action: 'updated',
+            actorName: req.user!.name,
+            actorId: userId,
+            details: milestoneUpdateDetails,
+            companyId: req.user!.companyId,
+          });
           await notifyFollowers({
             entityType: 'goal',
             entityId: originalMilestone.goalId,
@@ -8843,11 +8919,12 @@ export function registerRoutes(app: Express): Server {
             action: 'updated',
             actorName: req.user!.name,
             actorId: userId,
-            details: changeMessages.join('; '),
+            details: milestoneUpdateDetails,
+            excludeUserIds: raciResult.notifiedUserIds,
           });
         }
       } catch (notifyErr) {
-        console.error('Failed to notify followers about milestone update:', notifyErr);
+        console.error('Failed to notify followers/RACI about milestone update:', notifyErr);
       }
 
       // Send notification and email when milestone todo is assigned or reassigned
@@ -9656,7 +9733,18 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
                 });
               }
               
-              // Notify goal followers
+              // Notify goal RACI + followers
+              const todoLinkDetails = `Todo "${todo.title}" was linked`;
+              const raciResult = await notifyGoalRaciAssignees({
+                goalId: todo.goalId!,
+                goalTitle: goal.title,
+                action: 'updated',
+                actorName: req.user!.name,
+                actorId: req.user!.id,
+                details: todoLinkDetails,
+                excludeUserIds: [goal.assigneeId].filter(Boolean) as string[],
+                companyId: req.user!.companyId,
+              });
               await notifyFollowers({
                 entityType: 'goal',
                 entityId: todo.goalId!,
@@ -9664,8 +9752,8 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
                 action: 'updated',
                 actorName: req.user!.name,
                 actorId: req.user!.id,
-                details: `Todo "${todo.title}" was linked`,
-                excludeUserIds: [req.user!.id, goal.assigneeId].filter(Boolean) as string[],
+                details: todoLinkDetails,
+                excludeUserIds: [req.user!.id, goal.assigneeId, ...raciResult.notifiedUserIds].filter(Boolean) as string[],
               });
             }
           } catch (goalActivityError) {
@@ -9801,16 +9889,28 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
               });
             }
             
-            // Notify goal followers
+            // Notify goal RACI + followers
+            const todoStatusDetails = `Todo "${todo.title}" was ${statusLabel}`;
+            const todoStatusAction = todo.status === 'completed' ? 'completed' : 'status_changed';
+            const raciResult = await notifyGoalRaciAssignees({
+              goalId: todo.goalId,
+              goalTitle: linkedGoal.title,
+              action: todoStatusAction as any,
+              actorName: req.user.name,
+              actorId: req.user.id,
+              details: todoStatusDetails,
+              excludeUserIds: [linkedGoal.assigneeId].filter(Boolean) as string[],
+              companyId: req.user.companyId,
+            });
             await notifyFollowers({
               entityType: 'goal',
               entityId: todo.goalId,
               entityTitle: linkedGoal.title,
-              action: todo.status === 'completed' ? 'completed' : 'status_changed',
+              action: todoStatusAction as any,
               actorName: req.user.name,
               actorId: req.user.id,
-              details: `Todo "${todo.title}" was ${statusLabel}`,
-              excludeUserIds: [req.user.id, linkedGoal.assigneeId].filter(Boolean) as string[],
+              details: todoStatusDetails,
+              excludeUserIds: [req.user.id, linkedGoal.assigneeId, ...raciResult.notifiedUserIds].filter(Boolean) as string[],
             });
           }
         } catch (goalNotifyError) {
@@ -11490,7 +11590,18 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
                 });
               }
               
-              // Notify goal followers
+              // Notify goal RACI + followers
+              const issueLinkDetails = `Issue "${issue.title}" was linked`;
+              const goalRaciResult = await notifyGoalRaciAssignees({
+                goalId: issue.goalId!,
+                goalTitle: goal.title,
+                action: 'updated',
+                actorName: req.user!.name,
+                actorId: req.user!.id,
+                details: issueLinkDetails,
+                excludeUserIds: [goal.assigneeId].filter(Boolean) as string[],
+                companyId: req.user!.companyId,
+              });
               await notifyFollowers({
                 entityType: 'goal',
                 entityId: issue.goalId!,
@@ -11498,8 +11609,8 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
                 action: 'updated',
                 actorName: req.user!.name,
                 actorId: req.user!.id,
-                details: `Issue "${issue.title}" was linked`,
-                excludeUserIds: [req.user!.id, goal.assigneeId].filter(Boolean) as string[],
+                details: issueLinkDetails,
+                excludeUserIds: [req.user!.id, goal.assigneeId, ...goalRaciResult.notifiedUserIds].filter(Boolean) as string[],
               });
             }
           } catch (goalActivityError) {
@@ -11654,16 +11765,28 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
               });
             }
             
-            // Notify goal followers
+            // Notify goal RACI + followers
+            const issueStatusDetails = `Issue "${issue.title}" was ${statusLabel}`;
+            const issueStatusAction = issue.status === 'resolved' ? 'completed' : 'status_changed';
+            const goalRaciResult = await notifyGoalRaciAssignees({
+              goalId: issue.goalId,
+              goalTitle: linkedGoal.title,
+              action: issueStatusAction as any,
+              actorName: req.user.name,
+              actorId: req.user.id,
+              details: issueStatusDetails,
+              excludeUserIds: [linkedGoal.assigneeId].filter(Boolean) as string[],
+              companyId: req.user.companyId,
+            });
             await notifyFollowers({
               entityType: 'goal',
               entityId: issue.goalId,
               entityTitle: linkedGoal.title,
-              action: issue.status === 'resolved' ? 'completed' : 'status_changed',
+              action: issueStatusAction as any,
               actorName: req.user.name,
               actorId: req.user.id,
-              details: `Issue "${issue.title}" was ${statusLabel}`,
-              excludeUserIds: [req.user.id, linkedGoal.assigneeId].filter(Boolean) as string[],
+              details: issueStatusDetails,
+              excludeUserIds: [req.user.id, linkedGoal.assigneeId, ...goalRaciResult.notifiedUserIds].filter(Boolean) as string[],
             });
           }
         } catch (goalNotifyError) {

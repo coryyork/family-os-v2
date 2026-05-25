@@ -210,6 +210,115 @@ export async function notifyIssueRaciAssignees(
   }
 }
 
+interface NotifyGoalRaciParams {
+  goalId: string;
+  goalTitle: string;
+  action: 'updated' | 'commented' | 'status_changed' | 'completed';
+  actorName: string;
+  actorId: string;
+  details?: string;
+  excludeUserIds?: string[];
+  companyId?: string | null;
+}
+
+/**
+ * Notify users on a goal's RACI list (Responsible / Accountable / Consulted / Informed)
+ * when the goal changes. Mirrors notifyIssueRaciAssignees but keyed off
+ * goalRaciAssignments.
+ *
+ * Returns the user IDs that were notified, so callers can pass them as excludeUserIds to
+ * notifyFollowers to avoid duplicate notifications.
+ */
+export async function notifyGoalRaciAssignees(
+  params: NotifyGoalRaciParams,
+): Promise<{ notified: number; emailed: number; notifiedUserIds: string[] }> {
+  const {
+    goalId,
+    goalTitle,
+    action,
+    actorName,
+    actorId,
+    details,
+    excludeUserIds = [],
+    companyId,
+  } = params;
+
+  const notifiedUserIds: string[] = [];
+
+  try {
+    const { storage } = await import('./storage');
+    const assignments = await storage.getGoalRaciAssignments(goalId);
+
+    // Group roles per user so each person is notified once with all their roles listed.
+    const userRoleMap = new Map<string, { role: string; user: any }[]>();
+    for (const a of assignments) {
+      if (!a?.userId || !a?.user) continue;
+      if (a.userId === actorId) continue;
+      if (excludeUserIds.includes(a.userId)) continue;
+      const existing = userRoleMap.get(a.userId) || [];
+      existing.push({ role: a.role, user: a.user });
+      userRoleMap.set(a.userId, existing);
+    }
+
+    if (userRoleMap.size === 0) {
+      return { notified: 0, emailed: 0, notifiedUserIds };
+    }
+
+    const actionLabel = actionLabels[action] || action;
+    let notified = 0;
+    let emailed = 0;
+
+    for (const [userId, entries] of Array.from(userRoleMap.entries())) {
+      const user = entries[0].user;
+      const rolesLabel = entries
+        .map((e) => raciRoleLabels[e.role] || e.role)
+        .join(' / ');
+      const title = `${actorName} ${actionLabel} a goal (you are ${rolesLabel})`;
+      const message = details ? `${goalTitle}: ${details}` : goalTitle;
+
+      try {
+        await storage.createNotification({
+          userId,
+          type: `goal_${action}`,
+          title,
+          message,
+          relatedEntityId: goalId,
+          relatedEntityType: 'goal',
+          read: false,
+          companyId: companyId ?? null,
+        });
+        notified++;
+        notifiedUserIds.push(userId);
+
+        const fullUser = await storage.getUser(userId);
+        const email = fullUser?.username || user.email;
+        if (email && fullUser?.emailNotificationsEnabled !== false) {
+          const emailSent = await sendFollowerNotificationEmail({
+            toEmail: email,
+            toName: fullUser?.name || user.name || 'User',
+            entityType: `Goal (you are ${rolesLabel})`,
+            entityTitle: goalTitle,
+            action: actionLabel,
+            actorName,
+            details,
+          });
+          if (emailSent) emailed++;
+        }
+      } catch (err) {
+        console.error(`Failed to notify RACI assignee ${userId} on goal ${goalId}:`, err);
+      }
+    }
+
+    console.log(
+      `📢 RACI: Notified ${notified} assignees, ${emailed} emails sent for goal ${goalId}`,
+    );
+    return { notified, emailed, notifiedUserIds };
+  } catch (error) {
+    console.error(`Error notifying RACI assignees for goal ${goalId}:`, error);
+    return { notified: 0, emailed: 0, notifiedUserIds };
+  }
+}
+
 interface FollowerEmailParams {
   toEmail: string;
   toName: string;
