@@ -159,7 +159,7 @@ export function registerGoalCardsRoutes(app: Express, deps: Deps) {
     } catch (e) { next(e); }
   });
 
-  app.post("/api/goals/:goalId/raci", requireAuth, requireGoalView, async (req, res, next) => {
+  app.post("/api/goals/:goalId/raci", requireAuth, requireGoalEdit, async (req, res, next) => {
     try {
       const goal = await loadGoalOrFail(req.params.goalId, res);
       if (!goal) return;
@@ -259,7 +259,7 @@ export function registerGoalCardsRoutes(app: Express, deps: Deps) {
     } catch (e) { next(e); }
   });
 
-  app.delete("/api/goals/:goalId/raci/:assignmentId", requireAuth, requireGoalView, async (req, res, next) => {
+  app.delete("/api/goals/:goalId/raci/:assignmentId", requireAuth, requireGoalEdit, async (req, res, next) => {
     try {
       // Block removing the goal owner from Accountable — the owner is
       // *forced* into that role for the lifetime of the goal.

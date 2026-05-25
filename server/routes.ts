@@ -519,8 +519,12 @@ export function registerRoutes(app: Express): Server {
     }
   }
 
-  // EDIT PERMISSION: Check if user can EDIT a goal (must be a MEMBER of at least one of its teams)
-  // This is stricter than view access - even if a goal is in a public team, only members can edit
+  // EDIT PERMISSION: Check if user can EDIT a goal.
+  // Default rule is membership in at least one of the goal's teams (stricter than
+  // view access). Two exceptions: (1) RACI assignees can edit regardless of
+  // membership, and (2) company admins of the goal's company can edit any goal
+  // that lives in at least one non-private, non-personal-space team. Private
+  // team / personal space goals continue to require actual team membership.
   async function checkUserCanEditGoal(userId: string, goalId: string, userCompanyId: string): Promise<{ allowed: boolean; reason?: string }> {
     try {
       // First verify company-level access using getGoalWithDetails
@@ -558,6 +562,20 @@ export function registerRoutes(app: Express): Server {
       // RACI assignees can edit the goal regardless of team membership
       if (await storage.isGoalRaciAssignee(userId, goalId)) {
         return { allowed: true };
+      }
+
+      // COMPANY ADMIN BYPASS: A company_admin of the goal's company can edit any goal
+      // that lives in at least one non-private, non-personal-space team. Private team /
+      // personal space goals continue to block non-members regardless of role.
+      const [adminLink] = await db
+        .select({ role: userCompanies.role })
+        .from(userCompanies)
+        .where(and(eq(userCompanies.userId, userId), eq(userCompanies.companyId, userCompanyId)));
+      if (adminLink?.role === 'company_admin') {
+        const hasPublicTeam = goalTeams.some(t => !t.isPrivate && !t.isPersonalSpace);
+        if (hasPublicTeam) {
+          return { allowed: true };
+        }
       }
 
       // User is not a member of any of the goal's teams
@@ -7686,15 +7704,50 @@ export function registerRoutes(app: Express): Server {
           })
         );
 
-        // Verify user has access to all teams they're trying to assign
+        // Verify user has access to all teams they're trying to assign.
+        // Company admins of the goal's company may add/remove non-private,
+        // non-personal-space teams without being a member. Private team /
+        // personal space teams still require actual membership.
         const userTeams = await storage.getUserTeams(userId);
-        const userTeamIds = userTeams.map(team => team.id);
-        
-        for (const teamId of teamIds) {
-          if (!userTeamIds.includes(teamId)) {
-            return res.status(403).json({ 
-              error: `Access denied - you are not a member of team ${teamId}` 
-            });
+        const userTeamIds = new Set(userTeams.map(team => team.id));
+
+        const [actorLink] = await db
+          .select({ role: userCompanies.role })
+          .from(userCompanies)
+          .where(and(eq(userCompanies.userId, userId), eq(userCompanies.companyId, userCompanyId)));
+        const isCompanyAdmin = actorLink?.role === 'company_admin';
+
+        for (const team of teamsToAdd) {
+          if (userTeamIds.has(team.id)) continue;
+          if (isCompanyAdmin && !team.isPrivate && !team.isPersonalSpace) continue;
+          return res.status(403).json({
+            error: `Access denied - you are not a member of team ${team.id}`
+          });
+        }
+      }
+
+      // Preserve existing team links the actor cannot manage (e.g. an admin
+      // editing a goal whose current teams include one they don't belong to).
+      // updateGoalTeams is a full replacement, so re-add any current team that
+      // is not in the submitted list but that the actor isn't permitted to remove.
+      {
+        const existingTeams = await storage.getGoalTeams(goalId);
+        const submitted = new Set(teamIds);
+        const userTeams = await storage.getUserTeams(userId);
+        const userTeamIds = new Set(userTeams.map(t => t.id));
+        const [actorLink] = await db
+          .select({ role: userCompanies.role })
+          .from(userCompanies)
+          .where(and(eq(userCompanies.userId, userId), eq(userCompanies.companyId, userCompanyId)));
+        const isCompanyAdmin = actorLink?.role === 'company_admin';
+
+        for (const team of existingTeams) {
+          if (submitted.has(team.id)) continue;
+          const canRemove =
+            userTeamIds.has(team.id) ||
+            (isCompanyAdmin && !team.isPrivate && !team.isPersonalSpace);
+          if (!canRemove) {
+            teamIds.push(team.id);
           }
         }
       }
