@@ -50,7 +50,7 @@ import { format, formatDistanceToNow, subDays, subWeeks, subMonths, startOfWeek,
 import { DollarSign, Hash, Percent } from "lucide-react";
 import { apiRequest, queryClient as globalQueryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
-import type { Goal, Todo, Scorecard, Headline, Meeting, Issue, User as UserType, GoalMilestone } from "@shared/schema";
+import type { Goal, Todo, Scorecard, Headline, HeadlineWithTeamStatuses, Meeting, Issue, User as UserType, GoalMilestone } from "@shared/schema";
 
 interface TeamDataSectionsProps {
   meeting: Meeting;
@@ -65,7 +65,7 @@ interface TeamMeetingData {
   goals: GoalWithMilestones[];
   todos: Todo[];
   scorecards: Scorecard[];
-  headlines: Headline[];
+  headlines: HeadlineWithTeamStatuses[];
   issues: Issue[];
   teamMembers: UserType[];
   stats: {
@@ -1501,7 +1501,7 @@ function ScorecardSection({ scorecards, teamId }: { scorecards: Scorecard[]; tea
 }
 
 // Headlines Section
-function HeadlinesSection({ headlines, teamId }: { headlines: Headline[]; teamId: string }) {
+function HeadlinesSection({ headlines, teamId }: { headlines: HeadlineWithTeamStatuses[]; teamId: string }) {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [newHeadlineTitle, setNewHeadlineTitle] = useState("");
@@ -1511,7 +1511,7 @@ function HeadlinesSection({ headlines, teamId }: { headlines: Headline[]; teamId
   const toggleHeadlineStatusMutation = useMutation({
     mutationFn: async ({ id, currentStatus }: { id: string; currentStatus: string }) => {
       const newStatus = currentStatus === 'done' ? 'active' : 'done';
-      const res = await apiRequest("PATCH", `/api/headlines/${id}/status`, { status: newStatus });
+      const res = await apiRequest("PATCH", `/api/headlines/${id}/status`, { status: newStatus, teamId });
       return await res.json();
     },
     onSuccess: () => {
@@ -1667,7 +1667,8 @@ function HeadlinesSection({ headlines, teamId }: { headlines: Headline[]; teamId
             <ScrollArea className="h-[400px]">
               <div className="space-y-4">
                 {headlines.map((headline) => {
-                  const isDone = headline.status === 'done';
+                  const teamStatus = headline.teamStatuses?.[teamId] || headline.status || 'active';
+                  const isDone = teamStatus === 'done';
                   return (
                     <div 
                       key={headline.id} 
@@ -1682,7 +1683,7 @@ function HeadlinesSection({ headlines, teamId }: { headlines: Headline[]; teamId
                           checked={isDone}
                           onCheckedChange={() => toggleHeadlineStatusMutation.mutate({ 
                             id: headline.id, 
-                            currentStatus: headline.status || 'active' 
+                            currentStatus: teamStatus
                           })}
                           disabled={toggleHeadlineStatusMutation.isPending}
                           className="mt-1"

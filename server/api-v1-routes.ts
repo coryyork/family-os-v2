@@ -5,7 +5,7 @@ import { eq, and, inArray, desc, sql, or, isNull } from "drizzle-orm";
 import {
   apiKeys, users, teams, teamMembers, companies, todos, todoFiles, issues, issueFiles, goals, goalFiles, goalMilestones,
   goalStrategies, goalRaciAssignments,
-  headlines, orgChartSeats, orgChartRoles, orgChartSeatAssignments, rooms, recordings,
+  headlines, headlineTeamStatus, orgChartSeats, orgChartRoles, orgChartSeatAssignments, rooms, recordings,
   goalTeams, scorecards, scorecardLineItems, scorecardLineItemAssignments, scorecardEntries,
   aiKnowledgeItems, aiKnowledgeItemTeams, aiKnowledgeItemVersions, aiKnowledgeItemComments,
   aiKnowledgeFiles,
@@ -35,6 +35,40 @@ declare global {
       };
     }
   }
+}
+
+async function enrichHeadlinesWithTeamStatuses<T extends { id: string; teamIds: string[] | null; status: string }>(
+  rows: T[],
+  visibleTeamIds: string[],
+): Promise<(T & { teamStatuses: Record<string, string>; status: string })[]> {
+  if (rows.length === 0) return [];
+  const ids = rows.map(r => r.id);
+  const statusRows = await db.select().from(headlineTeamStatus).where(inArray(headlineTeamStatus.headlineId, ids));
+  const byHeadline = new Map<string, Map<string, string>>();
+  for (const r of statusRows) {
+    let inner = byHeadline.get(r.headlineId);
+    if (!inner) { inner = new Map(); byHeadline.set(r.headlineId, inner); }
+    inner.set(r.teamId, r.status);
+  }
+  const visible = new Set(visibleTeamIds);
+  return rows.map(r => {
+    const statuses: Record<string, string> = {};
+    const inner = byHeadline.get(r.id);
+    for (const tid of r.teamIds ?? []) {
+      statuses[tid] = inner?.get(tid) || r.status || 'active';
+    }
+    // status = active if any visible team's status is active; else done if any done; else archived
+    const visibleStatuses = Object.entries(statuses)
+      .filter(([tid]) => visible.has(tid))
+      .map(([, s]) => s);
+    let aggregateStatus = r.status || 'active';
+    if (visibleStatuses.length > 0) {
+      if (visibleStatuses.some(s => s === 'active')) aggregateStatus = 'active';
+      else if (visibleStatuses.some(s => s === 'done')) aggregateStatus = 'done';
+      else aggregateStatus = 'archived';
+    }
+    return { ...r, teamStatuses: statuses, status: aggregateStatus };
+  });
 }
 
 function hashApiKey(key: string): string {
@@ -897,7 +931,8 @@ export function registerApiV1Routes(app: Express) {
         h.teamIds && h.teamIds.some(tid => teamIds.includes(tid))
       );
 
-      res.json(filtered);
+      const enriched = await enrichHeadlinesWithTeamStatuses(filtered, teamIds);
+      res.json(enriched);
     } catch (error) {
       next(error);
     }
@@ -914,7 +949,8 @@ export function registerApiV1Routes(app: Express) {
       const hasAccess = headline.teamIds?.some(tid => teamIds.includes(tid));
       if (!hasAccess) return res.status(404).json({ error: "Headline not found" });
 
-      res.json(headline);
+      const [enriched] = await enrichHeadlinesWithTeamStatuses([headline], teamIds);
+      res.json(enriched);
     } catch (error) {
       next(error);
     }
@@ -949,7 +985,14 @@ export function registerApiV1Routes(app: Express) {
         createdBy: creatorId,
       }).returning();
 
-      res.status(201).json(created);
+      // Seed per-team status rows so each team manages its own copy.
+      const initialStatus = body.status || "active";
+      await db.insert(headlineTeamStatus)
+        .values(body.teamIds.map(teamId => ({ headlineId: created.id, teamId, status: initialStatus })))
+        .onConflictDoNothing();
+
+      const [enriched] = await enrichHeadlinesWithTeamStatuses([created], validTeamIds);
+      res.status(201).json(enriched);
     } catch (error) {
       next(error);
     }
@@ -970,17 +1013,54 @@ export function registerApiV1Routes(app: Express) {
         title: z.string().min(1).optional(),
         description: z.string().optional().nullable(),
         status: z.enum(["active", "done", "archived"]).optional(),
+        teamId: z.string().optional(),
       });
       const body = bodySchema.parse(req.body);
 
-      const updateData: any = {};
+      // Status changes are always team-scoped. `teamId` is required and must
+      // be a team the headline is posted to and visible to this API key.
+      if (body.status !== undefined) {
+        if (!body.teamId) {
+          return res.status(400).json({ error: "teamId is required when changing status" });
+        }
+        if (!existing.teamIds?.includes(body.teamId)) {
+          return res.status(400).json({ error: "Headline is not posted to that team" });
+        }
+        if (!teamIds.includes(body.teamId)) {
+          return res.status(403).json({ error: "Team not in your company" });
+        }
+        await db.insert(headlineTeamStatus)
+          .values({ headlineId: req.params.id, teamId: body.teamId, status: body.status })
+          .onConflictDoUpdate({
+            target: [headlineTeamStatus.headlineId, headlineTeamStatus.teamId],
+            set: { status: body.status, updatedAt: new Date() },
+          });
+
+        // Keep the legacy `headlines.status` aggregate aligned
+        // (active > done > archived).
+        const statusRows = await db.select().from(headlineTeamStatus)
+          .where(eq(headlineTeamStatus.headlineId, req.params.id));
+        const vals = statusRows.map(r => r.status);
+        let aggregate: 'active' | 'done' | 'archived' = 'active';
+        if (vals.length > 0) {
+          if (vals.some(s => s === 'active')) aggregate = 'active';
+          else if (vals.some(s => s === 'done')) aggregate = 'done';
+          else aggregate = 'archived';
+        }
+        if (aggregate !== existing.status) {
+          await db.update(headlines)
+            .set({ status: aggregate, updatedAt: new Date() })
+            .where(eq(headlines.id, req.params.id));
+        }
+      }
+
+      const updateData: any = { updatedAt: new Date() };
       if (body.title !== undefined) updateData.title = body.title;
       if (body.description !== undefined) updateData.description = body.description;
-      if (body.status !== undefined) updateData.status = body.status;
-      updateData.updatedAt = new Date();
 
       const [updated] = await db.update(headlines).set(updateData).where(eq(headlines.id, req.params.id)).returning();
-      res.json(updated);
+      const [enriched] = await enrichHeadlinesWithTeamStatuses([updated], teamIds);
+      res.json(enriched);
     } catch (error) {
       next(error);
     }

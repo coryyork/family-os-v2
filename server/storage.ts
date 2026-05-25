@@ -45,7 +45,7 @@ import {
   type ScorecardLineItem, type InsertScorecardLineItem,
   type ScorecardLineItemAssignment, type InsertScorecardLineItemAssignment,
   type ScorecardEntry, type InsertScorecardEntry,
-  type Headline, type InsertHeadline,
+  type Headline, type InsertHeadline, headlineTeamStatus, type HeadlineWithTeamStatuses,
   type GoalFile, type InsertGoalFile,
   type IssueFile, type InsertIssueFile,
   type IssueRecording, type InsertIssueRecording,
@@ -552,11 +552,12 @@ export interface IStorage {
   eraseAllScorecardsAndMeasurables(companyId: string): Promise<{ entriesDeleted: number; assignmentsDeleted: number; scorecardsDeleted: number; lineItemsDeleted: number }>;
 
   // Headline methods
-  getHeadlines(teamIds: string[], includeArchived?: boolean): Promise<(Omit<Headline, 'createdBy'> & { createdBy: Pick<User, 'id' | 'name'> })[]>;
-  getHeadlinesByUser(userId: string, includeArchived?: boolean): Promise<(Omit<Headline, 'createdBy'> & { createdBy: Pick<User, 'id' | 'name'> })[]>;
+  getHeadlines(teamIds: string[], includeArchived?: boolean): Promise<(Omit<Headline, 'createdBy'> & { createdBy: Pick<User, 'id' | 'name'>; teamStatuses: Record<string, 'active' | 'done' | 'archived'> })[]>;
+  getHeadlinesByUser(userId: string, includeArchived?: boolean): Promise<(Omit<Headline, 'createdBy'> & { createdBy: Pick<User, 'id' | 'name'>; teamStatuses: Record<string, 'active' | 'done' | 'archived'> })[]>;
   createHeadline(headline: InsertHeadline): Promise<Headline>;
   updateHeadline(id: string, updates: Partial<Headline>): Promise<Headline>;
-  updateHeadlineStatus(id: string, status: 'active' | 'done' | 'archived'): Promise<Headline>;
+  updateHeadlineTeamStatus(headlineId: string, teamId: string, status: 'active' | 'done' | 'archived', userId: string): Promise<{ teamStatuses: Record<string, 'active' | 'done' | 'archived'> }>;
+  updateHeadlineStatusForAllTeams(headlineId: string, status: 'active' | 'done' | 'archived'): Promise<{ teamStatuses: Record<string, 'active' | 'done' | 'archived'> }>;
   archiveDoneHeadlines(teamId: string): Promise<number>;
   deleteHeadline(id: string): Promise<void>;
 
@@ -7942,43 +7943,40 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Headline methods
-  async getHeadlines(teamIds: string[], includeArchived: boolean = false): Promise<(Omit<Headline, 'createdBy'> & { createdBy: Pick<User, 'id' | 'name'> })[]> {
-    if (teamIds.length === 0) return [];
-    
-    const statusFilter = includeArchived 
-      ? sql`1=1` 
-      : sql`${headlines.status} != 'archived'`;
-    
-    const result = await db
-      .select({
-        headline: headlines,
-        createdBy: { id: users.id, name: users.name }
-      })
-      .from(headlines)
-      .innerJoin(users, eq(headlines.createdBy, users.id))
-      .where(and(
-        sql`${headlines.teamIds} && ARRAY[${sql.join(teamIds.map(id => sql`${id}`), sql`, `)}]::text[]`,
-        statusFilter
-      ))
-      .orderBy(desc(headlines.createdAt));
-
-    return result.map(r => ({
-      id: r.headline.id,
-      title: r.headline.title,
-      description: r.headline.description,
-      teamIds: r.headline.teamIds,
-      status: r.headline.status,
-      createdAt: r.headline.createdAt,
-      updatedAt: r.headline.updatedAt,
-      createdBy: r.createdBy
-    }));
+  // Build per-team status map for a set of headlines.
+  // For each headline's teamIds, look up the headline_team_status row; if missing
+  // (legacy data), fall back to the legacy headlines.status value.
+  private async buildHeadlineTeamStatuses(
+    headlineList: Pick<Headline, 'id' | 'teamIds' | 'status'>[]
+  ): Promise<Map<string, Record<string, 'active' | 'done' | 'archived'>>> {
+    const map = new Map<string, Record<string, 'active' | 'done' | 'archived'>>();
+    if (headlineList.length === 0) return map;
+    const ids = headlineList.map(h => h.id);
+    const rows = await db
+      .select()
+      .from(headlineTeamStatus)
+      .where(inArray(headlineTeamStatus.headlineId, ids));
+    const byHeadline = new Map<string, Map<string, string>>();
+    for (const r of rows) {
+      let inner = byHeadline.get(r.headlineId);
+      if (!inner) { inner = new Map(); byHeadline.set(r.headlineId, inner); }
+      inner.set(r.teamId, r.status);
+    }
+    for (const h of headlineList) {
+      const statuses: Record<string, 'active' | 'done' | 'archived'> = {};
+      const inner = byHeadline.get(h.id);
+      for (const teamId of h.teamIds ?? []) {
+        const s = inner?.get(teamId) || (h.status as any) || 'active';
+        statuses[teamId] = (['active', 'done', 'archived'].includes(s) ? s : 'active') as any;
+      }
+      map.set(h.id, statuses);
+    }
+    return map;
   }
 
-  async getHeadlinesByUser(userId: string, includeArchived: boolean = false): Promise<(Omit<Headline, 'createdBy'> & { createdBy: Pick<User, 'id' | 'name'> })[]> {
-    const statusFilter = includeArchived 
-      ? sql`1=1` 
-      : sql`${headlines.status} != 'archived'`;
-    
+  async getHeadlines(teamIds: string[], includeArchived: boolean = false): Promise<(Omit<Headline, 'createdBy'> & { createdBy: Pick<User, 'id' | 'name'>; teamStatuses: Record<string, 'active' | 'done' | 'archived'> })[]> {
+    if (teamIds.length === 0) return [];
+
     const result = await db
       .select({
         headline: headlines,
@@ -7986,10 +7984,15 @@ export class DatabaseStorage implements IStorage {
       })
       .from(headlines)
       .innerJoin(users, eq(headlines.createdBy, users.id))
-      .where(and(eq(headlines.createdBy, userId), statusFilter))
+      .where(
+        sql`${headlines.teamIds} && ARRAY[${sql.join(teamIds.map(id => sql`${id}`), sql`, `)}]::text[]`
+      )
       .orderBy(desc(headlines.createdAt));
 
-    return result.map(r => ({
+    const statusMap = await this.buildHeadlineTeamStatuses(result.map(r => r.headline));
+    const teamIdSet = new Set(teamIds);
+
+    const enriched = result.map(r => ({
       id: r.headline.id,
       title: r.headline.title,
       description: r.headline.description,
@@ -7997,8 +8000,57 @@ export class DatabaseStorage implements IStorage {
       status: r.headline.status,
       createdAt: r.headline.createdAt,
       updatedAt: r.headline.updatedAt,
-      createdBy: r.createdBy
+      createdBy: r.createdBy,
+      teamStatuses: statusMap.get(r.headline.id) ?? {},
     }));
+
+    if (includeArchived) return enriched;
+
+    // Default lists show only headlines that are still active for at least one
+    // of the queried teams. Done-only or archived-everywhere headlines are
+    // excluded (callers pass includeArchived=true when they want history).
+    return enriched.filter(h => {
+      const relevant = (h.teamIds ?? []).filter(tid => teamIdSet.has(tid));
+      if (relevant.length === 0) return false;
+      return relevant.some(tid => (h.teamStatuses[tid] ?? 'active') === 'active');
+    });
+  }
+
+  async getHeadlinesByUser(userId: string, includeArchived: boolean = false): Promise<(Omit<Headline, 'createdBy'> & { createdBy: Pick<User, 'id' | 'name'>; teamStatuses: Record<string, 'active' | 'done' | 'archived'> })[]> {
+    const result = await db
+      .select({
+        headline: headlines,
+        createdBy: { id: users.id, name: users.name }
+      })
+      .from(headlines)
+      .innerJoin(users, eq(headlines.createdBy, users.id))
+      .where(eq(headlines.createdBy, userId))
+      .orderBy(desc(headlines.createdAt));
+
+    const statusMap = await this.buildHeadlineTeamStatuses(result.map(r => r.headline));
+
+    const enriched = result.map(r => ({
+      id: r.headline.id,
+      title: r.headline.title,
+      description: r.headline.description,
+      teamIds: r.headline.teamIds,
+      status: r.headline.status,
+      createdAt: r.headline.createdAt,
+      updatedAt: r.headline.updatedAt,
+      createdBy: r.createdBy,
+      teamStatuses: statusMap.get(r.headline.id) ?? {},
+    }));
+
+    if (includeArchived) return enriched;
+
+    // Default My Headlines list shows only headlines still active for at least
+    // one team. Done-only or archived-everywhere headlines drop out (callers
+    // pass includeArchived=true to see the full history).
+    return enriched.filter(h => {
+      const all = (h.teamIds ?? []);
+      if (all.length === 0) return false;
+      return all.some(tid => (h.teamStatuses[tid] ?? 'active') === 'active');
+    });
   }
 
   async createHeadline(headline: InsertHeadline, userId?: string): Promise<Headline> {
@@ -8009,10 +8061,25 @@ export class DatabaseStorage implements IStorage {
         createdBy: userId || ''
       })
       .returning();
+
+    // Seed per-team status rows for every team this headline was posted to.
+    const initialStatus = (newHeadline.status as any) || 'active';
+    if (newHeadline.teamIds && newHeadline.teamIds.length > 0) {
+      const rows = newHeadline.teamIds.map(teamId => ({
+        headlineId: newHeadline.id,
+        teamId,
+        status: initialStatus,
+      }));
+      await db.insert(headlineTeamStatus).values(rows).onConflictDoNothing();
+    }
+
     return newHeadline;
   }
 
   async updateHeadline(id: string, updates: Partial<Headline>): Promise<Headline> {
+    const existing = await db.select().from(headlines).where(eq(headlines.id, id)).limit(1);
+    const prevTeamIds = existing[0]?.teamIds ?? [];
+
     const [updatedHeadline] = await db
       .update(headlines)
       .set({
@@ -8021,33 +8088,120 @@ export class DatabaseStorage implements IStorage {
       })
       .where(eq(headlines.id, id))
       .returning();
+
+    // If teamIds changed, keep per-team status rows in sync.
+    if (updates.teamIds !== undefined) {
+      const newTeamIds = updatedHeadline.teamIds ?? [];
+      const added = newTeamIds.filter(t => !prevTeamIds.includes(t));
+      const removed = prevTeamIds.filter(t => !newTeamIds.includes(t));
+      if (added.length > 0) {
+        await db.insert(headlineTeamStatus)
+          .values(added.map(teamId => ({ headlineId: id, teamId, status: 'active' as const })))
+          .onConflictDoNothing();
+      }
+      if (removed.length > 0) {
+        await db.delete(headlineTeamStatus).where(and(
+          eq(headlineTeamStatus.headlineId, id),
+          inArray(headlineTeamStatus.teamId, removed)
+        ));
+      }
+    }
+
     return updatedHeadline;
   }
 
-  async updateHeadlineStatus(id: string, status: 'active' | 'done' | 'archived'): Promise<Headline> {
-    const [updatedHeadline] = await db
-      .update(headlines)
-      .set({
+  async updateHeadlineTeamStatus(
+    headlineId: string,
+    teamId: string,
+    status: 'active' | 'done' | 'archived',
+    userId: string,
+  ): Promise<{ teamStatuses: Record<string, 'active' | 'done' | 'archived'> }> {
+    // Validate the headline exists and was posted to this team.
+    const [existing] = await db.select().from(headlines).where(eq(headlines.id, headlineId));
+    if (!existing) throw new Error('Headline not found');
+    if (!existing.teamIds?.includes(teamId)) {
+      throw new Error('Headline is not posted to this team');
+    }
+
+    // Enforce team membership: the user must be a member of this team.
+    const membership = await this.getTeamMembershipByUserAndTeam(userId, teamId);
+    if (!membership) {
+      throw new Error('Access denied: must be a member of this team');
+    }
+
+    await db.insert(headlineTeamStatus)
+      .values({ headlineId, teamId, status, updatedAt: new Date() })
+      .onConflictDoUpdate({
+        target: [headlineTeamStatus.headlineId, headlineTeamStatus.teamId],
+        set: { status, updatedAt: new Date() },
+      });
+
+    const map = await this.buildHeadlineTeamStatuses([existing]);
+    const teamStatuses = map.get(headlineId) ?? {};
+
+    // Recompute the legacy aggregate `headlines.status` so any code still
+    // reading that column reflects "is this active anywhere?".
+    // Precedence: active > done > archived.
+    const values = Object.values(teamStatuses);
+    let aggregate: 'active' | 'done' | 'archived' = existing.status as any || 'active';
+    if (values.length > 0) {
+      if (values.some(s => s === 'active')) aggregate = 'active';
+      else if (values.some(s => s === 'done')) aggregate = 'done';
+      else aggregate = 'archived';
+    }
+    if (aggregate !== existing.status) {
+      await db.update(headlines)
+        .set({ status: aggregate, updatedAt: new Date() })
+        .where(eq(headlines.id, headlineId));
+    }
+
+    return { teamStatuses };
+  }
+
+  // Creator-only override: set the same status for every team this headline
+  // was posted to. Used by the "My Headlines" creator controls.
+  async updateHeadlineStatusForAllTeams(
+    headlineId: string,
+    status: 'active' | 'done' | 'archived',
+  ): Promise<{ teamStatuses: Record<string, 'active' | 'done' | 'archived'> }> {
+    const [existing] = await db.select().from(headlines).where(eq(headlines.id, headlineId));
+    if (!existing) throw new Error('Headline not found');
+
+    const teamIdsForHeadline = existing.teamIds ?? [];
+    if (teamIdsForHeadline.length > 0) {
+      const rows = teamIdsForHeadline.map(teamId => ({
+        headlineId,
+        teamId,
         status,
-        updatedAt: new Date()
-      })
-      .where(eq(headlines.id, id))
-      .returning();
-    return updatedHeadline;
+        updatedAt: new Date(),
+      }));
+      await db.insert(headlineTeamStatus)
+        .values(rows)
+        .onConflictDoUpdate({
+          target: [headlineTeamStatus.headlineId, headlineTeamStatus.teamId],
+          set: { status, updatedAt: new Date() },
+        });
+    }
+
+    // Keep legacy column roughly aligned for older code paths still reading it.
+    await db.update(headlines)
+      .set({ status, updatedAt: new Date() })
+      .where(eq(headlines.id, headlineId));
+
+    const map = await this.buildHeadlineTeamStatuses([{ ...existing, status }]);
+    return { teamStatuses: map.get(headlineId) ?? {} };
   }
 
   async archiveDoneHeadlines(teamId: string): Promise<number> {
+    // Per-team: archive any (headline, team) pairs for this team that are 'done'.
     const result = await db
-      .update(headlines)
-      .set({
-        status: 'archived',
-        updatedAt: new Date()
-      })
+      .update(headlineTeamStatus)
+      .set({ status: 'archived', updatedAt: new Date() })
       .where(and(
-        sql`${headlines.teamIds} && ARRAY[${teamId}]::text[]`,
-        eq(headlines.status, 'done')
+        eq(headlineTeamStatus.teamId, teamId),
+        eq(headlineTeamStatus.status, 'done'),
       ))
-      .returning({ id: headlines.id });
+      .returning({ headlineId: headlineTeamStatus.headlineId });
     return result.length;
   }
 
@@ -11158,15 +11312,26 @@ export class DatabaseStorage implements IStorage {
       .groupBy(scorecards.id)
       .orderBy(desc(scorecards.createdAt));
 
-    // Get active headlines visible to the team
-    const teamHeadlines = await db
-      .select()
+    // Get headlines visible to the team that are NOT archived for THIS team.
+    // We use the per-team status table; legacy rows fall back to headlines.status.
+    const teamHeadlinesRaw = await db
+      .select({ headline: headlines, perTeamStatus: headlineTeamStatus.status })
       .from(headlines)
-      .where(and(
-        sql`${teamId} = ANY(${headlines.teamIds})`,
-        eq(headlines.status, 'active')
-      ))
+      .leftJoin(
+        headlineTeamStatus,
+        and(
+          eq(headlineTeamStatus.headlineId, headlines.id),
+          eq(headlineTeamStatus.teamId, teamId),
+        ),
+      )
+      .where(sql`${teamId} = ANY(${headlines.teamIds})`)
       .orderBy(desc(headlines.createdAt));
+    const teamHeadlines = teamHeadlinesRaw
+      .filter(r => {
+        const effective = r.perTeamStatus ?? r.headline.status ?? 'active';
+        return effective !== 'archived';
+      })
+      .map(r => ({ ...r.headline, status: r.perTeamStatus ?? r.headline.status ?? 'active' }));
 
     // Get basic team stats
     const teamStats = await this.getDashboardStats(teamId);

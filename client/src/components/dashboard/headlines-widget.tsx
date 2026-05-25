@@ -15,6 +15,7 @@ interface Headline {
   createdAt: string;
   createdById: string;
   teamIds?: string[];
+  teamStatuses?: Record<string, string>;
   createdBy?: {
     id: string;
     name: string;
@@ -44,9 +45,18 @@ export default function HeadlinesWidget({ teamId = "ALL" }: HeadlinesWidgetProps
     },
   });
 
-  const activeHeadlines = headlines
-    .filter(h => h.status === "active")
-    .slice(0, 5);
+  const isActiveFor = (h: Headline) => {
+    if (teamId && teamId !== "ALL") {
+      const s = h.teamStatuses?.[teamId];
+      if (s) return s === "active";
+    }
+    if (h.teamStatuses && Object.keys(h.teamStatuses).length > 0) {
+      return Object.values(h.teamStatuses).some(s => s === "active");
+    }
+    return h.status === "active";
+  };
+
+  const activeHeadlines = headlines.filter(isActiveFor).slice(0, 5);
 
   const getInitials = (name: string) => {
     return name

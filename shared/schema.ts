@@ -1,5 +1,5 @@
 import { sql, relations } from "drizzle-orm";
-import { pgTable, text, varchar, timestamp, integer, boolean, pgEnum, json, jsonb, bigint, unique, date, real, index } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, timestamp, integer, boolean, pgEnum, json, jsonb, bigint, unique, date, real, index, primaryKey } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -750,11 +750,26 @@ export const headlines = pgTable("headlines", {
   title: text("title").notNull(),
   description: text("description"),
   teamIds: text("team_ids").array().notNull(), // Array of team IDs that can see this headline
-  status: text("status").notNull().default("active"), // 'active', 'done', 'archived'
+  status: text("status").notNull().default("active"), // legacy: 'active', 'done', 'archived' — kept for backward compat; per-team status is now in headline_team_status
   createdBy: varchar("created_by").references(() => users.id).notNull(),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
+
+// Per-team headline status: each (headline, team) pair has its own status so
+// one team archiving a cross-posted headline doesn't hide it for the others.
+export const headlineTeamStatus = pgTable("headline_team_status", {
+  headlineId: varchar("headline_id")
+    .references(() => headlines.id, { onDelete: "cascade" })
+    .notNull(),
+  teamId: varchar("team_id")
+    .references(() => teams.id, { onDelete: "cascade" })
+    .notNull(),
+  status: text("status").notNull().default("active"), // 'active' | 'done' | 'archived'
+  updatedAt: timestamp("updated_at").defaultNow(),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.headlineId, table.teamId] }),
+}));
 
 // Organizational Chart Seats table
 export const orgChartSeats = pgTable("org_chart_seats", {
@@ -1563,6 +1578,10 @@ export const insertHeadlineSchema = createInsertSchema(headlines).omit({
   createdBy: true, // We'll set this server-side
 });
 
+export const insertHeadlineTeamStatusSchema = createInsertSchema(headlineTeamStatus).omit({
+  updatedAt: true,
+});
+
 export const insertIssueActivitySchema = createInsertSchema(issueActivities).omit({
   id: true,
   createdAt: true,
@@ -1616,6 +1635,9 @@ export type UserWorldClock = typeof userWorldClocks.$inferSelect;
 export type InsertUserWorldClock = z.infer<typeof insertUserWorldClockSchema>;
 export type Headline = typeof headlines.$inferSelect;
 export type InsertHeadline = z.infer<typeof insertHeadlineSchema>;
+export type HeadlineTeamStatus = typeof headlineTeamStatus.$inferSelect;
+export type InsertHeadlineTeamStatus = z.infer<typeof insertHeadlineTeamStatusSchema>;
+export type HeadlineWithTeamStatuses = Headline & { teamStatuses: Record<string, 'active' | 'done' | 'archived'> };
 export type IssueActivity = typeof issueActivities.$inferSelect;
 export type InsertIssueActivity = z.infer<typeof insertIssueActivitySchema>;
 

@@ -8,7 +8,7 @@ import { setupAuth, invalidateUserCache } from "./auth";
 import { storage } from "./storage";
 import { db } from "./db";
 import { eq, and, inArray, ne, desc, sql, or, isNull, gte, lte } from "drizzle-orm";
-import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, delegateIssueSchema, sendBackIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema, updateOrgChartSeatSchema, updateOrgChartRoleSchema, insertAIKnowledgeItemSchema, insertAIKnowledgeFileSchema, insertAISettingsSchema, insertAIConversationSchema, insertMeetingTypeSchema, insertMeetingSchema, insertMeetingSessionSchema, insertMeetingAttendeeSchema, insertVisionMapSchema, visionMaps, visionAnnuals, visionQuarterlies, visionAnnualGoalSlots, visionQuarterlyGoalSlots, insertProcessMapSchema, insertProcessStageSchema, insertRoomSchema, insertRecordingSchema, User, Todo, Issue, issues, teams, meetings, meetingAttendees, meetingSessions, todos, todoComments, todoActivities, goals, goalTeams, goalMilestones, goalTodos, goalRaciAssignments, dailyPulseReports, scorecardEntries, scorecardLineItems, scorecardLineItemAssignments, timeEntries, processMaps, processStages, teamMembers, aiKnowledgeItems, dashboardPreferences, aiSettings, users, companies, rooms, recordings, todoIceIdeas, peopleAnalyzerEntries, peopleAnalyzerRatings, userCompanies, quizQuestions, peopleAnalyzerReports, quarterlyDiscussions, quarterlyDiscussionFeedback, warGamePlayerCountries, warGameOrders, warGameResourceAwards, warGameTerritoryOwnership, insertTeamTalkCommentSchema, accounts, accountAssignments, accountNotes, scratchPad } from "@shared/schema";
+import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, delegateIssueSchema, sendBackIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema, updateOrgChartSeatSchema, updateOrgChartRoleSchema, insertAIKnowledgeItemSchema, insertAIKnowledgeFileSchema, insertAISettingsSchema, insertAIConversationSchema, insertMeetingTypeSchema, insertMeetingSchema, insertMeetingSessionSchema, insertMeetingAttendeeSchema, insertVisionMapSchema, visionMaps, visionAnnuals, visionQuarterlies, visionAnnualGoalSlots, visionQuarterlyGoalSlots, insertProcessMapSchema, insertProcessStageSchema, insertRoomSchema, insertRecordingSchema, User, Todo, Issue, issues, teams, meetings, meetingAttendees, meetingSessions, todos, todoComments, todoActivities, goals, goalTeams, goalMilestones, goalTodos, goalRaciAssignments, dailyPulseReports, scorecardEntries, scorecardLineItems, scorecardLineItemAssignments, timeEntries, processMaps, processStages, teamMembers, aiKnowledgeItems, dashboardPreferences, aiSettings, users, companies, rooms, recordings, todoIceIdeas, peopleAnalyzerEntries, peopleAnalyzerRatings, userCompanies, quizQuestions, peopleAnalyzerReports, quarterlyDiscussions, quarterlyDiscussionFeedback, warGamePlayerCountries, warGameOrders, warGameResourceAwards, warGameTerritoryOwnership, insertTeamTalkCommentSchema, accounts, accountAssignments, accountNotes, scratchPad, headlines as headlinesTable } from "@shared/schema";
 import { createDailyRoom, deleteDailyRoom, getDailyRoom, testDailyApiKey, DailyAPIError, startRecording, stopRecording, getRecording, getRecordingAccessLink, updateDailyRoom, getTranscriptsForRoom, getTranscriptAccessLink, getBatchProcessorAccessLink, listRecordingsForRoom, createMeetingToken, getRoomPresence } from "./daily";
 import { z } from "zod";
 import { scrypt, randomBytes, timingSafeEqual, createHmac } from "crypto";
@@ -14344,15 +14344,40 @@ Keep the tone professional but conversational. Be specific about which metrics y
   app.patch("/api/headlines/:id/status", requireAuth, async (req, res, next) => {
     try {
       const { id } = req.params;
-      const { status } = req.body;
-      
-      // Validate status
-      if (!['active', 'done', 'archived'].includes(status)) {
+      const { status, teamId, allTeams } = req.body as { status?: string; teamId?: string; allTeams?: boolean };
+
+      if (!status || !['active', 'done', 'archived'].includes(status)) {
         return res.status(400).json({ error: 'Invalid status. Must be active, done, or archived.' });
       }
-      
-      const headline = await storage.updateHeadlineStatus(id, status);
-      res.json(headline);
+
+      // Two modes:
+      //  1) Per-team status change (teamId provided) — any team member can do this.
+      //  2) Creator override (allTeams=true) — sets the status for every team the
+      //     headline is posted to. Only the creator may do this.
+      if (allTeams) {
+        const [existing] = await db.select().from(headlinesTable).where(eq(headlinesTable.id, id));
+        if (!existing) return res.status(404).json({ error: 'Headline not found' });
+        if (existing.createdBy !== req.user!.id) {
+          return res.status(403).json({ error: 'Only the creator can change status for all teams' });
+        }
+        const result = await storage.updateHeadlineStatusForAllTeams(id, status as any);
+        return res.json({ id, status, teamStatuses: result.teamStatuses });
+      }
+
+      if (!teamId || typeof teamId !== 'string') {
+        return res.status(400).json({ error: 'teamId is required' });
+      }
+
+      try {
+        const result = await storage.updateHeadlineTeamStatus(id, teamId, status as any, req.user!.id);
+        return res.json({ id, teamId, status, teamStatuses: result.teamStatuses });
+      } catch (err: any) {
+        const msg = err?.message || 'Failed to update headline status';
+        if (msg.startsWith('Access denied')) return res.status(403).json({ error: msg });
+        if (msg === 'Headline not found') return res.status(404).json({ error: msg });
+        if (msg.startsWith('Headline is not posted')) return res.status(400).json({ error: msg });
+        throw err;
+      }
     } catch (error) {
       next(error);
     }
