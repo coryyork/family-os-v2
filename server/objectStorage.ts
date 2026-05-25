@@ -106,29 +106,94 @@ export class ObjectStorageService {
   }
 
   // Downloads an object to the response.
+  //
+  // Streams the file directly from GCS to the HTTP response without buffering
+  // the body in memory. Supports single-range HTTP Range requests (206 Partial
+  // Content) so browsers can seek into large videos / PDFs, and tears down the
+  // upstream GCS read stream if the client disconnects mid-transfer.
   async downloadObject(file: File, res: Response, cacheTtlSec: number = 3600) {
     try {
-      // Get file metadata
       const [metadata] = await file.getMetadata();
-      // Get the ACL policy for the object.
       const aclPolicy = await getObjectAclPolicy(file);
       const isPublic = aclPolicy?.visibility === "public";
-      // Set appropriate headers
-      res.set({
-        "Content-Type": metadata.contentType || "application/octet-stream",
-        "Content-Length": metadata.size,
-        "Cache-Control": `${
-          isPublic ? "public" : "private"
-        }, max-age=${cacheTtlSec}`,
-      });
 
-      // Stream the file to the response
-      const stream = file.createReadStream();
+      const totalSize =
+        typeof metadata.size === "string"
+          ? parseInt(metadata.size, 10)
+          : (metadata.size as number | undefined);
+
+      const contentType = metadata.contentType || "application/octet-stream";
+      const cacheControl = `${isPublic ? "public" : "private"}, max-age=${cacheTtlSec}`;
+
+      res.setHeader("Content-Type", contentType);
+      res.setHeader("Cache-Control", cacheControl);
+      res.setHeader("Accept-Ranges", "bytes");
+
+      // Parse an optional single Range request (bytes=start-end).
+      let start: number | undefined;
+      let end: number | undefined;
+      const rangeHeader = (res.req as any)?.headers?.range as string | undefined;
+      if (
+        rangeHeader &&
+        typeof totalSize === "number" &&
+        Number.isFinite(totalSize) &&
+        totalSize > 0
+      ) {
+        const match = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader.trim());
+        if (match) {
+          const rawStart = match[1];
+          const rawEnd = match[2];
+          if (rawStart === "" && rawEnd !== "") {
+            // Suffix range: bytes=-N -> last N bytes
+            const suffix = parseInt(rawEnd, 10);
+            if (Number.isFinite(suffix) && suffix > 0) {
+              start = Math.max(0, totalSize - suffix);
+              end = totalSize - 1;
+            }
+          } else if (rawStart !== "") {
+            const s = parseInt(rawStart, 10);
+            const e = rawEnd === "" ? totalSize - 1 : parseInt(rawEnd, 10);
+            if (Number.isFinite(s) && Number.isFinite(e) && s <= e && s < totalSize) {
+              start = s;
+              end = Math.min(e, totalSize - 1);
+            }
+          }
+
+          if (start === undefined || end === undefined) {
+            res.status(416).setHeader("Content-Range", `bytes */${totalSize}`);
+            return res.end();
+          }
+        }
+      }
+
+      if (start !== undefined && end !== undefined) {
+        res.status(206);
+        res.setHeader("Content-Range", `bytes ${start}-${end}/${totalSize}`);
+        res.setHeader("Content-Length", String(end - start + 1));
+      } else if (typeof totalSize === "number" && Number.isFinite(totalSize)) {
+        res.setHeader("Content-Length", String(totalSize));
+      }
+
+      const stream =
+        start !== undefined && end !== undefined
+          ? file.createReadStream({ start, end })
+          : file.createReadStream();
+
+      // If the client disconnects, tear down the upstream stream so we don't
+      // keep pulling bytes from GCS for a request nobody is reading.
+      const cleanup = () => {
+        if (!stream.destroyed) {
+          stream.destroy();
+        }
+      };
+      res.on("close", cleanup);
 
       stream.on("error", (err: any) => {
         console.error("Stream error:", err);
         if (!res.headersSent) {
           res.status(500).json({ error: "Error streaming file" });
+        } else {
+          res.destroy(err);
         }
       });
 
