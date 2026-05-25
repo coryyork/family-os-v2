@@ -16,6 +16,14 @@ import { ObjectStorageService } from "./objectStorage";
 import { z } from "zod";
 import { createHash, randomBytes, timingSafeEqual } from "crypto";
 import { googleCalendarService } from "./google-calendar-service";
+import { sendGoalRaciAssignedEmail } from "./email";
+
+const RACI_ROLE_LABELS_V1: Record<"responsible" | "accountable" | "consulted" | "informed", string> = {
+  responsible: "Responsible",
+  accountable: "Accountable",
+  consulted: "Consulted",
+  informed: "Informed",
+};
 
 declare global {
   namespace Express {
@@ -1576,6 +1584,62 @@ export function registerApiV1Routes(app: Express) {
         const [created] = await db.insert(goalRaciAssignments)
           .values({ goalId: goal.id, userId, role })
           .returning();
+
+        // Mirror the in-app behavior: notify the newly assigned user (in-app +
+        // email) and auto-follow the goal on their behalf. Fire-and-forget so
+        // failures here never block the API response.
+        (async () => {
+          try {
+            const [keyRow] = await db.select({ name: apiKeys.name, createdBy: apiKeys.createdBy })
+              .from(apiKeys).where(eq(apiKeys.id, req.apiKey!.id)).limit(1);
+            // Skip notify/email/follow when the assignee is the same user who
+            // created the API key — mirrors the in-app self-assignment skip.
+            if (keyRow?.createdBy && keyRow.createdBy === userId) {
+              return;
+            }
+
+            try {
+              const adderName = keyRow?.name ? `${keyRow.name} (API)` : "An integration";
+              const goalTitle = goal.title || "a goal";
+              const roleLabel = RACI_ROLE_LABELS_V1[role];
+
+              await storage.createNotification({
+                userId,
+                type: "goal_raci_assigned",
+                title: `${adderName} added you as ${roleLabel}`,
+                message: `You were added as ${roleLabel} on goal "${goalTitle}"`,
+                relatedEntityId: goal.id,
+                relatedEntityType: "goal",
+                read: false,
+              });
+
+              const recipient = await storage.getUser(userId);
+              if (recipient?.email && recipient.emailNotificationsEnabled !== false) {
+                await sendGoalRaciAssignedEmail(
+                  recipient.email,
+                  recipient.name || "User",
+                  adderName,
+                  goalTitle,
+                  goal.id,
+                  roleLabel,
+                );
+              }
+            } catch (notifyErr) {
+              console.error("Failed to notify new RACI assignee (api v1):", notifyErr);
+            }
+
+            try {
+              await storage.followEntity(userId, "goal", goal.id);
+            } catch (followErr) {
+              console.error("Failed to auto-follow goal for RACI assignee (api v1):", followErr);
+            }
+          } catch (outerErr) {
+            console.error("RACI assignment side-effects failed (api v1):", outerErr);
+          }
+        })().catch((err) => {
+          console.error("RACI assignment side-effects rejected (api v1):", err);
+        });
+
         res.status(201).json(created);
       } catch (err: any) {
         if (err?.code === "23505") {
