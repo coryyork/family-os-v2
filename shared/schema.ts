@@ -362,7 +362,13 @@ export const issues = pgTable("issues", {
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
   resolvedAt: timestamp("resolved_at"),
-});
+}, (table) => ({
+  teamCreatedAtIdx: index("issues_team_created_at_idx").on(
+    table.teamId,
+    table.createdAt.desc(),
+  ),
+  createdAtIdx: index("issues_created_at_idx").on(table.createdAt.desc()),
+}));
 
 // Daily Pulse Reports table
 export const dailyPulseReports = pgTable("daily_pulse_reports", {
