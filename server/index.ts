@@ -3,6 +3,10 @@ import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
 import { db } from "./db";
 import { sql } from "drizzle-orm";
+import { migrate } from "drizzle-orm/neon-serverless/migrator";
+import path from "path";
+import fs from "fs";
+import crypto from "crypto";
 import { milestoneReminderScheduler } from "./milestone-reminder-scheduler";
 import { recurringTodoScheduler } from "./recurring-todo-scheduler";
 import { metricReminderScheduler } from "./metric-reminder-scheduler";
@@ -16,7 +20,60 @@ import { staleUpdateReminderScheduler } from "./stale-update-reminder-scheduler"
 import { integratorScheduler } from "./integrator-scheduler";
 import { notificationCleanupScheduler } from "./notification-cleanup-scheduler";
 
+async function bootstrapDrizzleJournalIfNeeded(migrationsFolder: string) {
+  // Some dev databases were originally created via `drizzle-kit push` rather
+  // than via the migrator, so `drizzle.__drizzle_migrations` is empty but the
+  // baseline schema (migration 0000) is already live. Running the migrator
+  // unconditionally would try to re-execute 0000's non-idempotent CREATE TABLE
+  // statements and fail. Detect that case and pre-seed 0000 as already
+  // applied so the migrator only runs 0001+ (all of which are written with
+  // IF NOT EXISTS / DROP IF EXISTS / EXCEPTION-guarded blocks).
+  await db.execute(sql`CREATE SCHEMA IF NOT EXISTS drizzle`);
+  await db.execute(sql`CREATE TABLE IF NOT EXISTS drizzle.__drizzle_migrations (
+    id SERIAL PRIMARY KEY,
+    hash text NOT NULL,
+    created_at bigint
+  )`);
+
+  const existing = await db.execute(sql`SELECT COUNT(*)::int AS c FROM drizzle.__drizzle_migrations`);
+  const count = Number((existing.rows?.[0] as any)?.c ?? 0);
+  if (count > 0) return;
+
+  // Empty journal — is the schema actually empty too?
+  const baselineCheck = await db.execute(sql`SELECT to_regclass('public.companies') AS t`);
+  const baselineExists = (baselineCheck.rows?.[0] as any)?.t != null;
+  if (!baselineExists) return; // virgin DB, let migrator run everything
+
+  const journalPath = path.join(migrationsFolder, "meta", "_journal.json");
+  const journal = JSON.parse(fs.readFileSync(journalPath, "utf8"));
+  const baselineEntry = journal.entries?.find((e: any) => e.idx === 0);
+  if (!baselineEntry) return;
+  const baselineSql = fs.readFileSync(
+    path.join(migrationsFolder, `${baselineEntry.tag}.sql`),
+    "utf8",
+  );
+  const hash = crypto.createHash("sha256").update(baselineSql).digest("hex");
+  log(`Drizzle journal empty but baseline schema present — marking ${baselineEntry.tag} as already applied`);
+  await db.execute(sql`INSERT INTO drizzle.__drizzle_migrations (hash, created_at) VALUES (${hash}, ${baselineEntry.when})`);
+}
+
 async function runStartupMigrations() {
+  // Apply any pending SQL files in migrations/ to the live database.
+  // Drizzle's migrator tracks applied migrations in
+  // `drizzle.__drizzle_migrations` and runs each file inside a transaction,
+  // respecting `--> statement-breakpoint` markers. Re-runs are no-ops.
+  const migrationsFolder = path.resolve(import.meta.dirname, "..", "migrations");
+  try {
+    await bootstrapDrizzleJournalIfNeeded(migrationsFolder);
+    log(`Applying pending DB migrations from ${migrationsFolder}...`);
+    await migrate(db, { migrationsFolder });
+    log("✓ DB migrations up to date");
+  } catch (err) {
+    console.error("FATAL: failed to apply database migrations:", err);
+    throw err;
+  }
+
+  // Ad-hoc, idempotent fixups that pre-date the migrations folder.
   await db.execute(sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS share_location boolean DEFAULT true`);
   await db.execute(sql`UPDATE users SET is_super_admin = true WHERE username = 'cory@webware.io'`);
 }
