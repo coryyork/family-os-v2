@@ -6296,6 +6296,9 @@ export const aiToolFunctions: ToolFunction[] = [
       const firstStrategies = await db.select().from(goalStrategies)
         .where(eq(goalStrategies.goalId, first.goal.id))
         .orderBy(goalStrategies.position, goalStrategies.createdAt);
+      const firstMilestones = await db.select().from(goalMilestones)
+        .where(eq(goalMilestones.goalId, first.goal.id))
+        .orderBy(goalMilestones.dueDate, goalMilestones.createdAt);
       return {
         success: true,
         totalGoals: queue.length,
@@ -6309,10 +6312,17 @@ export const aiToolFunctions: ToolFunction[] = [
           dueDate: first.goal.dueDate,
           outcome: first.goal.outcome ?? null,
           strategies: firstStrategies.map((s: any) => ({ id: s.id, text: s.text, completed: s.completed })),
+          milestones: firstMilestones.map((m: any) => ({
+            id: m.id,
+            title: m.title,
+            dueDate: m.dueDate ? new Date(m.dueDate).toISOString() : null,
+            completed: !!m.completed,
+            assigneeId: m.assigneeId ?? null,
+          })),
           lastUpdateText: lastUpdate?.content || null,
           lastUpdateAt: lastUpdate?.createdAt || first.goal.updatedAt || null,
         },
-        instructions: "Read the user the goal title, status, and when it was last updated, then ask them for the update. When they respond, call record_goal_update with their answer (action='save'), or action='skip' if they want to skip. If they want to rename the goal, revise its description, revise the outcome statement, or add/remove a strategy, confirm the EXACT wording verbatim (or which strategy) and pass newTitle / newDescription / newOutcome / addStrategies / removeStrategyIds in the same record_goal_update call.",
+        instructions: "Read the user the goal title, status, and when it was last updated, then ask them for the update. When they respond, call record_goal_update with their answer (action='save'), or action='skip' if they want to skip. If they want to rename the goal, revise its description, revise the outcome statement, add/remove a strategy, or add/complete/reschedule a milestone, confirm the EXACT wording verbatim (or quote which strategy/milestone) and pass newTitle / newDescription / newOutcome / addStrategies / removeStrategyIds / addMilestones / completeMilestoneIds / updateMilestoneDueDates in the same record_goal_update call.",
       };
     },
   },
@@ -6364,6 +6374,9 @@ export const aiToolFunctions: ToolFunction[] = [
       const nextStrategies = await db.select().from(goalStrategies)
         .where(eq(goalStrategies.goalId, nextGoal.id))
         .orderBy(goalStrategies.position, goalStrategies.createdAt);
+      const nextMilestones = await db.select().from(goalMilestones)
+        .where(eq(goalMilestones.goalId, nextGoal.id))
+        .orderBy(goalMilestones.dueDate, goalMilestones.createdAt);
       return {
         success: true,
         done: false,
@@ -6378,6 +6391,13 @@ export const aiToolFunctions: ToolFunction[] = [
           dueDate: nextGoal.dueDate,
           outcome: nextGoal.outcome ?? null,
           strategies: nextStrategies.map((s: any) => ({ id: s.id, text: s.text, completed: s.completed })),
+          milestones: nextMilestones.map((m: any) => ({
+            id: m.id,
+            title: m.title,
+            dueDate: m.dueDate ? new Date(m.dueDate).toISOString() : null,
+            completed: !!m.completed,
+            assigneeId: m.assigneeId ?? null,
+          })),
           lastUpdateText: lastUpdate?.content || null,
           lastUpdateAt: lastUpdate?.createdAt || nextGoal.updatedAt || null,
         },
@@ -6387,13 +6407,13 @@ export const aiToolFunctions: ToolFunction[] = [
 
   {
     name: "record_goal_update",
-    description: "Record the user's update for the current goal in Goal Update Mode. Use action='save' with updateText (the user's status note) and optionally newStatus ('on_track'|'off_track'), newProgress (0-100), newDueDate (ISO date or YYYY-MM-DD), newOutcome (revised outcome statement), newTitle (renamed goal), newDescription (revised long-form description), addStrategies (new strategy texts to append), and/or removeStrategyIds (existing strategy IDs to delete) when they mention them. Use action='skip' to skip this goal with no update. After calling this, call get_next_goal_to_update to advance. IMPORTANT: When the user mentions a number/percentage (e.g. 'we're at 60%'), a status word ('on track', 'off track', 'slipping', 'behind'), or a new deadline ('push it to next Friday', 'move due date to June 30'), ASK them to confirm and pass the value as newStatus/newProgress/newDueDate — do not just put it in updateText. CRITICAL FOR TITLE/DESCRIPTION/OUTCOME/STRATEGIES: Always read back the EXACT wording you're about to save and get a verbal 'yes' before calling — never rephrase the user's words. For removeStrategyIds, look up the current strategies (start_goal_update_mode and get_next_goal_to_update return them) and confirm WHICH one to remove by quoting its text.",
+    description: "Record the user's update for the current goal in Goal Update Mode. Use action='save' with updateText (the user's status note) and optionally newStatus ('on_track'|'off_track'), newProgress (0-100), newDueDate (ISO date or YYYY-MM-DD), newOutcome (revised outcome statement), newTitle (renamed goal), newDescription (revised long-form description), addStrategies (new strategy texts to append), removeStrategyIds (existing strategy IDs to delete), addMilestones (new milestones to create), completeMilestoneIds (milestone IDs to mark done), and/or updateMilestoneDueDates (milestone IDs with new due dates) when they mention them. Use action='skip' to skip this goal with no update. After calling this, call get_next_goal_to_update to advance. IMPORTANT: When the user mentions a number/percentage (e.g. 'we're at 60%'), a status word ('on track', 'off track', 'slipping', 'behind'), or a new deadline ('push it to next Friday', 'move due date to June 30'), ASK them to confirm and pass the value as newStatus/newProgress/newDueDate — do not just put it in updateText. CRITICAL FOR TITLE/DESCRIPTION/OUTCOME/STRATEGIES/MILESTONES: Always read back the EXACT wording (and resolved dates for milestones) you're about to save and get a verbal 'yes' before calling — never rephrase the user's words. For removeStrategyIds, completeMilestoneIds, and updateMilestoneDueDates, look up the current strategies/milestones (start_goal_update_mode and get_next_goal_to_update return them) and confirm WHICH one by quoting its text.",
     parameters: {
       type: "object",
       properties: {
         goalId: { type: "string", description: "The goal ID being updated (must be the current goal from start/get_next)." },
         action: { type: "string", enum: ["save", "skip"] },
-        updateText: { type: "string", description: "The user's update text. Required when action='save' UNLESS the only change is to outcome/strategies." },
+        updateText: { type: "string", description: "The user's update text. Required when action='save' UNLESS the only change is to outcome/strategies/milestones." },
         newStatus: { type: "string", enum: ["on_track", "off_track"], description: "Optional new status if the user changed it." },
         newProgress: { type: "number", minimum: 0, maximum: 100, description: "Optional new progress percentage." },
         newDueDate: { type: "string", description: "Optional new due date in ISO 8601 format (e.g. '2026-06-30' or full ISO timestamp). Pass null or omit to leave the due date unchanged. Pass an empty string to clear the due date." },
@@ -6402,6 +6422,32 @@ export const aiToolFunctions: ToolFunction[] = [
         newDescription: { type: "string", description: "Optional revised long-form description. Pass the FULL new wording, confirmed verbatim with the user. Pass an empty string to clear the description." },
         addStrategies: { type: "array", items: { type: "string" }, description: "Optional list of new strategy texts to add to the goal. Each becomes its own completable strategy item, appended to the end of the existing list." },
         removeStrategyIds: { type: "array", items: { type: "string" }, description: "Optional list of strategy IDs to delete. Get IDs from start_goal_update_mode/get_next_goal_to_update which return the goal's current strategies." },
+        addMilestones: {
+          type: "array",
+          description: "Optional list of new milestones to create on this goal. Each becomes a checkpoint with an optional due date and assignee. Assigning a milestone auto-creates a linked todo.",
+          items: {
+            type: "object",
+            properties: {
+              title: { type: "string", description: "Milestone title — confirmed verbatim with the user." },
+              dueDate: { type: "string", description: "Optional due date in ISO format (YYYY-MM-DD or full ISO timestamp). Resolve relative phrases like 'next Friday' against today's date before passing." },
+              assigneeId: { type: "string", description: "Optional user ID to assign the milestone to (defaults to the current user). Use list_company_users to look up IDs." },
+            },
+            required: ["title"],
+          },
+        },
+        completeMilestoneIds: { type: "array", items: { type: "string" }, description: "Optional list of milestone IDs to mark as completed. Get IDs from the milestones array in start_goal_update_mode / get_next_goal_to_update. Quote the milestone text back before saving." },
+        updateMilestoneDueDates: {
+          type: "array",
+          description: "Optional list of milestone due-date changes. Each entry takes an existing milestoneId and a new dueDate (ISO format, or empty string to clear).",
+          items: {
+            type: "object",
+            properties: {
+              milestoneId: { type: "string", description: "Existing milestone ID from the currentGoal.milestones payload." },
+              dueDate: { type: "string", description: "New due date in ISO format (YYYY-MM-DD or full ISO timestamp). Pass an empty string to clear the due date." },
+            },
+            required: ["milestoneId", "dueDate"],
+          },
+        },
       },
       required: ["goalId", "action"],
     },
@@ -6449,8 +6495,31 @@ export const aiToolFunctions: ToolFunction[] = [
         : [];
       const hasStrategyChange = addStrategies.length > 0 || removeStrategyIds.length > 0;
 
-      if (!trimmed && !hasOutcomeChange && !hasTitleChange && !hasDescriptionChange && !hasStrategyChange) {
-        return { success: false, error: "updateText is required when action='save' (unless changing newTitle, newDescription, newOutcome, or strategies)." };
+      const addMilestonesRaw: any[] = Array.isArray(params.addMilestones) ? params.addMilestones : [];
+      const addMilestonesInput = addMilestonesRaw
+        .map((m: any) => ({
+          title: typeof m?.title === 'string' ? m.title.trim() : '',
+          dueDate: typeof m?.dueDate === 'string' ? m.dueDate.trim() : '',
+          assigneeId: typeof m?.assigneeId === 'string' ? m.assigneeId.trim() : '',
+        }))
+        .filter((m: any) => m.title.length > 0);
+      const completeMilestoneIds: string[] = Array.isArray(params.completeMilestoneIds)
+        ? params.completeMilestoneIds.filter((s: any) => typeof s === 'string' && s.length > 0)
+        : [];
+      const updateMilestoneDueDatesRaw: any[] = Array.isArray(params.updateMilestoneDueDates) ? params.updateMilestoneDueDates : [];
+      const updateMilestoneDueDatesInput = updateMilestoneDueDatesRaw
+        .map((u: any) => ({
+          milestoneId: typeof u?.milestoneId === 'string' ? u.milestoneId.trim() : '',
+          dueDate: typeof u?.dueDate === 'string' ? u.dueDate : '',
+        }))
+        .filter((u: any) => u.milestoneId.length > 0);
+      const hasMilestoneChange =
+        addMilestonesInput.length > 0 ||
+        completeMilestoneIds.length > 0 ||
+        updateMilestoneDueDatesInput.length > 0;
+
+      if (!trimmed && !hasOutcomeChange && !hasTitleChange && !hasDescriptionChange && !hasStrategyChange && !hasMilestoneChange) {
+        return { success: false, error: "updateText is required when action='save' (unless changing newTitle, newDescription, newOutcome, strategies, or milestones)." };
       }
 
       if (hasTitleChange && params.newTitle.trim() === '') {
@@ -6639,6 +6708,215 @@ export const aiToolFunctions: ToolFunction[] = [
         }
       }
 
+      // Apply milestone add / complete / due-date operations
+      const addedMilestones: { id: string; title: string; dueDate: string | null; assigneeId: string | null; linkedTodoId: string | null }[] = [];
+      const completedMilestones: { id: string; title: string }[] = [];
+      const updatedMilestoneDueDates: { id: string; title: string; from: string | null; to: string | null }[] = [];
+      const milestoneTeamIds: string[] = (goalTeamsList || []).map((t: any) => t.id).filter((id: any) => typeof id === 'string');
+      const primaryMilestoneTeamId: string | undefined = milestoneTeamIds[0];
+
+      if (hasMilestoneChange) {
+        const userTimezone = (context as any).userTimezone || 'UTC';
+
+        // Parse incoming due dates up-front so we fail loudly before touching the DB
+        const parsedAddMilestones: { title: string; dueDate: Date | null; assigneeId: string | null }[] = [];
+        for (const m of addMilestonesInput) {
+          let dueDate: Date | null = null;
+          if (m.dueDate) {
+            dueDate = parseDateWithTimezone(m.dueDate, userTimezone);
+            if (!dueDate || isNaN(dueDate.getTime())) {
+              return { success: false, error: `Could not parse due date "${m.dueDate}" for new milestone "${m.title}". Use ISO format like 2026-06-30.` };
+            }
+          }
+          let assigneeId: string | null = null;
+          if (m.assigneeId) {
+            try {
+              assigneeId = await validateAssigneeId(m.assigneeId, context.userId, context.companyId, storage);
+            } catch (e: any) {
+              return { success: false, error: `Invalid assignee for milestone "${m.title}": ${e?.message || 'not found'}` };
+            }
+          }
+          parsedAddMilestones.push({ title: m.title, dueDate, assigneeId });
+        }
+
+        const parsedDueDateUpdates: { milestoneId: string; dueDate: Date | null; clear: boolean }[] = [];
+        for (const u of updateMilestoneDueDatesInput) {
+          if (u.dueDate.trim() === '') {
+            parsedDueDateUpdates.push({ milestoneId: u.milestoneId, dueDate: null, clear: true });
+          } else {
+            const parsed = parseDateWithTimezone(u.dueDate, userTimezone);
+            if (!parsed || isNaN(parsed.getTime())) {
+              return { success: false, error: `Could not parse due date "${u.dueDate}" for milestone ${u.milestoneId}. Use ISO format like 2026-06-30.` };
+            }
+            parsedDueDateUpdates.push({ milestoneId: u.milestoneId, dueDate: parsed, clear: false });
+          }
+        }
+
+        try {
+          const milestoneTodoPriority = goal.priority === 'company' ? '1' : goal.priority === 'team' ? '2' : '3';
+
+          await db.transaction(async (tx) => {
+            // Pre-fetch existing milestones for this goal (lock for safety on the ones we touch)
+            const targetIds = new Set<string>([
+              ...completeMilestoneIds,
+              ...parsedDueDateUpdates.map(u => u.milestoneId),
+            ]);
+
+            const existingMilestonesById = new Map<string, any>();
+            if (targetIds.size > 0) {
+              const rows = await tx
+                .select()
+                .from(goalMilestones)
+                .where(and(eq(goalMilestones.goalId, params.goalId), inArray(goalMilestones.id, Array.from(targetIds))))
+                .for('update');
+              for (const row of rows as any[]) existingMilestonesById.set(row.id, row);
+            }
+
+            // 1. Adds (with optional linked todo for assignees)
+            for (const m of parsedAddMilestones) {
+              const [createdMilestone] = await tx
+                .insert(goalMilestones)
+                .values({
+                  goalId: params.goalId,
+                  title: m.title,
+                  dueDate: m.dueDate,
+                  assigneeId: m.assigneeId,
+                  completed: false,
+                })
+                .returning();
+
+              let finalMilestone: any = createdMilestone;
+              if (m.assigneeId && primaryMilestoneTeamId) {
+                const [linkedTodo] = await tx
+                  .insert(todos)
+                  .values({
+                    title: `[Milestone] ${m.title}`,
+                    description: `Milestone from goal: ${goal.title || 'Unknown Goal'}`,
+                    assigneeId: m.assigneeId,
+                    createdBy: context.userId,
+                    teamId: primaryMilestoneTeamId,
+                    goalId: goal.id,
+                    dueDate: m.dueDate,
+                    priority: milestoneTodoPriority,
+                    status: 'not_started',
+                  })
+                  .returning();
+                if (goal.id) {
+                  await tx.insert(goalTodos).values({ goalId: goal.id, todoId: linkedTodo.id });
+                }
+                const [updatedMilestone] = await tx
+                  .update(goalMilestones)
+                  .set({ linkedTodoId: linkedTodo.id })
+                  .where(eq(goalMilestones.id, createdMilestone.id))
+                  .returning();
+                finalMilestone = updatedMilestone;
+              }
+
+              addedMilestones.push({
+                id: finalMilestone.id,
+                title: finalMilestone.title,
+                dueDate: finalMilestone.dueDate ? new Date(finalMilestone.dueDate).toISOString() : null,
+                assigneeId: finalMilestone.assigneeId ?? null,
+                linkedTodoId: finalMilestone.linkedTodoId ?? null,
+              });
+            }
+
+            // 2. Completes
+            for (const mid of completeMilestoneIds) {
+              const existing = existingMilestonesById.get(mid);
+              if (!existing) continue; // silently skip unknown/not-in-this-goal
+              if (existing.completed) {
+                completedMilestones.push({ id: existing.id, title: existing.title });
+                continue;
+              }
+              const now = new Date();
+              await tx
+                .update(goalMilestones)
+                .set({ completed: true, completedAt: now, updatedAt: now })
+                .where(eq(goalMilestones.id, mid));
+              if (existing.linkedTodoId) {
+                const todoUpdates: any = { status: 'completed', completedAt: now };
+                await tx
+                  .update(todos)
+                  .set(todoUpdates)
+                  .where(eq(todos.id, existing.linkedTodoId));
+              }
+              completedMilestones.push({ id: existing.id, title: existing.title });
+            }
+
+            // 3. Due-date updates
+            for (const u of parsedDueDateUpdates) {
+              const existing = existingMilestonesById.get(u.milestoneId);
+              if (!existing) continue;
+              const prevIso = existing.dueDate ? new Date(existing.dueDate).toISOString() : null;
+              const nextIso = u.dueDate ? u.dueDate.toISOString() : null;
+              if (prevIso === nextIso) {
+                updatedMilestoneDueDates.push({ id: existing.id, title: existing.title, from: prevIso, to: nextIso });
+                continue;
+              }
+              await tx
+                .update(goalMilestones)
+                .set({ dueDate: u.dueDate, updatedAt: new Date() })
+                .where(eq(goalMilestones.id, existing.id));
+              if (existing.linkedTodoId) {
+                await tx
+                  .update(todos)
+                  .set({ dueDate: u.dueDate })
+                  .where(eq(todos.id, existing.linkedTodoId));
+              }
+              updatedMilestoneDueDates.push({ id: existing.id, title: existing.title, from: prevIso, to: nextIso });
+            }
+          });
+
+          // Goal-level activity entries (one per logical change, mirroring routes.ts naming)
+          try {
+            for (const m of addedMilestones) {
+              await storage.createGoalActivity({
+                goalId: params.goalId,
+                userId: context.userId,
+                action: 'milestone_added',
+                changes: JSON.stringify({ milestoneId: m.id, title: m.title }),
+              });
+            }
+            for (const m of completedMilestones) {
+              await storage.createGoalActivity({
+                goalId: params.goalId,
+                userId: context.userId,
+                action: 'milestone_completed',
+                changes: JSON.stringify({ milestoneId: m.id, title: m.title }),
+              });
+            }
+            for (const u of updatedMilestoneDueDates) {
+              await storage.createGoalActivity({
+                goalId: params.goalId,
+                userId: context.userId,
+                action: 'milestone_updated',
+                changes: JSON.stringify({ milestoneId: u.id, title: u.title, dueDateFrom: u.from, dueDateTo: u.to }),
+              });
+            }
+          } catch (activityError) {
+            console.error('Failed to create milestone activity entries from record_goal_update:', activityError);
+          }
+        } catch (milestoneError) {
+          console.error('Failed to apply milestone changes from record_goal_update:', milestoneError);
+        }
+      }
+
+      const milestoneAssigneeIds = new Set<string>();
+      for (const m of addedMilestones) {
+        if (m.assigneeId) milestoneAssigneeIds.add(m.assigneeId);
+      }
+      const milestoneCacheKeys = hasMilestoneChange
+        ? [
+            `/api/goals/${params.goalId}/milestones`,
+            ...Array.from(milestoneAssigneeIds).map(uid => `/api/users/${uid}/milestones`),
+            `/api/users/${context.userId}/milestones`,
+            ...milestoneTeamIds.map(tid => `/api/teams/${tid}/todos`),
+            ...milestoneTeamIds.map(tid => `/api/teams/${tid}/goals`),
+            `/api/dashboard/stats`,
+          ]
+        : [];
+
       webSocketBroadcaster.broadcastCacheInvalidation(context.companyId, [
         `/api/goals/${params.goalId}/updates`,
         `/api/goals/${params.goalId}/updates/latest`,
@@ -6649,6 +6927,7 @@ export const aiToolFunctions: ToolFunction[] = [
         `/api/goals/${params.goalId}/details`,
         `/api/users/${context.userId}/goals`,
         `/api/goals`,
+        ...milestoneCacheKeys,
       ], { userId: context.userId, action: 'update', entityType: 'goal', entityId: params.goalId });
 
       if (!completed.includes(params.goalId)) completed.push(params.goalId);
@@ -6675,6 +6954,10 @@ export const aiToolFunctions: ToolFunction[] = [
         newDescription: descriptionChanged ? newDescriptionValue : null,
         addedStrategies,
         removedStrategies,
+        milestonesChanged: hasMilestoneChange,
+        addedMilestones,
+        completedMilestones,
+        updatedMilestoneDueDates,
       };
     },
   },
