@@ -10530,17 +10530,119 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
     }
   });
 
-  // Issues - supports pagination via ?limit=100&offset=0 query params
+  // Issues — supports server-side filtering, sorting and pagination via
+  // query params so the very large All Teams view doesn't have to ship the
+  // entire org's issue history to the client. All params are optional, so
+  // callers that pass none (e.g. calendar page) still get the unfiltered
+  // ordering they used to get from storage.getIssuesByTeam.
+  //
+  // Supported params:
+  //   status=active|open|in_progress|resolved|cancelled|all
+  //   issueType=short_term|long_term|all     (short_term also matches legacy NULL)
+  //   priority=1|2|3|4|5|all
+  //   archived=true|false                    (omit to include both)
+  //   assigneeIds=a,b,c  (or repeated ?assigneeIds=a&assigneeIds=b)
+  //   search=<text>                          (matches title or description)
+  //   sortBy=level-high-to-low|level-low-to-high|date-newest|date-oldest|status|title
+  //   limit / offset                          (limit capped at 2000)
   app.get("/api/teams/:teamId/issues", requireAuth, async (req, res, next) => {
     try {
       const { teamId } = req.params;
       const userId = req.user!.id;
       const userCompanyId = req.user!.companyId;
-      const limit = Math.min(parseInt(req.query.limit as string) || 100, 500);
-      const offset = parseInt(req.query.offset as string) || 0;
-      
-      let issuesList: Issue[];
-      
+
+      const statusParam = typeof req.query.status === "string" ? req.query.status : undefined;
+      const issueTypeParam = typeof req.query.issueType === "string" ? req.query.issueType : undefined;
+      const priorityParam = typeof req.query.priority === "string" ? req.query.priority : undefined;
+      const archivedParam = typeof req.query.archived === "string" ? req.query.archived : undefined;
+      const searchParam = typeof req.query.search === "string" && req.query.search.trim().length > 0
+        ? req.query.search.trim()
+        : undefined;
+      const sortByParam = typeof req.query.sortBy === "string" ? req.query.sortBy : undefined;
+
+      const rawAssigneeIds = req.query.assigneeIds;
+      let assigneeIdsFilter: string[] | undefined;
+      if (Array.isArray(rawAssigneeIds)) {
+        assigneeIdsFilter = rawAssigneeIds
+          .map(v => String(v))
+          .flatMap(v => v.split(","))
+          .map(v => v.trim())
+          .filter(Boolean);
+      } else if (typeof rawAssigneeIds === "string" && rawAssigneeIds.length > 0) {
+        assigneeIdsFilter = rawAssigneeIds.split(",").map(v => v.trim()).filter(Boolean);
+      }
+      if (assigneeIdsFilter && assigneeIdsFilter.length === 0) assigneeIdsFilter = undefined;
+
+      const hasLimit = typeof req.query.limit === "string";
+      const limitValue = hasLimit
+        ? Math.min(Math.max(parseInt(req.query.limit as string) || 0, 0), 2000)
+        : undefined;
+      const offsetValue = typeof req.query.offset === "string"
+        ? Math.max(parseInt(req.query.offset as string) || 0, 0)
+        : 0;
+
+      const filterConditions: any[] = [];
+      if (statusParam && statusParam !== "all") {
+        if (statusParam === "active") {
+          filterConditions.push(inArray(issues.status, ["open", "in_progress"]));
+        } else {
+          filterConditions.push(eq(issues.status, statusParam as any));
+        }
+      }
+      if (issueTypeParam && issueTypeParam !== "all") {
+        if (issueTypeParam === "short_term") {
+          filterConditions.push(or(eq(issues.issueType, "short_term"), isNull(issues.issueType))!);
+        } else {
+          filterConditions.push(eq(issues.issueType, issueTypeParam as any));
+        }
+      }
+      if (priorityParam && priorityParam !== "all") {
+        filterConditions.push(eq(issues.priority, priorityParam as any));
+      }
+      if (archivedParam === "true") {
+        filterConditions.push(eq(issues.archived, true));
+      } else if (archivedParam === "false") {
+        filterConditions.push(or(eq(issues.archived, false), isNull(issues.archived))!);
+      }
+      if (assigneeIdsFilter && assigneeIdsFilter.length > 0) {
+        filterConditions.push(inArray(issues.assigneeId, assigneeIdsFilter));
+      }
+      if (searchParam) {
+        const like = `%${searchParam.replace(/[\\%_]/g, m => "\\" + m)}%`;
+        filterConditions.push(
+          or(
+            sql`lower(${issues.title}) like lower(${like})`,
+            sql`lower(coalesce(${issues.description}, '')) like lower(${like})`,
+          )!,
+        );
+      }
+
+      let orderByExpr: any;
+      switch (sortByParam) {
+        case "level-low-to-high":
+          orderByExpr = sql`CAST(${issues.priority} AS INTEGER) ASC NULLS LAST`;
+          break;
+        case "date-newest":
+          orderByExpr = desc(issues.createdAt);
+          break;
+        case "date-oldest":
+          orderByExpr = sql`${issues.createdAt} ASC NULLS LAST`;
+          break;
+        case "status":
+          orderByExpr = sql`CASE ${issues.status} WHEN 'open' THEN 0 WHEN 'in_progress' THEN 1 WHEN 'resolved' THEN 2 WHEN 'cancelled' THEN 3 ELSE 4 END`;
+          break;
+        case "title":
+          orderByExpr = sql`lower(${issues.title}) ASC`;
+          break;
+        case "level-high-to-low":
+          orderByExpr = sql`CAST(${issues.priority} AS INTEGER) DESC NULLS LAST`;
+          break;
+        default:
+          orderByExpr = desc(issues.createdAt);
+      }
+
+      let baseConditions: any[];
+
       if (teamId === "ALL") {
         // For company admins requesting ALL teams data
         // Verify the user is a company admin
@@ -10548,38 +10650,35 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
         const userCompanyLink = userCompanyLinks.find(link => link.company.id === userCompanyId);
         const isCompanyAdmin = userCompanyLink?.role === "company_admin";
         const isSuperAdmin = req.user?.role === "super_admin";
-        
+
         if (!isCompanyAdmin && !isSuperAdmin) {
           return res.status(403).json({ message: "Only company admins can view all teams' issues" });
         }
-        
-        // Get all issues from all teams in the company (excluding personal spaces only - company admins can see private teams)
-        // Note: no row limit here — the frontend filters/sorts client-side, and a
-        // 100-row cap caused the "no issues found" bug when the newest 100 rows
-        // were mostly resolved/cancelled or long-term.
-        issuesList = await db
-          .select({
-            issue: issues
-          })
-          .from(issues)
-          .innerJoin(teams, eq(issues.teamId, teams.id))
-          .where(
-            and(
-              eq(teams.companyId, userCompanyId),
-              eq(teams.isPersonalSpace, false)
-            )
-          )
-          .orderBy(desc(issues.createdAt))
-          .then(results => results.map(r => r.issue));
+
+        baseConditions = [
+          eq(teams.companyId, userCompanyId),
+          eq(teams.isPersonalSpace, false),
+        ];
       } else {
         // PRIVACY: Check access for private teams
         const accessCheck = await checkPrivateTeamAccess(userId, teamId, userCompanyId);
         if (!accessCheck.allowed) {
           return res.status(403).json({ message: accessCheck.reason || "Access denied" });
         }
-        
-        issuesList = await storage.getIssuesByTeam(teamId);
+
+        baseConditions = [eq(issues.teamId, teamId)];
       }
+
+      let query: any = db
+        .select({ issue: issues })
+        .from(issues)
+        .innerJoin(teams, eq(issues.teamId, teams.id))
+        .where(and(...baseConditions, ...filterConditions))
+        .orderBy(orderByExpr);
+      if (limitValue !== undefined) query = query.limit(limitValue);
+      if (offsetValue > 0) query = query.offset(offsetValue);
+
+      const issuesList: Issue[] = await query.then((results: any[]) => results.map(r => r.issue));
       
       // Batch fetch latest updates for all issues in one query (avoid N+1)
       const latestUpdateByIssue = await storage.getLatestIssueUpdatesBatch(

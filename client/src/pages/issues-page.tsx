@@ -100,8 +100,26 @@ export default function IssuesPage({ embedded = false, teamId: propTeamId }: { e
   const [groupBy, setGroupBy] = useState<string>("none");
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
   const [selectedPeopleFilter, setSelectedPeopleFilter] = useState<Set<string>>(new Set());
+  const [page, setPage] = useState<number>(0);
+  const PAGE_SIZE = 100;
   const quickIssueInputRef = useRef<HTMLInputElement>(null);
   const issuesListRef = useRef<HTMLDivElement>(null);
+
+  // Whenever a filter, sort, archived view, or selected team changes, jump
+  // back to the first page so the user doesn't end up stranded on a now-empty
+  // page after narrowing or switching context.
+  useEffect(() => {
+    setPage(0);
+  }, [
+    selectedTeamId,
+    searchQuery,
+    statusFilter,
+    priorityFilter,
+    issueTypeFilter,
+    sortBy,
+    showArchived,
+    selectedPeopleFilter,
+  ]);
 
   const togglePersonFilter = (personId: string) => {
     setSelectedPeopleFilter(prev => {
@@ -132,9 +150,46 @@ export default function IssuesPage({ embedded = false, teamId: propTeamId }: { e
   };
 
 
-  // Fetch issues for selected team
+  // Build the server-side filter params from current UI state so the API can
+  // narrow the list down before sending it to the client (important for orgs
+  // with thousands of issues). Status count cards still come from the
+  // separate /issues/stats endpoint which always returns org-wide totals.
+  const issuesQueryParams = (() => {
+    const params = new URLSearchParams();
+    if (searchQuery.trim()) params.set("search", searchQuery.trim());
+    if (showArchived) {
+      params.set("archived", "true");
+    } else {
+      params.set("archived", "false");
+      // statusFilter only makes sense in the non-archived view; the archived
+      // view shows everything regardless of status.
+      if (statusFilter && statusFilter !== "all") params.set("status", statusFilter);
+    }
+    if (priorityFilter && priorityFilter !== "all") params.set("priority", priorityFilter);
+    if (issueTypeFilter && issueTypeFilter !== "all") params.set("issueType", issueTypeFilter);
+    if (selectedPeopleFilter.size > 0) {
+      params.set("assigneeIds", Array.from(selectedPeopleFilter).join(","));
+    }
+    if (sortBy) params.set("sortBy", sortBy);
+    // Page through results instead of pulling everything: the server caps
+    // limit at 2000 anyway, so the All Teams view on a multi-thousand-issue
+    // org needs pagination to access the tail.
+    params.set("limit", String(PAGE_SIZE));
+    params.set("offset", String(page * PAGE_SIZE));
+    return params.toString();
+  })();
+
+  // Fetch issues for selected team (server-filtered + server-sorted)
   const { data: issues, isLoading: issuesLoading } = useQuery<Issue[]>({
-    queryKey: ["/api/teams", selectedTeamId, "issues"],
+    queryKey: ["/api/teams", selectedTeamId, "issues", issuesQueryParams],
+    queryFn: async () => {
+      const res = await fetch(
+        `/api/teams/${selectedTeamId}/issues?${issuesQueryParams}`,
+        { credentials: "include" },
+      );
+      if (!res.ok) throw new Error("Failed to load issues");
+      return res.json();
+    },
     enabled: !!selectedTeamId,
   });
 
@@ -1648,6 +1703,53 @@ export default function IssuesPage({ embedded = false, teamId: propTeamId }: { e
                   )}
                 </CardContent>
               </Card>
+            )}
+
+            {/* Pagination controls — the server returns up to PAGE_SIZE rows
+                that match the current filters and sort. We don't know the
+                total without an extra count query, so we show Next whenever
+                this page is full (i.e. there may be more). */}
+            {(page > 0 || (issues?.length ?? 0) >= PAGE_SIZE) && (
+              <div className="flex items-center justify-between gap-3 pt-2">
+                <div className="text-xs text-muted-foreground">
+                  {issues && issues.length > 0
+                    ? `Showing ${page * PAGE_SIZE + 1}–${page * PAGE_SIZE + issues.length}`
+                    : `Page ${page + 1}`}
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setPage(p => Math.max(0, p - 1));
+                      requestAnimationFrame(() => {
+                        issuesListRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+                      });
+                    }}
+                    disabled={page === 0 || issuesLoading}
+                    data-testid="button-issues-prev-page"
+                  >
+                    <ChevronLeft className="h-4 w-4 mr-1" /> Previous
+                  </Button>
+                  <span className="text-xs text-muted-foreground min-w-[60px] text-center">
+                    Page {page + 1}
+                  </span>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setPage(p => p + 1);
+                      requestAnimationFrame(() => {
+                        issuesListRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+                      });
+                    }}
+                    disabled={(issues?.length ?? 0) < PAGE_SIZE || issuesLoading}
+                    data-testid="button-issues-next-page"
+                  >
+                    Next <ChevronRight className="h-4 w-4 ml-1" />
+                  </Button>
+                </div>
+              </div>
             )}
 
             {/* Issues Sent to Other Teams Section */}
