@@ -14536,17 +14536,13 @@ Keep the tone professional but conversational. Be specific about which metrics y
         return res.status(403).json({ message: "Access denied." });
       }
 
-      // Get file to verify ownership
+      // Verify file exists and belongs to this issue
       const file = await storage.getIssueFile(fileId);
-      if (!file) {
+      if (!file || file.issueId !== issueId) {
         return res.status(404).json({ error: "File not found" });
       }
 
-      // Only the file uploader can delete it
-      if (file.uploadedBy !== userId) {
-        return res.status(403).json({ error: "Only the file uploader can delete this file" });
-      }
-
+      // Any team member with issue access (verified above) can delete the file
       await storage.deleteIssueFile(fileId);
       res.status(204).send();
     } catch (error) {
