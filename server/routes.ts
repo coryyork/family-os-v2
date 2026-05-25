@@ -14375,22 +14375,18 @@ Keep the tone professional but conversational. Be specific about which metrics y
     try {
       const { goalId, fileId } = req.params;
       const userId = req.user!.id;
-      
-      // Verify goal exists and user has access
-      const goal = await storage.getGoal(goalId);
-      if (!goal) {
-        return res.status(404).json({ error: "Goal not found" });
+      const userCompanyId = req.user!.companyId;
+
+      // Verify goal exists and user has access (team membership or RACI assignee)
+      const goalAccess = await checkUserAccessToGoal(userId, goalId, userCompanyId);
+      if (!goalAccess.allowed) {
+        return res.status(403).json({ message: goalAccess.reason || "Access denied" });
       }
 
-      // Get file to verify ownership
+      // Get file to verify it belongs to this goal
       const file = await storage.getGoalFile(fileId);
-      if (!file) {
+      if (!file || file.goalId !== goalId) {
         return res.status(404).json({ error: "File not found" });
-      }
-
-      // Only the file uploader can delete it
-      if (file.uploadedBy !== userId) {
-        return res.status(403).json({ error: "Only the file uploader can delete this file" });
       }
 
       await storage.deleteGoalFile(fileId);
@@ -15099,15 +15095,10 @@ Keep the tone professional but conversational. Be specific about which metrics y
         return res.status(403).json({ message: "Access denied. You can only delete files from todos within your teams." });
       }
 
-      // Get file to verify ownership
+      // Get file and verify it belongs to this todo
       const file = await storage.getTodoFile(fileId);
-      if (!file) {
+      if (!file || file.todoId !== todoId) {
         return res.status(404).json({ error: "File not found" });
-      }
-
-      // Only the file uploader can delete it
-      if (file.uploadedBy !== userId) {
-        return res.status(403).json({ error: "Only the file uploader can delete this file" });
       }
 
       const objectStorageService = new ObjectStorageService();
