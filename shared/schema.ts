@@ -1,5 +1,5 @@
 import { sql, relations } from "drizzle-orm";
-import { pgTable, text, varchar, timestamp, integer, boolean, pgEnum, json, jsonb, bigint, unique, date, real } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, timestamp, integer, boolean, pgEnum, json, jsonb, bigint, unique, date, real, index } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -129,7 +129,13 @@ export const teams = pgTable("teams", {
   isPrivate: boolean("is_private").default(false),
   isPersonalSpace: boolean("is_personal_space").default(false),
   createdAt: timestamp("created_at").defaultNow(),
-});
+}, (table) => ({
+  companyVisibilityIdx: index("teams_company_visibility_idx").on(
+    table.companyId,
+    table.isPersonalSpace,
+    table.isPrivate,
+  ),
+}));
 
 // Team members junction table
 export const teamMembers = pgTable("team_members", {
@@ -317,7 +323,13 @@ export const todos = pgTable("todos", {
   generatedImagePrompt: text("generated_image_prompt"), // Prompt used to generate the image
   bulkBatchId: varchar("bulk_batch_id"), // Links todos created in bulk to the same batch
   createdAt: timestamp("created_at").defaultNow(),
-});
+}, (table) => ({
+  teamCreatedAtIdx: index("todos_team_created_at_idx").on(
+    table.teamId,
+    table.createdAt.desc(),
+  ),
+  createdAtIdx: index("todos_created_at_idx").on(table.createdAt.desc()),
+}));
 
 // Issues table
 export const issues = pgTable("issues", {
