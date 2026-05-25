@@ -10773,7 +10773,7 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
       let orderByExpr: any;
       switch (sortByParam) {
         case "level-low-to-high":
-          orderByExpr = sql`CAST(${issues.priority} AS INTEGER) ASC NULLS LAST`;
+          orderByExpr = sql`CAST(${issues.priority}::text AS INTEGER) ASC NULLS LAST`;
           break;
         case "date-newest":
           orderByExpr = desc(issues.createdAt);
@@ -10788,7 +10788,7 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
           orderByExpr = sql`lower(${issues.title}) ASC`;
           break;
         case "level-high-to-low":
-          orderByExpr = sql`CAST(${issues.priority} AS INTEGER) DESC NULLS LAST`;
+          orderByExpr = sql`CAST(${issues.priority}::text AS INTEGER) DESC NULLS LAST`;
           break;
         default:
           orderByExpr = desc(issues.createdAt);
