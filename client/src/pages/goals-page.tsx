@@ -2649,9 +2649,8 @@ export default function GoalsPage({ embedded = false, teamId: propTeamId }: { em
                                                   <Tooltip>
                                                     <TooltipTrigger asChild>
                                                       <div className="flex flex-col gap-0.5 cursor-pointer">
-                                                        <span className={`text-xs truncate max-w-[120px] ${isRecent ? 'text-foreground' : 'text-muted-foreground'}`}>
-                                                          {latestUpdate.content?.substring(0, 40) || 'Update'}
-                                                          {latestUpdate.content?.length > 40 ? '...' : ''}
+                                                        <span className={`text-xs whitespace-pre-wrap break-words ${isRecent ? 'text-foreground' : 'text-muted-foreground'}`}>
+                                                          {latestUpdate.content || 'Update'}
                                                         </span>
                                                         <span className="text-[10px] text-muted-foreground">
                                                           {format(updateDate, 'MMM d')}
