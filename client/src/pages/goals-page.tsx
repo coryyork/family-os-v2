@@ -554,7 +554,7 @@ export default function GoalsPage({ embedded = false, teamId: propTeamId }: { em
   const { selectedTeamId: ctxTeamId, teams, teamsLoading, handleTeamChange } = useTeam();
   const selectedTeamId = propTeamId || ctxTeamId;
   const { toast } = useToast();
-  const [, setLocation] = useLocation();
+  const [location, setLocation] = useLocation();
   
   
   // Quick goal creation states
@@ -797,6 +797,24 @@ export default function GoalsPage({ embedded = false, teamId: propTeamId }: { em
     setAiSummaryGeneratedAt(null);
     setAiSummaryExpanded(false);
   }, [selectedTeamId]);
+
+  // Apply ?status=<status> from the URL once on mount so deep-links
+  // (e.g. from the Day Zero closure tracker widget) land on the right filter.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const statusParam = params.get("status");
+    const allowed = new Set(["all", "on_track", "off_track", "completed", "failed", "cancelled"]);
+    if (statusParam && allowed.has(statusParam)) {
+      setStatusFilter(statusParam);
+      // Strip the param so re-renders / refreshes don't keep re-asserting it.
+      params.delete("status");
+      const rest = params.toString();
+      const newUrl = window.location.pathname + (rest ? `?${rest}` : "");
+      window.history.replaceState(null, "", newUrl);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Set default assignee to current user (wrapped in useEffect to avoid setState during render)
   useEffect(() => {

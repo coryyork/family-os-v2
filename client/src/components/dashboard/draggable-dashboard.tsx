@@ -47,6 +47,7 @@ import WorldAtWork from "./world-at-work";
 import WritingPad from "./writing-pad";
 import OnlinePresenceWidget from "./online-presence-widget";
 import HeadlinesWidget from "./headlines-widget";
+import GoalClosureTracker from "./goal-closure-tracker";
 import { useDashboardOptional } from "@/contexts/dashboard-context";
 
 function useIsMobile() {
@@ -87,6 +88,7 @@ export interface MobileDashboardLayout {
 
 const DEFAULT_WIDGETS: WidgetConfig[] = [
   { id: "online-presence", name: "Who's Online", visible: true, colSpan: 4, order: 0 },
+  { id: "goal-closure", name: "Quarter Closure Tracker", visible: true, colSpan: 4, order: 1 },
   { id: "world-clocks", name: "World Clocks", visible: true, colSpan: 4, order: 1 },
   { id: "active-timers", name: "Active Timers", visible: true, colSpan: 4, order: 2 },
   { id: "today-work", name: "Today's Work", visible: true, colSpan: 4, order: 3 },
@@ -107,6 +109,7 @@ const DEFAULT_WIDGETS: WidgetConfig[] = [
 
 const DEFAULT_MOBILE_WIDGETS: MobileWidgetConfig[] = [
   { id: "online-presence", name: "Who's Online", visible: true, order: 0 },
+  { id: "goal-closure", name: "Quarter Closure Tracker", visible: true, order: 1 },
   { id: "world-clocks", name: "World Clocks", visible: true, order: 1 },
   { id: "active-timers", name: "Active Timers", visible: true, order: 2 },
   { id: "today-work", name: "Today's Work", visible: true, order: 3 },
@@ -265,6 +268,8 @@ const WidgetComponent = ({ widgetId, teamId = "ALL" }: { widgetId: string; teamI
       return <OnlinePresenceWidget />;
     case "headlines":
       return <HeadlinesWidget teamId={teamId} />;
+    case "goal-closure":
+      return <GoalClosureTracker teamId={teamId} />;
     default:
       return null;
   }
