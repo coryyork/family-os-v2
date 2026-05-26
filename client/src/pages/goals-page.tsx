@@ -721,6 +721,21 @@ export default function GoalsPage({ embedded = false, teamId: propTeamId }: { em
     enabled: !!selectedTeamId
   });
 
+  // Goals status counts for the celebratory closure tracker at the top of the page
+  const { data: goalStats } = useQuery<{
+    statusBreakdown: { status: string; count: number }[];
+    total: number;
+    closed: number;
+    completed: number;
+  }>({
+    queryKey: ["/api/teams", selectedTeamId, "goals", "stats"],
+    queryFn: async () => {
+      const res = await apiRequest("GET", `/api/teams/${selectedTeamId}/goals/stats`);
+      return res.json();
+    },
+    enabled: !!selectedTeamId,
+  });
+
   // Get company-level goals (goals with companyPriority set).
   // Key includes the active companyId so switching orgs doesn't render the
   // previous org's cached company goals while the refetch is in flight, and so
@@ -1657,6 +1672,200 @@ export default function GoalsPage({ embedded = false, teamId: propTeamId }: { em
                     </div>
                   </div>
                 </div>
+
+                {/* 🎯 Quarter Closure Tracker - status counts + progress toward 100% closure */}
+                {goalStats && goalStats.total > 0 && (() => {
+                  const closurePct = Math.round((goalStats.closed / goalStats.total) * 100);
+                  const completionPct = Math.round((goalStats.completed / goalStats.total) * 100);
+                  const remaining = goalStats.total - goalStats.closed;
+                  const isVictory = closurePct >= 100;
+                  const isOnFire = closurePct >= 75 && closurePct < 100;
+
+                  const statusMeta: Record<string, {
+                    label: string;
+                    emoji: string;
+                    icon: React.ReactNode;
+                    cardClass: string;
+                    iconClass: string;
+                    countClass: string;
+                    ringClass: string;
+                  }> = {
+                    on_track: {
+                      label: "On Track",
+                      emoji: "🚀",
+                      icon: <TrendingUp className="h-4 w-4" />,
+                      cardClass: "bg-cyan-50 dark:bg-cyan-950/30 border-cyan-200 dark:border-cyan-800 hover:border-cyan-400",
+                      iconClass: "text-cyan-600 dark:text-cyan-400",
+                      countClass: "text-cyan-700 dark:text-cyan-300",
+                      ringClass: "ring-cyan-500",
+                    },
+                    off_track: {
+                      label: "Off Track",
+                      emoji: "⚠️",
+                      icon: <Circle className="h-4 w-4" />,
+                      cardClass: "bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800 hover:border-amber-400",
+                      iconClass: "text-amber-600 dark:text-amber-400",
+                      countClass: "text-amber-700 dark:text-amber-300",
+                      ringClass: "ring-amber-500",
+                    },
+                    completed: {
+                      label: "Completed",
+                      emoji: "🏆",
+                      icon: <CheckCircle2 className="h-4 w-4" />,
+                      cardClass: "bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800 hover:border-emerald-400",
+                      iconClass: "text-emerald-600 dark:text-emerald-400",
+                      countClass: "text-emerald-700 dark:text-emerald-300",
+                      ringClass: "ring-emerald-500",
+                    },
+                    failed: {
+                      label: "Failed",
+                      emoji: "💔",
+                      icon: <X className="h-4 w-4" />,
+                      cardClass: "bg-rose-50 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800 hover:border-rose-400",
+                      iconClass: "text-rose-600 dark:text-rose-400",
+                      countClass: "text-rose-700 dark:text-rose-300",
+                      ringClass: "ring-rose-500",
+                    },
+                    cancelled: {
+                      label: "Cancelled",
+                      emoji: "🚫",
+                      icon: <X className="h-4 w-4" />,
+                      cardClass: "bg-slate-50 dark:bg-slate-900/40 border-slate-200 dark:border-slate-700 hover:border-slate-400",
+                      iconClass: "text-slate-600 dark:text-slate-400",
+                      countClass: "text-slate-700 dark:text-slate-300",
+                      ringClass: "ring-slate-500",
+                    },
+                  };
+
+                  return (
+                    <Card
+                      className={cn(
+                        "border-2 overflow-hidden relative",
+                        isVictory
+                          ? "border-emerald-400 dark:border-emerald-600 bg-gradient-to-br from-emerald-50 via-cyan-50 to-amber-50 dark:from-emerald-950/40 dark:via-cyan-950/40 dark:to-amber-950/40"
+                          : isOnFire
+                            ? "border-orange-300 dark:border-orange-700 bg-gradient-to-br from-orange-50 via-amber-50 to-rose-50 dark:from-orange-950/30 dark:via-amber-950/30 dark:to-rose-950/30"
+                            : "border-border/60 bg-gradient-to-br from-card to-muted/30",
+                      )}
+                      data-testid="card-goal-quarter-tracker"
+                    >
+                      <CardContent className="p-4 sm:p-5 space-y-4">
+                        {/* Closure Progress Header */}
+                        <div className="flex items-start justify-between gap-3 flex-wrap">
+                          <div className="flex-1 min-w-[200px]">
+                            <div className="flex items-center gap-2 mb-1">
+                              <span className="text-2xl" aria-hidden="true">
+                                {isVictory ? "🎉" : isOnFire ? "🔥" : closurePct >= 50 ? "💪" : "🎯"}
+                              </span>
+                              <h3 className="text-base sm:text-lg font-bold text-foreground" data-testid="text-closure-headline">
+                                {isVictory
+                                  ? "Quarter Crushed — 100% Closed!"
+                                  : isOnFire
+                                    ? `So close! ${remaining} more to 100%`
+                                    : closurePct >= 50
+                                      ? `Halfway there — ${remaining} left to close`
+                                      : `${closurePct}% closed · let's go!`}
+                              </h3>
+                            </div>
+                            <p className="text-xs sm:text-sm text-muted-foreground">
+                              <span className="font-semibold text-foreground" data-testid="text-closed-count">{goalStats.closed}</span>
+                              <span> of </span>
+                              <span className="font-semibold text-foreground">{goalStats.total}</span>
+                              <span> goals closed this quarter</span>
+                              {goalStats.completed > 0 && (
+                                <span className="ml-1">
+                                  · <span className="font-semibold text-emerald-600 dark:text-emerald-400">{goalStats.completed}</span> completed 🏆
+                                </span>
+                              )}
+                            </p>
+                          </div>
+                          <div className="text-right">
+                            <div
+                              className={cn(
+                                "text-3xl sm:text-4xl font-extrabold tracking-tight tabular-nums",
+                                isVictory
+                                  ? "bg-gradient-to-r from-emerald-500 to-cyan-500 bg-clip-text text-transparent"
+                                  : isOnFire
+                                    ? "bg-gradient-to-r from-orange-500 to-rose-500 bg-clip-text text-transparent"
+                                    : "text-foreground",
+                              )}
+                              data-testid="text-closure-percent"
+                            >
+                              {closurePct}%
+                            </div>
+                            <div className="text-[10px] uppercase tracking-wider font-semibold text-muted-foreground">
+                              Closure rate
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Progress bar to 100% */}
+                        <div className="relative">
+                          <div className="h-3 w-full rounded-full bg-muted overflow-hidden">
+                            <div
+                              className={cn(
+                                "h-full rounded-full transition-all duration-700 ease-out relative",
+                                isVictory
+                                  ? "bg-gradient-to-r from-emerald-400 via-cyan-400 to-emerald-500"
+                                  : isOnFire
+                                    ? "bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500 animate-pulse"
+                                    : closurePct >= 50
+                                      ? "bg-gradient-to-r from-cyan-400 to-emerald-500"
+                                      : "bg-gradient-to-r from-cyan-400 to-blue-500",
+                              )}
+                              style={{ width: `${Math.min(100, closurePct)}%` }}
+                              data-testid="bar-closure-progress"
+                            />
+                          </div>
+                          {/* Completed (won) sub-segment marker */}
+                          {completionPct > 0 && completionPct < closurePct && (
+                            <div
+                              className="absolute top-0 h-3 border-r-2 border-white/70 dark:border-black/40"
+                              style={{ left: `${Math.min(100, completionPct)}%` }}
+                              title={`${completionPct}% completed`}
+                            />
+                          )}
+                        </div>
+
+                        {/* Status count cards */}
+                        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+                          {goalStats.statusBreakdown.map((sb) => {
+                            const meta = statusMeta[sb.status];
+                            if (!meta) return null;
+                            const isActive = statusFilter === sb.status;
+                            return (
+                              <button
+                                key={sb.status}
+                                type="button"
+                                onClick={() => setStatusFilter(isActive ? "all" : sb.status)}
+                                aria-pressed={isActive}
+                                className={cn(
+                                  "text-left rounded-xl border px-3 py-2.5 transition-all hover:scale-[1.03] hover:shadow-md cursor-pointer",
+                                  meta.cardClass,
+                                  isActive && `ring-2 ring-offset-2 ring-offset-background ${meta.ringClass} shadow-md scale-[1.03]`,
+                                )}
+                                data-testid={`stat-goal-status-${sb.status}`}
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <div className="flex items-center gap-1.5 min-w-0">
+                                    <span className={cn("flex-shrink-0", meta.iconClass)}>{meta.icon}</span>
+                                    <span className="text-[11px] font-semibold uppercase tracking-wider truncate text-foreground/80">
+                                      <span className="mr-1" aria-hidden="true">{meta.emoji}</span>
+                                      {meta.label}
+                                    </span>
+                                  </div>
+                                  <span className={cn("text-xl font-bold flex-shrink-0 tabular-nums", meta.countClass)}>
+                                    {sb.count}
+                                  </span>
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </CardContent>
+                    </Card>
+                  );
+                })()}
 
                 {/* AI Summary Banner */}
                 {selectedTeamId && selectedTeamId !== "ALL" && (

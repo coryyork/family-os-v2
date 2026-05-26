@@ -5804,6 +5804,54 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Team-scoped goals stats (status breakdown), mirrors /api/teams/:teamId/issues/stats
+  app.get("/api/teams/:teamId/goals/stats", requireAuth, async (req, res, next) => {
+    try {
+      const { teamId } = req.params;
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
+
+      let goalsList: Goal[];
+
+      if (teamId === "ALL") {
+        const userCompanyLinks = await storage.getUserCompanyLinks(userId);
+        const userCompanyLink = userCompanyLinks.find(link => link.company.id === userCompanyId);
+        const isCompanyAdmin = userCompanyLink?.role === "company_admin";
+        const isSuperAdmin = req.user?.role === "super_admin";
+
+        goalsList = await storage.getGoalsByAllTeams(
+          userId,
+          userCompanyId,
+          isCompanyAdmin || isSuperAdmin ? "company_admin" : req.user!.role,
+          false,
+        );
+      } else {
+        const accessCheck = await checkPrivateTeamAccess(userId, teamId, userCompanyId);
+        if (!accessCheck.allowed) {
+          return res.status(403).json({ message: accessCheck.reason || "Access denied" });
+        }
+        goalsList = await storage.getGoalsByTeam(teamId, false);
+      }
+
+      // Exclude templates from the counts (templates aren't shown in the list either)
+      const liveGoals = goalsList.filter(g => !(g as any).isTemplate);
+
+      const statuses = ["on_track", "off_track", "completed", "failed", "cancelled"] as const;
+      const statusBreakdown = statuses.map(status => ({
+        status,
+        count: liveGoals.filter(g => (g.status || "on_track") === status).length,
+      }));
+
+      const total = liveGoals.length;
+      const closed = liveGoals.filter(g => g.status === "completed" || g.status === "failed" || g.status === "cancelled").length;
+      const completed = liveGoals.filter(g => g.status === "completed").length;
+
+      res.json({ statusBreakdown, total, closed, completed });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Get team goal analytics summary
   app.get("/api/teams/:teamId/goals/summary", requireAuth, async (req, res, next) => {
     try {
