@@ -1,6 +1,7 @@
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { Users } from "lucide-react";
+import { Users, HelpCircle } from "lucide-react";
+import { RaciHelpTooltipContent } from "./raci-help";
 
 export type RaciRole = "responsible" | "accountable" | "consulted" | "informed";
 
@@ -60,6 +61,23 @@ export function IssueRaciSummary({ assignments, className = "", maxAvatars = 3 }
         data-testid="issue-raci-summary"
       >
         <Users className="h-3 w-3 text-muted-foreground flex-shrink-0" />
+
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              className="inline-flex items-center justify-center text-muted-foreground hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-full"
+              aria-label="What do RACI roles mean?"
+              onClick={(e) => e.stopPropagation()}
+              data-testid="button-issue-raci-summary-help"
+            >
+              <HelpCircle className="h-3 w-3" />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent side="top" className="max-w-xs">
+            <RaciHelpTooltipContent />
+          </TooltipContent>
+        </Tooltip>
 
         {shown.length > 0 && (
           <div className="flex -space-x-1.5">

@@ -12,9 +12,11 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
-import { Users, X, Plus } from "lucide-react";
+import { Users, X, Plus, HelpCircle } from "lucide-react";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
+import { RaciHelpTooltipContent } from "./raci-help";
 
 type RaciRole = "responsible" | "accountable" | "consulted" | "informed";
 
@@ -105,6 +107,23 @@ export function IssueRaciCard({ issueId, canManage }: Props) {
         <CardTitle className="flex items-center gap-2 text-base">
           <Users className="h-5 w-5 text-purple-500" />
           RACI
+          <TooltipProvider delayDuration={150}>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  className="inline-flex items-center justify-center text-muted-foreground hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-full"
+                  aria-label="What do RACI roles mean?"
+                  data-testid="button-issue-raci-help"
+                >
+                  <HelpCircle className="h-4 w-4" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="top" className="max-w-xs">
+                <RaciHelpTooltipContent />
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
         </CardTitle>
       </CardHeader>
       <CardContent>
