@@ -1,9 +1,9 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Bell, Check, Archive, AtSign, ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Notification } from "@shared/schema";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
@@ -30,47 +30,27 @@ export default function NotificationsPage() {
     nextOffset: number | null;
   };
 
-  const [pages, setPages] = useState<NotificationPage[]>([]);
-  const [isLoadingMore, setIsLoadingMore] = useState(false);
-
-  // Reset accumulated pages whenever the filter that changes the underlying
-  // server query flips, so the first useQuery fetch starts from offset 0.
-  useEffect(() => {
-    setPages([]);
-  }, [showArchived]);
-
-  const { isLoading } = useQuery<NotificationPage>({
+  const {
+    data,
+    isLoading,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+  } = useInfiniteQuery<NotificationPage>({
     queryKey: ["/api/notifications", { includeArchived: showArchived }],
-    queryFn: async () => {
+    initialPageParam: 0,
+    queryFn: async ({ pageParam }) => {
       const response = await fetch(
-        `/api/notifications?includeArchived=${showArchived}&limit=${PAGE_SIZE}&offset=0`,
+        `/api/notifications?includeArchived=${showArchived}&limit=${PAGE_SIZE}&offset=${pageParam ?? 0}`,
       );
       if (!response.ok) throw new Error("Failed to fetch notifications");
-      const data = (await response.json()) as NotificationPage;
-      setPages([data]);
-      return data;
+      return (await response.json()) as NotificationPage;
     },
+    getNextPageParam: (lastPage) =>
+      lastPage.hasMore ? lastPage.nextOffset : undefined,
   });
 
-  const notifications = pages.flatMap((p) => p.items);
-  const lastPage = pages[pages.length - 1];
-  const hasMore = lastPage?.hasMore ?? false;
-  const nextOffset = lastPage?.nextOffset ?? null;
-
-  const loadMore = async () => {
-    if (!hasMore || nextOffset === null || isLoadingMore) return;
-    setIsLoadingMore(true);
-    try {
-      const response = await fetch(
-        `/api/notifications?includeArchived=${showArchived}&limit=${PAGE_SIZE}&offset=${nextOffset}`,
-      );
-      if (!response.ok) throw new Error("Failed to fetch notifications");
-      const data = (await response.json()) as NotificationPage;
-      setPages((prev) => [...prev, data]);
-    } finally {
-      setIsLoadingMore(false);
-    }
-  };
+  const notifications = data?.pages.flatMap((p) => p.items) ?? [];
 
   const markAsReadMutation = useMutation({
     mutationFn: async (notificationId: string) => {
@@ -264,18 +244,18 @@ export default function NotificationsPage() {
                       isMarking={markAsReadMutation.isPending || markAsUnreadMutation.isPending}
                     />
                   ))}
-                  {hasMore && (
+                  {hasNextPage && (
                     <div className="p-3 flex justify-center">
                       <Button
                         variant="ghost"
                         size="sm"
-                        onClick={loadMore}
-                        disabled={isLoadingMore}
+                        onClick={() => fetchNextPage()}
+                        disabled={isFetchingNextPage}
                         className="text-cyan-400 hover:text-cyan-300 hover:bg-cyan-500/10 text-sm"
                         data-testid="button-load-more-notifications"
                       >
                         <ChevronDown className="h-4 w-4 mr-1" />
-                        {isLoadingMore ? "Loading…" : "Load more"}
+                        {isFetchingNextPage ? "Loading…" : "Load more"}
                       </Button>
                     </div>
                   )}
