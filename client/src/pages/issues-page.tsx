@@ -20,7 +20,8 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Bug, Plus, AlertCircle, CheckCircle, Clock, Search, Filter, User as UserIcon, CheckCheck, Eye, ArrowRight, Undo2, Users, Merge, Building2, Calendar, TrendingDown, TrendingUp, ChevronLeft, ChevronRight, Timer, MessageSquare, Settings } from "lucide-react";
+import { Bug, Plus, AlertCircle, CheckCircle, Clock, Search, Filter, User as UserIcon, CheckCheck, Eye, ArrowRight, Undo2, Users, Merge, Building2, Calendar, TrendingDown, TrendingUp, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Timer, MessageSquare, Settings } from "lucide-react";
+import { InlineIssueUpdates } from "@/components/issues/inline-issue-updates";
 import { useLocation } from "wouter";
 import { differenceInDays } from "date-fns";
 import { CombineIssuesDialog } from "@/components/combine-issues-dialog";
@@ -98,6 +99,15 @@ export default function IssuesPage({ embedded = false, teamId: propTeamId }: { e
   const [settingsDialogOpen, setSettingsDialogOpen] = useState<boolean>(false);
   const [selectedQuarterIndex, setSelectedQuarterIndex] = useState<number>(0);
   const [groupBy, setGroupBy] = useState<string>("none");
+  const [expandedUpdateIssueIds, setExpandedUpdateIssueIds] = useState<Set<string>>(new Set());
+  const toggleIssueUpdatesExpanded = (issueId: string) => {
+    setExpandedUpdateIssueIds(prev => {
+      const next = new Set(prev);
+      if (next.has(issueId)) next.delete(issueId);
+      else next.add(issueId);
+      return next;
+    });
+  };
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
   const [selectedPeopleFilter, setSelectedPeopleFilter] = useState<Set<string>>(new Set());
   const [page, setPage] = useState<number>(0);
@@ -1466,39 +1476,73 @@ export default function IssuesPage({ embedded = false, teamId: propTeamId }: { e
                             {/* Latest Update Section */}
                             {(() => {
                               const latestUpdate = (issue as any).latestUpdate;
+                              const isExpanded = expandedUpdateIssueIds.has(issue.id);
+                              const ChevronIcon = isExpanded ? ChevronUp : ChevronDown;
                               if (!latestUpdate) {
                                 return (
-                                  <div className="mb-3 p-2 bg-red-50 dark:bg-red-900/20 rounded-md border border-red-200 dark:border-red-800">
-                                    <span className="text-xs text-red-600 dark:text-red-400 italic flex items-center gap-1">
-                                      <MessageSquare className="h-3 w-3" />
-                                      No updates yet
-                                    </span>
-                                  </div>
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => toggleIssueUpdatesExpanded(issue.id)}
+                                      aria-expanded={isExpanded}
+                                      className="w-full text-left mb-3 p-2 bg-red-50 dark:bg-red-900/20 rounded-md border border-red-200 dark:border-red-800 hover:bg-red-100 dark:hover:bg-red-900/30 transition-colors"
+                                      data-testid={`toggle-updates-${issue.id}`}
+                                    >
+                                      <div className="flex items-center justify-between gap-2">
+                                        <span className="text-xs text-red-600 dark:text-red-400 italic flex items-center gap-1">
+                                          <MessageSquare className="h-3 w-3" />
+                                          No updates yet
+                                        </span>
+                                        <ChevronIcon className="h-3 w-3 text-red-500 flex-shrink-0" />
+                                      </div>
+                                    </button>
+                                    {isExpanded && (
+                                      <InlineIssueUpdates
+                                        issueId={issue.id}
+                                        issuesQueryKey={["/api/teams", selectedTeamId, "issues", issuesQueryParams]}
+                                      />
+                                    )}
+                                  </>
                                 );
                               }
                               const daysSinceUpdate = differenceInDays(new Date(), new Date(latestUpdate.createdAt));
                               const isOverdue = daysSinceUpdate >= 7;
                               return (
-                                <div className={`mb-3 p-2 rounded-md border ${isOverdue ? 'bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-800' : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700'}`}>
-                                  <div className="flex items-start gap-2">
-                                    <MessageSquare className={`h-3 w-3 mt-0.5 flex-shrink-0 ${isOverdue ? 'text-red-500' : 'text-slate-400'}`} />
-                                    <div className="flex-1 min-w-0">
-                                      <p className={`text-xs line-clamp-2 ${isOverdue ? 'text-red-600 dark:text-red-400' : 'text-muted-foreground'}`}>
-                                        {latestUpdate.content}
-                                      </p>
-                                      <div className="flex items-center gap-2 mt-1">
-                                        <span className={`text-[10px] ${isOverdue ? 'text-red-500 font-medium' : 'opacity-70'}`}>
-                                          {isOverdue ? `⚠ ${daysSinceUpdate} days ago` : `${daysSinceUpdate}d ago`}
-                                        </span>
-                                        {latestUpdate.createdBy && (
-                                          <span className="text-[10px] text-muted-foreground">
-                                            by {latestUpdate.createdBy.name}
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleIssueUpdatesExpanded(issue.id)}
+                                    aria-expanded={isExpanded}
+                                    className={`w-full text-left mb-3 p-2 rounded-md border transition-colors ${isOverdue ? 'bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-800 hover:bg-red-100 dark:hover:bg-red-900/30' : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'}`}
+                                    data-testid={`toggle-updates-${issue.id}`}
+                                  >
+                                    <div className="flex items-start gap-2">
+                                      <MessageSquare className={`h-3 w-3 mt-0.5 flex-shrink-0 ${isOverdue ? 'text-red-500' : 'text-slate-400'}`} />
+                                      <div className="flex-1 min-w-0">
+                                        <p className={`text-xs line-clamp-2 ${isOverdue ? 'text-red-600 dark:text-red-400' : 'text-muted-foreground'}`}>
+                                          {latestUpdate.content}
+                                        </p>
+                                        <div className="flex items-center gap-2 mt-1">
+                                          <span className={`text-[10px] ${isOverdue ? 'text-red-500 font-medium' : 'opacity-70'}`}>
+                                            {isOverdue ? `⚠ ${daysSinceUpdate} days ago` : `${daysSinceUpdate}d ago`}
                                           </span>
-                                        )}
+                                          {latestUpdate.createdBy && (
+                                            <span className="text-[10px] text-muted-foreground">
+                                              by {latestUpdate.createdBy.name}
+                                            </span>
+                                          )}
+                                        </div>
                                       </div>
+                                      <ChevronIcon className={`h-3 w-3 mt-0.5 flex-shrink-0 ${isOverdue ? 'text-red-500' : 'text-slate-400'}`} />
                                     </div>
-                                  </div>
-                                </div>
+                                  </button>
+                                  {isExpanded && (
+                                    <InlineIssueUpdates
+                                      issueId={issue.id}
+                                      issuesQueryKey={["/api/teams", selectedTeamId, "issues", issuesQueryParams]}
+                                    />
+                                  )}
+                                </>
                               );
                             })()}
                             
