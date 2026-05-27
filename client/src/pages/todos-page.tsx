@@ -54,6 +54,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Separator } from "@/components/ui/separator";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { SearchableUserSelect } from "@/components/ui/searchable-user-select";
 import { Calendar as CalendarComponent } from "@/components/ui/calendar";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -1052,64 +1053,14 @@ export default function TodosPage({ embedded = false, teamId: propTeamId }: { em
                                   render={({ field }) => (
                                     <FormItem>
                                       <FormControl>
-                                        <Select
-                                          value={field.value || ""}
-                                          onValueChange={field.onChange}
+                                        <SearchableUserSelect
+                                          users={teamMembers ?? []}
+                                          value={field.value}
+                                          onChange={(id) => field.onChange(id ?? "")}
+                                          placeholder="Assignee"
+                                          triggerClassName="h-10"
                                           data-testid="select-assignee"
-                                        >
-                                          <SelectTrigger className="h-10">
-                                            <SelectValue placeholder="Assignee">
-                                              {field.value && teamMembers ? (
-                                                <div className="flex items-center gap-2">
-                                                  {(() => {
-                                                    const assignee = teamMembers.find(m => m.id === field.value);
-                                                    return assignee ? (
-                                                      <>
-                                                        {assignee.profilePhotoPath ? (
-                                                          <img 
-                                                            src={assignee.profilePhotoPath} 
-                                                            alt={assignee.name}
-                                                            className="w-5 h-5 rounded-full object-cover"
-                                                          />
-                                                        ) : (
-                                                          <div className="w-5 h-5 rounded-full bg-primary/20 flex items-center justify-center text-xs font-semibold">
-                                                            {getUserInitials(assignee.name)}
-                                                          </div>
-                                                        )}
-                                                        <span className="truncate">{assignee.name}</span>
-                                                      </>
-                                                    ) : (
-                                                      <span>Assignee</span>
-                                                    );
-                                                  })()}
-                                                </div>
-                                              ) : (
-                                                <span>Assignee</span>
-                                              )}
-                                            </SelectValue>
-                                          </SelectTrigger>
-                                          <SelectContent>
-                                            <SelectItem value="unassigned">Unassigned</SelectItem>
-                                            {teamMembers?.map((member) => (
-                                              <SelectItem key={member.id} value={member.id}>
-                                                <div className="flex items-center gap-2">
-                                                  {member.profilePhotoPath ? (
-                                                    <img 
-                                                      src={member.profilePhotoPath} 
-                                                      alt={member.name}
-                                                      className="w-5 h-5 rounded-full object-cover"
-                                                    />
-                                                  ) : (
-                                                    <div className="w-5 h-5 rounded-full bg-primary/20 flex items-center justify-center text-xs font-semibold">
-                                                      {getUserInitials(member.name)}
-                                                    </div>
-                                                  )}
-                                                  <span>{member.name}</span>
-                                                </div>
-                                              </SelectItem>
-                                            ))}
-                                          </SelectContent>
-                                        </Select>
+                                        />
                                       </FormControl>
                                     </FormItem>
                                   )}

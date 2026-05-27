@@ -30,6 +30,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem } from "@/components/ui/command";
+import { SearchableUserSelect } from "@/components/ui/searchable-user-select";
 import { Calendar as CalendarComponent } from "@/components/ui/calendar";
 import { ArrowLeft, Calendar, User, Target, CheckCircle, Circle, Edit, Trash2, Save, X, Upload, File, Download, X as XIcon, Loader2, Library, Timer, MoreHorizontal, RefreshCw, Archive, Share2, AlertCircle, Clock } from "lucide-react";
 import { format, addDays, addWeeks, nextMonday, setHours, setMinutes, differenceInDays, differenceInHours } from "date-fns";
@@ -1344,26 +1345,14 @@ export default function TodoDetailsPage() {
                         <User className="h-4 w-4 text-muted-foreground" />
                         <div className="flex-1">
                           <div className="text-sm font-medium text-muted-foreground mb-1">Assignees</div>
-                          <Select
-                            value={todo.assigneeId || "unassigned"}
-                            onValueChange={(value) => {
-                              const assigneeId = value === "unassigned" ? null : value;
-                              updateAssigneeMutation.mutate(assigneeId);
-                            }}
+                          <SearchableUserSelect
+                            users={allUsers}
+                            value={todo.assigneeId}
+                            onChange={(assigneeId) => updateAssigneeMutation.mutate(assigneeId)}
                             disabled={updateAssigneeMutation.isPending}
-                          >
-                            <SelectTrigger className="h-8 text-sm border-0 bg-transparent hover:bg-muted p-0" data-testid="select-assignee">
-                              <SelectValue placeholder="Unassigned" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="unassigned">Unassigned</SelectItem>
-                              {allUsers.map((user) => (
-                                <SelectItem key={user.id} value={user.id}>
-                                  {user.name}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
+                            triggerClassName="h-8 text-sm"
+                            data-testid="select-assignee"
+                          />
                         </div>
                       </div>
 
