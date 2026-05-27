@@ -86,7 +86,8 @@ export function SearchableUserSelect({
     [users],
   );
 
-  const selected = value ? users.find((u) => u.id === value) : null;
+  const selected = value ? users.find((u) => u.id === value) ?? null : null;
+  const isUnassigned = !selected;
 
   const handleSelect = (next: string | null) => {
     onChange(next);
@@ -150,7 +151,7 @@ export function SearchableUserSelect({
                   <Check
                     className={cn(
                       "ml-2 h-4 w-4",
-                      !value ? "opacity-100" : "opacity-0",
+                      isUnassigned ? "opacity-100" : "opacity-0",
                     )}
                   />
                 </CommandItem>

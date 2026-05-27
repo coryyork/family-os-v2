@@ -337,7 +337,10 @@ export default function TodosPage({ embedded = false, teamId: propTeamId }: { em
         description: "",
         priority: data.priority || "3",
         teamId: data.teamId,
-        assigneeId: data.assigneeId || user?.id || null,
+        assigneeId:
+          data.assigneeId === "unassigned"
+            ? null
+            : data.assigneeId || user?.id || null,
         goalId: null,
         dueDate: data.dueDate ? new Date(data.dueDate).toISOString() : null,
         createdBy: user?.id || "",
@@ -1056,7 +1059,7 @@ export default function TodosPage({ embedded = false, teamId: propTeamId }: { em
                                         <SearchableUserSelect
                                           users={teamMembers ?? []}
                                           value={field.value}
-                                          onChange={(id) => field.onChange(id ?? "")}
+                                          onChange={(id) => field.onChange(id ?? "unassigned")}
                                           placeholder="Assignee"
                                           triggerClassName="h-10"
                                           data-testid="select-assignee"
