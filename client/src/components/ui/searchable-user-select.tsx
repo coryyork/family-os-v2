@@ -64,6 +64,95 @@ function UserAvatar({ user, size = 20 }: { user: SearchableUserOption; size?: nu
   );
 }
 
+interface SearchableUserCommandListProps {
+  users: SearchableUserOption[];
+  value?: string | null;
+  onSelect: (id: string | null) => void;
+  includeUnassigned?: boolean;
+  unassignedLabel?: string;
+  emptyLabel?: string;
+  searchPlaceholder?: string;
+  searchTestId?: string;
+  optionTestIdPrefix?: string;
+  unassignedTestId?: string;
+}
+
+export function SearchableUserCommandList({
+  users,
+  value,
+  onSelect,
+  includeUnassigned = false,
+  unassignedLabel = "Unassigned",
+  emptyLabel = "No people found.",
+  searchPlaceholder = "Search people…",
+  searchTestId = "input-user-search",
+  optionTestIdPrefix = "option-user",
+  unassignedTestId = "option-user-unassigned",
+}: SearchableUserCommandListProps) {
+  const sortedUsers = React.useMemo(
+    () =>
+      [...users].sort((a, b) =>
+        a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
+      ),
+    [users],
+  );
+
+  const isUnassigned = !value;
+
+  return (
+    <Command
+      filter={(itemValue, search) => {
+        if (!search) return 1;
+        return itemValue.toLowerCase().includes(search.toLowerCase()) ? 1 : 0;
+      }}
+    >
+      <CommandInput placeholder={searchPlaceholder} data-testid={searchTestId} />
+      <CommandList>
+        <CommandEmpty>{emptyLabel}</CommandEmpty>
+        <CommandGroup>
+          {includeUnassigned && (
+            <CommandItem
+              value={`__unassigned__ ${unassignedLabel}`}
+              onSelect={() => onSelect(null)}
+              data-testid={unassignedTestId}
+            >
+              <span className="flex items-center gap-2 min-w-0 flex-1">
+                <UserIcon className="h-4 w-4 shrink-0 text-muted-foreground" />
+                <span className="truncate">{unassignedLabel}</span>
+              </span>
+              <Check
+                className={cn(
+                  "ml-2 h-4 w-4",
+                  isUnassigned ? "opacity-100" : "opacity-0",
+                )}
+              />
+            </CommandItem>
+          )}
+          {sortedUsers.map((user) => (
+            <CommandItem
+              key={user.id}
+              value={`${user.name} ${user.id}`}
+              onSelect={() => onSelect(user.id)}
+              data-testid={`${optionTestIdPrefix}-${user.id}`}
+            >
+              <span className="flex items-center gap-2 min-w-0 flex-1">
+                <UserAvatar user={user} />
+                <span className="truncate">{user.name}</span>
+              </span>
+              <Check
+                className={cn(
+                  "ml-2 h-4 w-4",
+                  value === user.id ? "opacity-100" : "opacity-0",
+                )}
+              />
+            </CommandItem>
+          ))}
+        </CommandGroup>
+      </CommandList>
+    </Command>
+  );
+}
+
 export function SearchableUserSelect({
   users,
   value,
@@ -78,16 +167,7 @@ export function SearchableUserSelect({
 }: SearchableUserSelectProps) {
   const [open, setOpen] = React.useState(false);
 
-  const sortedUsers = React.useMemo(
-    () =>
-      [...users].sort((a, b) =>
-        a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
-      ),
-    [users],
-  );
-
   const selected = value ? users.find((u) => u.id === value) ?? null : null;
-  const isUnassigned = !selected;
 
   const handleSelect = (next: string | null) => {
     onChange(next);
@@ -128,56 +208,13 @@ export function SearchableUserSelect({
         className={cn("w-[--radix-popover-trigger-width] p-0", className)}
         align="start"
       >
-        <Command
-          filter={(itemValue, search) => {
-            if (!search) return 1;
-            return itemValue.toLowerCase().includes(search.toLowerCase()) ? 1 : 0;
-          }}
-        >
-          <CommandInput placeholder="Search people…" data-testid="input-user-search" />
-          <CommandList>
-            <CommandEmpty>No people found.</CommandEmpty>
-            <CommandGroup>
-              {includeUnassigned && (
-                <CommandItem
-                  value={`__unassigned__ ${unassignedLabel}`}
-                  onSelect={() => handleSelect(null)}
-                  data-testid="option-user-unassigned"
-                >
-                  <span className="flex items-center gap-2 min-w-0 flex-1">
-                    <UserIcon className="h-4 w-4 shrink-0 text-muted-foreground" />
-                    <span className="truncate">{unassignedLabel}</span>
-                  </span>
-                  <Check
-                    className={cn(
-                      "ml-2 h-4 w-4",
-                      isUnassigned ? "opacity-100" : "opacity-0",
-                    )}
-                  />
-                </CommandItem>
-              )}
-              {sortedUsers.map((user) => (
-                <CommandItem
-                  key={user.id}
-                  value={`${user.name} ${user.id}`}
-                  onSelect={() => handleSelect(user.id)}
-                  data-testid={`option-user-${user.id}`}
-                >
-                  <span className="flex items-center gap-2 min-w-0 flex-1">
-                    <UserAvatar user={user} />
-                    <span className="truncate">{user.name}</span>
-                  </span>
-                  <Check
-                    className={cn(
-                      "ml-2 h-4 w-4",
-                      value === user.id ? "opacity-100" : "opacity-0",
-                    )}
-                  />
-                </CommandItem>
-              ))}
-            </CommandGroup>
-          </CommandList>
-        </Command>
+        <SearchableUserCommandList
+          users={users}
+          value={value ?? null}
+          onSelect={handleSelect}
+          includeUnassigned={includeUnassigned}
+          unassignedLabel={unassignedLabel}
+        />
       </PopoverContent>
     </Popover>
   );

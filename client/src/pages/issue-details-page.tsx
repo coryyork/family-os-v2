@@ -1904,58 +1904,16 @@ export default function IssueDetailsPage() {
 
                 <div className="flex items-center gap-3">
                   <span className="text-sm font-medium text-gray-600 dark:text-gray-400 min-w-fit shrink-0">Assignee:</span>
-                  <Select 
-                    value={issue.assigneeId || "unassigned"} 
-                    onValueChange={(value) => updateIssueAssigneeMutation.mutate({ assigneeId: value === "unassigned" ? null : value })}
-                    disabled={updateIssueAssigneeMutation.isPending}
-                  >
-                    <SelectTrigger 
-                      className="w-full sm:w-44 h-10 font-medium border-2 shadow-sm"
+                  <div className="w-full sm:w-44">
+                    <SearchableUserSelect
+                      users={teamMembers ?? []}
+                      value={issue.assigneeId}
+                      onChange={(id) => updateIssueAssigneeMutation.mutate({ assigneeId: id })}
+                      disabled={updateIssueAssigneeMutation.isPending}
+                      triggerClassName="h-10 font-medium border-2 shadow-sm"
                       data-testid="select-assignee-trigger"
-                    >
-                      <SelectValue>
-                        <div className="flex items-center gap-2">
-                          {issue.assignee ? (
-                            <>
-                              <Avatar className="h-5 w-5">
-                                <AvatarImage src={`/api/avatar/${issue.assignee.id}`} alt={issue.assignee.name} />
-                                <AvatarFallback className="text-xs">
-                                  {getUserInitials(issue.assignee.name)}
-                                </AvatarFallback>
-                              </Avatar>
-                              <span>{issue.assignee.name}</span>
-                            </>
-                          ) : (
-                            <>
-                              <UserIcon className="h-4 w-4" />
-                              <span>Unassigned</span>
-                            </>
-                          )}
-                        </div>
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="unassigned" data-testid="select-assignee-unassigned">
-                        <div className="flex items-center gap-2">
-                          <UserIcon className="h-4 w-4" />
-                          Unassigned
-                        </div>
-                      </SelectItem>
-                      {teamMembers?.map((member) => (
-                        <SelectItem key={member.id} value={member.id} data-testid={`select-assignee-${member.id}`}>
-                          <div className="flex items-center gap-2">
-                            <Avatar className="h-5 w-5">
-                              <AvatarImage src={`/api/avatar/${member.id}`} alt={member.name} />
-                              <AvatarFallback className="text-xs">
-                                {getUserInitials(member.name)}
-                              </AvatarFallback>
-                            </Avatar>
-                            <span>{member.name}</span>
-                          </div>
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                    />
+                  </div>
                 </div>
 
                 <Separator orientation="vertical" className="h-8 hidden sm:block" />

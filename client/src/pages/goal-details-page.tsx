@@ -13,6 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SearchableUserSelect } from "@/components/ui/searchable-user-select";
 import { Switch } from "@/components/ui/switch";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
@@ -825,19 +826,15 @@ const QuickAddIssue = memo(({ goalId, goalTeamId, teamMembers, onIssueCreated }:
           </Button>
         </div>
         <div className="flex gap-2">
-          <Select value={quickIssueAssignee} onValueChange={setQuickIssueAssignee}>
-            <SelectTrigger className="w-40" data-testid="select-quick-issue-assignee-goal">
-              <SelectValue placeholder="Assignee" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="unassigned">Unassigned</SelectItem>
-              {teamMembers?.map((member) => (
-                <SelectItem key={member.id} value={member.id}>
-                  {member.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <div className="w-40">
+            <SearchableUserSelect
+              users={teamMembers ?? []}
+              value={quickIssueAssignee === "unassigned" ? null : quickIssueAssignee}
+              onChange={(id) => setQuickIssueAssignee(id ?? "unassigned")}
+              placeholder="Assignee"
+              data-testid="select-quick-issue-assignee-goal"
+            />
+          </div>
           <Select value={quickIssuePriority} onValueChange={setQuickIssuePriority}>
             <SelectTrigger className="w-40" data-testid="select-quick-issue-priority-goal">
               <SelectValue placeholder="Level" />
@@ -3233,39 +3230,13 @@ export default function GoalDetailsPage() {
                                         {/* Assignee - Inline Editable */}
                                         <div className="text-xs text-gray-500 mt-1">
                                           {editingMilestoneAssignee === milestone.id ? (
-                                            <Select
-                                              value={milestone.assigneeId || "unassigned"}
-                                              onValueChange={(value) => {
-                                                const assigneeId = value === "unassigned" ? null : value;
-                                                updateMilestoneAssigneeMutation.mutate({ milestoneId: milestone.id, assigneeId });
-                                              }}
-                                            >
-                                              <SelectTrigger className="h-6 w-32 text-xs">
-                                                <SelectValue />
-                                              </SelectTrigger>
-                                              <SelectContent>
-                                                <SelectItem value="unassigned">
-                                                  <div className="flex items-center gap-2">
-                                                    <Avatar className="h-4 w-4">
-                                                      <AvatarFallback className="text-[10px]">?</AvatarFallback>
-                                                    </Avatar>
-                                                    <span>Unassigned</span>
-                                                  </div>
-                                                </SelectItem>
-                                                {teamMembers?.map((member) => (
-                                                  <SelectItem key={member.id} value={member.id}>
-                                                    <div className="flex items-center gap-2">
-                                                      <Avatar className="h-4 w-4">
-                                                        <AvatarFallback className="text-[10px]">
-                                                          {getUserInitials(member.name)}
-                                                        </AvatarFallback>
-                                                      </Avatar>
-                                                      <span>{member.name}</span>
-                                                    </div>
-                                                  </SelectItem>
-                                                ))}
-                                              </SelectContent>
-                                            </Select>
+                                            <SearchableUserSelect
+                                              users={teamMembers ?? []}
+                                              value={milestone.assigneeId ?? null}
+                                              onChange={(id) => updateMilestoneAssigneeMutation.mutate({ milestoneId: milestone.id, assigneeId: id })}
+                                              triggerClassName="h-6 w-40 text-xs"
+                                              data-testid={`select-milestone-assignee-${milestone.id}`}
+                                            />
                                           ) : (
                                             <button
                                               onClick={() => setEditingMilestoneAssignee(milestone.id)}
@@ -3532,28 +3503,20 @@ export default function GoalDetailsPage() {
                                         Archived
                                       </span>
                                     )}
-                                    <Select
-                                      value={gi.issue.assigneeId || 'unassigned'}
-                                      onValueChange={(value) => {
-                                        updateIssueInlineMutation.mutate({ 
-                                          issueId: gi.issue.id, 
-                                          updates: { assigneeId: value === 'unassigned' ? null : value } 
-                                        });
-                                      }}
-                                    >
-                                      <SelectTrigger className="h-6 w-auto min-w-[100px] text-[11px] px-2 py-0 border-0 gap-1 rounded-full bg-gray-100 dark:bg-gray-800">
-                                        <UserIcon className="h-3 w-3 shrink-0" />
-                                        <SelectValue placeholder="Assign" />
-                                      </SelectTrigger>
-                                      <SelectContent>
-                                        <SelectItem value="unassigned">Unassigned</SelectItem>
-                                        {teamMembers?.map((member) => (
-                                          <SelectItem key={member.id} value={member.id}>
-                                            {member.name || member.email}
-                                          </SelectItem>
-                                        ))}
-                                      </SelectContent>
-                                    </Select>
+                                    <div className="min-w-[120px]" onClick={(e) => e.stopPropagation()}>
+                                      <SearchableUserSelect
+                                        users={teamMembers ?? []}
+                                        value={gi.issue.assigneeId ?? null}
+                                        onChange={(id) => {
+                                          updateIssueInlineMutation.mutate({
+                                            issueId: gi.issue.id,
+                                            updates: { assigneeId: id },
+                                          });
+                                        }}
+                                        triggerClassName="h-6 text-[11px] px-2 py-0 border-0 rounded-full bg-gray-100 dark:bg-gray-800"
+                                        data-testid={`select-goal-issue-assignee-${gi.issue.id}`}
+                                      />
+                                    </div>
                                     
                                     {/* Due Date - Inline Editable */}
                                     <div onClick={(e) => e.stopPropagation()}>
@@ -4245,25 +4208,13 @@ export default function GoalDetailsPage() {
                       <DialogTitle>Edit Goal Owner</DialogTitle>
                     </DialogHeader>
                     <div className="space-y-4">
-                      <Select 
-                        value={goal?.assigneeId || "unassigned"} 
-                        onValueChange={(assigneeId) => {
-                          const finalAssigneeId = assigneeId === "unassigned" ? null : assigneeId;
-                          updateOwnerMutation.mutate(finalAssigneeId);
-                        }}
-                      >
-                        <SelectTrigger data-testid="select-goal-owner">
-                          <SelectValue placeholder="Select owner" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="unassigned">Unassigned</SelectItem>
-                          {teamMembers?.map((member) => (
-                            <SelectItem key={member.id} value={member.id} data-testid={`owner-option-${member.id}`}>
-                              {member.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                      <SearchableUserSelect
+                        users={teamMembers ?? []}
+                        value={goal?.assigneeId ?? null}
+                        onChange={(id) => updateOwnerMutation.mutate(id)}
+                        placeholder="Select owner"
+                        data-testid="select-goal-owner"
+                      />
                       <div className="flex gap-2 justify-end">
                         <Button
                           variant="outline"

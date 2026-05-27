@@ -4,14 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@/components/ui/command";
+import { SearchableUserCommandList } from "@/components/ui/searchable-user-select";
 import { Users, Sparkles, X, Plus, HelpCircle } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -266,35 +259,19 @@ export function RaciCard({ goalId, canManage, ownerId, teamMembers = [] }: Props
                       </Button>
                     </PopoverTrigger>
                     <PopoverContent className="p-0 w-64" align="start">
-                      <Command>
-                        <CommandInput placeholder="Search people…" data-testid={`input-search-raci-${meta.key}`} />
-                        <CommandList>
-                          <CommandEmpty>
-                            {available.length === 0 ? "Everyone is already assigned." : "No matches."}
-                          </CommandEmpty>
-                          <CommandGroup>
-                            {available.map((m) => (
-                              <CommandItem
-                                key={m.id}
-                                value={`${m.name || ""} ${m.email || ""} ${m.id}`}
-                                onSelect={() => addMutation.mutate({ userId: m.id, role: meta.key })}
-                                data-testid={`option-add-raci-${meta.key}-${m.id}`}
-                              >
-                                <Avatar className="h-5 w-5 mr-2">
-                                  {m.profileImageUrl && <AvatarImage src={m.profileImageUrl} />}
-                                  <AvatarFallback className="text-[10px]">{initials(m.name)}</AvatarFallback>
-                                </Avatar>
-                                <div className="flex flex-col min-w-0">
-                                  <span className="text-sm truncate">{m.name || m.email || m.id}</span>
-                                  {m.name && m.email && (
-                                    <span className="text-[10px] text-muted-foreground truncate">{m.email}</span>
-                                  )}
-                                </div>
-                              </CommandItem>
-                            ))}
-                          </CommandGroup>
-                        </CommandList>
-                      </Command>
+                      <SearchableUserCommandList
+                        users={available.map((m) => ({
+                          id: m.id,
+                          name: m.name || m.email || m.id,
+                          profilePhotoPath: m.profileImageUrl ?? null,
+                        }))}
+                        onSelect={(userId) => {
+                          if (userId) addMutation.mutate({ userId, role: meta.key });
+                        }}
+                        emptyLabel={available.length === 0 ? "Everyone is already assigned." : "No matches."}
+                        searchTestId={`input-search-raci-${meta.key}`}
+                        optionTestIdPrefix={`option-add-raci-${meta.key}`}
+                      />
                     </PopoverContent>
                   </Popover>
                 )}

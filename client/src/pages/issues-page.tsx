@@ -16,6 +16,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SearchableUserSelect } from "@/components/ui/searchable-user-select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -991,19 +992,13 @@ export default function IssuesPage({ embedded = false, teamId: propTeamId }: { e
 
                   {/* Assignee Selection */}
                   <div className="w-full sm:w-48">
-                    <Select value={quickIssueAssignee} onValueChange={setQuickIssueAssignee}>
-                      <SelectTrigger data-testid="select-quick-issue-assignee">
-                        <SelectValue placeholder="Assignee" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="unassigned">Unassigned</SelectItem>
-                        {teamMembers?.map((member) => (
-                          <SelectItem key={member.id} value={member.id}>
-                            {member.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    <SearchableUserSelect
+                      users={teamMembers ?? []}
+                      value={quickIssueAssignee === "unassigned" ? null : quickIssueAssignee}
+                      onChange={(id) => setQuickIssueAssignee(id ?? "unassigned")}
+                      placeholder="Assignee"
+                      data-testid="select-quick-issue-assignee"
+                    />
                   </div>
 
                   {/* Level Selection */}
@@ -1582,25 +1577,16 @@ export default function IssuesPage({ embedded = false, teamId: propTeamId }: { e
                               <div className="flex items-center gap-1">
                                 <UserIcon className="h-3 w-3" />
                                 {!showArchived ? (
-                                  <Select 
-                                    value={issue.assigneeId || "unassigned"}
-                                    onValueChange={(value) => updateIssueAssigneeMutation.mutate({ 
-                                      issueId: issue.id, 
-                                      assigneeId: value === "unassigned" ? null : value 
+                                  <SearchableUserSelect
+                                    users={teamMembers ?? []}
+                                    value={issue.assigneeId}
+                                    onChange={(id) => updateIssueAssigneeMutation.mutate({
+                                      issueId: issue.id,
+                                      assigneeId: id,
                                     })}
-                                  >
-                                    <SelectTrigger className="h-5 text-xs border-none shadow-none p-0 text-muted-foreground hover:text-foreground" data-testid={`select-issue-assignee-${issue.id}`}>
-                                      <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                      <SelectItem value="unassigned">Unassigned</SelectItem>
-                                      {teamMembers?.map(member => (
-                                        <SelectItem key={member.id} value={member.id}>
-                                          {member.name}
-                                        </SelectItem>
-                                      ))}
-                                    </SelectContent>
-                                  </Select>
+                                    triggerClassName="h-5 text-xs border-none shadow-none p-0 text-muted-foreground hover:text-foreground bg-transparent"
+                                    data-testid={`select-issue-assignee-${issue.id}`}
+                                  />
                                 ) : (
                                   <span>{getAssigneeName(issue.assigneeId || null)}</span>
                                 )}
@@ -2001,21 +1987,15 @@ export default function IssuesPage({ embedded = false, teamId: propTeamId }: { e
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Assignee (Optional)</FormLabel>
-                    <Select onValueChange={field.onChange} defaultValue={field.value}>
-                      <FormControl>
-                        <SelectTrigger data-testid="select-issue-assignee">
-                          <SelectValue placeholder="Select assignee" />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        <SelectItem value="unassigned">Unassigned</SelectItem>
-                        {teamMembers?.map((member) => (
-                          <SelectItem key={member.id} value={member.id}>
-                            {member.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    <FormControl>
+                      <SearchableUserSelect
+                        users={teamMembers ?? []}
+                        value={field.value && field.value !== "unassigned" ? field.value : null}
+                        onChange={(id) => field.onChange(id ?? "unassigned")}
+                        placeholder="Select assignee"
+                        data-testid="select-issue-assignee"
+                      />
+                    </FormControl>
                     <FormMessage />
                   </FormItem>
                 )}

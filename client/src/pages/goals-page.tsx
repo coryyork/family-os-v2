@@ -6,6 +6,7 @@ import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SearchableUserSelect } from "@/components/ui/searchable-user-select";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -353,25 +354,18 @@ function GoalCard({
                   </AvatarFallback>
                 </Avatar>
                 {!showArchived ? (
-                  <Select 
-                    value={goal.assigneeId || "unassigned"}
-                    onValueChange={(value) => updateGoalAssigneeMutation.mutate({ 
-                      goalId: goal.id, 
-                      assigneeId: value === "unassigned" ? null : value 
-                    })}
-                  >
-                    <SelectTrigger className="h-auto w-auto p-0 border-none bg-transparent">
-                      <span className="text-sm">{getAssigneeName(goal.assigneeId)}</span>
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="unassigned">Unassigned</SelectItem>
-                      {teamMembers?.map(member => (
-                        <SelectItem key={member.id} value={member.id}>
-                          {member.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <div className="min-w-[140px]">
+                    <SearchableUserSelect
+                      users={teamMembers ?? []}
+                      value={goal.assigneeId}
+                      onChange={(id) => updateGoalAssigneeMutation.mutate({
+                        goalId: goal.id,
+                        assigneeId: id,
+                      })}
+                      triggerClassName="h-7 text-sm border-none shadow-none bg-transparent px-1"
+                      data-testid={`select-goal-owner-${goal.id}`}
+                    />
+                  </div>
                 ) : (
                   <span className="text-sm text-muted-foreground">
                     {getAssigneeName(goal.assigneeId)}
@@ -384,25 +378,18 @@ function GoalCard({
                   <UserIcon className="h-4 w-4 text-muted-foreground" />
                 </div>
                 {!showArchived ? (
-                  <Select 
-                    value="unassigned"
-                    onValueChange={(value) => updateGoalAssigneeMutation.mutate({ 
-                      goalId: goal.id, 
-                      assigneeId: value === "unassigned" ? null : value 
-                    })}
-                  >
-                    <SelectTrigger className="h-auto w-auto p-0 border-none bg-transparent">
-                      <span className="text-sm text-muted-foreground">Unassigned</span>
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="unassigned">Unassigned</SelectItem>
-                      {teamMembers?.map(member => (
-                        <SelectItem key={member.id} value={member.id}>
-                          {member.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <div className="min-w-[140px]">
+                    <SearchableUserSelect
+                      users={teamMembers ?? []}
+                      value={null}
+                      onChange={(id) => updateGoalAssigneeMutation.mutate({
+                        goalId: goal.id,
+                        assigneeId: id,
+                      })}
+                      triggerClassName="h-7 text-sm border-none shadow-none bg-transparent px-1"
+                      data-testid={`select-goal-owner-${goal.id}`}
+                    />
+                  </div>
                 ) : (
                   <span className="text-sm text-muted-foreground">Unassigned</span>
                 )}
@@ -2131,19 +2118,13 @@ export default function GoalsPage({ embedded = false, teamId: propTeamId }: { em
                         />
                       </div>
                       
-                      <Select value={defaultAssignee} onValueChange={setQuickGoalAssignee}>
-                        <SelectTrigger data-testid="select-quick-goal-assignee">
-                          <SelectValue placeholder="Assignee" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="unassigned">Unassigned</SelectItem>
-                          {teamMembers?.map(member => (
-                            <SelectItem key={member.id} value={member.id}>
-                              {member.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                      <SearchableUserSelect
+                        users={teamMembers ?? []}
+                        value={defaultAssignee === "unassigned" ? null : defaultAssignee}
+                        onChange={(id) => setQuickGoalAssignee(id ?? "unassigned")}
+                        placeholder="Assignee"
+                        data-testid="select-quick-goal-assignee"
+                      />
                       
                       <Select value={quickGoalPriority} onValueChange={(val) => {
                           setQuickGoalPriority(val);
