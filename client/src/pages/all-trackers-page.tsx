@@ -1,5 +1,6 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useVirtualizer } from "@tanstack/react-virtual";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -219,6 +220,138 @@ function ActiveTimerCard({ timer }: { timer: ActiveTimer }) {
         </div>
       </div>
     </Link>
+  );
+}
+
+interface VirtualizedTimeEntriesProps {
+  entries: TimeEntry[];
+  formatTime: (seconds: number | undefined) => string;
+  handleSortChange: (key: string) => void;
+  getSortIcon: (key: string) => JSX.Element;
+}
+
+function VirtualizedTimeEntries({ entries, formatTime, handleSortChange, getSortIcon }: VirtualizedTimeEntriesProps) {
+  const parentRef = useRef<HTMLDivElement>(null);
+  const rowVirtualizer = useVirtualizer({
+    count: entries.length,
+    getScrollElement: () => parentRef.current,
+    estimateSize: () => 65,
+    overscan: 10,
+  });
+
+  const virtualItems = rowVirtualizer.getVirtualItems();
+  const totalSize = rowVirtualizer.getTotalSize();
+  const gridCols = "grid grid-cols-[1.5fr_1.2fr_2fr_2fr_1fr_1fr] md:grid-cols-[1.5fr_1.2fr_2fr_2fr_1fr_1fr] lg:grid-cols-[1.5fr_1.2fr_2fr_2fr_1fr_1fr] gap-3 items-center";
+
+  return (
+    <div
+      ref={parentRef}
+      className="overflow-auto"
+      style={{ maxHeight: "70vh", minHeight: "320px" }}
+      data-testid="virtualized-time-entries"
+    >
+      <div className="min-w-[720px]">
+        <div className={cn(gridCols, "sticky top-0 z-10 bg-background border-b px-4 py-3")}>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => handleSortChange('userName')}
+            className="h-auto p-0 font-medium justify-start"
+            data-testid="sort-user"
+          >
+            User {getSortIcon('userName')}
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => handleSortChange('startTime')}
+            className="h-auto p-0 font-medium justify-start"
+            data-testid="sort-start-time"
+          >
+            Start Time {getSortIcon('startTime')}
+          </Button>
+          <div className="text-sm font-medium hidden md:block">Todo</div>
+          <div className="text-sm font-medium hidden lg:block">Description</div>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => handleSortChange('duration')}
+            className="h-auto p-0 font-medium justify-start"
+            data-testid="sort-duration"
+          >
+            Duration {getSortIcon('duration')}
+          </Button>
+          <div className="text-sm font-medium">Status</div>
+        </div>
+        <div style={{ height: totalSize, position: "relative" }}>
+          {virtualItems.map((vi) => {
+            const entry = entries[vi.index];
+            return (
+              <div
+                key={entry.id}
+                ref={rowVirtualizer.measureElement}
+                data-index={vi.index}
+                style={{
+                  position: "absolute",
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  transform: `translateY(${vi.start}px)`,
+                }}
+                className={cn(gridCols, "border-b px-4 py-3 hover:bg-muted/25")}
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <Avatar className="h-8 w-8 shrink-0">
+                    <AvatarImage src={`/api/avatar/${entry.userId}`} alt={entry.user?.name} />
+                    <AvatarFallback className="bg-primary/10 text-primary text-xs">
+                      {entry.user?.name?.charAt(0).toUpperCase() || '?'}
+                    </AvatarFallback>
+                  </Avatar>
+                  <span className="font-medium truncate">{entry.user?.name || 'Unknown'}</span>
+                </div>
+                <div className="text-sm min-w-0">
+                  <div>{format(parseISO(entry.startTime), 'MMM dd, yyyy')}</div>
+                  <div className="text-muted-foreground">
+                    {format(parseISO(entry.startTime), 'h:mm a')}
+                  </div>
+                </div>
+                <div className="hidden md:block min-w-0">
+                  <Link href={`/todos/${entry.todoId}`} className="hover:underline">
+                    <span className="font-medium text-sm line-clamp-1">
+                      {entry.todo?.title || 'Unknown Todo'}
+                    </span>
+                  </Link>
+                </div>
+                <div className="hidden lg:block min-w-0">
+                  <div className="text-sm text-muted-foreground truncate">
+                    {entry.description || 'No description'}
+                  </div>
+                </div>
+                <div className="min-w-0">
+                  <span className="font-mono text-sm font-medium">
+                    {entry.isRunning ? (
+                      <LiveDuration timer={entry} className="text-green-600 dark:text-green-400" />
+                    ) : (
+                      formatTime(entry.duration)
+                    )}
+                  </span>
+                </div>
+                <div>
+                  <Badge
+                    variant={entry.isRunning ? 'default' : 'secondary'}
+                    className={entry.isRunning ? 'bg-green-600' : ''}
+                  >
+                    {entry.isRunning ? (
+                      entry.isPaused ? 'Paused' : 'Running'
+                    ) : 'Completed'}
+                  </Badge>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -522,8 +655,7 @@ export default function AllTrackersPage() {
                     <SelectItem key={u.id} value={u.id}>
                       <div className="flex items-center gap-2">
                         <Avatar className="h-5 w-5">
-                          <AvatarImage src={`/api/avatar/${u.id}`} alt={u.name} />
-                          <AvatarFallback className="text-[10px]">{u.name?.charAt(0).toUpperCase()}</AvatarFallback>
+                          <AvatarFallback className="text-[10px] bg-primary/10 text-primary">{u.name?.charAt(0).toUpperCase()}</AvatarFallback>
                         </Avatar>
                         <span>{u.name}</span>
                       </div>
@@ -944,106 +1076,12 @@ export default function AllTrackersPage() {
                   <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
                 </div>
               ) : timeEntries.length > 0 ? (
-                <div className="overflow-x-auto">
-                  <table className="w-full">
-                    <thead className="border-b">
-                      <tr>
-                        <th className="px-4 py-3 text-left">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => handleSortChange('userName')}
-                            className="h-auto p-0 font-medium"
-                            data-testid="sort-user"
-                          >
-                            User {getSortIcon('userName')}
-                          </Button>
-                        </th>
-                        <th className="px-4 py-3 text-left">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => handleSortChange('startTime')}
-                            className="h-auto p-0 font-medium"
-                            data-testid="sort-start-time"
-                          >
-                            Start Time {getSortIcon('startTime')}
-                          </Button>
-                        </th>
-                        <th className="px-4 py-3 text-left hidden md:table-cell">Todo</th>
-                        <th className="px-4 py-3 text-left hidden lg:table-cell">Description</th>
-                        <th className="px-4 py-3 text-left">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => handleSortChange('duration')}
-                            className="h-auto p-0 font-medium"
-                            data-testid="sort-duration"
-                          >
-                            Duration {getSortIcon('duration')}
-                          </Button>
-                        </th>
-                        <th className="px-4 py-3 text-left">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y">
-                      {timeEntries.map((entry) => (
-                        <tr key={entry.id} className="hover:bg-muted/25">
-                          <td className="px-4 py-3">
-                            <div className="flex items-center gap-2">
-                              <Avatar className="h-8 w-8">
-                                <AvatarImage src={`/api/avatar/${entry.userId}`} alt={entry.user?.name} />
-                                <AvatarFallback className="bg-primary/10 text-primary text-xs">
-                                  {entry.user?.name?.charAt(0).toUpperCase() || '?'}
-                                </AvatarFallback>
-                              </Avatar>
-                              <span className="font-medium">{entry.user?.name || 'Unknown'}</span>
-                            </div>
-                          </td>
-                          <td className="px-4 py-3">
-                            <div className="text-sm">
-                              <div>{format(parseISO(entry.startTime), 'MMM dd, yyyy')}</div>
-                              <div className="text-muted-foreground">
-                                {format(parseISO(entry.startTime), 'h:mm a')}
-                              </div>
-                            </div>
-                          </td>
-                          <td className="px-4 py-3 hidden md:table-cell">
-                            <Link href={`/todos/${entry.todoId}`} className="hover:underline">
-                              <span className="font-medium text-sm line-clamp-1">
-                                {entry.todo?.title || 'Unknown Todo'}
-                              </span>
-                            </Link>
-                          </td>
-                          <td className="px-4 py-3 hidden lg:table-cell">
-                            <div className="text-sm text-muted-foreground max-w-xs truncate">
-                              {entry.description || 'No description'}
-                            </div>
-                          </td>
-                          <td className="px-4 py-3">
-                            <span className="font-mono text-sm font-medium">
-                              {entry.isRunning ? (
-                                <LiveDuration timer={entry} className="text-green-600 dark:text-green-400" />
-                              ) : (
-                                formatTime(entry.duration)
-                              )}
-                            </span>
-                          </td>
-                          <td className="px-4 py-3">
-                            <Badge
-                              variant={entry.isRunning ? 'default' : 'secondary'}
-                              className={entry.isRunning ? 'bg-green-600' : ''}
-                            >
-                              {entry.isRunning ? (
-                                entry.isPaused ? 'Paused' : 'Running'
-                              ) : 'Completed'}
-                            </Badge>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                <VirtualizedTimeEntries
+                  entries={timeEntries}
+                  formatTime={formatTime}
+                  handleSortChange={handleSortChange}
+                  getSortIcon={getSortIcon}
+                />
               ) : (
                 <div className="text-center py-12">
                   <Clock className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
