@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -128,10 +128,103 @@ function getDateRangeForPreset(preset: DatePreset): { start: string; end: string
   }
 }
 
+function formatLiveDuration(timer: ActiveTimer | TimeEntry, now: Date): string {
+  const start = new Date(timer.startTime);
+  let diff = Math.floor((now.getTime() - start.getTime()) / 1000);
+
+  if ('pausedDuration' in timer && timer.pausedDuration) {
+    diff -= timer.pausedDuration;
+  }
+
+  if ('isPaused' in timer && timer.isPaused && 'pausedAt' in timer && timer.pausedAt) {
+    const pausedTime = Math.floor((now.getTime() - new Date(timer.pausedAt).getTime()) / 1000);
+    diff -= pausedTime;
+  }
+
+  const hours = Math.floor(diff / 3600);
+  const minutes = Math.floor((diff % 3600) / 60);
+  const seconds = diff % 60;
+
+  if (hours > 0) {
+    return `${hours}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+  }
+  return `${minutes}:${seconds.toString().padStart(2, '0')}`;
+}
+
+function LiveDuration({ timer, className }: { timer: ActiveTimer | TimeEntry; className?: string }) {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const interval = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(interval);
+  }, []);
+  return (
+    <span className={className ?? "text-lg font-mono font-semibold text-green-700 dark:text-green-300 tabular-nums"}>
+      {formatLiveDuration(timer, now)}
+    </span>
+  );
+}
+
+function ActiveTimerCard({ timer }: { timer: ActiveTimer }) {
+  return (
+    <Link
+      href={`/todos/${timer.todoId}`}
+      className="block"
+    >
+      <div
+        className={cn(
+          "p-4 rounded-lg border transition-all cursor-pointer hover:shadow-md",
+          timer.isPaused
+            ? "bg-yellow-50/80 dark:bg-yellow-900/20 border-yellow-200 dark:border-yellow-800"
+            : "bg-gradient-to-r from-green-50/80 to-blue-50/80 dark:from-green-900/20 dark:to-blue-900/20 border-green-200/50 dark:border-green-800/30"
+        )}
+        data-testid={`active-timer-card-${timer.id}`}
+      >
+        <div className="flex items-center gap-3 mb-3">
+          <Avatar className="h-10 w-10">
+            <AvatarImage src={`/api/avatar/${timer.userId}`} alt={timer.userName} />
+            <AvatarFallback className="bg-primary/10 text-primary font-medium">
+              {timer.userName?.charAt(0).toUpperCase() || '?'}
+            </AvatarFallback>
+          </Avatar>
+          <div className="flex-1 min-w-0">
+            <p className="font-medium text-sm truncate">{timer.userName}</p>
+            <div className="flex items-center gap-1">
+              <div className={cn(
+                "w-2 h-2 rounded-full",
+                timer.isPaused ? "bg-yellow-500" : "bg-green-500 animate-pulse"
+              )} />
+              <span className="text-xs text-muted-foreground">
+                {timer.isPaused ? 'Paused' : 'Running'}
+              </span>
+            </div>
+          </div>
+          {timer.isPaused ? (
+            <Pause className="h-5 w-5 text-yellow-600" />
+          ) : (
+            <PlayCircle className="h-5 w-5 text-green-600" />
+          )}
+        </div>
+
+        <div className="space-y-2">
+          <p className="text-sm font-medium line-clamp-2">{timer.todoTitle}</p>
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-1 text-muted-foreground">
+              <Clock className="h-3.5 w-3.5" />
+              <span className="text-xs">
+                Started {formatDistanceToNow(new Date(timer.startTime), { addSuffix: true })}
+              </span>
+            </div>
+            <LiveDuration timer={timer} />
+          </div>
+        </div>
+      </div>
+    </Link>
+  );
+}
+
 export default function AllTrackersPage() {
   const { user } = useAuth();
   const { selectedTeamId, teams, handleTeamChange } = useTeam();
-  const [currentTime, setCurrentTime] = useState(new Date());
   const [activeTimersOpen, setActiveTimersOpen] = useState(true);
   const [selectedUserId, setSelectedUserId] = useState<string>('all');
   const [datePreset, setDatePreset] = useState<DatePreset>('all');
@@ -142,13 +235,6 @@ export default function AllTrackersPage() {
     sortBy: 'startTime',
     sortOrder: 'desc' as 'asc' | 'desc',
   });
-
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setCurrentTime(new Date());
-    }, 1000);
-    return () => clearInterval(interval);
-  }, []);
 
   const isAdmin = user?.role === 'company_admin' || user?.role === 'super_admin';
 
@@ -163,16 +249,30 @@ export default function AllTrackersPage() {
     enabled: isAdmin,
   });
 
-  const queryParams = new URLSearchParams();
-  if (selectedUserId !== 'all') queryParams.set('userId', selectedUserId);
-  if (filters.startDate) queryParams.set('startDate', filters.startDate);
-  if (filters.endDate) queryParams.set('endDate', filters.endDate);
-  queryParams.set('sortBy', sorting.sortBy);
-  queryParams.set('sortOrder', sorting.sortOrder);
-  const timesheetsUrl = `/api/timesheets?${queryParams.toString()}`;
+  const timesheetsQueryParams = useMemo(
+    () => ({
+      userId: selectedUserId,
+      startDate: filters.startDate,
+      endDate: filters.endDate,
+      sortBy: sorting.sortBy,
+      sortOrder: sorting.sortOrder,
+    }),
+    [selectedUserId, filters.startDate, filters.endDate, sorting.sortBy, sorting.sortOrder],
+  );
 
   const { data: timeEntries = [], isLoading: entriesLoading } = useQuery<TimeEntry[]>({
-    queryKey: [timesheetsUrl],
+    queryKey: ['/api/timesheets', timesheetsQueryParams],
+    queryFn: async () => {
+      const qp = new URLSearchParams();
+      if (timesheetsQueryParams.userId !== 'all') qp.set('userId', timesheetsQueryParams.userId);
+      if (timesheetsQueryParams.startDate) qp.set('startDate', timesheetsQueryParams.startDate);
+      if (timesheetsQueryParams.endDate) qp.set('endDate', timesheetsQueryParams.endDate);
+      qp.set('sortBy', timesheetsQueryParams.sortBy);
+      qp.set('sortOrder', timesheetsQueryParams.sortOrder);
+      const res = await fetch(`/api/timesheets?${qp.toString()}`, { credentials: 'include' });
+      if (!res.ok) throw new Error(`${res.status}: ${res.statusText}`);
+      return res.json();
+    },
     enabled: isAdmin,
     refetchInterval: 30000,
   });
@@ -200,29 +300,6 @@ export default function AllTrackersPage() {
     }
   };
 
-  const calculateDuration = (timer: ActiveTimer | TimeEntry) => {
-    const start = new Date(timer.startTime);
-    let diff = Math.floor((currentTime.getTime() - start.getTime()) / 1000);
-
-    if ('pausedDuration' in timer && timer.pausedDuration) {
-      diff -= timer.pausedDuration;
-    }
-
-    if ('isPaused' in timer && timer.isPaused && 'pausedAt' in timer && timer.pausedAt) {
-      const pausedTime = Math.floor((currentTime.getTime() - new Date(timer.pausedAt).getTime()) / 1000);
-      diff -= pausedTime;
-    }
-
-    const hours = Math.floor(diff / 3600);
-    const minutes = Math.floor((diff % 3600) / 60);
-    const seconds = diff % 60;
-
-    if (hours > 0) {
-      return `${hours}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
-    }
-    return `${minutes}:${seconds.toString().padStart(2, '0')}`;
-  };
-
   const formatTime = (seconds: number | undefined) => {
     if (!seconds) return '0m';
     const hours = Math.floor(seconds / 3600);
@@ -242,9 +319,15 @@ export default function AllTrackersPage() {
     return sorting.sortOrder === 'asc' ? <ArrowUpDown className="h-4 w-4" /> : <ArrowUpDown className="h-4 w-4 rotate-180" />;
   };
 
-  const totalDuration = timeEntries.reduce((sum, e) => sum + (e.duration || 0), 0);
-  const uniqueUsers = new Set(timeEntries.map(e => e.userId)).size;
-  const avgPerPerson = uniqueUsers > 0 ? Math.round(totalDuration / uniqueUsers) : 0;
+  const { totalDuration, uniqueUsers, avgPerPerson } = useMemo(() => {
+    const total = timeEntries.reduce((sum, e) => sum + (e.duration || 0), 0);
+    const users = new Set(timeEntries.map(e => e.userId)).size;
+    return {
+      totalDuration: total,
+      uniqueUsers: users,
+      avgPerPerson: users > 0 ? Math.round(total / users) : 0,
+    };
+  }, [timeEntries]);
 
   const goalLevelBadge = (priority: string) => {
     switch (priority) {
@@ -305,76 +388,100 @@ export default function AllTrackersPage() {
     );
   }
 
-  const goalEntries = timeEntries.filter(e => e.goal);
-  const issueEntries = timeEntries.filter(e => e.issue);
-  const standaloneEntries = timeEntries.filter(e => !e.goal && !e.issue);
-  const goalTime = goalEntries.reduce((sum, e) => sum + (e.duration || 0), 0);
-  const issueTime = issueEntries.reduce((sum, e) => sum + (e.duration || 0), 0);
-  const standaloneTime = standaloneEntries.reduce((sum, e) => sum + (e.duration || 0), 0);
-  const catTotalTime = goalTime + issueTime + standaloneTime;
-  const goalPct = catTotalTime > 0 ? Math.round((goalTime / catTotalTime) * 100) : 0;
-  const issuePct = catTotalTime > 0 ? Math.round((issueTime / catTotalTime) * 100) : 0;
-  const standalonePct = catTotalTime > 0 ? 100 - goalPct - issuePct : 0;
-
   type TodoUser = { id: string; name: string };
   type TodoDetail = { id: string; title: string; duration: number; entries: number; users: Record<string, TodoUser> };
   type GoalGroup = { id: string; title: string; priority: string; duration: number; entries: number; todos: Record<string, TodoDetail> };
   type IssueGroup = { id: string; title: string; duration: number; entries: number; todos: Record<string, TodoDetail> };
 
-  const goalBreakdown = Object.values(
-    goalEntries.reduce((acc, e) => {
-      const gId = e.goal!.id;
-      if (!acc[gId]) {
-        acc[gId] = { id: gId, title: e.goal!.title, priority: e.goal!.priority || 'personal', duration: 0, entries: 0, todos: {} };
-      }
-      acc[gId].duration += e.duration || 0;
-      acc[gId].entries += 1;
-      const tId = e.todoId;
-      if (!acc[gId].todos[tId]) {
-        acc[gId].todos[tId] = { id: tId, title: e.todo?.title || e.description || 'Untitled Task', duration: 0, entries: 0, users: {} };
-      }
-      acc[gId].todos[tId].duration += e.duration || 0;
-      acc[gId].todos[tId].entries += 1;
-      if (e.user) acc[gId].todos[tId].users[e.user.id] = { id: e.user.id, name: e.user.name };
-      return acc;
-    }, {} as Record<string, GoalGroup>)
-  ).sort((a, b) => {
-    const order: Record<string, number> = { company: 0, team: 1, personal: 2 };
-    const levelDiff = (order[a.priority] ?? 2) - (order[b.priority] ?? 2);
-    return levelDiff !== 0 ? levelDiff : b.duration - a.duration;
-  });
+  const {
+    goalTime,
+    issueTime,
+    standaloneTime,
+    goalPct,
+    issuePct,
+    standalonePct,
+    goalBreakdown,
+    issueBreakdown,
+    taskBreakdown,
+  } = useMemo(() => {
+    const goalEntries = timeEntries.filter(e => e.goal);
+    const issueEntries = timeEntries.filter(e => e.issue);
+    const standaloneEntries = timeEntries.filter(e => !e.goal && !e.issue);
+    const gTime = goalEntries.reduce((sum, e) => sum + (e.duration || 0), 0);
+    const iTime = issueEntries.reduce((sum, e) => sum + (e.duration || 0), 0);
+    const sTime = standaloneEntries.reduce((sum, e) => sum + (e.duration || 0), 0);
+    const catTotal = gTime + iTime + sTime;
+    const gPct = catTotal > 0 ? Math.round((gTime / catTotal) * 100) : 0;
+    const iPct = catTotal > 0 ? Math.round((iTime / catTotal) * 100) : 0;
+    const sPct = catTotal > 0 ? 100 - gPct - iPct : 0;
 
-  const issueBreakdown = Object.values(
-    issueEntries.reduce((acc, e) => {
-      const iId = e.issue!.id;
-      if (!acc[iId]) {
-        acc[iId] = { id: iId, title: e.issue!.title, duration: 0, entries: 0, todos: {} };
-      }
-      acc[iId].duration += e.duration || 0;
-      acc[iId].entries += 1;
-      const tId = e.todoId;
-      if (!acc[iId].todos[tId]) {
-        acc[iId].todos[tId] = { id: tId, title: e.todo?.title || e.description || 'Untitled Task', duration: 0, entries: 0, users: {} };
-      }
-      acc[iId].todos[tId].duration += e.duration || 0;
-      acc[iId].todos[tId].entries += 1;
-      if (e.user) acc[iId].todos[tId].users[e.user.id] = { id: e.user.id, name: e.user.name };
-      return acc;
-    }, {} as Record<string, IssueGroup>)
-  ).sort((a, b) => b.duration - a.duration);
+    const goals = Object.values(
+      goalEntries.reduce((acc, e) => {
+        const gId = e.goal!.id;
+        if (!acc[gId]) {
+          acc[gId] = { id: gId, title: e.goal!.title, priority: e.goal!.priority || 'personal', duration: 0, entries: 0, todos: {} };
+        }
+        acc[gId].duration += e.duration || 0;
+        acc[gId].entries += 1;
+        const tId = e.todoId;
+        if (!acc[gId].todos[tId]) {
+          acc[gId].todos[tId] = { id: tId, title: e.todo?.title || e.description || 'Untitled Task', duration: 0, entries: 0, users: {} };
+        }
+        acc[gId].todos[tId].duration += e.duration || 0;
+        acc[gId].todos[tId].entries += 1;
+        if (e.user) acc[gId].todos[tId].users[e.user.id] = { id: e.user.id, name: e.user.name };
+        return acc;
+      }, {} as Record<string, GoalGroup>)
+    ).sort((a, b) => {
+      const order: Record<string, number> = { company: 0, team: 1, personal: 2 };
+      const levelDiff = (order[a.priority] ?? 2) - (order[b.priority] ?? 2);
+      return levelDiff !== 0 ? levelDiff : b.duration - a.duration;
+    });
 
-  const taskBreakdown = Object.values(
-    standaloneEntries.reduce((acc, e) => {
-      const tId = e.todoId;
-      if (!acc[tId]) {
-        acc[tId] = { id: tId, title: e.todo?.title || e.description || 'Untitled Task', duration: 0, entries: 0, users: {} };
-      }
-      acc[tId].duration += e.duration || 0;
-      acc[tId].entries += 1;
-      if (e.user) acc[tId].users[e.user.id] = { id: e.user.id, name: e.user.name };
-      return acc;
-    }, {} as Record<string, TodoDetail>)
-  ).sort((a, b) => b.duration - a.duration);
+    const issues = Object.values(
+      issueEntries.reduce((acc, e) => {
+        const iId = e.issue!.id;
+        if (!acc[iId]) {
+          acc[iId] = { id: iId, title: e.issue!.title, duration: 0, entries: 0, todos: {} };
+        }
+        acc[iId].duration += e.duration || 0;
+        acc[iId].entries += 1;
+        const tId = e.todoId;
+        if (!acc[iId].todos[tId]) {
+          acc[iId].todos[tId] = { id: tId, title: e.todo?.title || e.description || 'Untitled Task', duration: 0, entries: 0, users: {} };
+        }
+        acc[iId].todos[tId].duration += e.duration || 0;
+        acc[iId].todos[tId].entries += 1;
+        if (e.user) acc[iId].todos[tId].users[e.user.id] = { id: e.user.id, name: e.user.name };
+        return acc;
+      }, {} as Record<string, IssueGroup>)
+    ).sort((a, b) => b.duration - a.duration);
+
+    const tasks = Object.values(
+      standaloneEntries.reduce((acc, e) => {
+        const tId = e.todoId;
+        if (!acc[tId]) {
+          acc[tId] = { id: tId, title: e.todo?.title || e.description || 'Untitled Task', duration: 0, entries: 0, users: {} };
+        }
+        acc[tId].duration += e.duration || 0;
+        acc[tId].entries += 1;
+        if (e.user) acc[tId].users[e.user.id] = { id: e.user.id, name: e.user.name };
+        return acc;
+      }, {} as Record<string, TodoDetail>)
+    ).sort((a, b) => b.duration - a.duration);
+
+    return {
+      goalTime: gTime,
+      issueTime: iTime,
+      standaloneTime: sTime,
+      goalPct: gPct,
+      issuePct: iPct,
+      standalonePct: sPct,
+      goalBreakdown: goals,
+      issueBreakdown: issues,
+      taskBreakdown: tasks,
+    };
+  }, [timeEntries]);
 
   return (
     <div className="flex h-screen overflow-hidden bg-background">
@@ -540,62 +647,7 @@ export default function AllTrackersPage() {
                   ) : allActiveTimers.length > 0 ? (
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                       {allActiveTimers.map((timer) => (
-                        <Link
-                          key={timer.id}
-                          href={`/todos/${timer.todoId}`}
-                          className="block"
-                        >
-                          <div
-                            className={cn(
-                              "p-4 rounded-lg border transition-all cursor-pointer hover:shadow-md",
-                              timer.isPaused
-                                ? "bg-yellow-50/80 dark:bg-yellow-900/20 border-yellow-200 dark:border-yellow-800"
-                                : "bg-gradient-to-r from-green-50/80 to-blue-50/80 dark:from-green-900/20 dark:to-blue-900/20 border-green-200/50 dark:border-green-800/30"
-                            )}
-                            data-testid={`active-timer-card-${timer.id}`}
-                          >
-                            <div className="flex items-center gap-3 mb-3">
-                              <Avatar className="h-10 w-10">
-                                <AvatarImage src={`/api/avatar/${timer.userId}`} alt={timer.userName} />
-                                <AvatarFallback className="bg-primary/10 text-primary font-medium">
-                                  {timer.userName?.charAt(0).toUpperCase() || '?'}
-                                </AvatarFallback>
-                              </Avatar>
-                              <div className="flex-1 min-w-0">
-                                <p className="font-medium text-sm truncate">{timer.userName}</p>
-                                <div className="flex items-center gap-1">
-                                  <div className={cn(
-                                    "w-2 h-2 rounded-full",
-                                    timer.isPaused ? "bg-yellow-500" : "bg-green-500 animate-pulse"
-                                  )} />
-                                  <span className="text-xs text-muted-foreground">
-                                    {timer.isPaused ? 'Paused' : 'Running'}
-                                  </span>
-                                </div>
-                              </div>
-                              {timer.isPaused ? (
-                                <Pause className="h-5 w-5 text-yellow-600" />
-                              ) : (
-                                <PlayCircle className="h-5 w-5 text-green-600" />
-                              )}
-                            </div>
-
-                            <div className="space-y-2">
-                              <p className="text-sm font-medium line-clamp-2">{timer.todoTitle}</p>
-                              <div className="flex items-center justify-between">
-                                <div className="flex items-center gap-1 text-muted-foreground">
-                                  <Clock className="h-3.5 w-3.5" />
-                                  <span className="text-xs">
-                                    Started {formatDistanceToNow(new Date(timer.startTime), { addSuffix: true })}
-                                  </span>
-                                </div>
-                                <span className="text-lg font-mono font-semibold text-green-700 dark:text-green-300 tabular-nums">
-                                  {calculateDuration(timer)}
-                                </span>
-                              </div>
-                            </div>
-                          </div>
-                        </Link>
+                        <ActiveTimerCard key={timer.id} timer={timer} />
                       ))}
                     </div>
                   ) : (
@@ -971,9 +1023,7 @@ export default function AllTrackersPage() {
                           <td className="px-4 py-3">
                             <span className="font-mono text-sm font-medium">
                               {entry.isRunning ? (
-                                <span className="text-green-600 dark:text-green-400">
-                                  {calculateDuration(entry)}
-                                </span>
+                                <LiveDuration timer={entry} className="text-green-600 dark:text-green-400" />
                               ) : (
                                 formatTime(entry.duration)
                               )}
