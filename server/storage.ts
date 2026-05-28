@@ -6197,7 +6197,7 @@ export class DatabaseStorage implements IStorage {
     }));
   }
 
-  async getAllTimeEntries(companyId: string, filters: { userId?: string; startDate?: string; endDate?: string; } = {}, sortBy: string = 'startTime', sortOrder: 'asc' | 'desc' = 'desc'): Promise<(TimeEntry & { user: { id: string; name: string; } | null; todo: { title: string; goalId: string | null; issueId: string | null; } | null; goal: { id: string; title: string; priority: string | null; } | null; issue: { id: string; title: string; } | null; })[]> {
+  async getAllTimeEntries(companyId: string, filters: { userId?: string; startDate?: string; endDate?: string; } = {}, sortBy: string = 'startTime', sortOrder: 'asc' | 'desc' = 'desc'): Promise<any[]> {
     const conditions: any[] = [eq(teams.companyId, companyId)];
     
     if (filters.userId) {
@@ -6226,28 +6226,31 @@ export class DatabaseStorage implements IStorage {
       orderByClause = orderFunction(timeEntries.startTime);
     }
     
+    // Only select fields actually consumed by the timesheets / all-trackers /
+    // admin-users-dashboard pages. Skip tags, createdAt, updatedAt and other
+    // unused columns to shrink the payload.
     const results = await db
       .select({
-        timeEntry: timeEntries,
-        user: {
-          id: users.id,
-          name: users.name,
-        },
-        todo: {
-          id: todos.id,
-          title: todos.title,
-          goalId: todos.goalId,
-          issueId: todos.issueId,
-        },
-        goal: {
-          id: goals.id,
-          title: goals.title,
-          priority: goals.priority,
-        },
-        issue: {
-          id: issues.id,
-          title: issues.title,
-        },
+        id: timeEntries.id,
+        todoId: timeEntries.todoId,
+        userId: timeEntries.userId,
+        startTime: timeEntries.startTime,
+        endTime: timeEntries.endTime,
+        duration: timeEntries.duration,
+        description: timeEntries.description,
+        isRunning: timeEntries.isRunning,
+        isPaused: timeEntries.isPaused,
+        pausedAt: timeEntries.pausedAt,
+        pausedDuration: timeEntries.pausedDuration,
+        userName: users.name,
+        todoTitle: todos.title,
+        todoGoalId: todos.goalId,
+        todoIssueId: todos.issueId,
+        goalId: goals.id,
+        goalTitle: goals.title,
+        goalPriority: goals.priority,
+        issueId: issues.id,
+        issueTitle: issues.title,
       })
       .from(timeEntries)
       .leftJoin(users, eq(timeEntries.userId, users.id))
@@ -6258,12 +6261,22 @@ export class DatabaseStorage implements IStorage {
       .where(whereCondition)
       .orderBy(orderByClause);
     
-    return results.map(r => ({ 
-      ...r.timeEntry, 
-      user: r.user?.id ? { id: r.user.id, name: r.user.name } : null,
-      todo: r.todo?.id ? { title: r.todo.title, goalId: r.todo.goalId, issueId: r.todo.issueId } : null,
-      goal: r.goal?.id ? { id: r.goal.id, title: r.goal.title, priority: r.goal.priority } : null,
-      issue: r.issue?.id ? { id: r.issue.id, title: r.issue.title } : null,
+    return results.map(r => ({
+      id: r.id,
+      todoId: r.todoId,
+      userId: r.userId,
+      startTime: r.startTime,
+      endTime: r.endTime,
+      duration: r.duration,
+      description: r.description,
+      isRunning: r.isRunning,
+      isPaused: r.isPaused,
+      pausedAt: r.pausedAt,
+      pausedDuration: r.pausedDuration,
+      user: r.userName ? { id: r.userId, name: r.userName } : null,
+      todo: r.todoTitle != null ? { title: r.todoTitle, goalId: r.todoGoalId, issueId: r.todoIssueId } : null,
+      goal: r.goalId ? { id: r.goalId, title: r.goalTitle, priority: r.goalPriority } : null,
+      issue: r.issueId ? { id: r.issueId, title: r.issueTitle } : null,
     }));
   }
 
