@@ -12994,25 +12994,24 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
       // IMPORTANT: never let a single failed resolve (deleted entity, unknown type,
       // transient DB error) reject the whole request — that would make the dropdown
       // appear empty while the unread-count badge still shows a non-zero value.
-      const orgCache = new Map<string, { companyId: string; companyName: string } | null>();
-      const enriched = await Promise.all(notifications.map(async (n) => {
+      let orgByKey = new Map<string, { companyId: string; companyName: string } | null>();
+      try {
+        orgByKey = await storage.resolveEntityCompaniesBatch(
+          notifications
+            .filter((n) => n.relatedEntityType && n.relatedEntityId)
+            .map((n) => ({
+              entityType: n.relatedEntityType as string,
+              entityId: n.relatedEntityId as string,
+            })),
+        );
+      } catch (err) {
+        console.error("[notifications] resolveEntityCompaniesBatch failed", err);
+      }
+      const enriched = notifications.map((n) => {
         if (!n.relatedEntityType || !n.relatedEntityId) return n;
-        const key = `${n.relatedEntityType}:${n.relatedEntityId}`;
-        let org = orgCache.get(key);
-        if (org === undefined) {
-          try {
-            org = await storage.resolveEntityCompany(n.relatedEntityType, n.relatedEntityId);
-          } catch (err) {
-            console.error(
-              `[notifications] resolveEntityCompany failed for ${n.relatedEntityType}:${n.relatedEntityId}`,
-              err,
-            );
-            org = null;
-          }
-          orgCache.set(key, org);
-        }
+        const org = orgByKey.get(`${n.relatedEntityType}:${n.relatedEntityId}`) ?? null;
         return { ...n, companyId: org?.companyId ?? null, companyName: org?.companyName ?? null };
-      }));
+      });
       res.json({
         items: enriched,
         hasMore,

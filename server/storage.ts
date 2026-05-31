@@ -432,6 +432,9 @@ export interface IStorage {
 
   // Cross-org entity resolution
   resolveEntityCompany(entityType: string, entityId: string): Promise<{ companyId: string; companyName: string } | null>;
+  resolveEntityCompaniesBatch(
+    entities: { entityType: string; entityId: string }[],
+  ): Promise<Map<string, { companyId: string; companyName: string } | null>>;
 
   // Follower methods
   followEntity(userId: string, entityType: string, entityId: string): Promise<Follower>;
@@ -5477,6 +5480,194 @@ export class DatabaseStorage implements IStorage {
       console.error(`resolveEntityCompany(${entityType}, ${entityId}) failed:`, err);
       return null;
     }
+  }
+
+  async resolveEntityCompaniesBatch(
+    entities: { entityType: string; entityId: string }[],
+  ): Promise<Map<string, { companyId: string; companyName: string } | null>> {
+    const result = new Map<string, { companyId: string; companyName: string } | null>();
+    if (!entities || entities.length === 0) return result;
+
+    // Group unique entity ids by type so we can run one query per type.
+    const idsByType = new Map<string, Set<string>>();
+    for (const { entityType, entityId } of entities) {
+      if (!entityType || !entityId) continue;
+      const key = `${entityType}:${entityId}`;
+      if (!result.has(key)) result.set(key, null);
+      let set = idsByType.get(entityType);
+      if (!set) {
+        set = new Set<string>();
+        idsByType.set(entityType, set);
+      }
+      set.add(entityId);
+    }
+
+    // entityCompanyId maps `${entityType}:${entityId}` -> companyId (before company lookup).
+    const entityCompanyId = new Map<string, string>();
+    const setEntityCompany = (entityType: string, entityId: string, companyId: string | null | undefined) => {
+      if (companyId) entityCompanyId.set(`${entityType}:${entityId}`, companyId);
+    };
+
+    try {
+      for (const [entityType, idSet] of Array.from(idsByType.entries())) {
+        const ids = Array.from(idSet);
+        if (ids.length === 0) continue;
+
+        switch (entityType) {
+          case "todo": {
+            const rows = await db
+              .select({ id: todos.id, companyId: teams.companyId })
+              .from(todos)
+              .innerJoin(teams, eq(todos.teamId, teams.id))
+              .where(inArray(todos.id, ids));
+            for (const r of rows) setEntityCompany(entityType, r.id, r.companyId);
+            break;
+          }
+          case "issue": {
+            const rows = await db
+              .select({ id: issues.id, companyId: teams.companyId })
+              .from(issues)
+              .innerJoin(teams, eq(issues.teamId, teams.id))
+              .where(inArray(issues.id, ids));
+            for (const r of rows) setEntityCompany(entityType, r.id, r.companyId);
+            break;
+          }
+          case "goal": {
+            const rows = await db
+              .select({ id: goals.id, companyId: teams.companyId })
+              .from(goals)
+              .innerJoin(teams, eq(goals.teamId, teams.id))
+              .where(inArray(goals.id, ids));
+            for (const r of rows) setEntityCompany(entityType, r.id, r.companyId);
+            // Fallback to goalTeams for goals without a direct team company.
+            const unresolved = ids.filter((id) => !entityCompanyId.has(`${entityType}:${id}`));
+            if (unresolved.length > 0) {
+              const mrows = await db
+                .select({ id: goalTeams.goalId, companyId: teams.companyId })
+                .from(goalTeams)
+                .innerJoin(teams, eq(goalTeams.teamId, teams.id))
+                .where(inArray(goalTeams.goalId, unresolved));
+              for (const r of mrows) setEntityCompany(entityType, r.id, r.companyId);
+            }
+            break;
+          }
+          case "milestone":
+          case "goal_milestone": {
+            const rows = await db
+              .select({ id: goalMilestones.id, companyId: teams.companyId })
+              .from(goalMilestones)
+              .innerJoin(goals, eq(goalMilestones.goalId, goals.id))
+              .innerJoin(teams, eq(goals.teamId, teams.id))
+              .where(inArray(goalMilestones.id, ids));
+            for (const r of rows) setEntityCompany(entityType, r.id, r.companyId);
+            break;
+          }
+          case "headline": {
+            const rows = await db
+              .select({ id: headlines.id, teamIds: headlines.teamIds })
+              .from(headlines)
+              .where(inArray(headlines.id, ids));
+            // Collect first team id per headline, then resolve their companies in one query.
+            const firstTeamByHeadline = new Map<string, string>();
+            const teamIdSet = new Set<string>();
+            for (const h of rows) {
+              const firstTeamId = h.teamIds?.[0];
+              if (firstTeamId) {
+                firstTeamByHeadline.set(h.id, firstTeamId);
+                teamIdSet.add(firstTeamId);
+              }
+            }
+            if (teamIdSet.size > 0) {
+              const trows = await db
+                .select({ id: teams.id, companyId: teams.companyId })
+                .from(teams)
+                .where(inArray(teams.id, Array.from(teamIdSet)));
+              const companyByTeam = new Map<string, string>();
+              for (const t of trows) companyByTeam.set(t.id, t.companyId);
+              for (const [headlineId, teamId] of Array.from(firstTeamByHeadline.entries())) {
+                setEntityCompany(entityType, headlineId, companyByTeam.get(teamId));
+              }
+            }
+            break;
+          }
+          case "scorecard": {
+            const rows = await db
+              .select({ id: scorecards.id, companyId: teams.companyId })
+              .from(scorecards)
+              .innerJoin(teams, eq(scorecards.teamId, teams.id))
+              .where(inArray(scorecards.id, ids));
+            for (const r of rows) setEntityCompany(entityType, r.id, r.companyId);
+            break;
+          }
+          case "scorecard_line_item":
+          case "metric": {
+            const rows = await db
+              .select({ id: scorecardLineItems.id, companyId: teams.companyId })
+              .from(scorecardLineItems)
+              .innerJoin(teams, eq(scorecardLineItems.teamId, teams.id))
+              .where(inArray(scorecardLineItems.id, ids));
+            for (const r of rows) setEntityCompany(entityType, r.id, r.companyId);
+            break;
+          }
+          case "recording": {
+            const rows = await db
+              .select({ id: recordings.id, companyId: teams.companyId })
+              .from(recordings)
+              .innerJoin(rooms, eq(recordings.roomId, rooms.id))
+              .innerJoin(teams, eq(rooms.teamId, teams.id))
+              .where(inArray(recordings.id, ids));
+            for (const r of rows) setEntityCompany(entityType, r.id, r.companyId);
+            break;
+          }
+          case "team_talk_recording": {
+            const rows = await db
+              .select({ id: teamTalkRecordings.id, companyId: teamTalkRecordings.companyId })
+              .from(teamTalkRecordings)
+              .where(inArray(teamTalkRecordings.id, ids));
+            for (const r of rows) setEntityCompany(entityType, r.id, r.companyId);
+            break;
+          }
+          case "knowledge":
+          case "ai_knowledge_item": {
+            const rows = await db
+              .select({ id: aiKnowledgeItems.id, companyId: aiKnowledgeItems.companyId })
+              .from(aiKnowledgeItems)
+              .where(inArray(aiKnowledgeItems.id, ids));
+            for (const r of rows) setEntityCompany(entityType, r.id, r.companyId);
+            break;
+          }
+          case "badge":
+          case "user_badge": {
+            const rows = await db
+              .select({ id: users.id, companyId: users.companyId })
+              .from(users)
+              .where(inArray(users.id, ids));
+            for (const r of rows) setEntityCompany(entityType, r.id, r.companyId);
+            break;
+          }
+          default:
+            break;
+        }
+      }
+
+      // Resolve all referenced companies in a single query.
+      const companyIds = Array.from(new Set(Array.from(entityCompanyId.values())));
+      if (companyIds.length > 0) {
+        const crows = await db
+          .select({ id: companies.id, name: companies.name })
+          .from(companies)
+          .where(inArray(companies.id, companyIds));
+        const companyById = new Map<string, { companyId: string; companyName: string }>();
+        for (const c of crows) companyById.set(c.id, { companyId: c.id, companyName: c.name });
+        for (const [key, companyId] of Array.from(entityCompanyId.entries())) {
+          result.set(key, companyById.get(companyId) ?? null);
+        }
+      }
+    } catch (err) {
+      console.error("resolveEntityCompaniesBatch failed:", err);
+    }
+
+    return result;
   }
 
   async createNotification(notification: InsertNotification): Promise<Notification> {
