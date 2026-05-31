@@ -524,13 +524,13 @@ export default function VisionMapPage() {
       setNewRockDescription("");
       toast({
         title: "Success",
-        description: "Company rock added successfully",
+        description: "Family priority added successfully",
       });
     },
     onError: (error: any) => {
       toast({
         title: "Error",
-        description: error?.message || "Failed to add company rock",
+        description: error?.message || "Failed to add family priority",
         variant: "destructive",
       });
     },
@@ -550,7 +550,7 @@ export default function VisionMapPage() {
     if (!newRockTitle.trim()) {
       toast({
         title: "Error",
-        description: "Please enter a title for the rock",
+        description: "Please enter a title for the priority",
         variant: "destructive",
       });
       return;
@@ -559,7 +559,7 @@ export default function VisionMapPage() {
     if (!selectedTeamId && (!teams || teams.length === 0)) {
       toast({
         title: "Error",
-        description: "No team available to assign the rock",
+        description: "No team available to assign the priority",
         variant: "destructive",
       });
       return;
@@ -1192,11 +1192,11 @@ export default function VisionMapPage() {
                               </div>
                             </div>
                             <div className="flex items-center justify-between mb-3">
-                              <div className="text-sm font-semibold text-gray-700 dark:text-gray-300">Company Rocks:</div>
+                              <div className="text-sm font-semibold text-gray-700 dark:text-gray-300">Family Priorities:</div>
                               <button
                                 onClick={() => openAddRockDialog(quarter, yearPlan.year, yearPlan.label)}
                                 className="p-1 rounded hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 transition-colors"
-                                title="Add rock"
+                                title="Add priority"
                                 data-testid={`button-add-rock-${yearPlan.label}-${quarter}`}
                               >
                                 <Plus className="h-4 w-4" />
@@ -1213,7 +1213,7 @@ export default function VisionMapPage() {
                                   data-testid={`empty-rocks-${yearPlan.label}-${quarter}`}
                                 >
                                   <Target className="h-8 w-8 text-gray-400 dark:text-gray-500 group-hover:text-blue-500 dark:group-hover:text-blue-400 mb-2" />
-                                  <div className="text-sm text-gray-500 dark:text-gray-400 group-hover:text-blue-600 dark:group-hover:text-blue-300">Click to add a rock</div>
+                                  <div className="text-sm text-gray-500 dark:text-gray-400 group-hover:text-blue-600 dark:group-hover:text-blue-300">Click to add a priority</div>
                                 </div>
                               )}
                             </DroppableQuarter>
@@ -1259,11 +1259,11 @@ export default function VisionMapPage() {
                                 </div>
                               </div>
                               <div className="flex items-center justify-between mb-3">
-                                <div className="text-sm font-semibold text-gray-700 dark:text-gray-300">Company Rocks:</div>
+                                <div className="text-sm font-semibold text-gray-700 dark:text-gray-300">Family Priorities:</div>
                                 <button
                                   onClick={() => openAddRockDialog(quarter, yearPlan.year, yearPlan.label)}
                                   className="p-1 rounded hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 transition-colors"
-                                  title="Add rock"
+                                  title="Add priority"
                                   data-testid={`button-add-rock-mobile-${yearPlan.label}-${quarter}`}
                                 >
                                   <Plus className="h-4 w-4" />
@@ -1280,7 +1280,7 @@ export default function VisionMapPage() {
                                     data-testid={`empty-rocks-mobile-${yearPlan.label}-${quarter}`}
                                   >
                                     <Target className="h-8 w-8 text-gray-400 dark:text-gray-500 group-hover:text-blue-500 dark:group-hover:text-blue-400 mb-2" />
-                                    <div className="text-sm text-gray-500 dark:text-gray-400 group-hover:text-blue-600 dark:group-hover:text-blue-300">Tap to add a rock</div>
+                                    <div className="text-sm text-gray-500 dark:text-gray-400 group-hover:text-blue-600 dark:group-hover:text-blue-300">Tap to add a priority</div>
                                   </div>
                                 )}
                               </DroppableQuarter>
@@ -1405,18 +1405,18 @@ export default function VisionMapPage() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Target className="h-5 w-5 text-blue-600" />
-              Add Company Rock
+              Add Family Priority
             </DialogTitle>
             <DialogDescription>
-              Add a new rock (goal) for {addRockQuarter} {addRockYear} ({addRockYearLabel}).
+              Add a new priority for {addRockQuarter} {addRockYear} ({addRockYearLabel}).
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-4 py-4">
             <div className="grid gap-2">
-              <Label htmlFor="rock-title">Rock Title</Label>
+              <Label htmlFor="rock-title">Priority Title</Label>
               <Input
                 id="rock-title"
-                placeholder="e.g., Launch new product, Increase revenue by 20%"
+                placeholder="e.g., Plan a summer trip, Establish weekly family dinners"
                 value={newRockTitle}
                 onChange={(e) => setNewRockTitle(e.target.value)}
                 data-testid="input-rock-title"
@@ -1452,7 +1452,7 @@ export default function VisionMapPage() {
                 </SelectContent>
               </Select>
               <p className="text-xs text-gray-500 dark:text-gray-400">
-                Link this quarterly rock to an annual goal from {addRockYearLabel}
+                Link this quarterly priority to an annual goal from {addRockYearLabel}
               </p>
             </div>
             <div className="text-sm text-gray-500 dark:text-gray-400">
@@ -1472,7 +1472,7 @@ export default function VisionMapPage() {
               disabled={createRockMutation.isPending}
               data-testid="button-confirm-add-rock"
             >
-              {createRockMutation.isPending ? "Adding..." : "Add Rock"}
+              {createRockMutation.isPending ? "Adding..." : "Add Priority"}
             </Button>
           </DialogFooter>
         </DialogContent>

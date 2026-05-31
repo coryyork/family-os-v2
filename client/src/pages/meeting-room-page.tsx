@@ -180,19 +180,25 @@ export default function MeetingRoomPage() {
         const nameMap: Record<string, string> = {
           "Segue": "segue",
           "Segue (Wins)": "segue",
+          "Gratitude & Wins": "segue",
           "Scorecard": "scorecard",
           "Scorecard Review": "scorecard",
+          "Family Health Dashboard Review": "scorecard",
           "Goals": "goals",
           "Goals Review": "goals",
+          "Family Priorities Review": "goals",
           "Headlines": "headlines",
           "To-Do List": "todos",
           "ToDos": "todos",
           "Todos": "todos",
+          "Commitments Review": "todos",
           "IDS": "ids",
           "IDS (Issues/Discussions)": "ids",
           "IDS (Issues)": "ids",
           "IDS (Identify, Discuss, Solve)": "ids",
-          "Conclude": "conclude"
+          "Family Challenges": "ids",
+          "Conclude": "conclude",
+          "Next Commitments": "conclude"
         };
         
         return nameMap[sessionName] || null; // Return null for custom sections
@@ -444,17 +450,23 @@ export default function MeetingRoomPage() {
     const nameToKeyMap: Record<string, string> = {
       "Segue": "segue",
       "Segue (Wins)": "segue",
+      "Gratitude & Wins": "segue",
       "Scorecard": "scorecard",
       "Scorecard Review": "scorecard",
+      "Family Health Dashboard Review": "scorecard",
       "Goals": "goals",
       "Goals Review": "goals",
+      "Family Priorities Review": "goals",
       "Headlines": "headlines",
       "ToDos": "todos",
       "To-Do List": "todos",
+      "Commitments Review": "todos",
       "IDS (Issues)": "ids",
       "IDS (Issues/Discussions)": "ids",
       "IDS (Identify, Discuss, Solve)": "ids",
-      "Conclude": "conclude"
+      "Family Challenges": "ids",
+      "Conclude": "conclude",
+      "Next Commitments": "conclude"
     };
     return nameToKeyMap[sessionName] || "scorecard"; // Default to scorecard if unknown
   }, []);
