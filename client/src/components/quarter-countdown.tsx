@@ -1,13 +1,22 @@
 import { differenceInDays, endOfQuarter, startOfQuarter, getQuarter } from "date-fns";
+import { toZonedTime } from "date-fns-tz";
 import { CalendarClock, Flame, Rocket } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useUserTimezone } from "@/hooks/use-user-timezone";
 
 interface QuarterCountdownProps {
   className?: string;
 }
 
 export function QuarterCountdown({ className }: QuarterCountdownProps) {
-  const now = new Date();
+  const { orgTimezone } = useUserTimezone();
+
+  // Compute the quarter in the organization's timezone so globally distributed
+  // teams all see the same number, regardless of where the viewer sits.
+  // toZonedTime returns a Date whose local fields represent the org-timezone
+  // wall clock, so the date-fns helpers (which read local fields) operate on
+  // the org's view of the calendar.
+  const now = toZonedTime(new Date(), orgTimezone);
   const quarterEnd = endOfQuarter(now);
   const quarterStart = startOfQuarter(now);
   const daysLeft = Math.max(0, differenceInDays(quarterEnd, now));
