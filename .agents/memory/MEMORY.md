@@ -1,0 +1,1 @@
+- [Cross-org team scoping](cross-org-team-scoping.md) — scope team lists to an entity's org (not the user's active org); team endpoints take optional ?companyId=, issues derive companyId from team.

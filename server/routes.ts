@@ -2453,10 +2453,23 @@ export function registerRoutes(app: Express): Server {
   // Personal spaces are always excluded
   app.get("/api/teams/company-teams", requireAuth, async (req, res, next) => {
     try {
-      if (!req.user!.companyId) {
+      const userId = req.user!.id;
+      let companyId = req.user!.companyId;
+
+      // If ?companyId= is provided, validate membership before using it
+      if (req.query.companyId && typeof req.query.companyId === 'string') {
+        const requestedCompanyId = req.query.companyId;
+        const isMember = await storage.isUserInCompany(userId, requestedCompanyId);
+        if (!isMember) {
+          return res.status(403).json({ message: "Access denied to this company" });
+        }
+        companyId = requestedCompanyId;
+      }
+
+      if (!companyId) {
         return res.status(400).json({ message: "No company associated with user" });
       }
-      const allTeams = await storage.getAllCompanyTeams(req.user!.companyId);
+      const allTeams = await storage.getAllCompanyTeams(companyId);
       res.json(allTeams);
     } catch (error) {
       next(error);
@@ -2470,10 +2483,23 @@ export function registerRoutes(app: Express): Server {
   // Personal spaces are excluded as they are individual workspaces, not teams
   app.get("/api/teams/all", requireAuth, async (req, res, next) => {
     try {
-      if (!req.user!.companyId) {
+      const userId = req.user!.id;
+      let companyId = req.user!.companyId;
+
+      // If ?companyId= is provided, validate membership before using it
+      if (req.query.companyId && typeof req.query.companyId === 'string') {
+        const requestedCompanyId = req.query.companyId;
+        const isMember = await storage.isUserInCompany(userId, requestedCompanyId);
+        if (!isMember) {
+          return res.status(403).json({ message: "Access denied to this company" });
+        }
+        companyId = requestedCompanyId;
+      }
+
+      if (!companyId) {
         return res.status(400).json({ message: "No company associated with user" });
       }
-      const teams = await storage.getAllCompanyTeamsForTransfer(req.user!.companyId);
+      const teams = await storage.getAllCompanyTeamsForTransfer(companyId);
       res.json(teams);
     } catch (error) {
       next(error);
@@ -11371,7 +11397,11 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
         return res.status(403).json({ message: "Access denied." });
       }
 
-      res.json(issue);
+      // Attach the owning company id (derived from the team) so the client can
+      // scope team queries to the issue's org even when the user's active org
+      // context is a different one.
+      const issueTeam = issue.teamId ? await storage.getTeam(issue.teamId) : undefined;
+      res.json({ ...issue, companyId: issueTeam?.companyId ?? null });
     } catch (error) {
       next(error);
     }

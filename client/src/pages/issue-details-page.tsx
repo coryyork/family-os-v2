@@ -91,6 +91,7 @@ interface IssueWithDetails extends Issue {
   assignee?: User;
   reporter?: User;
   updatedAt?: string;
+  companyId?: string | null;
 }
 
 interface LegacyAttachment {
@@ -695,16 +696,6 @@ export default function IssueDetailsPage() {
     fileSize?: number;
   } | null>(null);
 
-  // Fetch user's teams for sidebar/header
-  const { data: teams = [] } = useQuery<Team[]>({
-    queryKey: ["/api/teams"],
-  });
-
-  // Fetch all teams in the company (for sending issue to other teams, including ones user may not have access to)
-  const { data: allTeams } = useQuery<Pick<Team, 'id' | 'name' | 'isPrivate'>[]>({
-    queryKey: ["/api/teams/all"],
-  });
-
   // Fetch issue details
   const { data: issue, isLoading: issueLoading, error: issueError } = useQuery<IssueWithDetails>({
     queryKey: ["/api/issues", issueId],
@@ -728,6 +719,36 @@ export default function IssueDetailsPage() {
     entityType: "issue",
     entityId: issueId,
     hasError: !!issueError,
+  });
+
+  // Scope team queries to the issue's org so the Team dropdown shows the correct
+  // company's teams even when the user's active org context is a different one.
+  const issueCompanyId = issue?.companyId;
+
+  // Fetch user's teams (scoped to the issue's org)
+  const { data: teams = [] } = useQuery<Team[]>({
+    queryKey: issueCompanyId ? ["/api/teams", { companyId: issueCompanyId }] : ["/api/teams"],
+    queryFn: async () => {
+      const url = issueCompanyId
+        ? `/api/teams?companyId=${encodeURIComponent(issueCompanyId)}`
+        : "/api/teams";
+      const res = await fetch(url, { credentials: "include" });
+      if (!res.ok) throw new Error("Failed to fetch teams");
+      return res.json();
+    },
+  });
+
+  // Fetch all teams in the issue's org (for sending issue to other teams, including ones user may not have access to)
+  const { data: allTeams } = useQuery<Pick<Team, 'id' | 'name' | 'isPrivate' | 'isPersonalSpace'>[]>({
+    queryKey: issueCompanyId ? ["/api/teams/all", { companyId: issueCompanyId }] : ["/api/teams/all"],
+    queryFn: async () => {
+      const url = issueCompanyId
+        ? `/api/teams/all?companyId=${encodeURIComponent(issueCompanyId)}`
+        : "/api/teams/all";
+      const res = await fetch(url, { credentials: "include" });
+      if (!res.ok) throw new Error("Failed to fetch teams");
+      return res.json();
+    },
   });
 
   // Fetch goals for the current team (for linking to issue)

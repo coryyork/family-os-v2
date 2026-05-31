@@ -259,9 +259,21 @@ const UniversalNewItemDialog = memo(({
     enabled: isOpen,
   });
 
-  // For headline creation, fetch all company teams so any user can post to any team
+  // For headline creation, fetch all company teams so any user can post to any team.
+  // Scope to the chosen org when creating cross-org from the header "+" menu.
+  const companyTeamsQueryKey = companyId
+    ? ["/api/teams/company-teams", { companyId }]
+    : ["/api/teams/company-teams"];
+  const companyTeamsQueryUrl = companyId
+    ? `/api/teams/company-teams?companyId=${encodeURIComponent(companyId)}`
+    : "/api/teams/company-teams";
   const { data: allCompanyTeams = [], isLoading: allCompanyTeamsLoading } = useQuery<Team[]>({
-    queryKey: ["/api/teams/company-teams"],
+    queryKey: companyTeamsQueryKey,
+    queryFn: async () => {
+      const res = await fetch(companyTeamsQueryUrl, { credentials: "include" });
+      if (!res.ok) throw new Error("Failed to fetch teams");
+      return res.json();
+    },
     enabled: isOpen && itemType === "headline",
   });
 
@@ -344,7 +356,15 @@ const UniversalNewItemDialog = memo(({
   });
 
   // Get current team ID from form or prop (after form is initialized)
-  const currentTeamId = form.watch("teamId") || selectedTeamId;
+  const watchedTeamId = form.watch("teamId");
+  const currentTeamId = watchedTeamId || selectedTeamId;
+
+  // For single-team items (todo/issue), block submission until a valid team from
+  // the loaded (possibly org-scoped) list is selected, so items never land with
+  // an empty/stale teamId — especially when creating cross-org from the header.
+  const singleTeamNotReady =
+    (itemType === "todo" || itemType === "issue") &&
+    (teamsLoading || !watchedTeamId || !teams.some((t) => t.id === watchedTeamId));
   
   // Fetch team members for the current team
   const { data: teamMembers = [], isLoading: usersLoading } = useQuery<User[]>({
@@ -404,32 +424,45 @@ const UniversalNewItemDialog = memo(({
   }, [isOpen, defaultType]);
 
   // Apply team-dependent defaults once the teams list finishes loading.
-  // This runs after the dialog is open (and whenever the teams data or item
-  // type changes) but ONLY fills fields the user has not already set, instead
-  // of doing a full form.reset(). This avoids racing against in-progress typing
-  // (the old `!form.formState.isDirty` guard was unreliable mid-keystroke).
+  // Runs after the dialog is open (and whenever the teams data or item type
+  // changes). Updates fields non-destructively — no full form.reset(), so it
+  // never races against in-progress typing — while still validating the current
+  // selection against the loaded, possibly org-scoped, teams. This guarantees a
+  // valid teamId for cross-org creation without wiping a partially filled form.
   useEffect(() => {
     if (!isOpen || !dialogOpenedAt) return;
 
     if (itemType === "todo" || itemType === "issue") {
-      // Only set the team if the user hasn't already picked / it isn't set yet.
-      if (teams.length > 0 && !form.getValues("teamId")) {
-        const defaultTeamId =
-          selectedTeamId && selectedTeamId !== "ALL" ? selectedTeamId : teams[0].id;
-        form.setValue("teamId", defaultTeamId);
+      if (teams.length === 0) return;
+      // Fix the team field only if it's empty or not valid for this org.
+      const currentTeamId = form.getValues("teamId");
+      const isValid = !!currentTeamId && teams.some((t) => t.id === currentTeamId);
+      if (!isValid) {
+        const fallback =
+          selectedTeamId && selectedTeamId !== "ALL" && teams.some((t) => t.id === selectedTeamId)
+            ? selectedTeamId
+            : teams[0].id;
+        form.setValue("teamId", fallback, { shouldValidate: true });
       }
-    } else if (itemType === "headline" || itemType === "goal") {
-      // Only seed the team selection if the user hasn't chosen any team yet.
-      if (selectedTeams.length === 0) {
-        const teamPool = itemType === "headline" ? allCompanyTeams : teams;
-        if (selectedTeamId && selectedTeamId !== "ALL") {
-          setSelectedTeams([selectedTeamId]);
-        } else if (teamPool.length > 0) {
-          setSelectedTeams([teamPool[0].id]);
+    } else {
+      // headline pulls from allCompanyTeams, goal from the org-scoped teams.
+      const teamPool = itemType === "headline" ? allCompanyTeams : teams;
+      if (teamPool.length === 0) return;
+      // Only populate if the current selection has no valid team for this org.
+      setSelectedTeams((prev) => {
+        const hasValid = prev.some((id) => teamPool.some((t) => t.id === id));
+        if (hasValid) return prev;
+        if (
+          selectedTeamId &&
+          selectedTeamId !== "ALL" &&
+          teamPool.some((t) => t.id === selectedTeamId)
+        ) {
+          return [selectedTeamId];
         }
-      }
+        return [teamPool[0].id];
+      });
     }
-  }, [teams, allCompanyTeams, dialogOpenedAt, isOpen, itemType, selectedTeamId, selectedTeams.length]);
+  }, [teams, allCompanyTeams, dialogOpenedAt, isOpen, itemType, selectedTeamId]);
 
   useEffect(() => {
     // Preserve user-entered values when switching item types
@@ -1789,6 +1822,7 @@ const UniversalNewItemDialog = memo(({
                     onClick={handleCreateAndOpen}
                     disabled={
                       isLoading || 
+                      singleTeamNotReady ||
                       (itemType === "todo" && makeRecurring && creationStrategy === "all_at_once" && !recurringEndDate) ||
                       (itemType === "goal" && selectedTeams.length === 0)
                     }
@@ -1811,6 +1845,7 @@ const UniversalNewItemDialog = memo(({
                   type="submit"
                   disabled={
                     isLoading || 
+                    singleTeamNotReady ||
                     ((itemType === "headline" || itemType === "goal") && selectedTeams.length === 0) ||
                     (makeRecurring && creationStrategy === "all_at_once" && !recurringEndDate)
                   }
