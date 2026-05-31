@@ -305,15 +305,55 @@ export async function seedQuizTemplates(): Promise<void> {
   }
 }
 
-// Default weekly meeting agenda sections
+// Default weekly meeting agenda sections (Family Meeting)
 const defaultWeeklyAgendaSections = [
-  { key: "segue", label: "Segue (Wins)", description: "Share personal and professional good news", durationMinutes: 5 },
-  { key: "scorecard", label: "Scorecard", description: "Review weekly metrics and KPIs", durationMinutes: 5 },
-  { key: "goals", label: "Goals", description: "Review progress on quarterly goals", durationMinutes: 5 },
-  { key: "headlines", label: "Headlines", description: "Share customer and employee headlines", durationMinutes: 5 },
-  { key: "todos", label: "To-Do List", description: "Review action items and due dates", durationMinutes: 5 },
-  { key: "issues", label: "IDS (Identify, Discuss, Solve)", description: "Address and resolve issues", durationMinutes: 45 },
-  { key: "conclude", label: "Conclude", description: "Recap action items and rate the meeting", durationMinutes: 5 }
+  { key: "gratitude", label: "Gratitude & Wins", description: "Share what you're grateful for and celebrate recent family wins", durationMinutes: 5 },
+  { key: "scorecard", label: "Family Health Dashboard Review", description: "Review how the family is doing across each area of life", durationMinutes: 5 },
+  { key: "goals", label: "Family Priorities Review", description: "Check progress on this quarter's family priorities", durationMinutes: 5 },
+  { key: "todos", label: "Commitments Review", description: "Review commitments each family member made", durationMinutes: 5 },
+  { key: "issues", label: "Family Challenges", description: "Identify, discuss, and solve challenges together", durationMinutes: 25 },
+  { key: "conclude", label: "Next Commitments", description: "Agree on new commitments and rate the meeting", durationMinutes: 5 }
+];
+
+// Additional Family OS meeting templates seeded for every team/family
+const familyMeetingTemplates: {
+  name: string;
+  sections: { key: string; label: string; description: string; durationMinutes: number }[];
+}[] = [
+  {
+    name: "Family Vision Session",
+    sections: [
+      { key: "family_vision", label: "Family Vision (10 Years)", description: "What does success look like for our family? What kind of adults do we want our children to become? What experiences, memories, and traditions do we want to create?", durationMinutes: 30 },
+      { key: "core_values", label: "Family Core Values", description: "What values do we want our family to stand for? What values do we want our children to carry for life? Narrow down to our top 5–7 values.", durationMinutes: 25 },
+      { key: "marriage_vision", label: "Marriage Vision", description: "What does an amazing marriage look like 10 years from now? What should we intentionally do more of? What does 'thriving' look like for us?", durationMinutes: 20 },
+      { key: "family_goals", label: "Family Goals (Next 12 Months)", description: "The most important goals for our family this year — family, financial, health, travel, parenting, and personal.", durationMinutes: 25 },
+      { key: "family_priorities", label: "Family Priorities (Next 90 Days)", description: "Identify the top priorities for the next quarter and decide who owns each one.", durationMinutes: 20 },
+      { key: "family_rhythms", label: "Family Rhythms", description: "Weekly Family Meeting, Monthly Marriage Meeting, Quarterly Family Planning Session.", durationMinutes: 10 },
+      { key: "recap", label: "Recap & Next Steps", description: "Review decisions made, confirm priorities, and schedule the next Family OS session.", durationMinutes: 10 },
+    ],
+  },
+  {
+    name: "Marriage Meeting",
+    sections: [
+      { key: "wins", label: "Wins & Appreciation", description: "Celebrate wins and express appreciation for each other", durationMinutes: 10 },
+      { key: "concerns", label: "Challenges & Concerns", description: "Talk through any challenges or concerns openly", durationMinutes: 15 },
+      { key: "calendar", label: "Family Calendar & Logistics", description: "Align on the upcoming calendar and household logistics", durationMinutes: 10 },
+      { key: "finances", label: "Finances", description: "Review budget, spending, and financial goals", durationMinutes: 10 },
+      { key: "connection", label: "Relationship & Connection", description: "Plan date nights and intentional connection time", durationMinutes: 10 },
+      { key: "priorities", label: "Next Month Priorities", description: "Decide the top priorities for the month ahead", durationMinutes: 10 },
+    ],
+  },
+  {
+    name: "Family Planning Day",
+    sections: [
+      { key: "review_quarter", label: "Review Last Quarter", description: "Look back at the past quarter — what worked and what didn't", durationMinutes: 20 },
+      { key: "celebrate", label: "Celebrate Wins", description: "Celebrate the family's wins and milestones", durationMinutes: 15 },
+      { key: "health_dashboard", label: "Review Family Health Dashboard", description: "Review the health of the family across every area", durationMinutes: 20 },
+      { key: "family_goals", label: "Review Family Goals", description: "Check progress on the year's family goals", durationMinutes: 20 },
+      { key: "new_priorities", label: "Set New Quarterly Priorities", description: "Set the top priorities for the next 90 days and assign owners", durationMinutes: 25 },
+      { key: "plan_experiences", label: "Plan Upcoming Experiences & Traditions", description: "Plan trips, adventures, and traditions for the quarter ahead", durationMinutes: 20 },
+    ],
+  },
 ];
 
 export async function seedDefaultMeetingAgenda(teamId: number): Promise<void> {
@@ -329,12 +369,12 @@ export async function seedDefaultMeetingAgenda(teamId: number): Promise<void> {
       return;
     }
     
-    console.log(`📦 Seeding default weekly meeting agenda for team ${teamId}...`);
+    console.log(`📦 Seeding default Family Meeting agenda for team ${teamId}...`);
     
     // Create the default agenda
     const [newAgenda] = await db.insert(meetingAgendas).values({
       teamId,
-      name: "Weekly Level 10 Meeting",
+      name: "Family Meeting",
       isDefault: true,
     }).returning();
     
@@ -355,6 +395,57 @@ export async function seedDefaultMeetingAgenda(teamId: number): Promise<void> {
     console.log(`  ✓ Created default agenda with ${defaultWeeklyAgendaSections.length} sections`);
   } catch (error) {
     console.error(`❌ Failed to seed meeting agenda for team ${teamId}:`, error);
+  }
+}
+
+// Seed the additional Family OS meeting templates (Vision Session, Marriage
+// Meeting, Family Planning Day) for every team. Idempotent: only creates a
+// template for a team if one with the same name doesn't already exist.
+export async function seedFamilyMeetingTemplatesForAllTeams(): Promise<void> {
+  console.log("🔧 Checking Family OS meeting templates for all teams...");
+
+  try {
+    const { teams } = await import("@shared/schema");
+    const allTeams = await db.select().from(teams);
+
+    let createdCount = 0;
+    for (const team of allTeams) {
+      const existing = await db.select().from(meetingAgendas)
+        .where(eq(meetingAgendas.teamId, team.id));
+      const existingNames = new Set(existing.map(a => a.name));
+
+      for (const template of familyMeetingTemplates) {
+        if (existingNames.has(template.name)) continue;
+
+        const [agenda] = await db.insert(meetingAgendas).values({
+          teamId: team.id,
+          name: template.name,
+          isDefault: false,
+        }).returning();
+
+        for (let i = 0; i < template.sections.length; i++) {
+          const section = template.sections[i];
+          await db.insert(meetingAgendaSections).values({
+            agendaId: agenda.id,
+            sectionKey: section.key,
+            label: section.label,
+            title: section.label,
+            description: section.description,
+            durationMinutes: section.durationMinutes,
+            sortOrder: i,
+          });
+        }
+        createdCount++;
+      }
+    }
+
+    if (createdCount > 0) {
+      console.log(`✓ Created ${createdCount} Family OS meeting template(s) across teams`);
+    } else {
+      console.log("✓ All teams already have Family OS meeting templates");
+    }
+  } catch (error) {
+    console.error("❌ Failed to seed Family OS meeting templates:", error);
   }
 }
 

@@ -792,7 +792,7 @@ export default function GoalsPage({ embedded = false, teamId: propTeamId }: { em
   }, [selectedTeamId]);
 
   // Apply ?status=<status> from the URL once on mount so deep-links
-  // (e.g. from the Day Zero closure tracker widget) land on the right filter.
+  // (e.g. from the Family OS closure tracker widget) land on the right filter.
   useEffect(() => {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
@@ -1610,11 +1610,11 @@ export default function GoalsPage({ embedded = false, teamId: propTeamId }: { em
                 <div className="border-b border-border pb-4">
                   <h1 className="text-3xl sm:text-4xl font-bold text-foreground flex items-center gap-3">
                     <Target className="h-8 w-8 text-cyan-500" />
-                    Goals
+                    Priorities
                   </h1>
                   <div className="flex items-center justify-between mt-3">
                     <p className="text-muted-foreground text-base">
-                      Track team objectives and progress
+                      Set and track your family's most important priorities
                     </p>
                     <div className="flex items-center flex-wrap gap-x-4 gap-y-2">
                       <div className="flex items-center space-x-2 text-muted-foreground">

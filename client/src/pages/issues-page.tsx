@@ -774,10 +774,10 @@ export default function IssuesPage({ embedded = false, teamId: propTeamId }: { e
           <div className="w-full space-y-4 sm:space-y-6">
             {/* Title at the very top */}
             <div className="border-b border-border pb-4">
-              <h1 className="text-2xl sm:text-3xl font-bold text-foreground">Issues</h1>
+              <h1 className="text-2xl sm:text-3xl font-bold text-foreground">Family Challenges</h1>
               <div className="flex items-center justify-between mt-2">
                 <p className="text-muted-foreground text-sm sm:text-base">
-                  Track and manage team issues
+                  Identify, discuss, and solve challenges as a family
                 </p>
                 <div className="flex items-center space-x-4">
                   <div className="flex items-center space-x-2 text-muted-foreground">
@@ -1058,7 +1058,7 @@ export default function IssuesPage({ embedded = false, teamId: propTeamId }: { e
               </CardContent>
             </Card>
 
-            {/* Issue Statistics Dashboard - Day Zero Style */}
+            {/* Issue Statistics Dashboard - Family OS Style */}
             {issueStats && (
               <Card className="border border-border/50 bg-card/50 backdrop-blur-sm">
                 <CardContent className="p-4 sm:p-6 space-y-6">

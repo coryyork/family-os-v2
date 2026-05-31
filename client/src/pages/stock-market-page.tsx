@@ -271,7 +271,7 @@ export default function StockMarketPage() {
   return (
     <>
       <SEOHead
-        title="Stock Market Player - DayZero Games"
+        title="Stock Market Player - Family OS Games"
         description="Trade real stocks with virtual money. Start with $25,000 and compete with your team to build the biggest portfolio in this stock market simulation game."
         keywords="stock market game, virtual trading, stock simulation, team competition, investment game"
       />

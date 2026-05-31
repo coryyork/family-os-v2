@@ -670,7 +670,7 @@ export default function WarGamePage() {
   return (
     <>
       <Helmet>
-        <title>World at Work | Day Zero</title>
+        <title>World at Work | Family OS</title>
         <meta name="description" content="Strategic war game where real work earns you troops and orders to conquer territories" />
       </Helmet>
       <div className="flex h-screen bg-background">
@@ -1242,7 +1242,7 @@ export default function WarGamePage() {
                       </CardHeader>
                       <CardContent className="space-y-4">
                         <p className="text-muted-foreground">
-                          Your real work in Day Zero earns you troops and orders for the war game. The more impactful your work, the greater the rewards!
+                          Your real work in Family OS earns you troops and orders for the war game. The more impactful your work, the greater the rewards!
                         </p>
                         {gameConfig && (
                           <div className="space-y-3">

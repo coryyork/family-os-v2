@@ -1819,8 +1819,8 @@ export default function ScorecardsPage({ embedded = false, teamId: propTeamId }:
                   <div className="flex items-center space-x-3">
                     <ClipboardList className="h-8 w-8 text-primary" />
                     <div>
-                      <h1 className="text-3xl font-bold tracking-tight">Scorecards</h1>
-                      <p className="text-muted-foreground">Track metrics and performance over time</p>
+                      <h1 className="text-3xl font-bold tracking-tight">Family Health Dashboard</h1>
+                      <p className="text-muted-foreground">Track the health of your family across every area of life</p>
                     </div>
                   </div>
                   <div className="flex gap-2">

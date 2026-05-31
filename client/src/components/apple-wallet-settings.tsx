@@ -123,7 +123,7 @@ export default function AppleWalletSettings() {
             Apple Wallet
           </CardTitle>
           <CardDescription>
-            Add Day Zero to your Apple Wallet for quick access and notifications.
+            Add Family OS to your Apple Wallet for quick access and notifications.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -146,7 +146,7 @@ export default function AppleWalletSettings() {
           Apple Wallet
         </CardTitle>
         <CardDescription>
-          Add Day Zero to your Apple Wallet for quick access and push notifications.
+          Add Family OS to your Apple Wallet for quick access and push notifications.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">

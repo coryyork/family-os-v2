@@ -402,7 +402,7 @@ export default function IntegratorPage() {
         <Header user={user} teams={teams ?? []} selectedTeamId={selectedTeamId} onTeamChange={handleTeamChange} />
         <main className="flex-1 overflow-auto">
       <Helmet>
-        <title>Integrator Dashboard | Day Zero</title>
+        <title>Integrator Dashboard | Family OS</title>
       </Helmet>
       <div className="max-w-6xl mx-auto p-4 md:p-6 space-y-6">
         <div className="flex items-center justify-between">

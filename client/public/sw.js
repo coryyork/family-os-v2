@@ -1,4 +1,4 @@
-// DayZero.TEAM Service Worker
+// Family OS Service Worker
 // Provides offline caching for static assets only. Navigations (HTML) and API
 // requests are always network-only to avoid serving stale per-company data and
 // to prevent the SW from ever turning a route load into ERR_FAILED.
@@ -73,7 +73,7 @@ self.addEventListener('fetch', (event) => {
 // Push notification handling
 self.addEventListener('push', (event) => {
   const options = {
-    body: event.data ? event.data.text() : 'New notification from DayZero.TEAM',
+    body: event.data ? event.data.text() : 'New notification from Family OS',
     icon: '/icons/icon-192x192.png',
     badge: '/icons/icon-72x72.png',
     vibrate: [200, 100, 200],
@@ -83,7 +83,7 @@ self.addEventListener('push', (event) => {
       { action: 'close', title: 'Dismiss' },
     ],
   };
-  event.waitUntil(self.registration.showNotification('DayZero.TEAM', options));
+  event.waitUntil(self.registration.showNotification('Family OS', options));
 });
 
 self.addEventListener('notificationclick', (event) => {

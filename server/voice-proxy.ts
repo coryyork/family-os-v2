@@ -5,7 +5,7 @@ import { aiToolFunctions, executeTool, extractTranscript, chunkTranscript } from
 import { webSocketBroadcaster } from './websocket-broadcaster';
 
 const openai = new OpenAI({
-  apiKey: process.env.OPENAI_API_KEY!,
+  apiKey: process.env.OPENAI_API_KEY || "sk-missing-openai-key",
 });
 
 interface VoiceSession {

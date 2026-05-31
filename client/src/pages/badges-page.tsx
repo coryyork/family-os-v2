@@ -303,7 +303,7 @@ export default function BadgesPage() {
   return (
     <div className="flex h-screen overflow-hidden bg-background">
       <Helmet>
-        <title>Badges | Day Zero</title>
+        <title>Badges | Family OS</title>
         <meta name="description" content="Create and manage badges for your team members" />
       </Helmet>
       

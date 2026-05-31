@@ -56,7 +56,7 @@ export function PWAInstallPrompt({ onClose }: PWAInstallPromptProps) {
           </div>
           
           <p className="text-xs text-gray-600 dark:text-gray-400 mb-4">
-            Quick access to DayZero from your home screen
+            Quick access to Family OS from your home screen
           </p>
           
           <div className="flex gap-2">

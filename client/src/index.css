@@ -57,7 +57,7 @@
 }
 
 .dark {
-  /* DayZero Brand Colors - Clean monochrome palette */
+  /* Family OS Brand Colors - Clean monochrome palette */
   --background: hsl(0, 0%, 0%); /* Pure black #000000 */
   --foreground: hsl(0, 0%, 100%); /* Pure white #FFFFFF */
   --card: hsl(0, 0%, 0%); /* Pure black */

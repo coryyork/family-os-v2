@@ -130,7 +130,7 @@ export default function PublicQuizPage() {
     return (
       <>
         <Helmet>
-          <title>Quiz Complete | Day Zero</title>
+          <title>Quiz Complete | Family OS</title>
         </Helmet>
         <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 flex items-center justify-center p-4">
           <Card className="max-w-md w-full border-purple-500/30 bg-slate-800/50 backdrop-blur">
@@ -161,7 +161,7 @@ export default function PublicQuizPage() {
   return (
     <>
       <Helmet>
-        <title>{quizData.title} - Quiz | Day Zero</title>
+        <title>{quizData.title} - Quiz | Family OS</title>
         <meta name="description" content={`Take the quiz: ${quizData.title}`} />
       </Helmet>
       
@@ -345,7 +345,7 @@ export default function PublicQuizPage() {
           </Card>
 
           <div className="text-center text-slate-400 text-sm">
-            <p>Powered by Day Zero</p>
+            <p>Powered by Family OS</p>
           </div>
         </div>
       </div>

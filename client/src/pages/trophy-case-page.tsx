@@ -219,7 +219,7 @@ export default function TrophyCasePage() {
   return (
     <>
       <Helmet>
-        <title>Trophy Case | Day Zero</title>
+        <title>Trophy Case | Family OS</title>
         <meta name="description" content="View your Activity Ring Challenge trophies and achievements" />
       </Helmet>
       

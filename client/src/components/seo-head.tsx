@@ -12,17 +12,17 @@ interface SEOHeadProps {
 }
 
 export function SEOHead({
-  title = 'DayZero - Team Management Platform for High-Performing Organizations',
-  description = 'DayZero is a comprehensive team management platform featuring goal tracking, scorecards, todo management, issue resolution, and meeting tools. Built for modern teams seeking breakthrough results.',
+  title = 'Family OS - Team Management Platform for High-Performing Organizations',
+  description = 'Family OS is a comprehensive team management platform featuring goal tracking, scorecards, todo management, issue resolution, and meeting tools. Built for modern teams seeking breakthrough results.',
   image = 'https://dayzero.team/og-image.jpg',
   url,
   type = 'website',
   keywords = 'team management, goal tracking, OKR software, team productivity, project management, todo management, issue tracking, meeting management, scorecard analytics',
-  author = 'DayZero',
+  author = 'Family OS',
   structuredData
 }: SEOHeadProps) {
   const currentUrl = url || (typeof window !== 'undefined' ? window.location.href : 'https://dayzero.team');
-  const siteName = 'DayZero';
+  const siteName = 'Family OS';
 
   return (
     <Helmet>

@@ -4,7 +4,7 @@ import { eq, and, or, lt, ne, count, sql, inArray } from "drizzle-orm";
 import OpenAI from "openai";
 
 const openai = new OpenAI({
-  apiKey: process.env.OPENAI_API_KEY!,
+  apiKey: process.env.OPENAI_API_KEY || "sk-missing-openai-key",
 });
 
 export interface TeamGoalAnalytics {

@@ -1008,7 +1008,7 @@ export default function SettingsPage() {
                     'VERSION:3.0',
                     'FN:Zero AI Assistant',
                     'TEL;TYPE=CELL:+16067088966',
-                    'NOTE:DayZero AI Assistant - Text for help with todos, goals, issues, and more',
+                    'NOTE:Family OS AI Assistant - Text for help with todos, goals, issues, and more',
                     'END:VCARD'
                   ].join('\n');
                   const blob = new Blob([vcard], { type: 'text/vcard' });

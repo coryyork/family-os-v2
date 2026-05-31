@@ -63,7 +63,7 @@ const scryptAsync = promisify(scrypt);
 
 // Initialize OpenAI client
 const openai = new OpenAI({
-  apiKey: process.env.OPENAI_API_KEY!,
+  apiKey: process.env.OPENAI_API_KEY || "sk-missing-openai-key",
 });
 
 async function hashPassword(password: string) {

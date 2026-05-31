@@ -126,7 +126,7 @@ export default function NotificationsPage() {
   return (
     <div className="flex h-screen bg-gray-950">
       <Helmet>
-        <title>Notifications | DayZero</title>
+        <title>Notifications | Family OS</title>
         <meta name="description" content="View and manage all your notifications in one place." />
       </Helmet>
       <Sidebar />

@@ -188,7 +188,7 @@ export default function AdminAccountsPage() {
               <div className="flex items-center gap-3 mb-2">
                 <Building2 className="h-8 w-8 text-primary" />
                 <h1 className="text-3xl font-bold" data-testid="title-admin-accounts">
-                  DayZero Accounts
+                  Family OS Accounts
                 </h1>
                 <Badge variant="destructive" className="ml-2">SUPER ADMIN</Badge>
               </div>
@@ -251,7 +251,7 @@ export default function AdminAccountsPage() {
               <CardHeader>
                 <CardTitle>All Accounts</CardTitle>
                 <CardDescription>
-                  Complete list of all organizations using the DayZero platform
+                  Complete list of all organizations using the Family OS platform
                 </CardDescription>
               </CardHeader>
               <CardContent>

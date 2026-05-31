@@ -184,7 +184,7 @@ export default function PublicVotePage() {
   return (
     <>
       <Helmet>
-        <title>{voteData.todoTitle} - Public Vote | Day Zero</title>
+        <title>{voteData.todoTitle} - Public Vote | Family OS</title>
         <meta name="description" content={`Vote on: ${voteData.todoTitle}`} />
       </Helmet>
       
@@ -344,7 +344,7 @@ export default function PublicVotePage() {
 
           {/* Footer */}
           <div className="text-center text-slate-400 text-sm">
-            <p>Powered by Day Zero</p>
+            <p>Powered by Family OS</p>
           </div>
         </div>
       </div>

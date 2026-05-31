@@ -192,7 +192,7 @@ export function MeetingAIPanel({
         data?.type === "todo" ? "to-do" : data?.type === "issue" ? "issue" : "item";
       toast({
         title: `${itemType.charAt(0).toUpperCase() + itemType.slice(1)} created`,
-        description: "Added to DayZero",
+        description: "Added to Family OS",
       });
     },
     onError: (error: Error) => {
@@ -556,7 +556,7 @@ export function MeetingAIPanel({
                             ) : (
                               <Check className="h-3.5 w-3.5 mr-1" />
                             )}
-                            Add to DayZero
+                            Add to Family OS
                           </Button>
                         </div>
                       )}
@@ -565,7 +565,7 @@ export function MeetingAIPanel({
                         <div className="px-4 py-3 bg-green-100 dark:bg-green-900/30 flex justify-center">
                           <Badge className="text-xs bg-green-600 text-white">
                             <Check className="h-3 w-3 mr-1" />
-                            Added to DayZero
+                            Added to Family OS
                           </Badge>
                         </div>
                       )}

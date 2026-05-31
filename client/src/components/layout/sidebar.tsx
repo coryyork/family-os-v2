@@ -67,9 +67,9 @@ interface SidebarProps {
 // Section 1: EXECUTE - Daily work and task management
 const getExecuteSection = (overdueTodosCount: number = 0, openIssuesCount: number = 0) => [
   { name: "My Day Zero", icon: Gauge, href: "/dashboard", count: null },
-  { name: "Goals", icon: Target, href: "/goals", count: null },
-  { name: "Todos", icon: CheckSquare, href: "/todos", count: overdueTodosCount > 0 ? overdueTodosCount : null, variant: overdueTodosCount > 0 ? "destructive" as const : "secondary" as const },
-  { name: "Issues", icon: Bug, href: "/issues", count: openIssuesCount > 0 ? openIssuesCount : null, variant: "destructive" as const },
+  { name: "Priorities", icon: Target, href: "/goals", count: null },
+  { name: "Commitments", icon: CheckSquare, href: "/todos", count: overdueTodosCount > 0 ? overdueTodosCount : null, variant: overdueTodosCount > 0 ? "destructive" as const : "secondary" as const },
+  { name: "Family Challenges", icon: Bug, href: "/issues", count: openIssuesCount > 0 ? openIssuesCount : null, variant: "destructive" as const },
   { 
     name: "Accounts", 
     icon: Building2, 
@@ -81,7 +81,7 @@ const getExecuteSection = (overdueTodosCount: number = 0, openIssuesCount: numbe
     ]
   },
   { name: "Daily Pulse", icon: Activity, href: "/daily-pulse", count: null },
-  { name: "Scorecards", icon: ClipboardList, href: "/scorecards", count: null },
+  { name: "Family Health Dashboard", icon: ClipboardList, href: "/scorecards", count: null },
   { name: "Calendar", icon: Calendar, href: "/calendar", count: null },
   { name: "Game Plan", icon: Calendar, href: "/weekly-planning", count: null },
   { 
@@ -98,12 +98,12 @@ const getExecuteSection = (overdueTodosCount: number = 0, openIssuesCount: numbe
 
 // Section 3: STRATEGIZE - Goals, metrics, and planning
 const getStrategizeSection = () => [
-  { name: "Integrator", icon: Shield, href: "/integrator", count: null },
+  { name: "Family Lead", icon: Shield, href: "/integrator", count: null },
   { name: "Insights", icon: LineChartIcon, href: "/insights", count: null },
-  { name: "3-Year Vision Map", icon: TrendingUp, href: "/vision-map", count: null },
+  { name: "Family Blueprint", icon: TrendingUp, href: "/vision-map", count: null },
   { name: "Preloaded Year", icon: Calendar, href: "/preloaded-year", count: null },
   { name: "Process Mapper", icon: GitBranch, href: "/process-maps", count: null },
-  { name: "Accountability Chart", icon: Users, href: "/accountability-chart" },
+  { name: "Family Roles", icon: Users, href: "/accountability-chart" },
   { name: "Mission, Vision & Values", icon: Target, href: "/mission-vision-values" },
 ];
 
@@ -548,8 +548,8 @@ function SidebarContent({
             </div>
             {!isCollapsed && (
               <div>
-                <div className="font-semibold text-card-foreground leading-none">DayZero</div>
-                <div className="text-[10px] text-muted-foreground tracking-wider">.TEAM</div>
+                <div className="font-semibold text-card-foreground leading-none">Family OS</div>
+                <div className="text-[10px] text-muted-foreground tracking-wider">FAMILY OPERATING SYSTEM</div>
               </div>
             )}
           </Link>
@@ -802,10 +802,10 @@ function SidebarContent({
                 )}
                 data-testid="nav-admin-accounts"
                 onClick={closeMobileMenu}
-                title={isCollapsed ? "DayZero Accounts" : undefined}
+                title={isCollapsed ? "Family OS Accounts" : undefined}
               >
                 <Shield className={cn(isCollapsed ? "w-5 h-5" : "w-4 h-4")} />
-                {!isCollapsed && <span>DayZero Accounts</span>}
+                {!isCollapsed && <span>Family OS Accounts</span>}
               </Link>
             </div>
           </div>

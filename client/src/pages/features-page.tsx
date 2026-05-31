@@ -39,8 +39,8 @@ export default function FeaturesPage() {
   const featurePageSchema = {
     "@context": "https://schema.org",
     "@type": "WebPage",
-    "name": "Features - DayZero Team Management Platform",
-    "description": "Explore all features of DayZero: goal management, scorecard analytics, todo management, issue resolution, meeting tools, and team collaboration features.",
+    "name": "Features - Family OS Team Management Platform",
+    "description": "Explore all features of Family OS: goal management, scorecard analytics, todo management, issue resolution, meeting tools, and team collaboration features.",
     "url": "https://dayzero.team/features",
     "breadcrumb": {
       "@type": "BreadcrumbList",
@@ -269,9 +269,9 @@ export default function FeaturesPage() {
     {
       icon: <Wallet className="h-8 w-8" />,
       title: "Apple Wallet Integration",
-      description: "Day Zero pass for iPhone with push notifications for key updates.",
+      description: "Family OS pass for iPhone with push notifications for key updates.",
       features: [
-        "Add Day Zero pass to Apple Wallet",
+        "Add Family OS pass to Apple Wallet",
         "Push notifications for comment mentions",
         "Alerts for todo assignments and reassignments",
         "Quick access from lock screen",
@@ -350,7 +350,7 @@ export default function FeaturesPage() {
   return (
     <>
       <SEOHead
-        title="Features - DayZero Team Management Platform & Tools"
+        title="Features - Family OS Team Management Platform & Tools"
         description="Comprehensive features: goal tracking, scorecards, activity ring challenges, AI-powered daily pulse, todo templates with ICE framework, video conferencing, process mapping, and multi-organization support."
         keywords="team management features, goal tracking software, OKR features, scorecard software, activity ring challenges, todo templates, ICE framework, AI research agent, video conferencing, process mapping, multi-organization, apple wallet integration, daily pulse, team collaboration platform"
         structuredData={featurePageSchema}
@@ -363,15 +363,15 @@ export default function FeaturesPage() {
           <div className="flex justify-between items-center h-16">
             <div className="flex items-center">
               <Link href="/">
-                <div className="flex items-center space-x-2 cursor-pointer" role="img" aria-label="DayZero Logo">
+                <div className="flex items-center space-x-2 cursor-pointer" role="img" aria-label="Family OS Logo">
                   <div className="w-9 h-9 bg-black flex items-center justify-center border-2 border-black">
                     <div className="w-7 h-7 border-2 border-white flex items-center justify-center bg-black">
                       <span className="text-white font-bold text-xl">0</span>
                     </div>
                   </div>
                   <div>
-                    <div className="text-xl font-bold text-foreground leading-none">DayZero</div>
-                    <div className="text-[10px] font-semibold text-muted-foreground tracking-wider">.TEAM</div>
+                    <div className="text-xl font-bold text-foreground leading-none">Family OS</div>
+                    <div className="text-[10px] font-semibold text-muted-foreground tracking-wider">FAMILY OPERATING SYSTEM</div>
                   </div>
                 </div>
               </Link>
@@ -417,7 +417,7 @@ export default function FeaturesPage() {
               <span className="text-primary">In One Platform</span>
             </h1>
             <p className="text-xl text-muted-foreground max-w-3xl mx-auto mb-8">
-              DayZero provides all the tools modern teams need to set goals, track progress, 
+              Family OS provides all the tools modern teams need to set goals, track progress, 
               and achieve breakthrough results—from day zero to long-term success.
             </p>
           </div>
@@ -524,7 +524,7 @@ export default function FeaturesPage() {
             Ready to Get Started?
           </h2>
           <p className="text-xl mb-8 opacity-90">
-            Join teams already achieving breakthrough results with DayZero.
+            Join teams already achieving breakthrough results with Family OS.
           </p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
             <Link href="/login">
@@ -547,15 +547,15 @@ export default function FeaturesPage() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
           <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
             <div className="col-span-1 md:col-span-2">
-              <div className="flex items-center space-x-2 mb-4" role="img" aria-label="DayZero Logo">
+              <div className="flex items-center space-x-2 mb-4" role="img" aria-label="Family OS Logo">
                 <div className="w-9 h-9 bg-black flex items-center justify-center border-2 border-black">
                   <div className="w-7 h-7 border-2 border-white flex items-center justify-center bg-black">
                     <span className="text-white font-bold text-xl">0</span>
                   </div>
                 </div>
                 <div>
-                  <div className="text-xl font-bold text-foreground leading-none">DayZero</div>
-                  <div className="text-[10px] font-semibold text-muted-foreground tracking-wider">.TEAM</div>
+                  <div className="text-xl font-bold text-foreground leading-none">Family OS</div>
+                  <div className="text-[10px] font-semibold text-muted-foreground tracking-wider">FAMILY OPERATING SYSTEM</div>
                 </div>
               </div>
               <p className="text-muted-foreground mb-4 max-w-md">
@@ -580,7 +580,7 @@ export default function FeaturesPage() {
             </div>
           </div>
           <div className="border-t mt-12 pt-8 text-center text-muted-foreground">
-            <p>&copy; 2025 DayZero. All rights reserved.</p>
+            <p>&copy; 2025 Family OS. All rights reserved.</p>
           </div>
         </div>
       </footer>

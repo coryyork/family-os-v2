@@ -686,11 +686,11 @@ export default function TodosPage({ embedded = false, teamId: propTeamId }: { em
             <div className="border-b border-border pb-4">
               <h1 className="text-3xl sm:text-4xl font-bold text-foreground flex items-center gap-3">
                 <ListTodo className="h-8 w-8 text-cyan-500" />
-                Todos
+                Commitments
               </h1>
               <div className="flex items-center justify-between mt-3">
                 <p className="text-muted-foreground text-base">
-                  Manage tasks and track progress
+                  Track the commitments each family member has made
                 </p>
                 <div className="flex items-center space-x-4">
                   <div className="flex items-center space-x-2 text-muted-foreground">

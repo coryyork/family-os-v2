@@ -14,7 +14,7 @@ import { ringChallengeScheduler } from "./ring-challenge-scheduler";
 import { dailyPulseReminderScheduler } from "./daily-pulse-reminder-scheduler";
 import { initLimitlessProcessor } from "./limitless-processor";
 import { initRecordingProcessor, startRecordingProcessor } from "./recording-processor";
-import { seedTodoTemplates, seedQuizTemplates, seedDefaultMeetingAgendasForAllTeams } from "./seed-templates";
+import { seedTodoTemplates, seedQuizTemplates, seedDefaultMeetingAgendasForAllTeams, seedFamilyMeetingTemplatesForAllTeams } from "./seed-templates";
 import { initializeWarGameScheduler, runCatchUpSeasonCheck } from "./war-game-scheduler";
 import { staleUpdateReminderScheduler } from "./stale-update-reminder-scheduler";
 import { integratorScheduler } from "./integrator-scheduler";
@@ -398,6 +398,7 @@ async function startServer() {
     await seedTodoTemplates();
     await seedQuizTemplates();
     await seedDefaultMeetingAgendasForAllTeams();
+    await seedFamilyMeetingTemplatesForAllTeams();
 
     // Serve SEO files (robots.txt, sitemap.xml) from public directory
     app.get('/robots.txt', (_req, res) => {

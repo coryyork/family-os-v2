@@ -2223,7 +2223,7 @@ export default function CalendarPage() {
 
     return (
       <div className="flex-1 flex flex-col bg-white dark:bg-card rounded-lg border max-w-full md:max-w-md mx-auto relative">
-        {/* DayZero.TEAM Header */}
+        {/* Family OS Header */}
         <div className="flex items-center justify-between p-3 md:p-4 border-b border-border bg-white dark:bg-card">
           <div className="flex items-center gap-3">
             <Button
@@ -2237,7 +2237,7 @@ export default function CalendarPage() {
             </Button>
             <div className="text-center">
               <div className="flex items-center gap-2">
-                <span className="text-lg font-bold text-amber-600" data-testid="text-brand">DayZero</span>
+                <span className="text-lg font-bold text-amber-600" data-testid="text-brand">Family OS</span>
                 <span className="text-sm font-medium text-muted-foreground">{monthName}</span>
               </div>
               <div className="flex items-center gap-2 mt-1">
@@ -2377,13 +2377,13 @@ export default function CalendarPage() {
                 const style = getEventStyle(eventToRender, columnInfo.column, columnInfo.totalColumns);
                 let bgColor = "";
                 
-                // DayZero brand colors
+                // Family OS brand colors
                 switch (event.type) {
                   case "todo":
-                    bgColor = "bg-amber-500"; // DayZero primary brand color
+                    bgColor = "bg-amber-500"; // Family OS primary brand color
                     break;
                   case "goal":
-                    bgColor = "bg-orange-600"; // DayZero secondary
+                    bgColor = "bg-orange-600"; // Family OS secondary
                     break;
                   case "issue":
                     bgColor = "bg-red-500";
@@ -2463,7 +2463,7 @@ export default function CalendarPage() {
           </div>
         </div>
 
-        {/* Floating action button with DayZero branding */}
+        {/* Floating action button with Family OS branding */}
         <div className="absolute bottom-6 right-6">
           <Button
             size="icon"
@@ -2570,7 +2570,7 @@ export default function CalendarPage() {
 
     return (
       <div className="flex-1 flex flex-col bg-white dark:bg-card rounded-lg border max-h-[calc(100vh-200px)] overflow-hidden">
-        {/* DayZero Week Header */}
+        {/* Family OS Week Header */}
         <div className="flex items-center justify-between p-3 md:p-4 border-b border-border bg-white dark:bg-card">
           <div className="flex items-center gap-3">
             <Button
@@ -2584,7 +2584,7 @@ export default function CalendarPage() {
             </Button>
             <div className="text-center">
               <div className="flex items-center gap-2">
-                <span className="text-lg font-bold text-amber-600" data-testid="text-brand">DayZero</span>
+                <span className="text-lg font-bold text-amber-600" data-testid="text-brand">Family OS</span>
                 <span className="text-sm font-medium text-muted-foreground">{monthName}</span>
                 {/* Google Calendar status badge */}
                 {googleCalendarConnection?.connected && (
@@ -2969,13 +2969,13 @@ export default function CalendarPage() {
                       const style = getWeekEventStyle(eventToRender, timedEvents);
                       let bgColor = "";
                       
-                      // DayZero brand colors
+                      // Family OS brand colors
                       switch (event.type) {
                         case "todo":
-                          bgColor = "bg-amber-500"; // DayZero primary
+                          bgColor = "bg-amber-500"; // Family OS primary
                           break;
                         case "goal":
-                          bgColor = "bg-orange-600"; // DayZero secondary
+                          bgColor = "bg-orange-600"; // Family OS secondary
                           break;
                         case "issue":
                           bgColor = "bg-red-500";

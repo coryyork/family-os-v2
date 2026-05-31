@@ -184,8 +184,8 @@ export default function AuthPage() {
               <span className="text-white font-bold text-base sm:text-sm">0</span>
             </div>
             <div>
-              <div className="font-bold text-foreground text-xl sm:text-lg">DayZero</div>
-              <div className="text-sm sm:text-xs text-muted-foreground">.TEAM</div>
+              <div className="font-bold text-foreground text-xl sm:text-lg">Family OS</div>
+              <div className="text-sm sm:text-xs text-muted-foreground">Family Operating System</div>
             </div>
           </div>
 
@@ -201,7 +201,7 @@ export default function AuthPage() {
                 <CardHeader className="pb-4">
                   <CardTitle className="text-xl sm:text-2xl">Welcome back</CardTitle>
                   <CardDescription className="text-sm">
-                    Sign in to your DayZero.TEAM account
+                    Sign in to your Family OS account
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
@@ -279,7 +279,7 @@ export default function AuthPage() {
                 <CardHeader className="pb-4">
                   <CardTitle className="text-xl sm:text-2xl">Create account</CardTitle>
                   <CardDescription className="text-sm">
-                    Join DayZero.TEAM and start managing your team
+                    Join Family OS and start managing your team
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
@@ -529,7 +529,7 @@ export default function AuthPage() {
           <div className="w-16 h-16 bg-black rounded-lg flex items-center justify-center mx-auto mb-6">
             <span className="text-white font-bold text-2xl">0</span>
           </div>
-          <h1 className="text-3xl font-bold mb-4">Welcome to DayZero.TEAM</h1>
+          <h1 className="text-3xl font-bold mb-4">Welcome to Family OS</h1>
           <p className="text-lg mb-6 opacity-90">
             The ultimate team productivity platform for managing goals, projects, todos, and issues.
           </p>

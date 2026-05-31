@@ -15,7 +15,7 @@ const RACI_ROLE_LABELS: Record<"responsible" | "accountable" | "consulted" | "in
   informed: "Informed",
 };
 
-const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY || "sk-missing-openai-key" });
 
 type AccessResult = { allowed: boolean; reason?: string };
 type AccessCheck = (userId: string, goalId: string, userCompanyId: string) => Promise<AccessResult>;

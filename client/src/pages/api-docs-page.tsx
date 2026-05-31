@@ -848,7 +848,7 @@ export default function ApiDocsPage() {
                   <Badge variant="outline" className="text-xs">v1</Badge>
                 </div>
                 <p className="text-muted-foreground mt-1">
-                  Integrate Day Zero with your external tools and workflows
+                  Integrate Family OS with your external tools and workflows
                 </p>
               </div>
               {user?.role === "company_admin" && (

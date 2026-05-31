@@ -958,7 +958,7 @@ export default function AccountabilityChartPage() {
         <div className="px-6 py-4 border-b border-border">
           <div className="flex items-center justify-between mb-4">
             <h1 className="text-2xl font-bold tracking-tight" data-testid="text-page-title">
-              Accountability Chart
+              Family Roles
             </h1>
             {activeTab === "primary-chart" && (
               <div className="flex items-center space-x-3">

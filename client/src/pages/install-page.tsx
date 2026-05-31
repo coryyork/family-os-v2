@@ -25,7 +25,7 @@ export default function InstallPage() {
 
   // Update page title
   useEffect(() => {
-    document.title = "Install DayZero.TEAM - Add to Home Screen";
+    document.title = "Install Family OS - Add to Home Screen";
   }, []);
 
   const handleInstall = async () => {
@@ -52,7 +52,7 @@ export default function InstallPage() {
           <div>
             <CardTitle className="text-lg">iOS Installation (Safari)</CardTitle>
             <p className="text-sm text-muted-foreground mt-1">
-              Add DayZero.TEAM to your iPhone or iPad home screen
+              Add Family OS to your iPhone or iPad home screen
             </p>
           </div>
         </div>
@@ -134,7 +134,7 @@ export default function InstallPage() {
           <div>
             <CardTitle className="text-lg">Android Installation (Chrome)</CardTitle>
             <p className="text-sm text-muted-foreground mt-1">
-              Install DayZero.TEAM as a native app on your Android device
+              Install Family OS as a native app on your Android device
             </p>
           </div>
         </div>
@@ -228,7 +228,7 @@ export default function InstallPage() {
       <CardContent>
         <div className="space-y-4">
           <p className="text-sm text-muted-foreground">
-            You're currently viewing this page in an in-app browser. To install DayZero.TEAM, 
+            You're currently viewing this page in an in-app browser. To install Family OS, 
             you need to open it in your device's main browser.
           </p>
           
@@ -255,7 +255,7 @@ export default function InstallPage() {
           <div>
             <CardTitle className="text-lg">Desktop Installation</CardTitle>
             <p className="text-sm text-muted-foreground mt-1">
-              Install DayZero.TEAM as a desktop app
+              Install Family OS as a desktop app
             </p>
           </div>
         </div>
@@ -276,7 +276,7 @@ export default function InstallPage() {
           <div className="flex-1">
             <h4 className="font-medium mb-1">Or Use Browser Menu</h4>
             <p className="text-sm text-muted-foreground">
-              Go to browser menu → "Install DayZero.TEAM..." or "Create shortcut..."
+              Go to browser menu → "Install Family OS..." or "Create shortcut..."
             </p>
           </div>
         </div>
@@ -321,7 +321,7 @@ export default function InstallPage() {
               <Smartphone className="h-8 w-8 text-primary" />
             </div>
             <div>
-              <h1 className="text-3xl font-bold">Install DayZero.TEAM</h1>
+              <h1 className="text-3xl font-bold">Install Family OS</h1>
               <p className="text-muted-foreground">
                 Get quick access with our progressive web app
               </p>
@@ -354,7 +354,7 @@ export default function InstallPage() {
                 <CheckCircle className="h-12 w-12 text-green-600 mx-auto mb-4" />
                 <h3 className="text-xl font-semibold mb-2">App Already Installed!</h3>
                 <p className="text-muted-foreground mb-4">
-                  You're currently using the installed version of DayZero.TEAM. 
+                  You're currently using the installed version of Family OS. 
                   Great choice for better performance and offline access!
                 </p>
                 <Button asChild>
@@ -385,7 +385,7 @@ export default function InstallPage() {
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
                   <CheckCircle className="h-5 w-5 text-green-600" />
-                  Why Install DayZero.TEAM?
+                  Why Install Family OS?
                 </CardTitle>
               </CardHeader>
               <CardContent>

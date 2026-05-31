@@ -33,7 +33,7 @@ export default function LandingPage() {
   const organizationSchema = {
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
-    "name": "DayZero",
+    "name": "Family OS",
     "applicationCategory": "BusinessApplication",
     "operatingSystem": "Web, iOS, Android",
     "offers": {
@@ -49,7 +49,7 @@ export default function LandingPage() {
     },
     "provider": {
       "@type": "Organization",
-      "name": "DayZero",
+      "name": "Family OS",
       "url": "https://dayzero.team",
       "logo": "https://dayzero.team/logo.png",
       "description": "Modern team management platform built for high-performing organizations",
@@ -187,7 +187,7 @@ export default function LandingPage() {
   return (
     <>
       <SEOHead
-        title="DayZero - Team Management Platform | Drive Performance"
+        title="Family OS - Team Management Platform | Drive Performance"
         description="Team management platform with goal tracking, activity ring challenges, AI-powered daily pulse, todo templates with ICE framework, video conferencing, process mapping, and multi-organization support. Drive team performance today."
         keywords="team management software, goal tracking, OKR software, activity ring challenges, todo templates, ICE framework, AI research agent, video conferencing, process mapping, multi-organization, daily pulse, scorecard analytics, team collaboration"
         structuredData={organizationSchema}
@@ -199,15 +199,15 @@ export default function LandingPage() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex justify-between items-center h-16">
             <div className="flex items-center gap-8">
-              <div className="flex items-center space-x-2" role="img" aria-label="DayZero Logo">
+              <div className="flex items-center space-x-2" role="img" aria-label="Family OS Logo">
                 <div className="w-9 h-9 bg-black flex items-center justify-center border-2 border-black">
                   <div className="w-7 h-7 border-2 border-white flex items-center justify-center bg-black">
                     <span className="text-white font-bold text-xl">0</span>
                   </div>
                 </div>
                 <div>
-                  <div className="text-xl font-bold text-foreground leading-none">DayZero</div>
-                  <div className="text-[10px] font-semibold text-muted-foreground tracking-wider">.TEAM</div>
+                  <div className="text-xl font-bold text-foreground leading-none">Family OS</div>
+                  <div className="text-[10px] font-semibold text-muted-foreground tracking-wider">FAMILY OPERATING SYSTEM</div>
                 </div>
               </div>
               <Link href="/features">
@@ -240,16 +240,16 @@ export default function LandingPage() {
           <div className="grid lg:grid-cols-2 gap-12 items-center">
             <div className="text-center lg:text-left">
               <Badge className="mb-4" variant="secondary">
-                Modern Team Management Platform
+                The Operating System for Your Family
               </Badge>
               <h1 className="text-4xl sm:text-5xl lg:text-6xl font-bold text-foreground mb-6">
-                Drive Team Performance
+                Run Your Family
                 <br />
-                <span className="text-primary">From Day Zero</span>
+                <span className="text-primary">With Family OS</span>
               </h1>
               <p className="text-xl text-muted-foreground mb-8">
-                The all-in-one platform to set goals, track progress, and achieve breakthrough results. 
-                Built for teams who want to move faster and accomplish more.
+                The all-in-one platform to set your family vision, plan priorities, and grow closer together.
+                Built for families who want to be intentional and thrive.
               </p>
               <div className="flex flex-col sm:flex-row gap-4 justify-center lg:justify-start">
                 <Link href="/login">
@@ -284,7 +284,7 @@ export default function LandingPage() {
               Built for High-Performing Teams
             </h2>
             <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
-              Join teams around the world who are achieving breakthrough results with DayZero
+              Join teams around the world who are achieving breakthrough results with Family OS
             </p>
           </div>
           
@@ -385,7 +385,7 @@ export default function LandingPage() {
               Proven Results
             </h2>
             <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
-              Join hundreds of high-performing teams achieving their goals with Day Zero.
+              Join hundreds of high-performing teams achieving their goals with Family OS.
             </p>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
@@ -430,15 +430,15 @@ export default function LandingPage() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
           <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
             <div className="col-span-1 md:col-span-2">
-              <div className="flex items-center space-x-2 mb-4" role="img" aria-label="DayZero Logo">
+              <div className="flex items-center space-x-2 mb-4" role="img" aria-label="Family OS Logo">
                 <div className="w-9 h-9 bg-black flex items-center justify-center border-2 border-black">
                   <div className="w-7 h-7 border-2 border-white flex items-center justify-center bg-black">
                     <span className="text-white font-bold text-xl">0</span>
                   </div>
                 </div>
                 <div>
-                  <div className="text-xl font-bold text-foreground leading-none">DayZero</div>
-                  <div className="text-[10px] font-semibold text-muted-foreground tracking-wider">.TEAM</div>
+                  <div className="text-xl font-bold text-foreground leading-none">Family OS</div>
+                  <div className="text-[10px] font-semibold text-muted-foreground tracking-wider">FAMILY OPERATING SYSTEM</div>
                 </div>
               </div>
               <p className="text-muted-foreground mb-4 max-w-md">
@@ -463,7 +463,7 @@ export default function LandingPage() {
             </div>
           </div>
           <div className="border-t mt-12 pt-8 text-center text-muted-foreground">
-            <p>&copy; 2025 Day Zero. All rights reserved.</p>
+            <p>&copy; 2025 Family OS. All rights reserved.</p>
           </div>
         </div>
       </footer>
