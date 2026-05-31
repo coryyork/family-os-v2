@@ -190,13 +190,9 @@ export function StrategiesCard({ goalId, canEdit }: Props) {
 
   const reorderMutation = useMutation({
     mutationFn: async (ordered: GoalStrategy[]) => {
-      await Promise.all(
-        ordered.map((s, idx) =>
-          s.position === idx
-            ? Promise.resolve()
-            : apiRequest("PATCH", `/api/goals/${goalId}/strategies/${s.id}`, { position: idx })
-        )
-      );
+      await apiRequest("PATCH", `/api/goals/${goalId}/strategies/reorder`, {
+        orderedIds: ordered.map((s) => s.id),
+      });
     },
     onSuccess: invalidate,
     onError: (e: any) => {

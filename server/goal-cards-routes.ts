@@ -103,6 +103,42 @@ export function registerGoalCardsRoutes(app: Express, deps: Deps) {
     } catch (e) { next(e); }
   });
 
+  app.patch("/api/goals/:goalId/strategies/reorder", requireAuth, requireGoalEdit, async (req, res, next) => {
+    try {
+      const goal = await loadGoalOrFail(req.params.goalId, res);
+      if (!goal) return;
+      const schema = z.object({ orderedIds: z.array(z.string()).min(1) });
+      const { orderedIds } = schema.parse(req.body);
+
+      const existing = await db.select({ id: goalStrategies.id })
+        .from(goalStrategies)
+        .where(eq(goalStrategies.goalId, req.params.goalId));
+      const existingIds = new Set(existing.map((s) => s.id));
+      const uniqueOrdered = new Set(orderedIds);
+      if (
+        uniqueOrdered.size !== orderedIds.length ||
+        orderedIds.length !== existingIds.size ||
+        !orderedIds.every((id) => existingIds.has(id))
+      ) {
+        return res.status(400).json({ error: "orderedIds must contain exactly the goal's strategy ids" });
+      }
+
+      const rows = await db.transaction(async (tx) => {
+        await Promise.all(
+          orderedIds.map((id, idx) =>
+            tx.update(goalStrategies)
+              .set({ position: idx })
+              .where(and(eq(goalStrategies.id, id), eq(goalStrategies.goalId, req.params.goalId)))
+          )
+        );
+        return tx.select().from(goalStrategies)
+          .where(eq(goalStrategies.goalId, req.params.goalId))
+          .orderBy(asc(goalStrategies.position), asc(goalStrategies.createdAt));
+      });
+      res.json(rows);
+    } catch (e) { next(e); }
+  });
+
   app.patch("/api/goals/:goalId/strategies/:strategyId", requireAuth, requireGoalEdit, async (req, res, next) => {
     try {
       const schema = z.object({
