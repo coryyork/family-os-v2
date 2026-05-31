@@ -13439,12 +13439,19 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
         return res.status(400).json({ error: "assignmentIds must be a non-empty array" });
       }
       
-      // Update each assignment's sortOrder based on its position in the array
-      await Promise.all(
-        assignmentIds.map((assignmentId, index) =>
-          storage.updateScorecardAssignment(assignmentId, { sortOrder: index })
-        )
-      );
+      // Update each assignment's sortOrder atomically so a failure leaves the prior order intact
+      await db.transaction(async (tx) => {
+        await Promise.all(
+          assignmentIds.map((assignmentId, index) =>
+            tx.update(scorecardLineItemAssignments)
+              .set({ sortOrder: index })
+              .where(and(
+                eq(scorecardLineItemAssignments.id, assignmentId),
+                eq(scorecardLineItemAssignments.scorecardId, scorecardId)
+              ))
+          )
+        );
+      });
       
       res.json({ message: "Sort order updated successfully" });
     } catch (error) {
@@ -13581,17 +13588,19 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
         return res.status(400).json({ message: "lineItemIds must be an array" });
       }
       
-      // Update sortOrder for each line item
-      await Promise.all(
-        lineItemIds.map((lineItemId: string, index: number) =>
-          db.update(scorecardLineItems)
-            .set({ sortOrder: index })
-            .where(and(
-              eq(scorecardLineItems.id, lineItemId),
-              eq(scorecardLineItems.ownerId, userId)
-            ))
-        )
-      );
+      // Update sortOrder for each line item atomically so a failure leaves the prior order intact
+      await db.transaction(async (tx) => {
+        await Promise.all(
+          lineItemIds.map((lineItemId: string, index: number) =>
+            tx.update(scorecardLineItems)
+              .set({ sortOrder: index })
+              .where(and(
+                eq(scorecardLineItems.id, lineItemId),
+                eq(scorecardLineItems.ownerId, userId)
+              ))
+          )
+        );
+      });
       
       res.json({ success: true });
     } catch (error) {

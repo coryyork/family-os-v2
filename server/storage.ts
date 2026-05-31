@@ -2735,13 +2735,17 @@ export class DatabaseStorage implements IStorage {
   }
 
   async reorderOwnerGoals(ownerId: string, goalIds: string[]): Promise<void> {
-    // Update ownerPriority for each goal in the specified order
-    for (let i = 0; i < goalIds.length; i++) {
-      await db
-        .update(goals)
-        .set({ ownerPriority: i + 1 })
-        .where(and(eq(goals.id, goalIds[i]), eq(goals.assigneeId, ownerId)));
-    }
+    // Update ownerPriority for each goal atomically so a failure leaves the prior order intact
+    await db.transaction(async (tx) => {
+      await Promise.all(
+        goalIds.map((goalId, i) =>
+          tx
+            .update(goals)
+            .set({ ownerPriority: i + 1 })
+            .where(and(eq(goals.id, goalId), eq(goals.assigneeId, ownerId)))
+        )
+      );
+    });
   }
 
   async deleteGoal(id: string): Promise<void> {
@@ -11429,14 +11433,17 @@ export class DatabaseStorage implements IStorage {
   }
 
   async reorderMeetingAgendaSections(agendaId: string, sectionIds: string[]): Promise<void> {
-    await Promise.all(
-      sectionIds.map((id, index) =>
-        db
-          .update(meetingAgendaSections)
-          .set({ sortOrder: index })
-          .where(and(eq(meetingAgendaSections.id, id), eq(meetingAgendaSections.agendaId, agendaId)))
-      )
-    );
+    // Apply all sortOrder updates atomically so a failure leaves the prior order intact
+    await db.transaction(async (tx) => {
+      await Promise.all(
+        sectionIds.map((id, index) =>
+          tx
+            .update(meetingAgendaSections)
+            .set({ sortOrder: index })
+            .where(and(eq(meetingAgendaSections.id, id), eq(meetingAgendaSections.agendaId, agendaId)))
+        )
+      );
+    });
   }
 
   // Meeting Attendee Feedback methods
@@ -14506,11 +14513,16 @@ export class DatabaseStorage implements IStorage {
   }
 
   async reorderQuizQuestions(quizId: string, questionIds: string[]): Promise<void> {
-    for (let i = 0; i < questionIds.length; i++) {
-      await db.update(quizQuestions)
-        .set({ orderIndex: i })
-        .where(and(eq(quizQuestions.id, questionIds[i]), eq(quizQuestions.quizId, quizId)));
-    }
+    // Apply all orderIndex updates atomically so a failure leaves the prior order intact
+    await db.transaction(async (tx) => {
+      await Promise.all(
+        questionIds.map((id, i) =>
+          tx.update(quizQuestions)
+            .set({ orderIndex: i })
+            .where(and(eq(quizQuestions.id, id), eq(quizQuestions.quizId, quizId)))
+        )
+      );
+    });
   }
 
   // Quiz Response methods
