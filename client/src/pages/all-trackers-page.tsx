@@ -91,6 +91,51 @@ interface CompanyUser {
   avatar?: string;
 }
 
+interface BreakdownUser {
+  id: string;
+  name: string;
+}
+
+interface BreakdownTodo {
+  id: string;
+  title: string;
+  duration: number;
+  entries: number;
+  users: BreakdownUser[];
+}
+
+interface BreakdownGoal {
+  id: string;
+  title: string;
+  priority: string;
+  duration: number;
+  entries: number;
+  todos: BreakdownTodo[];
+}
+
+interface BreakdownIssue {
+  id: string;
+  title: string;
+  duration: number;
+  entries: number;
+  todos: BreakdownTodo[];
+}
+
+interface TimesheetBreakdown {
+  goalTime: number;
+  issueTime: number;
+  standaloneTime: number;
+  goalEntryCount: number;
+  issueEntryCount: number;
+  standaloneEntryCount: number;
+  goalPct: number;
+  issuePct: number;
+  standalonePct: number;
+  goals: BreakdownGoal[];
+  issues: BreakdownIssue[];
+  tasks: BreakdownTodo[];
+}
+
 type DatePreset = 'all' | 'today' | 'yesterday' | 'this_week' | 'last_week' | 'this_month' | 'last_month' | 'custom';
 
 const presetLabels: Record<DatePreset, string> = {
@@ -431,6 +476,21 @@ export default function AllTrackersPage() {
     refetchInterval: 30000,
   });
 
+  const { data: breakdown } = useQuery<TimesheetBreakdown>({
+    queryKey: ['/api/timesheets/breakdown', timesheetsQueryParams],
+    queryFn: async () => {
+      const qp = new URLSearchParams();
+      if (timesheetsQueryParams.userId !== 'all') qp.set('userId', timesheetsQueryParams.userId);
+      if (timesheetsQueryParams.startDate) qp.set('startDate', timesheetsQueryParams.startDate);
+      if (timesheetsQueryParams.endDate) qp.set('endDate', timesheetsQueryParams.endDate);
+      const res = await fetch(`/api/timesheets/breakdown?${qp.toString()}`, { credentials: 'include' });
+      if (!res.ok) throw new Error(`${res.status}: ${res.statusText}`);
+      return res.json();
+    },
+    enabled: isAdmin,
+    refetchInterval: 30000,
+  });
+
   const handlePresetChange = (preset: DatePreset) => {
     setDatePreset(preset);
     if (preset === 'all') {
@@ -592,116 +652,38 @@ export default function AllTrackersPage() {
     );
   }
 
-  type TodoUser = { id: string; name: string };
-  type TodoDetail = { id: string; title: string; duration: number; entries: number; users: Record<string, TodoUser> };
-  type GoalGroup = { id: string; title: string; priority: string; duration: number; entries: number; todos: Record<string, TodoDetail> };
-  type IssueGroup = { id: string; title: string; duration: number; entries: number; todos: Record<string, TodoDetail> };
-
   const {
     goalTime,
     issueTime,
     standaloneTime,
+    goalEntryCount,
+    issueEntryCount,
+    standaloneEntryCount,
     goalPct,
     issuePct,
     standalonePct,
     catTotalTime,
-    goalEntryCount,
-    issueEntryCount,
-    standaloneEntryCount,
     goalBreakdown,
     issueBreakdown,
     taskBreakdown,
-    goalEntries,
-    issueEntries,
-    standaloneEntries,
-    catTotalTime,
   } = useMemo(() => {
-    const goalEntries = timeEntries.filter(e => e.goal);
-    const issueEntries = timeEntries.filter(e => e.issue);
-    const standaloneEntries = timeEntries.filter(e => !e.goal && !e.issue);
-    const gTime = goalEntries.reduce((sum, e) => sum + (e.duration || 0), 0);
-    const iTime = issueEntries.reduce((sum, e) => sum + (e.duration || 0), 0);
-    const sTime = standaloneEntries.reduce((sum, e) => sum + (e.duration || 0), 0);
-    const catTotal = gTime + iTime + sTime;
-    const gPct = catTotal > 0 ? Math.round((gTime / catTotal) * 100) : 0;
-    const iPct = catTotal > 0 ? Math.round((iTime / catTotal) * 100) : 0;
-    const sPct = catTotal > 0 ? 100 - gPct - iPct : 0;
-
-    const goals = Object.values(
-      goalEntries.reduce((acc, e) => {
-        const gId = e.goal!.id;
-        if (!acc[gId]) {
-          acc[gId] = { id: gId, title: e.goal!.title, priority: e.goal!.priority || 'personal', duration: 0, entries: 0, todos: {} };
-        }
-        acc[gId].duration += e.duration || 0;
-        acc[gId].entries += 1;
-        const tId = e.todoId;
-        if (!acc[gId].todos[tId]) {
-          acc[gId].todos[tId] = { id: tId, title: e.todo?.title || e.description || 'Untitled Task', duration: 0, entries: 0, users: {} };
-        }
-        acc[gId].todos[tId].duration += e.duration || 0;
-        acc[gId].todos[tId].entries += 1;
-        if (e.user) acc[gId].todos[tId].users[e.user.id] = { id: e.user.id, name: e.user.name };
-        return acc;
-      }, {} as Record<string, GoalGroup>)
-    ).sort((a, b) => {
-      const order: Record<string, number> = { company: 0, team: 1, personal: 2 };
-      const levelDiff = (order[a.priority] ?? 2) - (order[b.priority] ?? 2);
-      return levelDiff !== 0 ? levelDiff : b.duration - a.duration;
-    });
-
-    const issues = Object.values(
-      issueEntries.reduce((acc, e) => {
-        const iId = e.issue!.id;
-        if (!acc[iId]) {
-          acc[iId] = { id: iId, title: e.issue!.title, duration: 0, entries: 0, todos: {} };
-        }
-        acc[iId].duration += e.duration || 0;
-        acc[iId].entries += 1;
-        const tId = e.todoId;
-        if (!acc[iId].todos[tId]) {
-          acc[iId].todos[tId] = { id: tId, title: e.todo?.title || e.description || 'Untitled Task', duration: 0, entries: 0, users: {} };
-        }
-        acc[iId].todos[tId].duration += e.duration || 0;
-        acc[iId].todos[tId].entries += 1;
-        if (e.user) acc[iId].todos[tId].users[e.user.id] = { id: e.user.id, name: e.user.name };
-        return acc;
-      }, {} as Record<string, IssueGroup>)
-    ).sort((a, b) => b.duration - a.duration);
-
-    const tasks = Object.values(
-      standaloneEntries.reduce((acc, e) => {
-        const tId = e.todoId;
-        if (!acc[tId]) {
-          acc[tId] = { id: tId, title: e.todo?.title || e.description || 'Untitled Task', duration: 0, entries: 0, users: {} };
-        }
-        acc[tId].duration += e.duration || 0;
-        acc[tId].entries += 1;
-        if (e.user) acc[tId].users[e.user.id] = { id: e.user.id, name: e.user.name };
-        return acc;
-      }, {} as Record<string, TodoDetail>)
-    ).sort((a, b) => b.duration - a.duration);
-
+    const b = breakdown;
     return {
-      goalTime: gTime,
-      issueTime: iTime,
-      standaloneTime: sTime,
-      goalPct: gPct,
-      issuePct: iPct,
-      standalonePct: sPct,
-      catTotalTime: catTotal,
-      goalEntryCount: goalEntries.length,
-      issueEntryCount: issueEntries.length,
-      standaloneEntryCount: standaloneEntries.length,
-      goalBreakdown: goals,
-      issueBreakdown: issues,
-      taskBreakdown: tasks,
-      goalEntries,
-      issueEntries,
-      standaloneEntries,
-      catTotalTime: catTotal,
+      goalTime: b?.goalTime ?? 0,
+      issueTime: b?.issueTime ?? 0,
+      standaloneTime: b?.standaloneTime ?? 0,
+      goalEntryCount: b?.goalEntryCount ?? 0,
+      issueEntryCount: b?.issueEntryCount ?? 0,
+      standaloneEntryCount: b?.standaloneEntryCount ?? 0,
+      goalPct: b?.goalPct ?? 0,
+      issuePct: b?.issuePct ?? 0,
+      standalonePct: b?.standalonePct ?? 0,
+      goalBreakdown: b?.goals ?? [],
+      issueBreakdown: b?.issues ?? [],
+      taskBreakdown: b?.tasks ?? [],
+      catTotalTime: (b?.goalTime ?? 0) + (b?.issueTime ?? 0) + (b?.standaloneTime ?? 0),
     };
-  }, [timeEntries]);
+  }, [breakdown]);
 
   return (
     <div className="flex h-screen overflow-hidden bg-background">
@@ -978,7 +960,7 @@ export default function AllTrackersPage() {
                       <div className="divide-y divide-emerald-100 dark:divide-emerald-900/50">
                         {goalBreakdown.map((g) => {
                           const pct = goalTime > 0 ? Math.round((g.duration / goalTime) * 100) : 0;
-                          const todoList = Object.values(g.todos).sort((a, b) => b.duration - a.duration);
+                          const todoList = g.todos;
                           return (
                             <div key={g.id}>
                               <div className="px-4 py-3 flex items-center gap-3">
@@ -1002,7 +984,7 @@ export default function AllTrackersPage() {
                                 <div className="px-4 pb-3 pt-0">
                                   <div className="ml-6 border-l-2 border-emerald-200 dark:border-emerald-800 pl-3 space-y-1.5">
                                     {todoList.map((todo) => {
-                                      const todoUsers = Object.values(todo.users);
+                                      const todoUsers = todo.users;
                                       return (
                                         <div key={todo.id} className="flex items-center gap-2 text-xs">
                                           <CheckSquare className="h-3 w-3 text-muted-foreground shrink-0" />
@@ -1043,7 +1025,7 @@ export default function AllTrackersPage() {
                       <div className="divide-y divide-amber-100 dark:divide-amber-900/50">
                         {issueBreakdown.map((i) => {
                           const pct = issueTime > 0 ? Math.round((i.duration / issueTime) * 100) : 0;
-                          const todoList = Object.values(i.todos).sort((a, b) => b.duration - a.duration);
+                          const todoList = i.todos;
                           return (
                             <div key={i.id}>
                               <div className="px-4 py-3 flex items-center gap-3">
@@ -1064,7 +1046,7 @@ export default function AllTrackersPage() {
                                 <div className="px-4 pb-3 pt-0">
                                   <div className="ml-6 border-l-2 border-amber-200 dark:border-amber-800 pl-3 space-y-1.5">
                                     {todoList.map((todo) => {
-                                      const todoUsers = Object.values(todo.users);
+                                      const todoUsers = todo.users;
                                       return (
                                         <div key={todo.id} className="flex items-center gap-2 text-xs">
                                           <CheckSquare className="h-3 w-3 text-muted-foreground shrink-0" />
@@ -1105,7 +1087,7 @@ export default function AllTrackersPage() {
                       <div className="divide-y divide-blue-100 dark:divide-blue-900/50">
                         {taskBreakdown.map((t) => {
                           const pct = standaloneTime > 0 ? Math.round((t.duration / standaloneTime) * 100) : 0;
-                          const taskUsers = Object.values(t.users);
+                          const taskUsers = t.users;
                           return (
                             <div key={t.id} className="px-4 py-3 flex items-center gap-3">
                               <div className="flex-1 min-w-0">

@@ -73,6 +73,46 @@ interface TimesheetAnalytics {
   dailyBreakdown: Array<{ date: string; duration: number; entryCount: number; }>;
 }
 
+interface BreakdownTodo {
+  id: string;
+  title: string;
+  duration: number;
+  entries: number;
+  users: Array<{ id: string; name: string }>;
+}
+
+interface BreakdownGoal {
+  id: string;
+  title: string;
+  priority: string;
+  duration: number;
+  entries: number;
+  todos: BreakdownTodo[];
+}
+
+interface BreakdownIssue {
+  id: string;
+  title: string;
+  duration: number;
+  entries: number;
+  todos: BreakdownTodo[];
+}
+
+interface TimesheetBreakdown {
+  goalTime: number;
+  issueTime: number;
+  standaloneTime: number;
+  goalEntryCount: number;
+  issueEntryCount: number;
+  standaloneEntryCount: number;
+  goalPct: number;
+  issuePct: number;
+  standalonePct: number;
+  goals: BreakdownGoal[];
+  issues: BreakdownIssue[];
+  tasks: BreakdownTodo[];
+}
+
 type TimePeriod = 'today' | 'this_week' | 'last_week' | 'this_month' | 'last_month' | 'this_year' | 'custom';
 
 const periodLabels: Record<TimePeriod, string> = {
@@ -268,6 +308,20 @@ export default function TimesheetsPage() {
     refetchInterval: 60000,
   });
 
+  const breakdownParams = new URLSearchParams();
+  if (user?.id) breakdownParams.set('userId', user.id);
+  if (filters.startDate) breakdownParams.set('startDate', filters.startDate);
+  if (filters.endDate) breakdownParams.set('endDate', filters.endDate);
+
+  const breakdownUrl = `/api/timesheets/breakdown?${breakdownParams.toString()}`;
+
+  const { data: breakdown } = useQuery<TimesheetBreakdown>({
+    queryKey: ['/api/timesheets/breakdown', user?.id, filters.startDate, filters.endDate],
+    queryFn: () => fetch(breakdownUrl, { credentials: 'include' }).then(r => r.json()),
+    enabled: !!user?.id,
+    refetchInterval: 30000,
+  });
+
   const formatTime = (seconds: number | undefined) => {
     if (!seconds) return '0m';
     const hours = Math.floor(seconds / 3600);
@@ -397,73 +451,21 @@ export default function TimesheetsPage() {
           )}
 
           {/* Time by Category Breakdown */}
-          {timeEntries.length > 0 && (() => {
-            const goalEntries = timeEntries.filter(e => e.goal);
-            const issueEntries = timeEntries.filter(e => e.issue);
-            const standaloneEntries = timeEntries.filter(e => !e.goal && !e.issue);
-            const goalTime = goalEntries.reduce((sum, e) => sum + (e.duration || 0), 0);
-            const issueTime = issueEntries.reduce((sum, e) => sum + (e.duration || 0), 0);
-            const standaloneTime = standaloneEntries.reduce((sum, e) => sum + (e.duration || 0), 0);
+          {breakdown && (breakdown.goalEntryCount + breakdown.issueEntryCount + breakdown.standaloneEntryCount) > 0 && (() => {
+            const goalTime = breakdown.goalTime;
+            const issueTime = breakdown.issueTime;
+            const standaloneTime = breakdown.standaloneTime;
             const totalTime = goalTime + issueTime + standaloneTime;
-            const goalPct = totalTime > 0 ? Math.round((goalTime / totalTime) * 100) : 0;
-            const issuePct = totalTime > 0 ? Math.round((issueTime / totalTime) * 100) : 0;
-            const standalonePct = totalTime > 0 ? 100 - goalPct - issuePct : 0;
+            const goalPct = breakdown.goalPct;
+            const issuePct = breakdown.issuePct;
+            const standalonePct = breakdown.standalonePct;
+            const goalEntryCount = breakdown.goalEntryCount;
+            const issueEntryCount = breakdown.issueEntryCount;
+            const standaloneEntryCount = breakdown.standaloneEntryCount;
 
-            type TodoDetail = { id: string; title: string; duration: number; entries: number };
-            type GoalGroup = { id: string; title: string; priority: string; duration: number; entries: number; todos: Record<string, TodoDetail> };
-            type IssueGroup = { id: string; title: string; duration: number; entries: number; todos: Record<string, TodoDetail> };
-
-            const goalBreakdown = Object.values(
-              goalEntries.reduce((acc, e) => {
-                const gId = e.goal!.id;
-                if (!acc[gId]) {
-                  acc[gId] = { id: gId, title: e.goal!.title, priority: e.goal!.priority || 'personal', duration: 0, entries: 0, todos: {} };
-                }
-                acc[gId].duration += e.duration || 0;
-                acc[gId].entries += 1;
-                const tId = e.todoId;
-                if (!acc[gId].todos[tId]) {
-                  acc[gId].todos[tId] = { id: tId, title: e.todo?.title || e.description || 'Untitled Task', duration: 0, entries: 0 };
-                }
-                acc[gId].todos[tId].duration += e.duration || 0;
-                acc[gId].todos[tId].entries += 1;
-                return acc;
-              }, {} as Record<string, GoalGroup>)
-            ).sort((a, b) => {
-              const order: Record<string, number> = { company: 0, team: 1, personal: 2 };
-              const levelDiff = (order[a.priority] ?? 2) - (order[b.priority] ?? 2);
-              return levelDiff !== 0 ? levelDiff : b.duration - a.duration;
-            });
-
-            const issueBreakdown = Object.values(
-              issueEntries.reduce((acc, e) => {
-                const iId = e.issue!.id;
-                if (!acc[iId]) {
-                  acc[iId] = { id: iId, title: e.issue!.title, duration: 0, entries: 0, todos: {} };
-                }
-                acc[iId].duration += e.duration || 0;
-                acc[iId].entries += 1;
-                const tId = e.todoId;
-                if (!acc[iId].todos[tId]) {
-                  acc[iId].todos[tId] = { id: tId, title: e.todo?.title || e.description || 'Untitled Task', duration: 0, entries: 0 };
-                }
-                acc[iId].todos[tId].duration += e.duration || 0;
-                acc[iId].todos[tId].entries += 1;
-                return acc;
-              }, {} as Record<string, IssueGroup>)
-            ).sort((a, b) => b.duration - a.duration);
-
-            const taskBreakdown = Object.values(
-              standaloneEntries.reduce((acc, e) => {
-                const tId = e.todoId;
-                if (!acc[tId]) {
-                  acc[tId] = { id: tId, title: e.todo?.title || e.description || 'Untitled Task', duration: 0, entries: 0 };
-                }
-                acc[tId].duration += e.duration || 0;
-                acc[tId].entries += 1;
-                return acc;
-              }, {} as Record<string, TodoDetail>)
-            ).sort((a, b) => b.duration - a.duration);
+            const goalBreakdown = breakdown.goals;
+            const issueBreakdown = breakdown.issues;
+            const taskBreakdown = breakdown.tasks;
 
             const goalLevelBadge = (priority: string) => {
               switch (priority) {
@@ -532,7 +534,7 @@ export default function TimesheetsPage() {
                             {expandedCategory === 'goals' ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
                           </div>
                           <div className="text-lg font-bold">{formatTime(goalTime)}</div>
-                          <div className="text-xs text-muted-foreground">{goalPct}% of total &middot; {goalEntries.length} entries</div>
+                          <div className="text-xs text-muted-foreground">{goalPct}% of total &middot; {goalEntryCount} entries</div>
                         </div>
                       </button>
                       <button
@@ -551,7 +553,7 @@ export default function TimesheetsPage() {
                             {expandedCategory === 'issues' ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
                           </div>
                           <div className="text-lg font-bold">{formatTime(issueTime)}</div>
-                          <div className="text-xs text-muted-foreground">{issuePct}% of total &middot; {issueEntries.length} entries</div>
+                          <div className="text-xs text-muted-foreground">{issuePct}% of total &middot; {issueEntryCount} entries</div>
                         </div>
                       </button>
                       <button
@@ -570,7 +572,7 @@ export default function TimesheetsPage() {
                             {expandedCategory === 'tasks' ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
                           </div>
                           <div className="text-lg font-bold">{formatTime(standaloneTime)}</div>
-                          <div className="text-xs text-muted-foreground">{standalonePct}% of total &middot; {standaloneEntries.length} entries</div>
+                          <div className="text-xs text-muted-foreground">{standalonePct}% of total &middot; {standaloneEntryCount} entries</div>
                         </div>
                       </button>
                     </div>
@@ -583,7 +585,7 @@ export default function TimesheetsPage() {
                         <div className="divide-y divide-emerald-100 dark:divide-emerald-900/50">
                           {goalBreakdown.map((g) => {
                             const pct = goalTime > 0 ? Math.round((g.duration / goalTime) * 100) : 0;
-                            const todoList = Object.values(g.todos).sort((a, b) => b.duration - a.duration);
+                            const todoList = g.todos;
                             return (
                               <div key={g.id}>
                                 <div className="px-4 py-3 flex items-center gap-3">
@@ -632,7 +634,7 @@ export default function TimesheetsPage() {
                         <div className="divide-y divide-amber-100 dark:divide-amber-900/50">
                           {issueBreakdown.map((i) => {
                             const pct = issueTime > 0 ? Math.round((i.duration / issueTime) * 100) : 0;
-                            const todoList = Object.values(i.todos).sort((a, b) => b.duration - a.duration);
+                            const todoList = i.todos;
                             return (
                               <div key={i.id}>
                                 <div className="px-4 py-3 flex items-center gap-3">

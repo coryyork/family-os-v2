@@ -7006,6 +7006,24 @@ export function registerRoutes(app: Express): Server {
       next(error);
     }
   });
+
+  // Get pre-aggregated timesheet breakdown (goal/issue/standalone-task totals)
+  app.get("/api/timesheets/breakdown", requireAuth, async (req, res, next) => {
+    try {
+      const { userId, startDate, endDate } = req.query;
+      
+      const filters: { userId?: string; startDate?: string; endDate?: string; } = {};
+      if (userId && typeof userId === 'string') filters.userId = userId;
+      if (startDate && typeof startDate === 'string') filters.startDate = startDate;
+      if (endDate && typeof endDate === 'string') filters.endDate = endDate;
+      
+      const breakdown = await storage.getTimesheetBreakdown(req.user!.companyId, filters);
+      
+      res.json(breakdown);
+    } catch (error) {
+      next(error);
+    }
+  });
   
   // Get all active timers across the company (admin only)
   app.get("/api/timesheets/active-timers", requireAuth, async (req, res, next) => {
