@@ -134,6 +134,7 @@ const UniversalNewItemDialog = memo(({
   const [selectedTime, setSelectedTime] = useState({ hours: "5", minutes: "00", period: "PM" });
   const [makeRecurring, setMakeRecurring] = useState(defaultMakeRecurring);
   const titleInputRef = useRef<HTMLInputElement>(null);
+  const wasOpenRef = useRef(false);
   const [dialogOpenedAt, setDialogOpenedAt] = useState<Date | null>(null);
   const [openAfterCreate, setOpenAfterCreate] = useState(false);
   
@@ -265,11 +266,15 @@ const UniversalNewItemDialog = memo(({
   });
 
   // Form setup based on current type
-  const getDefaultValues = (): FormDataMap[ItemType] => {
+  const getDefaultValues = (
+    typeOverride?: ItemType,
+    openedAtOverride?: Date | null,
+  ): FormDataMap[ItemType] => {
+    const effectiveType = typeOverride ?? itemType;
     // Get default team: use selectedTeamId if it's a valid team (not "ALL"), otherwise use first available team
     const defaultTeamId = (selectedTeamId && selectedTeamId !== "ALL") ? selectedTeamId : (teams.length > 0 ? teams[0].id : "");
     // Use the time the dialog was opened as default due date
-    const defaultDueDate = dialogOpenedAt || new Date();
+    const defaultDueDate = (openedAtOverride ?? dialogOpenedAt) || new Date();
     
     const commonDefaults = {
       title: "",
@@ -277,7 +282,7 @@ const UniversalNewItemDialog = memo(({
       teamId: defaultTeamId,
     };
 
-    switch (itemType) {
+    switch (effectiveType) {
       case "todo":
         return {
           ...commonDefaults,
@@ -347,42 +352,84 @@ const UniversalNewItemDialog = memo(({
     enabled: isOpen && !!currentTeamId,
   });
 
-  // Reset form when type changes or dialog opens/closes
+  // Lifecycle: initialize defaults on open, clean up on close.
+  // NOTE: this effect intentionally does NOT depend on `teams` so that the
+  // asynchronous arrival of the teams list never re-runs it (which would wipe
+  // out anything the user has already started typing). Team-dependent defaults
+  // are applied separately in the effect below, field-by-field.
   useEffect(() => {
-    if (isOpen) {
+    if (isOpen && !wasOpenRef.current) {
+      // --- Dialog just transitioned to open: establish a fresh baseline ---
+      wasOpenRef.current = true;
       // Capture the time when dialog is opened for default due date
       const openTime = new Date();
       setDialogOpenedAt(openTime);
       setItemType(defaultType);
-      // Pre-select team - use selected team if valid, otherwise use first available team
-      if (itemType === "headline" || itemType === "goal") {
-        const teamPool = itemType === "headline" ? allCompanyTeams : teams;
+      // Explicitly reset the form to fresh defaults for THIS open session, so
+      // reopening never restores stale values from a prior session (RHF's
+      // internal defaultValues can be mutated by reset() calls during
+      // item-type switching). This runs exactly once per open (guarded by
+      // wasOpenRef) and does NOT depend on `teams`, so the async teams load
+      // cannot re-trigger it and wipe in-progress typing.
+      form.reset(getDefaultValues(defaultType, openTime));
+      // Seed the multi-team selection for headline/goal from any teams already
+      // available; the teams-load effect below fills it in if teams arrive later.
+      if (defaultType === "headline" || defaultType === "goal") {
+        const teamPool = defaultType === "headline" ? allCompanyTeams : teams;
         if (selectedTeamId && selectedTeamId !== "ALL") {
           setSelectedTeams([selectedTeamId]);
         } else if (teamPool.length > 0) {
-          // Auto-select first team when "ALL" is selected or no team specified
           setSelectedTeams([teamPool[0].id]);
+        } else {
+          setSelectedTeams([]);
         }
+      } else {
+        setSelectedTeams([]);
       }
+      setSelectedAssignees([]);
+      setSelectedTemplateId("");
       // Focus the title input after a short delay to ensure the dialog is rendered
       setTimeout(() => {
         titleInputRef.current?.focus();
       }, 100);
-    } else {
+    } else if (!isOpen && wasOpenRef.current) {
+      // --- Dialog just closed: clean up ---
+      wasOpenRef.current = false;
       form.reset();
       setSelectedTeams([]);
       setSelectedAssignees([]);
       setSelectedTemplateId("");
       setDialogOpenedAt(null);
     }
-  }, [isOpen, defaultType, selectedTeamId, teams]);
+  }, [isOpen, defaultType]);
 
-  // Update form defaults when teams are loaded, but only if form hasn't been touched
+  // Apply team-dependent defaults once the teams list finishes loading.
+  // This runs after the dialog is open (and whenever the teams data or item
+  // type changes) but ONLY fills fields the user has not already set, instead
+  // of doing a full form.reset(). This avoids racing against in-progress typing
+  // (the old `!form.formState.isDirty` guard was unreliable mid-keystroke).
   useEffect(() => {
-    if (isOpen && teams.length > 0 && dialogOpenedAt && !form.formState.isDirty) {
-      form.reset(getDefaultValues());
+    if (!isOpen || !dialogOpenedAt) return;
+
+    if (itemType === "todo" || itemType === "issue") {
+      // Only set the team if the user hasn't already picked / it isn't set yet.
+      if (teams.length > 0 && !form.getValues("teamId")) {
+        const defaultTeamId =
+          selectedTeamId && selectedTeamId !== "ALL" ? selectedTeamId : teams[0].id;
+        form.setValue("teamId", defaultTeamId);
+      }
+    } else if (itemType === "headline" || itemType === "goal") {
+      // Only seed the team selection if the user hasn't chosen any team yet.
+      if (selectedTeams.length === 0) {
+        const teamPool = itemType === "headline" ? allCompanyTeams : teams;
+        if (selectedTeamId && selectedTeamId !== "ALL") {
+          setSelectedTeams([selectedTeamId]);
+        } else if (teamPool.length > 0) {
+          setSelectedTeams([teamPool[0].id]);
+        }
+      }
     }
-  }, [teams, dialogOpenedAt, isOpen]);
+  }, [teams, allCompanyTeams, dialogOpenedAt, isOpen, itemType, selectedTeamId, selectedTeams.length]);
 
   useEffect(() => {
     // Preserve user-entered values when switching item types
@@ -411,7 +458,11 @@ const UniversalNewItemDialog = memo(({
         setSelectedTeams([]);
       }
     }
-  }, [itemType, teams]);
+    // Intentionally keyed only on `itemType` (not `teams`): this effect handles
+    // item-type switching and must NOT re-run when the teams list loads, which
+    // would reset the form and clobber in-progress input. Teams-load defaults
+    // are applied non-destructively in the effect above.
+  }, [itemType]);
 
   // Update assignee when team changes and ensure current user is selected if they're a team member
   useEffect(() => {
