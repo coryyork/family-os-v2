@@ -1,5 +1,5 @@
 import { storage } from "./storage";
-import { sendEmail } from "./email";
+import { sendEmail, sendRaciAssignmentChangeEmail } from "./email";
 
 interface NotifyFollowersParams {
   entityType: 'todo' | 'issue' | 'goal' | 'metric';
@@ -316,6 +316,94 @@ export async function notifyGoalRaciAssignees(
   } catch (error) {
     console.error(`Error notifying RACI assignees for goal ${goalId}:`, error);
     return { notified: 0, emailed: 0, notifiedUserIds };
+  }
+}
+
+interface NotifyRaciAssignmentChangeParams {
+  entityType: 'goal' | 'issue';
+  entityId: string;
+  entityTitle: string;
+  change: 'added' | 'removed';
+  role: string;
+  targetUserId: string;
+  actorId: string;
+  actorName: string;
+  companyId?: string | null;
+}
+
+/**
+ * Notify a single user when they are added to or removed from an entity's RACI
+ * list (Responsible / Accountable / Consulted / Informed). Always sends an
+ * in-app notification; sends an email (respecting the recipient's preferences)
+ * for both changes. Self-changes (actor == target) are skipped. Never throws —
+ * failures are logged so they cannot block the originating request.
+ */
+export async function notifyRaciAssignmentChange(
+  params: NotifyRaciAssignmentChangeParams,
+): Promise<void> {
+  const {
+    entityType,
+    entityId,
+    entityTitle,
+    change,
+    role,
+    targetUserId,
+    actorId,
+    actorName,
+    companyId,
+  } = params;
+
+  if (!targetUserId || targetUserId === actorId) return;
+
+  const roleLabel = raciRoleLabels[role] || role;
+  const entityLabel = entityType === 'goal' ? 'goal' : 'issue';
+  const title =
+    change === 'added'
+      ? `${actorName} added you as ${roleLabel}`
+      : `${actorName} removed you as ${roleLabel}`;
+  const message =
+    change === 'added'
+      ? `You were added as ${roleLabel} on ${entityLabel} "${entityTitle}"`
+      : `You were removed as ${roleLabel} from ${entityLabel} "${entityTitle}"`;
+
+  try {
+    await storage.createNotification({
+      userId: targetUserId,
+      type: `${entityType}_raci_${change}`,
+      title,
+      message,
+      relatedEntityId: entityId,
+      relatedEntityType: entityType,
+      read: false,
+      companyId: companyId ?? null,
+    });
+  } catch (err) {
+    console.error(
+      `Failed to create RACI ${change} notification for user ${targetUserId} on ${entityType} ${entityId}:`,
+      err,
+    );
+  }
+
+  try {
+    const recipient = await storage.getUser(targetUserId);
+    const email = recipient?.username;
+    if (email && recipient?.emailNotificationsEnabled !== false) {
+      await sendRaciAssignmentChangeEmail(
+        email,
+        recipient?.name || 'User',
+        actorName,
+        entityType,
+        entityTitle,
+        entityId,
+        roleLabel,
+        change,
+      );
+    }
+  } catch (err) {
+    console.error(
+      `Failed to send RACI ${change} email for user ${targetUserId} on ${entityType} ${entityId}:`,
+      err,
+    );
   }
 }
 

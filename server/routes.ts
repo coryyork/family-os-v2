@@ -16,7 +16,7 @@ import { promisify } from "util";
 import * as QRCode from "qrcode";
 import { sendInvitationEmail, sendWelcomeEmail, sendRingChallengeEmail, sendTeamAddedEmail, sendGoalVisitorActionEmail, sendBadgeNotificationEmail, sendTeamTalkCommentEmail, sendIssueCreatedEmail } from "./email";
 import { notifyTeamOnIssueCreated } from "./issue-notifications";
-import { notifyFollowers, notifyIssueRaciAssignees, notifyGoalRaciAssignees } from "./follower-notifications";
+import { notifyFollowers, notifyIssueRaciAssignees, notifyGoalRaciAssignees, notifyRaciAssignmentChange } from "./follower-notifications";
 import { notifyPublicGoalEvent } from "./public-goal-notifications";
 import { milestoneReminderScheduler } from "./milestone-reminder-scheduler";
 import { metricReminderScheduler } from "./metric-reminder-scheduler";
@@ -11475,6 +11475,25 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
       try {
         const row = await storage.addIssueRaciAssignment(req.params.id, targetUserId, role);
         if (!row) return res.status(409).json({ error: "Assignment already exists" });
+
+        // Notify the newly assigned user (in-app + email). Skip self-assignments.
+        if (targetUserId !== userId) {
+          const actor = await storage.getUser(userId);
+          notifyRaciAssignmentChange({
+            entityType: "issue",
+            entityId: req.params.id,
+            entityTitle: issue.title || "an issue",
+            change: "added",
+            role,
+            targetUserId,
+            actorId: userId,
+            actorName: actor?.name || "Someone",
+            companyId: userCompanyId ?? null,
+          }).catch((err) =>
+            console.error("Failed to notify new issue RACI assignee:", err),
+          );
+        }
+
         res.status(201).json(row);
       } catch (err: any) {
         if (err?.code === "23505") {
@@ -11494,7 +11513,29 @@ Keep each strategy to 1-2 sentences. Focus on quality over quantity.`;
       if (!await canReadIssueByObj(userId, issue, userCompanyId)) {
         return res.status(403).json({ message: "Access denied." });
       }
+      // Capture the assignment (who/which role) before deleting so we can notify.
+      const existing = await storage.getIssueRaciAssignments(req.params.id);
+      const removed = existing.find((a: any) => a.id === req.params.assignmentId);
       await storage.removeIssueRaciAssignment(req.params.id, req.params.assignmentId);
+
+      // Notify the removed user (in-app + email). Skip self-removals.
+      if (removed && removed.userId && removed.userId !== userId) {
+        const actor = await storage.getUser(userId);
+        notifyRaciAssignmentChange({
+          entityType: "issue",
+          entityId: req.params.id,
+          entityTitle: issue.title || "an issue",
+          change: "removed",
+          role: removed.role,
+          targetUserId: removed.userId,
+          actorId: userId,
+          actorName: actor?.name || "Someone",
+          companyId: userCompanyId ?? null,
+        }).catch((err) =>
+          console.error("Failed to notify removed issue RACI assignee:", err),
+        );
+      }
+
       res.status(204).end();
     } catch (e) { next(e); }
   });

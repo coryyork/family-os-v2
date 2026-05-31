@@ -6,6 +6,7 @@ import { z } from "zod";
 import OpenAI from "openai";
 import { storage } from "./storage";
 import { sendGoalRaciAssignedEmail } from "./email";
+import { notifyRaciAssignmentChange } from "./follower-notifications";
 
 const RACI_ROLE_LABELS: Record<"responsible" | "accountable" | "consulted" | "informed", string> = {
   responsible: "Responsible",
@@ -227,9 +228,9 @@ export function registerGoalCardsRoutes(app: Express, deps: Deps) {
               });
 
               const recipient = await storage.getUser(userId);
-              if (recipient?.email && recipient.emailNotificationsEnabled !== false) {
+              if (recipient?.username && recipient.emailNotificationsEnabled !== false) {
                 await sendGoalRaciAssignedEmail(
-                  recipient.email,
+                  recipient.username,
                   recipient.name || "User",
                   adderName,
                   goalTitle,
@@ -300,6 +301,33 @@ export function registerGoalCardsRoutes(app: Express, deps: Deps) {
         } catch (activityErr) {
           console.error("Failed to log RACI removal activity:", activityErr);
         }
+      }
+
+      // Notify the removed user (in-app + email). Skip self-removals. Never let
+      // notify failures block the request.
+      const actorId = (req as any).user?.id as string | undefined;
+      if (assignment && actorId && assignment.userId !== actorId) {
+        const actorCompanyId = (req as any).user?.companyId as string | undefined;
+        (async () => {
+          try {
+            const [g] = await db.select({ title: goals.title })
+              .from(goals).where(eq(goals.id, req.params.goalId)).limit(1);
+            const adder = await storage.getUser(actorId);
+            await notifyRaciAssignmentChange({
+              entityType: "goal",
+              entityId: req.params.goalId,
+              entityTitle: g?.title || "a goal",
+              change: "removed",
+              role: assignment.role,
+              targetUserId: assignment.userId,
+              actorId,
+              actorName: adder?.name || "Someone",
+              companyId: actorCompanyId ?? null,
+            });
+          } catch (notifyErr) {
+            console.error("Failed to notify removed RACI assignee:", notifyErr);
+          }
+        })();
       }
 
       res.status(204).end();

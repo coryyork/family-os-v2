@@ -1906,6 +1906,105 @@ To manage your notification preferences, visit: ${settingsUrl}`;
   });
 }
 
+export async function sendRaciAssignmentChangeEmail(
+  recipientEmail: string,
+  recipientName: string,
+  actorName: string,
+  entityType: "goal" | "issue",
+  entityTitle: string,
+  entityId: string,
+  roleLabel: string,
+  change: "added" | "removed",
+): Promise<boolean> {
+  const baseUrl = getBaseUrl();
+  const entityPath = entityType === "goal" ? "goals" : "issues";
+  const entityUrl = `${baseUrl}/${entityPath}/${entityId}`;
+  const settingsUrl = `${baseUrl}/settings`;
+  const entityLabel = entityType === "goal" ? "goal" : "issue";
+
+  const verb = change === "added" ? "added you as" : "removed you as";
+  const subject = `${actorName} ${verb} ${roleLabel} on "${entityTitle}"`;
+
+  const bodyLine =
+    change === "added"
+      ? `<strong>${actorName}</strong> added you as <strong>${roleLabel}</strong> on the ${entityLabel}:`
+      : `<strong>${actorName}</strong> removed you as <strong>${roleLabel}</strong> from the ${entityLabel}:`;
+
+  const followLine =
+    change === "added"
+      ? `You'll receive notifications when this ${entityLabel} is updated.`
+      : `You'll no longer receive notifications for this ${entityLabel} from that role.`;
+
+  const text = `Hi ${recipientName},
+
+${actorName} ${verb} ${roleLabel} on the ${entityLabel} "${entityTitle}".
+
+${followLine}
+
+View the ${entityLabel}: ${entityUrl}
+
+---
+You received this email because your RACI role on a ${entityLabel} in DayZero changed.
+To manage your notification preferences, visit: ${settingsUrl}`;
+
+  const html = `
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    </head>
+    <body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background-color: #f9fafb;">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width: 600px; margin: 0 auto; background-color: #ffffff;">
+        <tr>
+          <td style="padding: 32px 24px;">
+            <p style="margin: 0 0 16px 0; font-size: 16px; line-height: 24px; color: #374151;">Hi ${recipientName},</p>
+
+            <p style="margin: 0 0 24px 0; font-size: 16px; line-height: 24px; color: #374151;">
+              ${bodyLine}
+            </p>
+
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin: 0 0 16px 0;">
+              <tr>
+                <td style="padding: 16px; background-color: #f3f4f6; border-left: 4px solid #0ea5e9; border-radius: 4px;">
+                  <p style="margin: 0; font-size: 16px; font-weight: 600; color: #1f2937;">${entityTitle}</p>
+                </td>
+              </tr>
+            </table>
+
+            <p style="margin: 0 0 24px 0; font-size: 14px; color: #6b7280;">
+              ${followLine}
+            </p>
+
+            <table role="presentation" cellspacing="0" cellpadding="0" style="margin: 0 0 24px 0;">
+              <tr>
+                <td style="background-color: #0ea5e9; border-radius: 6px;">
+                  <a href="${entityUrl}" style="display: inline-block; padding: 12px 24px; font-size: 14px; font-weight: 600; color: #ffffff; text-decoration: none;">View ${entityType === "goal" ? "Goal" : "Issue"}</a>
+                </td>
+              </tr>
+            </table>
+
+            <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 24px 0;">
+
+            <p style="margin: 0; font-size: 12px; line-height: 18px; color: #9ca3af;">
+              You received this email because your RACI role on a ${entityLabel} in DayZero changed.<br>
+              <a href="${settingsUrl}" style="color: #6b7280;">Manage notification preferences</a>
+            </p>
+          </td>
+        </tr>
+      </table>
+    </body>
+    </html>
+  `;
+
+  return sendEmail({
+    to: recipientEmail,
+    subject,
+    html,
+    text,
+  });
+}
+
 export async function sendGoalRaciAssignedEmail(
   recipientEmail: string,
   recipientName: string,
