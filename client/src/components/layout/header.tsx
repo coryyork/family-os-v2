@@ -81,24 +81,36 @@ export default function Header({ teams = [], selectedTeamId, onTeamChange, user,
   return (
     <header className="sticky top-0 z-50 bg-card border-b border-border">
       <div className="flex items-center px-4 sm:px-6 py-3 sm:py-4 gap-2 sm:gap-4">
-        {/* Left section - Title and description */}
+        {/* Mobile brand - leaves room for the fixed hamburger button */}
+        <Link
+          href="/dashboard"
+          className="flex items-center gap-2 lg:hidden pl-9 flex-shrink-0"
+          data-testid="link-mobile-brand"
+        >
+          <div className="w-7 h-7 bg-foreground rounded flex items-center justify-center flex-shrink-0">
+            <span className="text-background font-bold text-sm">0</span>
+          </div>
+          <span className="hidden sm:inline font-bold text-card-foreground text-base whitespace-nowrap">
+            Family OS
+          </span>
+        </Link>
+
+        {/* Left section - Title and description (desktop) */}
         {!hideTitle && (
-          <>
-            <div className="hidden lg:flex flex-shrink-0">
-              <div>
-                <h1 className="text-[17px] sm:text-[23px] font-bold text-card-foreground whitespace-nowrap">
-                  {title || "Team Dashboard"}
-                </h1>
-                <p className="text-sm text-muted-foreground mt-0.5 whitespace-nowrap">
-                  {subtitle || `Welcome back${user?.name ? `, ${user.name}` : ''}! Here's what's happening with your team.`}
-                </p>
-              </div>
+          <div className="hidden lg:flex flex-shrink-0">
+            <div>
+              <h1 className="text-[17px] sm:text-[23px] font-bold text-card-foreground whitespace-nowrap">
+                {title || "Team Dashboard"}
+              </h1>
+              <p className="text-sm text-muted-foreground mt-0.5 whitespace-nowrap">
+                {subtitle || `Welcome back${user?.name ? `, ${user.name}` : ''}! Here's what's happening with your team.`}
+              </p>
             </div>
-          </>
+          </div>
         )}
 
-        {/* Spacer to push right section - adds padding for mobile menu button */}
-        <div className={`flex-1 pl-10 lg:pl-0`}></div>
+        {/* Spacer to push right section */}
+        <div className="flex-1"></div>
         
         {/* Right section - Actions */}
         <div className="flex items-center gap-1 sm:gap-3 flex-shrink-0">
@@ -123,7 +135,7 @@ export default function Header({ teams = [], selectedTeamId, onTeamChange, user,
             onClick={() => setShowCalendarDrawer(true)}
             variant="ghost"
             size="sm"
-            className="relative flex"
+            className="relative hidden sm:flex"
             data-testid="button-calendar-drawer"
             title="View today's calendar"
           >
@@ -135,7 +147,7 @@ export default function Header({ teams = [], selectedTeamId, onTeamChange, user,
             variant="ghost"
             size="sm"
             disabled={isRefreshing}
-            className="relative flex"
+            className="relative hidden sm:flex"
             data-testid="button-refresh"
           >
             <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
