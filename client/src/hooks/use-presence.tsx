@@ -54,20 +54,47 @@ export interface ZeroPresenceState {
   hasSuggestions: boolean;
 }
 
+export type ViewableEntityType = 'goal' | 'issue' | 'todo';
+
+export interface EntityViewer {
+  userId: string;
+  name: string;
+  profileImage: string | null;
+}
+
+interface EntityViewersMessage {
+  type: 'entity_viewers';
+  entityType: string;
+  entityId: string;
+  viewers: EntityViewer[];
+  timestamp: string;
+}
+
+interface UsePresenceOptions {
+  /** When set, registers the current user as actively viewing this entity. */
+  viewingEntity?: { type: ViewableEntityType; id: string } | null;
+}
+
 interface UsePresenceReturn {
   onlineUsers: Set<string>;
   connect: () => void;
   disconnect: () => void;
   isConnected: boolean;
   zeroPresence: Map<string, ZeroPresenceState>;
+  /** Other users currently viewing the entity passed via options (excludes self). */
+  entityViewers: EntityViewer[];
 }
 
-export function usePresence(): UsePresenceReturn {
+export function usePresence(options?: UsePresenceOptions): UsePresenceReturn {
   const { user } = useAuth();
+  const viewingEntity = options?.viewingEntity ?? null;
   const [onlineUsers, setOnlineUsers] = useState<Set<string>>(new Set());
   const [zeroPresence, setZeroPresence] = useState<Map<string, ZeroPresenceState>>(new Map());
   const [isConnected, setIsConnected] = useState(false);
+  const [entityViewers, setEntityViewers] = useState<EntityViewer[]>([]);
   const wsRef = useRef<WebSocket | null>(null);
+  const viewingEntityRef = useRef<{ type: ViewableEntityType; id: string } | null>(viewingEntity);
+  const userIdRef = useRef<string | undefined>(user?.id);
   const reconnectTimeoutRef = useRef<number | null>(null);
   const heartbeatIntervalRef = useRef<number | null>(null);
   const geoRetryIntervalRef = useRef<number | null>(null);
@@ -75,6 +102,36 @@ export function usePresence(): UsePresenceReturn {
   const lastPongRef = useRef<number>(Date.now());
   const lastUserActivityRef = useRef<number>(Date.now());
   const isUserActiveRef = useRef<boolean>(true);
+
+  const getViewerIdentity = () => {
+    const name = user?.name || user?.username || 'Unknown';
+    const profileImage = user?.profilePhotoPath || null;
+    return { name, profileImage };
+  };
+
+  const sendStartViewing = () => {
+    const entity = viewingEntityRef.current;
+    const ws = wsRef.current;
+    if (!entity || !ws || ws.readyState !== WebSocket.OPEN) return;
+    const { name, profileImage } = getViewerIdentity();
+    ws.send(JSON.stringify({
+      type: 'start_viewing',
+      entityType: entity.type,
+      entityId: entity.id,
+      name,
+      profileImage,
+    }));
+  };
+
+  const sendStopViewing = (entity: { type: ViewableEntityType; id: string }) => {
+    const ws = wsRef.current;
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    ws.send(JSON.stringify({
+      type: 'stop_viewing',
+      entityType: entity.type,
+      entityId: entity.id,
+    }));
+  };
 
   const connect = async () => {
     if (!user?.id || !user?.companyId || wsRef.current?.readyState === WebSocket.OPEN) {
@@ -172,6 +229,10 @@ export function usePresence(): UsePresenceReturn {
         console.log('WebSocket connected for presence tracking');
         setIsConnected(true);
         lastPongRef.current = Date.now();
+
+        // Re-announce entity viewing on (re)connect so the server's in-memory
+        // viewer set is restored after a dropped connection.
+        sendStartViewing();
         
         // Clear any existing reconnect timeout
         if (reconnectTimeoutRef.current) {
@@ -363,9 +424,15 @@ export function usePresence(): UsePresenceReturn {
 
       ws.onmessage = (event) => {
         try {
-          const data: PresenceUpdate | InitialPresence | CacheInvalidateMessage | ZeroPresenceMessage | AISuggestionMessage | { type: 'pong' } = JSON.parse(event.data);
+          const data: PresenceUpdate | InitialPresence | CacheInvalidateMessage | ZeroPresenceMessage | AISuggestionMessage | EntityViewersMessage | { type: 'pong' } = JSON.parse(event.data);
           
-          if (data.type === 'pong') {
+          if (data.type === 'entity_viewers') {
+            const viewersData = data as EntityViewersMessage;
+            const current = viewingEntityRef.current;
+            if (current && viewersData.entityType === current.type && viewersData.entityId === current.id) {
+              setEntityViewers(viewersData.viewers.filter((v) => v.userId !== userIdRef.current));
+            }
+          } else if (data.type === 'pong') {
             lastPongRef.current = Date.now();
             console.log('💓 [PRESENCE] Heartbeat pong received');
           } else if (data.type === 'initial_presence') {
@@ -512,6 +579,27 @@ export function usePresence(): UsePresenceReturn {
     };
   }, []);
 
+  // Keep the current user id ref in sync for self-exclusion in the message handler.
+  useEffect(() => {
+    userIdRef.current = user?.id;
+  }, [user?.id]);
+
+  // Register/deregister entity viewing as the viewed entity changes.
+  useEffect(() => {
+    viewingEntityRef.current = viewingEntity;
+    setEntityViewers([]);
+
+    if (viewingEntity) {
+      sendStartViewing();
+    }
+
+    return () => {
+      if (viewingEntity) {
+        sendStopViewing(viewingEntity);
+      }
+    };
+  }, [viewingEntity?.type, viewingEntity?.id]);
+
   // Auto-connect when user is available
   useEffect(() => {
     if (user?.id && user?.companyId) {
@@ -536,5 +624,6 @@ export function usePresence(): UsePresenceReturn {
     disconnect,
     isConnected,
     zeroPresence,
+    entityViewers,
   };
 }

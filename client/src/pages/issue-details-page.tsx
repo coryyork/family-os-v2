@@ -82,6 +82,8 @@ import { cn } from "@/lib/utils";
 import IssueActivityFeed from "@/components/issue-activity-feed";
 import { ObjectUploader } from "@/components/ObjectUploader";
 import { FollowButton } from "@/components/follow-button";
+import { usePresence } from "@/hooks/use-presence";
+import { EntityViewers } from "@/components/entity-viewers";
 import { FilePreviewDialog } from "@/components/file-preview-dialog";
 import { IssueRecorder } from "@/components/issue-recorder";
 import { IssueUpdates } from "@/components/IssueUpdates";
@@ -634,6 +636,10 @@ export default function IssueDetailsPage() {
   const issueId = params.issueId || pathname.split('/').pop();
   const searchParams = new URLSearchParams(queryString || '');
   const isEmbedded = searchParams.get('embedded') === 'true';
+
+  const { entityViewers: issueViewers } = usePresence({
+    viewingEntity: issueId ? { type: 'issue', id: issueId } : null,
+  });
   
   // Edit states
   const [isEditingTitle, setIsEditingTitle] = useState(false);
@@ -1612,6 +1618,7 @@ export default function IssueDetailsPage() {
                   Back to Issues
                 </Button>
                 <div className="flex items-center gap-2">
+                  <EntityViewers viewers={issueViewers} />
                   <Button
                     variant="outline"
                     size="sm"

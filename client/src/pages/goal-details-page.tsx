@@ -71,6 +71,8 @@ import GoalScorecardSection from "@/components/goal-scorecard-section";
 import { GoalUpdates } from "@/components/GoalUpdates";
 import { useUIInteraction, useEditingGuard } from "@/contexts/ui-interaction-context";
 import { useTeam } from "@/contexts/team-context";
+import { usePresence } from "@/hooks/use-presence";
+import { EntityViewers } from "@/components/entity-viewers";
 import { FollowButton } from "@/components/follow-button";
 import { FilePreviewDialog } from "@/components/file-preview-dialog";
 import { SetupChecklistCard, type SetupStep } from "@/components/goals/setup-checklist-card";
@@ -871,6 +873,10 @@ export default function GoalDetailsPage() {
   const searchParams = new URLSearchParams(queryString || '');
   const isTemplateMode = searchParams.get('template') === 'true';
   const isEmbedded = searchParams.get('embedded') === 'true';
+
+  const { entityViewers: goalViewers } = usePresence({
+    viewingEntity: goalId ? { type: 'goal', id: goalId } : null,
+  });
   
   const [isEditingStartDate, setIsEditingStartDate] = useState(false);
   const [isEditingDueDate, setIsEditingDueDate] = useState(false);
@@ -2215,6 +2221,7 @@ export default function GoalDetailsPage() {
                   Back to Goals
                 </Button>
                 <div className="flex items-center gap-2 flex-wrap">
+                  <EntityViewers viewers={goalViewers} />
                   <Button
                     variant="outline"
                     size="sm"

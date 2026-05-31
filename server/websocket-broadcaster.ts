@@ -20,6 +20,13 @@ interface PendingBroadcast {
   timeout: NodeJS.Timeout;
 }
 
+interface EntityViewer {
+  userId: string;
+  name: string;
+  profileImage: string | null;
+  tabs: Set<WebSocket>;
+}
+
 type PresenceChangeCallback = (userId: string, isOnline: boolean) => void;
 
 class WebSocketBroadcaster {
@@ -27,6 +34,11 @@ class WebSocketBroadcaster {
   
   private pendingBroadcasts = new Map<string, PendingBroadcast>();
   private readonly BROADCAST_DEBOUNCE_MS = 100;
+
+  // Live per-entity viewer presence. Key = `${entityType}:${entityId}`, inner key = userId.
+  private entityViewers = new Map<string, Map<string, EntityViewer>>();
+  // Reverse index: which entity keys a given tab (WebSocket) is currently viewing.
+  private wsViewing = new Map<WebSocket, Set<string>>();
 
   private readonly IDLE_TIMEOUT_MS = 5 * 60 * 1000;
   private readonly PING_INTERVAL_MS = 30000;
@@ -160,6 +172,9 @@ class WebSocketBroadcaster {
   }
 
   removeConnection(userId: string, ws: WebSocket) {
+    // Clean up any per-entity viewing presence for this tab (broadcasts updates).
+    this.cleanupViewing(ws);
+
     const state = this.userStates.get(userId);
     if (!state) return;
     
@@ -181,6 +196,117 @@ class WebSocketBroadcaster {
         this.onPresenceChange?.(userId, false);
       }
     }
+  }
+
+  // ---- Live per-entity viewer presence ----
+
+  startViewing(userId: string, ws: WebSocket, entityType: string, entityId: string, name: string, profileImage: string | null) {
+    const key = `${entityType}:${entityId}`;
+
+    let viewers = this.entityViewers.get(key);
+    if (!viewers) {
+      viewers = new Map();
+      this.entityViewers.set(key, viewers);
+    }
+
+    let viewer = viewers.get(userId);
+    if (!viewer) {
+      viewer = { userId, name, profileImage, tabs: new Set() };
+      viewers.set(userId, viewer);
+    } else {
+      viewer.name = name;
+      viewer.profileImage = profileImage;
+    }
+    viewer.tabs.add(ws);
+
+    let wsKeys = this.wsViewing.get(ws);
+    if (!wsKeys) {
+      wsKeys = new Set();
+      this.wsViewing.set(ws, wsKeys);
+    }
+    wsKeys.add(key);
+
+    this.broadcastEntityViewers(key);
+  }
+
+  stopViewing(userId: string, ws: WebSocket, entityType: string, entityId: string) {
+    const key = `${entityType}:${entityId}`;
+    if (this.removeTabFromEntity(ws, key, userId)) {
+      this.broadcastEntityViewers(key);
+    }
+  }
+
+  // Remove all entity-viewing state for a tab (called on disconnect/terminate).
+  cleanupViewing(ws: WebSocket) {
+    const wsKeys = this.wsViewing.get(ws);
+    if (!wsKeys) return;
+    const keys = Array.from(wsKeys);
+    for (const key of keys) {
+      if (this.removeTabFromEntity(ws, key)) {
+        this.broadcastEntityViewers(key);
+      }
+    }
+  }
+
+  private removeTabFromEntity(ws: WebSocket, key: string, userId?: string): boolean {
+    const viewers = this.entityViewers.get(key);
+    if (!viewers) return false;
+
+    let changed = false;
+    if (userId) {
+      const viewer = viewers.get(userId);
+      if (viewer && viewer.tabs.has(ws)) {
+        viewer.tabs.delete(ws);
+        if (viewer.tabs.size === 0) viewers.delete(userId);
+        changed = true;
+      }
+    } else {
+      for (const [uid, viewer] of Array.from(viewers.entries())) {
+        if (viewer.tabs.has(ws)) {
+          viewer.tabs.delete(ws);
+          if (viewer.tabs.size === 0) viewers.delete(uid);
+          changed = true;
+        }
+      }
+    }
+
+    if (viewers.size === 0) this.entityViewers.delete(key);
+
+    const wsKeys = this.wsViewing.get(ws);
+    if (wsKeys) {
+      wsKeys.delete(key);
+      if (wsKeys.size === 0) this.wsViewing.delete(ws);
+    }
+
+    return changed;
+  }
+
+  private broadcastEntityViewers(key: string) {
+    const separatorIndex = key.indexOf(':');
+    const entityType = key.slice(0, separatorIndex);
+    const entityId = key.slice(separatorIndex + 1);
+
+    const viewers = this.entityViewers.get(key);
+    const viewerList = viewers
+      ? Array.from(viewers.values()).map((v) => ({ userId: v.userId, name: v.name, profileImage: v.profileImage }))
+      : [];
+
+    const message = JSON.stringify({
+      type: 'entity_viewers',
+      entityType,
+      entityId,
+      viewers: viewerList,
+      timestamp: new Date().toISOString()
+    });
+
+    if (!viewers) return;
+    viewers.forEach((viewer) => {
+      viewer.tabs.forEach((tab) => {
+        if (tab.readyState === WebSocket.OPEN) {
+          tab.send(message);
+        }
+      });
+    });
   }
 
   broadcastPresenceUpdate(companyId: string, userId: string, isOnline: boolean) {

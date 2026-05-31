@@ -52,6 +52,8 @@ import { useToast } from "@/hooks/use-toast";
 import UniversalNewItemDialog from "@/components/forms/universal-new-item-dialog";
 import { TemplateLibraryDialog, AppliedTemplatesPanel } from "@/components/todo-templates";
 import { FollowButton } from "@/components/follow-button";
+import { usePresence } from "@/hooks/use-presence";
+import { EntityViewers } from "@/components/entity-viewers";
 import { FilePreviewDialog } from "@/components/file-preview-dialog";
 import { useDeepLinkOrgSwitch } from "@/hooks/use-deep-link-org-switch";
 
@@ -463,6 +465,10 @@ export default function TodoDetailsPage() {
   const todoId = params.id || pathname.split('/').pop() || '';
   const searchParams = new URLSearchParams(queryString || '');
   const isEmbedded = searchParams.get('embedded') === 'true';
+
+  const { entityViewers: todoViewers } = usePresence({
+    viewingEntity: todoId ? { type: 'todo', id: todoId } : null,
+  });
   
   // New Item Dialog state
   const [showNewItemDialog, setShowNewItemDialog] = useState(false);
@@ -1253,6 +1259,7 @@ export default function TodoDetailsPage() {
                   Back to Todos
                 </Button>
                 <div className="flex items-center gap-2">
+                  <EntityViewers viewers={todoViewers} />
                   <Button
                     variant="outline"
                     size="sm"

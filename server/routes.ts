@@ -18959,6 +18959,17 @@ INTEGRATOR ROLE (from Traction/EOS): You also serve as the company's AI Integrat
           } else {
             webSocketBroadcaster.markIdle(userId, ws);
           }
+        } else if (data.type === 'start_viewing' && userId && data.entityType && data.entityId) {
+          webSocketBroadcaster.startViewing(
+            userId,
+            ws,
+            String(data.entityType),
+            String(data.entityId),
+            typeof data.name === 'string' ? data.name : '',
+            typeof data.profileImage === 'string' ? data.profileImage : null
+          );
+        } else if (data.type === 'stop_viewing' && userId && data.entityType && data.entityId) {
+          webSocketBroadcaster.stopViewing(userId, ws, String(data.entityType), String(data.entityId));
         } else if (data.type === 'geo_permission_denied' && userId && companyId) {
           console.log(`📍 [GEO] User ${userId} denied geolocation permission`);
           
