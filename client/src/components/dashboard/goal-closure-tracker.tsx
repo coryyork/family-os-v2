@@ -1,3 +1,4 @@
+import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { Card, CardContent } from "@/components/ui/card";
@@ -17,6 +18,94 @@ interface GoalStats {
 interface GoalClosureTrackerProps {
   teamId: string;
 }
+
+interface QuarterCountdown {
+  quarter: number;
+  days: number;
+  hours: number;
+  minutes: number;
+  seconds: number;
+  totalMs: number;
+}
+
+function computeQuarterCountdown(now: Date): QuarterCountdown {
+  const year = now.getFullYear();
+  const month = now.getMonth();
+  const quarter = Math.floor(month / 3); // 0-3 → Q1..Q4
+  // End of quarter = midnight on the first day of the next quarter.
+  // new Date(year, 12, 1) correctly rolls over to Jan 1 of next year.
+  const end = new Date(year, (quarter + 1) * 3, 1, 0, 0, 0, 0);
+  const totalMs = Math.max(0, end.getTime() - now.getTime());
+  const days = Math.floor(totalMs / 86_400_000);
+  const hours = Math.floor((totalMs % 86_400_000) / 3_600_000);
+  const minutes = Math.floor((totalMs % 3_600_000) / 60_000);
+  const seconds = Math.floor((totalMs % 60_000) / 1_000);
+  return { quarter: quarter + 1, days, hours, minutes, seconds, totalMs };
+}
+
+function useQuarterCountdown(): QuarterCountdown {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  return computeQuarterCountdown(now);
+}
+
+interface UrgencyStyle {
+  emoji: string;
+  label: string;
+  bannerClass: string;
+  labelClass: string;
+  timerClass: string;
+  pulse: boolean;
+}
+
+function getQuarterUrgency(days: number): UrgencyStyle {
+  if (days <= 3) {
+    return {
+      emoji: "🚨",
+      label: "Final days — close 'em out!",
+      bannerClass:
+        "border-rose-300 dark:border-rose-700 bg-gradient-to-r from-rose-50 to-red-50 dark:from-rose-950/50 dark:to-red-950/50",
+      labelClass: "text-rose-700 dark:text-rose-300",
+      timerClass: "bg-gradient-to-r from-rose-500 to-red-600 bg-clip-text text-transparent",
+      pulse: true,
+    };
+  }
+  if (days <= 7) {
+    return {
+      emoji: "🔥",
+      label: "Crunch time!",
+      bannerClass:
+        "border-orange-300 dark:border-orange-700 bg-gradient-to-r from-orange-50 to-rose-50 dark:from-orange-950/40 dark:to-rose-950/40",
+      labelClass: "text-orange-700 dark:text-orange-300",
+      timerClass: "bg-gradient-to-r from-orange-500 to-rose-500 bg-clip-text text-transparent",
+      pulse: false,
+    };
+  }
+  if (days <= 21) {
+    return {
+      emoji: "⏳",
+      label: "Quarter's winding down",
+      bannerClass:
+        "border-amber-200 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/30",
+      labelClass: "text-amber-700 dark:text-amber-300",
+      timerClass: "text-amber-700 dark:text-amber-300",
+      pulse: false,
+    };
+  }
+  return {
+    emoji: "🗓️",
+    label: "Plenty of runway",
+    bannerClass: "border-sky-200 dark:border-sky-800 bg-sky-50/70 dark:bg-sky-950/30",
+    labelClass: "text-sky-700 dark:text-sky-300",
+    timerClass: "text-sky-700 dark:text-sky-300",
+    pulse: false,
+  };
+}
+
+const pad = (n: number) => String(n).padStart(2, "0");
 
 const statusMeta: Record<string, {
   label: string;
@@ -75,6 +164,9 @@ export default function GoalClosureTracker({ teamId: _teamIdProp }: GoalClosureT
   // current team selector so the numbers and click-through stay consistent.
   const { selectedTeamId } = useTeam();
   const teamId = selectedTeamId || "ALL";
+
+  const countdown = useQuarterCountdown();
+  const urgency = getQuarterUrgency(countdown.days);
 
   const { data: goalStats, isLoading } = useQuery<GoalStats>({
     queryKey: ["/api/teams", teamId, "goals", "stats"],
@@ -191,6 +283,47 @@ export default function GoalClosureTracker({ teamId: _teamIdProp }: GoalClosureT
             </div>
           </div>
         </Link>
+
+        {/* Live end-of-quarter countdown */}
+        <div
+          className={cn(
+            "flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 sm:px-3 sm:py-2",
+            urgency.bannerClass,
+          )}
+          data-testid="quarter-countdown"
+        >
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span
+              className={cn("text-base sm:text-lg flex-shrink-0", urgency.pulse && "animate-pulse")}
+              aria-hidden="true"
+            >
+              {urgency.emoji}
+            </span>
+            <div className="min-w-0">
+              <div className={cn("text-[11px] sm:text-xs font-bold leading-tight truncate", urgency.labelClass)}>
+                {urgency.label}
+              </div>
+              <div className="text-[9px] sm:text-[10px] uppercase tracking-wider font-semibold text-muted-foreground leading-tight">
+                Q{countdown.quarter} · {countdown.days} {countdown.days === 1 ? "day" : "days"} left
+              </div>
+            </div>
+          </div>
+          <div
+            className={cn(
+              "flex items-baseline gap-1 tabular-nums font-extrabold tracking-tight flex-shrink-0 leading-none",
+              urgency.timerClass,
+              urgency.pulse && "animate-pulse",
+            )}
+            data-testid="text-quarter-countdown-timer"
+            aria-label={`${countdown.days} days ${countdown.hours} hours ${countdown.minutes} minutes ${countdown.seconds} seconds left in the quarter`}
+          >
+            <span className="text-lg sm:text-xl">{countdown.days}</span>
+            <span className="text-[10px] font-bold opacity-70 mr-0.5">d</span>
+            <span className="text-lg sm:text-xl">
+              {pad(countdown.hours)}:{pad(countdown.minutes)}:{pad(countdown.seconds)}
+            </span>
+          </div>
+        </div>
 
         {/* Progress bar to 100% */}
         <div className="relative">
