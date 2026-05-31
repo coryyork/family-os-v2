@@ -533,6 +533,10 @@ export default function AllTrackersPage() {
     goalPct,
     issuePct,
     standalonePct,
+    catTotalTime,
+    goalEntryCount,
+    issueEntryCount,
+    standaloneEntryCount,
     goalBreakdown,
     issueBreakdown,
     taskBreakdown,
@@ -610,6 +614,10 @@ export default function AllTrackersPage() {
       goalPct: gPct,
       issuePct: iPct,
       standalonePct: sPct,
+      catTotalTime: catTotal,
+      goalEntryCount: goalEntries.length,
+      issueEntryCount: issueEntries.length,
+      standaloneEntryCount: standaloneEntries.length,
       goalBreakdown: goals,
       issueBreakdown: issues,
       taskBreakdown: tasks,
@@ -830,7 +838,7 @@ export default function AllTrackersPage() {
                           {expandedCategory === 'goals' ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
                         </div>
                         <div className="text-lg font-bold">{formatTime(goalTime)}</div>
-                        <div className="text-xs text-muted-foreground">{goalPct}% of total &middot; {goalEntries.length} entries</div>
+                        <div className="text-xs text-muted-foreground">{goalPct}% of total &middot; {goalEntryCount} entries</div>
                       </div>
                     </button>
                     <button
@@ -849,7 +857,7 @@ export default function AllTrackersPage() {
                           {expandedCategory === 'issues' ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
                         </div>
                         <div className="text-lg font-bold">{formatTime(issueTime)}</div>
-                        <div className="text-xs text-muted-foreground">{issuePct}% of total &middot; {issueEntries.length} entries</div>
+                        <div className="text-xs text-muted-foreground">{issuePct}% of total &middot; {issueEntryCount} entries</div>
                       </div>
                     </button>
                     <button
@@ -868,7 +876,7 @@ export default function AllTrackersPage() {
                           {expandedCategory === 'tasks' ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
                         </div>
                         <div className="text-lg font-bold">{formatTime(standaloneTime)}</div>
-                        <div className="text-xs text-muted-foreground">{standalonePct}% of total &middot; {standaloneEntries.length} entries</div>
+                        <div className="text-xs text-muted-foreground">{standalonePct}% of total &middot; {standaloneEntryCount} entries</div>
                       </div>
                     </button>
                   </div>
