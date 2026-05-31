@@ -182,7 +182,7 @@ export default function MissionVisionValuesPage() {
                   Mission, Vision & Values
                 </h1>
                 <p className="text-muted-foreground mt-1">
-                  Define your organization's purpose, direction, and guiding principles
+                  Define your family's purpose, direction, and guiding principles
                 </p>
               </div>
             </div>
@@ -201,7 +201,7 @@ export default function MissionVisionValuesPage() {
                       </div>
                       <div className="flex-1">
                         <CardTitle className="text-lg">Mission</CardTitle>
-                        <p className="text-sm text-muted-foreground">Why does your organization exist?</p>
+                        <p className="text-sm text-muted-foreground">Why does your family exist? What's your shared purpose?</p>
                       </div>
                       {!isEditingMission && (
                         <Button
@@ -225,7 +225,7 @@ export default function MissionVisionValuesPage() {
                         <Textarea
                           value={missionDraft}
                           onChange={(e) => setMissionDraft(e.target.value)}
-                          placeholder="Enter your organization's mission statement..."
+                          placeholder="Enter your family's mission statement..."
                           className="min-h-[100px] resize-none"
                           data-testid="input-mission"
                         />
@@ -274,7 +274,7 @@ export default function MissionVisionValuesPage() {
                       </div>
                       <div className="flex-1">
                         <CardTitle className="text-lg">Vision</CardTitle>
-                        <p className="text-sm text-muted-foreground">Where is your organization headed?</p>
+                        <p className="text-sm text-muted-foreground">Where is your family headed in the years to come?</p>
                       </div>
                       {!isEditingVision && (
                         <Button
@@ -298,7 +298,7 @@ export default function MissionVisionValuesPage() {
                         <Textarea
                           value={visionDraft}
                           onChange={(e) => setVisionDraft(e.target.value)}
-                          placeholder="Enter your organization's vision statement..."
+                          placeholder="Enter your family's vision statement..."
                           className="min-h-[100px] resize-none"
                           data-testid="input-vision"
                         />
@@ -346,8 +346,8 @@ export default function MissionVisionValuesPage() {
                         <Heart className="h-5 w-5 text-rose-500" />
                       </div>
                       <div className="flex-1">
-                        <CardTitle className="text-lg">Core Values</CardTitle>
-                        <p className="text-sm text-muted-foreground">What principles guide your organization?</p>
+                        <CardTitle className="text-lg">Family Values</CardTitle>
+                        <p className="text-sm text-muted-foreground">What principles guide how your family lives?</p>
                       </div>
                       <Button
                         variant="ghost"
@@ -368,7 +368,7 @@ export default function MissionVisionValuesPage() {
                             <Input
                               value={newValueDraft.title}
                               onChange={(e) => setNewValueDraft({ ...newValueDraft, title: e.target.value })}
-                              placeholder="Value name (e.g., Integrity)"
+                              placeholder="Value name (e.g., Kindness)"
                               data-testid="input-new-value-title"
                             />
                             <Textarea
@@ -518,11 +518,11 @@ export default function MissionVisionValuesPage() {
                         <Focus className="h-5 w-5 text-orange-500" />
                       </div>
                       <div className="flex-1">
-                        <CardTitle className="text-lg">Core Focus™</CardTitle>
-                        <p className="text-sm text-muted-foreground">Your organization's purpose and niche</p>
+                        <CardTitle className="text-lg">What Matters Most</CardTitle>
+                        <p className="text-sm text-muted-foreground">Your family's heart and what you do best</p>
                       </div>
                       <BadgeUI variant="outline" className="bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400 border-orange-300">
-                        Leadership
+                        Parents
                       </BadgeUI>
                       {!isEditingCoreFocus && (
                         <Button
@@ -547,21 +547,21 @@ export default function MissionVisionValuesPage() {
                     {isEditingCoreFocus ? (
                       <div className="space-y-4">
                         <div>
-                          <label className="text-sm font-medium text-muted-foreground mb-2 block">Purpose/Cause/Passion</label>
+                          <label className="text-sm font-medium text-muted-foreground mb-2 block">Heart & Purpose</label>
                           <Textarea
                             value={coreFocusDraft.purpose}
                             onChange={(e) => setCoreFocusDraft({ ...coreFocusDraft, purpose: e.target.value })}
-                            placeholder="Why does your organization exist? What drives your team?"
+                            placeholder="What is your family passionate about? What's your 'why'?"
                             className="min-h-[80px] resize-none"
                             data-testid="input-core-focus-purpose"
                           />
                         </div>
                         <div>
-                          <label className="text-sm font-medium text-muted-foreground mb-2 block">Niche</label>
+                          <label className="text-sm font-medium text-muted-foreground mb-2 block">What Your Family Does Best</label>
                           <Textarea
                             value={coreFocusDraft.niche}
                             onChange={(e) => setCoreFocusDraft({ ...coreFocusDraft, niche: e.target.value })}
-                            placeholder="What is your organization uniquely qualified to do?"
+                            placeholder="What is your family uniquely great at together?"
                             className="min-h-[100px] resize-none"
                             data-testid="input-core-focus-niche"
                           />
@@ -594,7 +594,7 @@ export default function MissionVisionValuesPage() {
                     ) : (
                       <div className="space-y-4">
                         <div>
-                          <p className="text-sm font-medium text-muted-foreground mb-1">Purpose/Cause/Passion</p>
+                          <p className="text-sm font-medium text-muted-foreground mb-1">Heart & Purpose</p>
                           <p className="text-foreground whitespace-pre-wrap" data-testid="text-core-focus-purpose">
                             {mvv?.coreFocusPurpose || (
                               <span className="text-muted-foreground italic">Not defined yet</span>
@@ -602,7 +602,7 @@ export default function MissionVisionValuesPage() {
                           </p>
                         </div>
                         <div>
-                          <p className="text-sm font-medium text-muted-foreground mb-1">Niche</p>
+                          <p className="text-sm font-medium text-muted-foreground mb-1">What Your Family Does Best</p>
                           <p className="text-foreground whitespace-pre-wrap" data-testid="text-core-focus-niche">
                             {mvv?.coreFocusNiche || (
                               <span className="text-muted-foreground italic">Not defined yet</span>
@@ -622,11 +622,11 @@ export default function MissionVisionValuesPage() {
                         <Crosshair className="h-5 w-5 text-amber-500" />
                       </div>
                       <div className="flex-1">
-                        <CardTitle className="text-lg">Core Target</CardTitle>
-                        <p className="text-sm text-muted-foreground">Your big, audacious goal</p>
+                        <CardTitle className="text-lg">Family Big Dream</CardTitle>
+                        <p className="text-sm text-muted-foreground">Your family's long-term dream</p>
                       </div>
                       <BadgeUI variant="outline" className="bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400 border-orange-300">
-                        Leadership
+                        Parents
                       </BadgeUI>
                       {!isEditingCoreTarget && (
                         <Button
@@ -650,7 +650,7 @@ export default function MissionVisionValuesPage() {
                         <Textarea
                           value={coreTargetDraft}
                           onChange={(e) => setCoreTargetDraft(e.target.value)}
-                          placeholder="e.g., $1,000,000,000 (1 Billion Dollar) exit by January 2029"
+                          placeholder="e.g., Visit all 50 states together and pay off the house by 2035"
                           className="min-h-[80px] resize-none"
                           data-testid="input-core-target"
                         />
@@ -682,7 +682,7 @@ export default function MissionVisionValuesPage() {
                     ) : (
                       <p className="text-foreground whitespace-pre-wrap" data-testid="text-core-target">
                         {mvv?.coreTarget || (
-                          <span className="text-muted-foreground italic">No core target defined yet. Click Edit to add one.</span>
+                          <span className="text-muted-foreground italic">No family dream defined yet. Click Edit to add one.</span>
                         )}
                       </p>
                     )}
@@ -697,8 +697,8 @@ export default function MissionVisionValuesPage() {
                         <Rocket className="h-5 w-5 text-green-500" />
                       </div>
                       <div className="flex-1">
-                        <CardTitle className="text-lg">Go to Market Strategy</CardTitle>
-                        <p className="text-sm text-muted-foreground">How you reach and serve your customers</p>
+                        <CardTitle className="text-lg">How We Live It Out</CardTitle>
+                        <p className="text-sm text-muted-foreground">The way your family lives day to day</p>
                       </div>
                       {!isEditingMarketStrategy && (
                         <Button
@@ -725,41 +725,41 @@ export default function MissionVisionValuesPage() {
                     {isEditingMarketStrategy ? (
                       <div className="space-y-4">
                         <div>
-                          <label className="text-sm font-medium text-muted-foreground mb-2 block">Target Market</label>
+                          <label className="text-sm font-medium text-muted-foreground mb-2 block">Who We're Here For</label>
                           <Textarea
                             value={marketStrategyDraft.targetMarket}
                             onChange={(e) => setMarketStrategyDraft({ ...marketStrategyDraft, targetMarket: e.target.value })}
-                            placeholder="Who is your ideal customer?"
+                            placeholder="Who does your family love and serve? (each other, family, friends, community)"
                             className="min-h-[60px] resize-none"
                             data-testid="input-target-market"
                           />
                         </div>
                         <div>
-                          <label className="text-sm font-medium text-muted-foreground mb-2 block">Three Uniques™</label>
+                          <label className="text-sm font-medium text-muted-foreground mb-2 block">What Makes Our Family Special</label>
                           <Textarea
                             value={marketStrategyDraft.threeUniques}
                             onChange={(e) => setMarketStrategyDraft({ ...marketStrategyDraft, threeUniques: e.target.value })}
-                            placeholder="What three things make you unique in the market?"
+                            placeholder="What three things make your family one of a kind?"
                             className="min-h-[80px] resize-none"
                             data-testid="input-three-uniques"
                           />
                         </div>
                         <div>
-                          <label className="text-sm font-medium text-muted-foreground mb-2 block">Proven Process</label>
+                          <label className="text-sm font-medium text-muted-foreground mb-2 block">Our Family Rhythms</label>
                           <Textarea
                             value={marketStrategyDraft.provenProcess}
                             onChange={(e) => setMarketStrategyDraft({ ...marketStrategyDraft, provenProcess: e.target.value })}
-                            placeholder="What is your step-by-step process for delivering value?"
+                            placeholder="What routines and traditions shape your family life?"
                             className="min-h-[60px] resize-none"
                             data-testid="input-proven-process"
                           />
                         </div>
                         <div>
-                          <label className="text-sm font-medium text-muted-foreground mb-2 block">Guarantee</label>
+                          <label className="text-sm font-medium text-muted-foreground mb-2 block">Our Family Promise</label>
                           <Textarea
                             value={marketStrategyDraft.guarantee}
                             onChange={(e) => setMarketStrategyDraft({ ...marketStrategyDraft, guarantee: e.target.value })}
-                            placeholder="What guarantee do you offer your customers?"
+                            placeholder="What can every family member always count on?"
                             className="min-h-[60px] resize-none"
                             data-testid="input-guarantee"
                           />
@@ -792,7 +792,7 @@ export default function MissionVisionValuesPage() {
                     ) : (
                       <div className="space-y-4">
                         <div className="border-b border-border pb-3">
-                          <p className="text-sm font-medium text-muted-foreground mb-1">Target Market</p>
+                          <p className="text-sm font-medium text-muted-foreground mb-1">Who We're Here For</p>
                           <p className="text-foreground whitespace-pre-wrap" data-testid="text-target-market">
                             {mvv?.targetMarket || (
                               <span className="text-muted-foreground italic">Not defined yet</span>
@@ -800,7 +800,7 @@ export default function MissionVisionValuesPage() {
                           </p>
                         </div>
                         <div className="border-b border-border pb-3">
-                          <p className="text-sm font-medium text-muted-foreground mb-1">Three Uniques™</p>
+                          <p className="text-sm font-medium text-muted-foreground mb-1">What Makes Our Family Special</p>
                           <p className="text-foreground whitespace-pre-wrap" data-testid="text-three-uniques">
                             {mvv?.threeUniques || (
                               <span className="text-muted-foreground italic">Not defined yet</span>
@@ -808,7 +808,7 @@ export default function MissionVisionValuesPage() {
                           </p>
                         </div>
                         <div className="border-b border-border pb-3">
-                          <p className="text-sm font-medium text-muted-foreground mb-1">Proven Process</p>
+                          <p className="text-sm font-medium text-muted-foreground mb-1">Our Family Rhythms</p>
                           <p className="text-foreground whitespace-pre-wrap" data-testid="text-proven-process">
                             {mvv?.provenProcess || (
                               <span className="text-muted-foreground italic">Not defined yet</span>
@@ -816,7 +816,7 @@ export default function MissionVisionValuesPage() {
                           </p>
                         </div>
                         <div>
-                          <p className="text-sm font-medium text-muted-foreground mb-1">Guarantee</p>
+                          <p className="text-sm font-medium text-muted-foreground mb-1">Our Family Promise</p>
                           <p className="text-foreground whitespace-pre-wrap" data-testid="text-guarantee">
                             {mvv?.guarantee || (
                               <span className="text-muted-foreground italic">Not defined yet</span>
