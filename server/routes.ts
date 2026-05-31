@@ -10879,6 +10879,16 @@ Return ONLY a valid JSON object with these fields. Do not include any other text
       if (limitValue !== undefined) query = query.limit(limitValue);
       if (offsetValue > 0) query = query.offset(offsetValue);
 
+      // Total number of issues matching the current filters (ignoring
+      // limit/offset) so the client can show counts and paginate accurately.
+      const countResult = await db
+        .select({ count: sql<number>`count(*)` })
+        .from(issues)
+        .innerJoin(teams, eq(issues.teamId, teams.id))
+        .where(and(...baseConditions, ...filterConditions));
+      const totalCount = Number(countResult[0]?.count ?? 0);
+      res.setHeader("X-Total-Count", String(totalCount));
+
       const issuesList: Issue[] = await query.then((results: any[]) => results.map(r => r.issue));
       
       // Batch fetch latest updates for all issues in one query (avoid N+1)

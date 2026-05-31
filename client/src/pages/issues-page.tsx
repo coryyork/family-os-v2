@@ -190,8 +190,10 @@ export default function IssuesPage({ embedded = false, teamId: propTeamId }: { e
     return params.toString();
   })();
 
-  // Fetch issues for selected team (server-filtered + server-sorted)
-  const { data: issues, isLoading: issuesLoading } = useQuery<Issue[]>({
+  // Fetch issues for selected team (server-filtered + server-sorted).
+  // The server reports the full matching count via the X-Total-Count header
+  // so we can show totals and paginate without pulling every row.
+  const { data: issuesResult, isLoading: issuesLoading } = useQuery<{ items: Issue[]; total: number }>({
     queryKey: ["/api/teams", selectedTeamId, "issues", issuesQueryParams],
     queryFn: async () => {
       const res = await fetch(
@@ -199,10 +201,23 @@ export default function IssuesPage({ embedded = false, teamId: propTeamId }: { e
         { credentials: "include" },
       );
       if (!res.ok) throw new Error("Failed to load issues");
-      return res.json();
+      const items = await res.json();
+      const total = parseInt(res.headers.get("X-Total-Count") || "0", 10);
+      return { items, total: Number.isFinite(total) ? total : items.length };
     },
     enabled: !!selectedTeamId,
   });
+  const issues = issuesResult?.items;
+  const totalIssues = issuesResult?.total ?? 0;
+  const totalPages = Math.max(1, Math.ceil(totalIssues / PAGE_SIZE));
+
+  // If the total shrinks (e.g. issues archived) and leaves us past the last
+  // page, step back so the user isn't stranded looking at an empty page.
+  useEffect(() => {
+    if (page > totalPages - 1) {
+      setPage(totalPages - 1);
+    }
+  }, [page, totalPages]);
 
   // Fetch delegated issues (sent to other teams)
   const { data: delegatedIssues } = useQuery<Issue[]>({
@@ -1726,16 +1741,15 @@ export default function IssuesPage({ embedded = false, teamId: propTeamId }: { e
               </Card>
             )}
 
-            {/* Pagination controls — the server returns up to PAGE_SIZE rows
-                that match the current filters and sort. We don't know the
-                total without an extra count query, so we show Next whenever
-                this page is full (i.e. there may be more). */}
-            {(page > 0 || (issues?.length ?? 0) >= PAGE_SIZE) && (
+            {/* Pagination controls — the server reports the full matching
+                count (X-Total-Count) so we can show totals and step through
+                every page even when the list tops PAGE_SIZE rows. */}
+            {totalIssues > PAGE_SIZE && (
               <div className="flex items-center justify-between gap-3 pt-2">
-                <div className="text-xs text-muted-foreground">
+                <div className="text-xs text-muted-foreground" data-testid="text-issues-pagination-range">
                   {issues && issues.length > 0
-                    ? `Showing ${page * PAGE_SIZE + 1}–${page * PAGE_SIZE + issues.length}`
-                    : `Page ${page + 1}`}
+                    ? `Showing ${page * PAGE_SIZE + 1}–${page * PAGE_SIZE + issues.length} of ${totalIssues}`
+                    : `${totalIssues} issues`}
                 </div>
                 <div className="flex items-center gap-2">
                   <Button
@@ -1752,19 +1766,19 @@ export default function IssuesPage({ embedded = false, teamId: propTeamId }: { e
                   >
                     <ChevronLeft className="h-4 w-4 mr-1" /> Previous
                   </Button>
-                  <span className="text-xs text-muted-foreground min-w-[60px] text-center">
-                    Page {page + 1}
+                  <span className="text-xs text-muted-foreground min-w-[80px] text-center" data-testid="text-issues-page-indicator">
+                    Page {page + 1} of {totalPages}
                   </span>
                   <Button
                     variant="outline"
                     size="sm"
                     onClick={() => {
-                      setPage(p => p + 1);
+                      setPage(p => Math.min(totalPages - 1, p + 1));
                       requestAnimationFrame(() => {
                         issuesListRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
                       });
                     }}
-                    disabled={(issues?.length ?? 0) < PAGE_SIZE || issuesLoading}
+                    disabled={page >= totalPages - 1 || issuesLoading}
                     data-testid="button-issues-next-page"
                   >
                     Next <ChevronRight className="h-4 w-4 ml-1" />
