@@ -8110,7 +8110,10 @@ export class DatabaseStorage implements IStorage {
       if (added.length > 0) {
         await db.insert(headlineTeamStatus)
           .values(added.map(teamId => ({ headlineId: id, teamId, status: 'active' as const })))
-          .onConflictDoNothing();
+          .onConflictDoUpdate({
+            target: [headlineTeamStatus.headlineId, headlineTeamStatus.teamId],
+            set: { status: 'active' as const },
+          });
       }
       if (removed.length > 0) {
         await db.delete(headlineTeamStatus).where(and(

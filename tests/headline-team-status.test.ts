@@ -239,6 +239,40 @@ describe("per-team headline status", () => {
     expect(found.teamStatuses[teamBId]).toBe("active");
   });
 
+  it("re-sharing to a team that previously archived resets its status to active", async () => {
+    // Headline starts on both teams.
+    const headlineId = await createHeadlineForBothTeams();
+
+    // Team A archives their copy.
+    const memberAAgent = await loginAs(memberAUsername);
+    const archive = await memberAAgent
+      .patch(`/api/headlines/${headlineId}/status`)
+      .send({ status: "archived", teamId: teamAId })
+      .set("Content-Type", "application/json");
+    expect(archive.status, `archive failed: ${archive.status} ${archive.text}`).toBe(200);
+    expect(archive.body.teamStatuses[teamAId]).toBe("archived");
+
+    // Creator removes Team A from the headline (un-shares it).
+    await storage.updateHeadline(headlineId, { teamIds: [teamBId] } as any);
+    let row = (await storage.getHeadlines([teamAId, teamBId], true)).find(
+      (h) => h.id === headlineId,
+    )!;
+    expect(row.teamStatuses[teamAId]).toBeUndefined();
+
+    // Creator re-shares the headline back to Team A. The stale 'archived'
+    // row must NOT linger — it must be reset to 'active'.
+    await storage.updateHeadline(headlineId, { teamIds: [teamAId, teamBId] } as any);
+    row = (await storage.getHeadlines([teamAId, teamBId], true)).find(
+      (h) => h.id === headlineId,
+    )!;
+    expect(row.teamStatuses[teamAId]).toBe("active");
+    expect(row.teamStatuses[teamBId]).toBe("active");
+
+    // And it must now be visible again in Team A's meeting data.
+    const meetingA = await storage.getTeamMeetingData(teamAId);
+    expect(meetingA.headlines.some((h) => h.id === headlineId)).toBe(true);
+  });
+
   it("creator-only { allTeams: true } flips every team; non-creators get 403", async () => {
     const headlineId = await createHeadlineForBothTeams();
 
