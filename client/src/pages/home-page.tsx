@@ -11,6 +11,7 @@ import { OnboardingCard, OnboardingWizard } from "@/components/onboarding";
 import { DashboardProvider, useDashboard } from "@/contexts/dashboard-context";
 import { Button } from "@/components/ui/button";
 import { Loader2, GripVertical } from "lucide-react";
+import { QuarterCountdown } from "@/components/quarter-countdown";
 import { Team, User } from "@shared/schema";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 
@@ -196,6 +197,10 @@ export default function HomePage() {
           />
           
           <main className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 sm:space-y-6">
+            <div className="flex justify-end">
+              <QuarterCountdown />
+            </div>
+
             {onboardingStatus && 
              onboardingStatus.isCompanyAdmin && 
              !onboardingStatus.isFullyCompleted && 
