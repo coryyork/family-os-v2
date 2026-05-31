@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SearchableUserSelect } from "@/components/ui/searchable-user-select";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
@@ -695,18 +696,14 @@ export default function ScorecardLineItemsPage() {
                       {/* Owner */}
                       <div className="space-y-2">
                         <Label htmlFor="pulse-ownerId">Owner</Label>
-                        <Select value={pulseFormData.ownerId} onValueChange={(value) => setPulseFormData({ ...pulseFormData, ownerId: value })}>
-                          <SelectTrigger data-testid="select-pulse-owner">
-                            <SelectValue placeholder="Select an owner..." />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {companyUsers.map(user => (
-                              <SelectItem key={user.id} value={user.id}>
-                                {user.name}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
+                        <SearchableUserSelect
+                          users={companyUsers}
+                          value={pulseFormData.ownerId}
+                          onChange={(value) => setPulseFormData({ ...pulseFormData, ownerId: value ?? "" })}
+                          includeUnassigned={false}
+                          placeholder="Select an owner..."
+                          data-testid="select-pulse-owner"
+                        />
                       </div>
 
                       <div className="space-y-2">
@@ -844,18 +841,14 @@ export default function ScorecardLineItemsPage() {
                     {/* Owner */}
                     <div className="space-y-2">
                       <Label htmlFor="ownerId">Owner</Label>
-                      <Select value={formData.ownerId} onValueChange={(value) => setFormData({ ...formData, ownerId: value })}>
-                        <SelectTrigger data-testid="select-line-item-owner">
-                          <SelectValue placeholder="Select an owner..." />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {companyUsers.map(user => (
-                            <SelectItem key={user.id} value={user.id}>
-                              {user.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                      <SearchableUserSelect
+                        users={companyUsers}
+                        value={formData.ownerId}
+                        onChange={(value) => setFormData({ ...formData, ownerId: value ?? "" })}
+                        includeUnassigned={false}
+                        placeholder="Select an owner..."
+                        data-testid="select-line-item-owner"
+                      />
                     </div>
 
                     {/* Unit Type */}
@@ -1282,18 +1275,14 @@ export default function ScorecardLineItemsPage() {
                     {/* Owner */}
                     <div className="space-y-2">
                       <Label htmlFor="edit-ownerId">Owner</Label>
-                      <Select value={editFormData.ownerId} onValueChange={(value) => setEditFormData({ ...editFormData, ownerId: value })}>
-                        <SelectTrigger data-testid="select-edit-line-item-owner">
-                          <SelectValue placeholder="Select an owner..." />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {companyUsers.map(user => (
-                            <SelectItem key={user.id} value={user.id}>
-                              {user.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                      <SearchableUserSelect
+                        users={companyUsers}
+                        value={editFormData.ownerId}
+                        onChange={(value) => setEditFormData({ ...editFormData, ownerId: value ?? "" })}
+                        includeUnassigned={false}
+                        placeholder="Select an owner..."
+                        data-testid="select-edit-line-item-owner"
+                      />
                     </div>
 
                     {/* Unit Type */}
@@ -1801,24 +1790,18 @@ export default function ScorecardLineItemsPage() {
                         {/* Owner Section */}
                         <div className="flex items-center gap-3">
                           <Label className="text-sm font-medium text-muted-foreground min-w-[60px]">Owner:</Label>
-                          <Select
+                          <SearchableUserSelect
+                            users={companyUsers}
                             value={item.ownerId}
-                            onValueChange={(newOwnerId) => updateOwnerMutation.mutate({ id: item.id, ownerId: newOwnerId })}
+                            onChange={(newOwnerId) => {
+                              if (newOwnerId) updateOwnerMutation.mutate({ id: item.id, ownerId: newOwnerId });
+                            }}
+                            includeUnassigned={false}
                             disabled={updateOwnerMutation.isPending}
-                          >
-                            <SelectTrigger className="w-[250px]" data-testid={`select-owner-${item.id}`}>
-                              <SelectValue>
-                                {item.owner?.name || 'Unknown'}
-                              </SelectValue>
-                            </SelectTrigger>
-                            <SelectContent>
-                              {companyUsers.map(user => (
-                                <SelectItem key={user.id} value={user.id}>
-                                  {user.name} {user.id === item.ownerId && '(Current)'}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
+                            placeholder="Select an owner..."
+                            triggerClassName="w-[250px]"
+                            data-testid={`select-owner-${item.id}`}
+                          />
                         </div>
 
                         {/* Goal Section */}

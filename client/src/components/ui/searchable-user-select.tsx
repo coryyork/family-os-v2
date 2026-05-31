@@ -75,6 +75,8 @@ interface SearchableUserCommandListProps {
   searchTestId?: string;
   optionTestIdPrefix?: string;
   unassignedTestId?: string;
+  multiple?: boolean;
+  selectedIds?: string[];
 }
 
 export function SearchableUserCommandList({
@@ -88,6 +90,8 @@ export function SearchableUserCommandList({
   searchTestId = "input-user-search",
   optionTestIdPrefix = "option-user",
   unassignedTestId = "option-user-unassigned",
+  multiple = false,
+  selectedIds,
 }: SearchableUserCommandListProps) {
   const sortedUsers = React.useMemo(
     () =>
@@ -97,7 +101,14 @@ export function SearchableUserCommandList({
     [users],
   );
 
+  const selectedSet = React.useMemo(
+    () => new Set(selectedIds ?? []),
+    [selectedIds],
+  );
+
   const isUnassigned = !value;
+  const isSelected = (id: string) =>
+    multiple ? selectedSet.has(id) : value === id;
 
   return (
     <Command
@@ -110,7 +121,7 @@ export function SearchableUserCommandList({
       <CommandList>
         <CommandEmpty>{emptyLabel}</CommandEmpty>
         <CommandGroup>
-          {includeUnassigned && (
+          {includeUnassigned && !multiple && (
             <CommandItem
               value={`__unassigned__ ${unassignedLabel}`}
               onSelect={() => onSelect(null)}
@@ -142,7 +153,7 @@ export function SearchableUserCommandList({
               <Check
                 className={cn(
                   "ml-2 h-4 w-4",
-                  value === user.id ? "opacity-100" : "opacity-0",
+                  isSelected(user.id) ? "opacity-100" : "opacity-0",
                 )}
               />
             </CommandItem>

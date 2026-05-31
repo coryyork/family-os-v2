@@ -16,7 +16,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { SearchableUserSelect } from "@/components/ui/searchable-user-select";
+import { SearchableUserSelect, SearchableUserCommandList } from "@/components/ui/searchable-user-select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -937,30 +937,21 @@ export default function IssuesPage({ embedded = false, teamId: propTeamId }: { e
                             )}
                           </div>
                         </div>
-                        <div className="max-h-64 overflow-y-auto p-2">
-                          {companyUsers?.map(user => (
-                            <label 
-                              key={user.id}
-                              className="flex items-center gap-3 px-2 py-2 rounded-md hover:bg-muted/50 cursor-pointer"
-                            >
-                              <input
-                                type="checkbox"
-                                checked={selectedPeopleFilter.has(user.id)}
-                                onChange={() => togglePersonFilter(user.id)}
-                                className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary"
-                              />
-                              <div className="flex items-center gap-2 flex-1 min-w-0">
-                                <div className="h-6 w-6 rounded-full bg-primary/10 flex items-center justify-center text-xs font-medium text-primary flex-shrink-0">
-                                  {getUserInitials(user.name)}
-                                </div>
-                                <span className="text-sm truncate">{user.name}</span>
-                              </div>
-                            </label>
-                          ))}
-                          {(!companyUsers || companyUsers.length === 0) && (
-                            <p className="text-sm text-muted-foreground text-center py-4">No users found</p>
-                          )}
-                        </div>
+                        <SearchableUserCommandList
+                          users={(companyUsers ?? []).map(u => ({
+                            id: u.id,
+                            name: u.name,
+                            profilePhotoPath: u.profilePhotoPath,
+                          }))}
+                          multiple
+                          selectedIds={Array.from(selectedPeopleFilter)}
+                          onSelect={(id) => {
+                            if (id) togglePersonFilter(id);
+                          }}
+                          searchTestId="input-people-filter-search"
+                          optionTestIdPrefix="option-people-filter"
+                          emptyLabel="No users found"
+                        />
                       </PopoverContent>
                     </Popover>
                   </>

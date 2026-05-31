@@ -18,6 +18,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Switch } from "@/components/ui/switch";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { SearchableUserCommandList } from "@/components/ui/searchable-user-select";
 import { useToast } from "@/hooks/use-toast";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
@@ -1379,25 +1380,27 @@ export default function AccountabilityChartPage() {
             <div>
               <Label>Assigned Users</Label>
               <p className="text-xs text-muted-foreground mb-2">Select one or more users to assign to this seat</p>
-              <div className="max-h-32 overflow-y-auto border rounded-md p-2 space-y-1">
-                {companyUsers?.map((compUser) => (
-                  <label key={compUser.id} className="flex items-center gap-2 py-1 px-2 hover:bg-muted rounded cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={editSeatForm.assignedUserIds.includes(compUser.id)}
-                      onChange={(e) => {
-                        if (e.target.checked) {
-                          setEditSeatForm(prev => ({ ...prev, assignedUserIds: [...prev.assignedUserIds, compUser.id] }));
-                        } else {
-                          setEditSeatForm(prev => ({ ...prev, assignedUserIds: prev.assignedUserIds.filter(id => id !== compUser.id) }));
-                        }
-                      }}
-                      className="h-4 w-4 rounded border-gray-300"
-                      data-testid={`checkbox-user-${compUser.id}`}
-                    />
-                    <span className="text-sm">{compUser.name}</span>
-                  </label>
-                ))}
+              <div className="border rounded-md">
+                <SearchableUserCommandList
+                  users={(companyUsers ?? []).map(u => ({
+                    id: u.id,
+                    name: u.name,
+                    profilePhotoPath: u.profilePhotoPath,
+                  }))}
+                  multiple
+                  selectedIds={editSeatForm.assignedUserIds}
+                  onSelect={(id) => {
+                    if (!id) return;
+                    setEditSeatForm(prev => ({
+                      ...prev,
+                      assignedUserIds: prev.assignedUserIds.includes(id)
+                        ? prev.assignedUserIds.filter(uid => uid !== id)
+                        : [...prev.assignedUserIds, id],
+                    }));
+                  }}
+                  searchTestId="input-edit-seat-user-search"
+                  optionTestIdPrefix="checkbox-user"
+                />
               </div>
               {editSeatForm.assignedUserIds.length > 0 && (
                 <div className="mt-2 flex flex-wrap gap-1">
@@ -1599,25 +1602,27 @@ export default function AccountabilityChartPage() {
             <div>
               <Label>Assigned Users</Label>
               <p className="text-xs text-muted-foreground mb-2">Select one or more users to assign to this seat</p>
-              <div className="max-h-32 overflow-y-auto border rounded-md p-2 space-y-1">
-                {companyUsers?.map((compUser) => (
-                  <label key={compUser.id} className="flex items-center gap-2 py-1 px-2 hover:bg-muted rounded cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={editSeatForm.assignedUserIds.includes(compUser.id)}
-                      onChange={(e) => {
-                        if (e.target.checked) {
-                          setEditSeatForm(prev => ({ ...prev, assignedUserIds: [...prev.assignedUserIds, compUser.id] }));
-                        } else {
-                          setEditSeatForm(prev => ({ ...prev, assignedUserIds: prev.assignedUserIds.filter(id => id !== compUser.id) }));
-                        }
-                      }}
-                      className="h-4 w-4 rounded border-gray-300"
-                      data-testid={`checkbox-new-user-${compUser.id}`}
-                    />
-                    <span className="text-sm">{compUser.name}</span>
-                  </label>
-                ))}
+              <div className="border rounded-md">
+                <SearchableUserCommandList
+                  users={(companyUsers ?? []).map(u => ({
+                    id: u.id,
+                    name: u.name,
+                    profilePhotoPath: u.profilePhotoPath,
+                  }))}
+                  multiple
+                  selectedIds={editSeatForm.assignedUserIds}
+                  onSelect={(id) => {
+                    if (!id) return;
+                    setEditSeatForm(prev => ({
+                      ...prev,
+                      assignedUserIds: prev.assignedUserIds.includes(id)
+                        ? prev.assignedUserIds.filter(uid => uid !== id)
+                        : [...prev.assignedUserIds, id],
+                    }));
+                  }}
+                  searchTestId="input-new-seat-user-search"
+                  optionTestIdPrefix="checkbox-new-user"
+                />
               </div>
               {editSeatForm.assignedUserIds.length > 0 && (
                 <div className="mt-2 flex flex-wrap gap-1">

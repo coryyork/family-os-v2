@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { SearchableUserCommandList } from "@/components/ui/searchable-user-select";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { BarChart3, Target, TrendingUp, DollarSign, Hash, Percent, Clock, CheckCircle, ChevronLeft, ChevronRight, RotateCcw, GripVertical, User, Edit, ExternalLink, ChevronDown, ChevronUp, Bell, BellOff } from "lucide-react";
 import { FollowButton } from "@/components/follow-button";
@@ -902,28 +903,19 @@ export default function ScorecardMetricsDashboard() {
                           </span>
                         </Button>
                       </PopoverTrigger>
-                      <PopoverContent className="w-48 p-2" align="start">
-                        <div className="space-y-1">
-                          <p className="text-xs font-medium text-muted-foreground mb-2">Change Owner</p>
-                          {companyUsers.map((companyUser) => (
-                            <Button
-                              key={companyUser.id}
-                              variant={companyUser.id === metric.ownerId ? "secondary" : "ghost"}
-                              size="sm"
-                              className="w-full justify-start text-xs"
-                              onClick={() => {
-                                if (companyUser.id !== metric.ownerId) {
-                                  updateOwnerMutation.mutate({ id: metric.id, ownerId: companyUser.id });
-                                }
-                                setOpenOwnerPopover(null);
-                              }}
-                              disabled={updateOwnerMutation.isPending}
-                              data-testid={`button-select-owner-${metric.id}-${companyUser.id}`}
-                            >
-                              {companyUser.name}
-                            </Button>
-                          ))}
-                        </div>
+                      <PopoverContent className="w-56 p-0" align="start">
+                        <p className="text-xs font-medium text-muted-foreground px-3 pt-2">Change Owner</p>
+                        <SearchableUserCommandList
+                          users={companyUsers}
+                          value={metric.ownerId}
+                          onSelect={(ownerId) => {
+                            if (ownerId && ownerId !== metric.ownerId) {
+                              updateOwnerMutation.mutate({ id: metric.id, ownerId });
+                            }
+                            setOpenOwnerPopover(null);
+                          }}
+                          optionTestIdPrefix={`button-select-owner-${metric.id}`}
+                        />
                       </PopoverContent>
                     </Popover>
                   </td>
@@ -1091,28 +1083,19 @@ export default function ScorecardMetricsDashboard() {
                         {metric.owner?.name || companyUsers.find(u => u.id === metric.ownerId)?.name || 'Unknown'}
                       </Button>
                     </PopoverTrigger>
-                    <PopoverContent className="w-48 p-2" align="start">
-                      <div className="space-y-1">
-                        <p className="text-xs font-medium text-muted-foreground mb-2">Change Owner</p>
-                        {companyUsers.map((companyUser) => (
-                          <Button
-                            key={companyUser.id}
-                            variant={companyUser.id === metric.ownerId ? "secondary" : "ghost"}
-                            size="sm"
-                            className="w-full justify-start text-xs"
-                            onClick={() => {
-                              if (companyUser.id !== metric.ownerId) {
-                                updateOwnerMutation.mutate({ id: metric.id, ownerId: companyUser.id });
-                              }
-                              setOpenOwnerPopover(null);
-                            }}
-                            disabled={updateOwnerMutation.isPending}
-                            data-testid={`button-select-owner-mobile-${metric.id}-${companyUser.id}`}
-                          >
-                            {companyUser.name}
-                          </Button>
-                        ))}
-                      </div>
+                    <PopoverContent className="w-56 p-0" align="start">
+                      <p className="text-xs font-medium text-muted-foreground px-3 pt-2">Change Owner</p>
+                      <SearchableUserCommandList
+                        users={companyUsers}
+                        value={metric.ownerId}
+                        onSelect={(ownerId) => {
+                          if (ownerId && ownerId !== metric.ownerId) {
+                            updateOwnerMutation.mutate({ id: metric.id, ownerId });
+                          }
+                          setOpenOwnerPopover(null);
+                        }}
+                        optionTestIdPrefix={`button-select-owner-mobile-${metric.id}`}
+                      />
                     </PopoverContent>
                   </Popover>
                 </div>

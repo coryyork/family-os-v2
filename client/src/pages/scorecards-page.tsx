@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SearchableUserSelect } from "@/components/ui/searchable-user-select";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -2826,21 +2827,18 @@ export default function ScorecardsPage({ embedded = false, teamId: propTeamId }:
             {/* Owner */}
             <div>
               <Label htmlFor="owner">Owner</Label>
-              <Select 
-                value={newMeasurable.owner} 
-                onValueChange={(value) => setNewMeasurable({ ...newMeasurable, owner: value })}
-              >
-                <SelectTrigger className="mt-2">
-                  <SelectValue placeholder="Select owner" />
-                </SelectTrigger>
-                <SelectContent>
-                  {teamMembers.map((member) => (
-                    <SelectItem key={member.id} value={member.id}>
-                      {member.user?.name || member.name || 'Unknown User'}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <SearchableUserSelect
+                users={teamMembers.map((member: any) => ({
+                  id: member.id,
+                  name: member.user?.name || member.name || 'Unknown User',
+                }))}
+                value={newMeasurable.owner}
+                onChange={(value) => setNewMeasurable({ ...newMeasurable, owner: value ?? "" })}
+                includeUnassigned={false}
+                placeholder="Select owner"
+                triggerClassName="mt-2"
+                data-testid="select-measurable-owner"
+              />
             </div>
             
             {/* Columns */}
@@ -3262,35 +3260,26 @@ export default function ScorecardsPage({ embedded = false, teamId: propTeamId }:
             
             <div>
               <Label htmlFor="new-owner">Select New Owner</Label>
-              <Select 
-                onValueChange={(ownerId) => {
-                  if (selectedAssignmentForOwnerChange) {
+              <SearchableUserSelect
+                users={companyUsers.map((member: any) => ({
+                  id: member.id,
+                  name: member.name || 'Unknown User',
+                  profilePhotoPath: `/api/avatar/${member.id}`,
+                }))}
+                value={selectedAssignmentForOwnerChange?.lineItem.ownerId ?? null}
+                onChange={(ownerId) => {
+                  if (ownerId && selectedAssignmentForOwnerChange) {
                     updateLineItemOwnerMutation.mutate({
                       lineItemId: selectedAssignmentForOwnerChange.lineItem.id,
-                      ownerId
+                      ownerId,
                     });
                   }
                 }}
-              >
-                <SelectTrigger className="mt-2">
-                  <SelectValue placeholder="Choose new owner..." />
-                </SelectTrigger>
-                <SelectContent>
-                  {companyUsers.map((member: any) => (
-                    <SelectItem key={member.id} value={member.id}>
-                      <div className="flex items-center gap-2">
-                        <Avatar className="h-5 w-5">
-                          <AvatarImage src={`/api/avatar/${member.id}`} alt={member.name} />
-                          <AvatarFallback className="text-xs">
-                            {getUserInitials(member.name || 'Unknown')}
-                          </AvatarFallback>
-                        </Avatar>
-                        {member.name || 'Unknown User'}
-                      </div>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                includeUnassigned={false}
+                placeholder="Choose new owner..."
+                triggerClassName="mt-2"
+                data-testid="select-new-owner"
+              />
             </div>
             
             <div className="flex justify-end gap-3">
