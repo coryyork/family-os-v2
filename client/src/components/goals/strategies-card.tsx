@@ -4,7 +4,24 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Lightbulb, Sparkles, Plus, X, ChevronUp, ChevronDown } from "lucide-react";
+import { Lightbulb, Sparkles, Plus, X, GripVertical } from "lucide-react";
+import {
+  DndContext,
+  closestCenter,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core";
+import {
+  arrayMove,
+  SortableContext,
+  sortableKeyboardCoordinates,
+  verticalListSortingStrategy,
+  useSortable,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import type { GoalStrategy } from "@shared/schema";
@@ -16,18 +33,139 @@ interface Props {
   onCountChange?: (count: number) => void;
 }
 
+interface StrategyItemProps {
+  strategy: GoalStrategy;
+  canEdit: boolean;
+  editingId: string | null;
+  editingText: string;
+  setEditingId: (id: string | null) => void;
+  setEditingText: (text: string) => void;
+  onToggle: (id: string, completed: boolean) => void;
+  onEditSave: (id: string, original: string) => void;
+  onDelete: (id: string) => void;
+}
+
+function SortableStrategyItem({
+  strategy: s,
+  canEdit,
+  editingId,
+  editingText,
+  setEditingId,
+  setEditingText,
+  onToggle,
+  onEditSave,
+  onDelete,
+}: StrategyItemProps) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: s.id, disabled: !canEdit });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.5 : 1,
+  };
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      className="flex items-start gap-2 p-2 rounded-md hover:bg-gray-50 dark:hover:bg-gray-800/50 group"
+      data-testid={`strategy-item-${s.id}`}
+    >
+      {canEdit && (
+        <button
+          type="button"
+          className="mt-0.5 cursor-grab touch-none text-muted-foreground opacity-40 hover:opacity-100 group-hover:opacity-100 focus:opacity-100"
+          {...attributes}
+          {...listeners}
+          aria-label="Drag to reorder strategy"
+          data-testid={`drag-handle-strategy-${s.id}`}
+        >
+          <GripVertical className="h-4 w-4" />
+        </button>
+      )}
+      <Checkbox
+        checked={s.completed}
+        onCheckedChange={(v) => onToggle(s.id, Boolean(v))}
+        disabled={!canEdit}
+        className="mt-0.5"
+        data-testid={`checkbox-strategy-${s.id}`}
+      />
+      {editingId === s.id ? (
+        <Input
+          autoFocus
+          value={editingText}
+          onChange={(e) => setEditingText(e.target.value)}
+          onBlur={() => onEditSave(s.id, s.text)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+            if (e.key === "Escape") setEditingId(null);
+          }}
+          className="h-7 text-sm flex-1"
+          data-testid={`input-edit-strategy-${s.id}`}
+        />
+      ) : (
+        <span
+          className={cn(
+            "text-sm flex-1",
+            s.completed && "line-through text-muted-foreground",
+            canEdit && "cursor-text"
+          )}
+          onClick={() => {
+            if (canEdit) {
+              setEditingId(s.id);
+              setEditingText(s.text);
+            }
+          }}
+          data-testid={`text-strategy-${s.id}`}
+        >
+          {s.text}
+        </span>
+      )}
+      {canEdit && (
+        <div className="flex items-center opacity-0 group-hover:opacity-100">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-6 w-6 p-0"
+            onClick={() => onDelete(s.id)}
+            data-testid={`button-delete-strategy-${s.id}`}
+          >
+            <X className="h-3 w-3" />
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function StrategiesCard({ goalId, canEdit }: Props) {
   const { toast } = useToast();
   const [newText, setNewText] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingText, setEditingText] = useState("");
 
+  const queryKey = ["/api/goals", goalId, "strategies"];
+
   const { data: strategies = [], isLoading } = useQuery<GoalStrategy[]>({
-    queryKey: ["/api/goals", goalId, "strategies"],
+    queryKey,
   });
 
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    })
+  );
+
   const invalidate = () => {
-    queryClient.invalidateQueries({ queryKey: ["/api/goals", goalId, "strategies"] });
+    queryClient.invalidateQueries({ queryKey });
   };
 
   const addMutation = useMutation({
@@ -48,6 +186,23 @@ export function StrategiesCard({ goalId, canEdit }: Props) {
       return res.json();
     },
     onSuccess: invalidate,
+  });
+
+  const reorderMutation = useMutation({
+    mutationFn: async (ordered: GoalStrategy[]) => {
+      await Promise.all(
+        ordered.map((s, idx) =>
+          s.position === idx
+            ? Promise.resolve()
+            : apiRequest("PATCH", `/api/goals/${goalId}/strategies/${s.id}`, { position: idx })
+        )
+      );
+    },
+    onSuccess: invalidate,
+    onError: (e: any) => {
+      invalidate();
+      toast({ title: "Failed to reorder strategies", description: e?.message, variant: "destructive" });
+    },
   });
 
   const deleteMutation = useMutation({
@@ -71,6 +226,28 @@ export function StrategiesCard({ goalId, canEdit }: Props) {
     },
     onError: (e: any) => toast({ title: "Suggestion failed", description: e?.message, variant: "destructive" }),
   });
+
+  const handleToggle = (id: string, completed: boolean) =>
+    updateMutation.mutate({ id, data: { completed } });
+
+  const handleEditSave = (id: string, original: string) => {
+    const trimmed = editingText.trim();
+    if (trimmed && trimmed !== original) {
+      updateMutation.mutate({ id, data: { text: trimmed } });
+    }
+    setEditingId(null);
+  };
+
+  const handleDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+    const oldIndex = strategies.findIndex((s) => s.id === active.id);
+    const newIndex = strategies.findIndex((s) => s.id === over.id);
+    if (oldIndex === -1 || newIndex === -1) return;
+    const newOrder = arrayMove(strategies, oldIndex, newIndex);
+    queryClient.setQueryData<GoalStrategy[]>(queryKey, newOrder);
+    reorderMutation.mutate(newOrder);
+  };
 
   return (
     <Card id="goal-card-strategies" data-testid="card-strategies">
@@ -103,103 +280,31 @@ export function StrategiesCard({ goalId, canEdit }: Props) {
               {canEdit ? "No strategies yet. Add one below or click Suggest." : "No strategies yet."}
             </p>
           ) : (
-            strategies.map((s, idx) => (
-              <div
-                key={s.id}
-                className="flex items-start gap-2 p-2 rounded-md hover:bg-gray-50 dark:hover:bg-gray-800/50 group"
-                data-testid={`strategy-item-${s.id}`}
+            <DndContext
+              sensors={sensors}
+              collisionDetection={closestCenter}
+              onDragEnd={handleDragEnd}
+            >
+              <SortableContext
+                items={strategies.map((s) => s.id)}
+                strategy={verticalListSortingStrategy}
               >
-                <Checkbox
-                  checked={s.completed}
-                  onCheckedChange={(v) =>
-                    updateMutation.mutate({ id: s.id, data: { completed: Boolean(v) } })
-                  }
-                  disabled={!canEdit}
-                  className="mt-0.5"
-                  data-testid={`checkbox-strategy-${s.id}`}
-                />
-                {editingId === s.id ? (
-                  <Input
-                    autoFocus
-                    value={editingText}
-                    onChange={(e) => setEditingText(e.target.value)}
-                    onBlur={() => {
-                      const trimmed = editingText.trim();
-                      if (trimmed && trimmed !== s.text) {
-                        updateMutation.mutate({ id: s.id, data: { text: trimmed } });
-                      }
-                      setEditingId(null);
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-                      if (e.key === "Escape") setEditingId(null);
-                    }}
-                    className="h-7 text-sm flex-1"
-                    data-testid={`input-edit-strategy-${s.id}`}
+                {strategies.map((s) => (
+                  <SortableStrategyItem
+                    key={s.id}
+                    strategy={s}
+                    canEdit={canEdit}
+                    editingId={editingId}
+                    editingText={editingText}
+                    setEditingId={setEditingId}
+                    setEditingText={setEditingText}
+                    onToggle={handleToggle}
+                    onEditSave={handleEditSave}
+                    onDelete={(id) => deleteMutation.mutate(id)}
                   />
-                ) : (
-                  <span
-                    className={cn(
-                      "text-sm flex-1",
-                      s.completed && "line-through text-muted-foreground",
-                      canEdit && "cursor-text"
-                    )}
-                    onClick={() => {
-                      if (canEdit) {
-                        setEditingId(s.id);
-                        setEditingText(s.text);
-                      }
-                    }}
-                    data-testid={`text-strategy-${s.id}`}
-                  >
-                    {s.text}
-                  </span>
-                )}
-                {canEdit && (
-                  <div className="flex items-center opacity-0 group-hover:opacity-100">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="h-6 w-6 p-0"
-                      disabled={idx === 0}
-                      onClick={() => {
-                        const prev = strategies[idx - 1];
-                        if (!prev) return;
-                        updateMutation.mutate({ id: s.id, data: { position: prev.position } });
-                        updateMutation.mutate({ id: prev.id, data: { position: s.position } });
-                      }}
-                      data-testid={`button-move-up-strategy-${s.id}`}
-                    >
-                      <ChevronUp className="h-3 w-3" />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="h-6 w-6 p-0"
-                      disabled={idx === strategies.length - 1}
-                      onClick={() => {
-                        const next = strategies[idx + 1];
-                        if (!next) return;
-                        updateMutation.mutate({ id: s.id, data: { position: next.position } });
-                        updateMutation.mutate({ id: next.id, data: { position: s.position } });
-                      }}
-                      data-testid={`button-move-down-strategy-${s.id}`}
-                    >
-                      <ChevronDown className="h-3 w-3" />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="h-6 w-6 p-0"
-                      onClick={() => deleteMutation.mutate(s.id)}
-                      data-testid={`button-delete-strategy-${s.id}`}
-                    >
-                      <X className="h-3 w-3" />
-                    </Button>
-                  </div>
-                )}
-              </div>
-            ))
+                ))}
+              </SortableContext>
+            </DndContext>
           )}
         </div>
         {canEdit && (
