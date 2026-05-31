@@ -18970,6 +18970,11 @@ INTEGRATOR ROLE (from Traction/EOS): You also serve as the company's AI Integrat
           );
         } else if (data.type === 'stop_viewing' && userId && data.entityType && data.entityId) {
           webSocketBroadcaster.stopViewing(userId, ws, String(data.entityType), String(data.entityId));
+        } else if (data.type === 'watch_entities' && userId && Array.isArray(data.entities)) {
+          const entities = data.entities
+            .filter((e: any) => e && e.entityType && e.entityId)
+            .map((e: any) => ({ entityType: String(e.entityType), entityId: String(e.entityId) }));
+          webSocketBroadcaster.watchEntities(ws, entities);
         } else if (data.type === 'geo_permission_denied' && userId && companyId) {
           console.log(`📍 [GEO] User ${userId} denied geolocation permission`);
           

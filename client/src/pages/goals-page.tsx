@@ -1,5 +1,7 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useAuth } from "@/hooks/use-auth";
+import { usePresence, type EntityViewer } from "@/hooks/use-presence";
+import { EntityViewers } from "@/components/entity-viewers";
 import { useTeam } from "@/contexts/team-context";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useLocation } from "wouter";
@@ -165,6 +167,7 @@ interface GoalCardProps {
   toggleMilestoneMutation: any;
   statusOptions: typeof statusOptions;
   priorityOptions: typeof priorityOptions;
+  viewers?: EntityViewer[];
 }
 
 function GoalCard({
@@ -185,6 +188,7 @@ function GoalCard({
   toggleMilestoneMutation,
   statusOptions,
   priorityOptions,
+  viewers = [],
 }: GoalCardProps) {
   return (
     <Card className={`hover:shadow-lg transition-all duration-200 border-l-4 ${
@@ -209,6 +213,7 @@ function GoalCard({
                   >
                     {goal.title}
                   </h3>
+                  <EntityViewers viewers={viewers} max={3} />
                   {goal.parentGoal && (
                     <div className="flex items-center gap-1 px-2 py-0.5 bg-blue-50 dark:bg-blue-900/30 rounded-full border border-blue-200 dark:border-blue-800">
                       <Flag className="h-3 w-3 text-blue-500" />
@@ -1276,6 +1281,13 @@ export default function GoalsPage({ embedded = false, teamId: propTeamId }: { em
       return aPriority - bPriority;
     });
 
+  // Live viewer presence for visible goals (who has the detail page open).
+  const watchingGoals = useMemo(
+    () => filteredGoals.map((g) => ({ type: 'goal' as const, id: g.id })),
+    [filteredGoals]
+  );
+  const { entityViewersMap: goalViewersMap } = usePresence({ watchingEntities: watchingGoals });
+
   // Get inline goal title for a specific owner
   const getInlineGoalTitle = (ownerId: string) => inlineGoalTitles[ownerId] || "";
   
@@ -2076,6 +2088,7 @@ export default function GoalsPage({ embedded = false, teamId: propTeamId }: { em
                                       <div className="text-sm font-medium text-gray-900 dark:text-gray-100">
                                         {goal.title}
                                       </div>
+                                      <EntityViewers viewers={goalViewersMap.get(`goal:${goal.id}`) ?? []} max={3} />
                                       {goal.description && (
                                         <div className="text-xs text-gray-500 dark:text-gray-400 mt-0.5 line-clamp-2">
                                           {goal.description}
@@ -2413,6 +2426,7 @@ export default function GoalsPage({ embedded = false, teamId: propTeamId }: { em
                                     >
                                       {goal.title}
                                     </span>
+                                    <EntityViewers viewers={goalViewersMap.get(`goal:${goal.id}`) ?? []} max={3} />
                                     {(goal as GoalWithMilestones).parentGoal && (
                                       <div className="flex items-center gap-1 mt-0.5">
                                         <Flag className="h-3 w-3 text-blue-500" />
@@ -2851,6 +2865,7 @@ export default function GoalsPage({ embedded = false, teamId: propTeamId }: { em
                                             >
                                               {goal.title}
                                             </span>
+                                            <EntityViewers viewers={goalViewersMap.get(`goal:${goal.id}`) ?? []} max={3} />
                                           </div>
                                     
                                           {/* Inline Status Selector - visible on all devices */}
@@ -3197,6 +3212,7 @@ export default function GoalsPage({ embedded = false, teamId: propTeamId }: { em
                   toggleMilestoneMutation={toggleMilestoneMutation}
                   statusOptions={statusOptions}
                   priorityOptions={priorityOptions}
+                  viewers={goalViewersMap.get(`goal:${goal.id}`) ?? []}
                 />
               );
             })

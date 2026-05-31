@@ -39,6 +39,11 @@ class WebSocketBroadcaster {
   private entityViewers = new Map<string, Map<string, EntityViewer>>();
   // Reverse index: which entity keys a given tab (WebSocket) is currently viewing.
   private wsViewing = new Map<WebSocket, Set<string>>();
+  // Watchers: tabs that want viewer updates for entities without registering as viewers
+  // (e.g. list pages). Key = `${entityType}:${entityId}` -> set of watcher tabs.
+  private entityWatchers = new Map<string, Set<WebSocket>>();
+  // Reverse index: which entity keys a given tab is currently watching.
+  private wsWatching = new Map<WebSocket, Set<string>>();
 
   private readonly IDLE_TIMEOUT_MS = 5 * 60 * 1000;
   private readonly PING_INTERVAL_MS = 30000;
@@ -174,6 +179,8 @@ class WebSocketBroadcaster {
   removeConnection(userId: string, ws: WebSocket) {
     // Clean up any per-entity viewing presence for this tab (broadcasts updates).
     this.cleanupViewing(ws);
+    // Clean up any list-page watcher subscriptions for this tab.
+    this.unwatchAll(ws);
 
     const state = this.userStates.get(userId);
     if (!state) return;
@@ -299,14 +306,103 @@ class WebSocketBroadcaster {
       timestamp: new Date().toISOString()
     });
 
-    if (!viewers) return;
-    viewers.forEach((viewer) => {
-      viewer.tabs.forEach((tab) => {
-        if (tab.readyState === WebSocket.OPEN) {
-          tab.send(message);
-        }
+    // Deliver to active viewers (detail pages) and watchers (list pages) alike.
+    const recipients = new Set<WebSocket>();
+    if (viewers) {
+      viewers.forEach((viewer) => {
+        viewer.tabs.forEach((tab) => recipients.add(tab));
       });
+    }
+    const watchers = this.entityWatchers.get(key);
+    if (watchers) {
+      watchers.forEach((tab) => recipients.add(tab));
+    }
+
+    recipients.forEach((tab) => {
+      if (tab.readyState === WebSocket.OPEN) {
+        tab.send(message);
+      }
     });
+  }
+
+  // ---- List-page watchers (subscribe to viewer counts without being a viewer) ----
+
+  /**
+   * Replace the set of entities a tab is watching. Sends an immediate snapshot
+   * for any newly-watched entity so the list reflects current viewers right away.
+   */
+  watchEntities(ws: WebSocket, entities: Array<{ entityType: string; entityId: string }>) {
+    const newKeys = new Set(entities.map((e) => `${e.entityType}:${e.entityId}`));
+    const oldKeys = this.wsWatching.get(ws) ?? new Set<string>();
+
+    // Remove watcher from keys it no longer watches.
+    for (const key of Array.from(oldKeys)) {
+      if (!newKeys.has(key)) {
+        const set = this.entityWatchers.get(key);
+        if (set) {
+          set.delete(ws);
+          if (set.size === 0) this.entityWatchers.delete(key);
+        }
+      }
+    }
+
+    // Add watcher to newly-watched keys and snapshot them.
+    const addedKeys: string[] = [];
+    for (const key of Array.from(newKeys)) {
+      if (!oldKeys.has(key)) {
+        let set = this.entityWatchers.get(key);
+        if (!set) {
+          set = new Set();
+          this.entityWatchers.set(key, set);
+        }
+        set.add(ws);
+        addedKeys.push(key);
+      }
+    }
+
+    if (newKeys.size === 0) {
+      this.wsWatching.delete(ws);
+    } else {
+      this.wsWatching.set(ws, newKeys);
+    }
+
+    for (const key of addedKeys) {
+      this.sendEntityViewersToTab(ws, key);
+    }
+  }
+
+  // Remove all watcher subscriptions for a tab (called on disconnect/terminate).
+  unwatchAll(ws: WebSocket) {
+    const keys = this.wsWatching.get(ws);
+    if (!keys) return;
+    for (const key of Array.from(keys)) {
+      const set = this.entityWatchers.get(key);
+      if (set) {
+        set.delete(ws);
+        if (set.size === 0) this.entityWatchers.delete(key);
+      }
+    }
+    this.wsWatching.delete(ws);
+  }
+
+  private sendEntityViewersToTab(ws: WebSocket, key: string) {
+    if (ws.readyState !== WebSocket.OPEN) return;
+    const separatorIndex = key.indexOf(':');
+    const entityType = key.slice(0, separatorIndex);
+    const entityId = key.slice(separatorIndex + 1);
+
+    const viewers = this.entityViewers.get(key);
+    const viewerList = viewers
+      ? Array.from(viewers.values()).map((v) => ({ userId: v.userId, name: v.name, profileImage: v.profileImage }))
+      : [];
+
+    ws.send(JSON.stringify({
+      type: 'entity_viewers',
+      entityType,
+      entityId,
+      viewers: viewerList,
+      timestamp: new Date().toISOString()
+    }));
   }
 
   broadcastPresenceUpdate(companyId: string, userId: string, isOnline: boolean) {

@@ -34,6 +34,8 @@ import {
 } from "lucide-react";
 
 import { useAuth } from "@/hooks/use-auth";
+import { usePresence } from "@/hooks/use-presence";
+import { EntityViewers } from "@/components/entity-viewers";
 import { useToast } from "@/hooks/use-toast";
 import { useTeam } from "@/contexts/team-context";
 import { queryClient } from "@/lib/queryClient";
@@ -496,6 +498,13 @@ export default function TodosPage({ embedded = false, teamId: propTeamId }: { em
       return matchesSearch && matchesStatus && matchesPriority && matchesUser && matchesArchiveView && matchesOverdue;
     }) || []
   );
+
+  // Live viewer presence for visible todos (who has the detail page open).
+  const watchingTodos = useMemo(
+    () => filteredAndSortedTodos.map((t) => ({ type: 'todo' as const, id: t.id })),
+    [filteredAndSortedTodos]
+  );
+  const { entityViewersMap: todoViewersMap } = usePresence({ watchingEntities: watchingTodos });
 
   // Live analytics for the currently visible (filtered) todos
   const todoAnalytics = useMemo(() => {
@@ -1400,6 +1409,8 @@ export default function TodosPage({ embedded = false, teamId: propTeamId }: { em
                                   </Avatar>
                                 )}
 
+                                <EntityViewers viewers={todoViewersMap.get(`todo:${todo.id}`) ?? []} max={3} />
+
                                 {/* Todo content - title and metadata */}
                                 <div 
                                   className="flex-1 min-w-0 cursor-pointer"
@@ -1622,6 +1633,8 @@ export default function TodosPage({ embedded = false, teamId: propTeamId }: { em
                               </AvatarFallback>
                             </Avatar>
                           )}
+
+                          <EntityViewers viewers={todoViewersMap.get(`todo:${todo.id}`) ?? []} max={3} />
 
                           {/* Todo content - title and metadata */}
                           <div 

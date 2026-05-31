@@ -70,9 +70,20 @@ interface EntityViewersMessage {
   timestamp: string;
 }
 
+interface WatchableEntity {
+  type: ViewableEntityType;
+  id: string;
+}
+
 interface UsePresenceOptions {
   /** When set, registers the current user as actively viewing this entity. */
   viewingEntity?: { type: ViewableEntityType; id: string } | null;
+  /**
+   * When set, subscribes to viewer counts for these entities WITHOUT registering
+   * the current user as a viewer. Used by list pages to surface who's looking at
+   * each row. Results are exposed via `entityViewersMap`.
+   */
+  watchingEntities?: WatchableEntity[] | null;
 }
 
 interface UsePresenceReturn {
@@ -83,6 +94,11 @@ interface UsePresenceReturn {
   zeroPresence: Map<string, ZeroPresenceState>;
   /** Other users currently viewing the entity passed via options (excludes self). */
   entityViewers: EntityViewer[];
+  /**
+   * Viewers for each entity passed via `watchingEntities`, keyed by `${type}:${id}`
+   * (excludes self). Empty/absent entries mean no other viewers.
+   */
+  entityViewersMap: Map<string, EntityViewer[]>;
 }
 
 export function usePresence(options?: UsePresenceOptions): UsePresenceReturn {
@@ -92,8 +108,10 @@ export function usePresence(options?: UsePresenceOptions): UsePresenceReturn {
   const [zeroPresence, setZeroPresence] = useState<Map<string, ZeroPresenceState>>(new Map());
   const [isConnected, setIsConnected] = useState(false);
   const [entityViewers, setEntityViewers] = useState<EntityViewer[]>([]);
+  const [entityViewersMap, setEntityViewersMap] = useState<Map<string, EntityViewer[]>>(new Map());
   const wsRef = useRef<WebSocket | null>(null);
   const viewingEntityRef = useRef<{ type: ViewableEntityType; id: string } | null>(viewingEntity);
+  const watchingEntitiesRef = useRef<WatchableEntity[]>(options?.watchingEntities ?? []);
   const userIdRef = useRef<string | undefined>(user?.id);
   const reconnectTimeoutRef = useRef<number | null>(null);
   const heartbeatIntervalRef = useRef<number | null>(null);
@@ -131,6 +149,16 @@ export function usePresence(options?: UsePresenceOptions): UsePresenceReturn {
       entityType: entity.type,
       entityId: entity.id,
     }));
+  };
+
+  const sendWatchEntities = () => {
+    const ws = wsRef.current;
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    const entities = watchingEntitiesRef.current.map((e) => ({
+      entityType: e.type,
+      entityId: e.id,
+    }));
+    ws.send(JSON.stringify({ type: 'watch_entities', entities }));
   };
 
   const connect = async () => {
@@ -233,6 +261,8 @@ export function usePresence(options?: UsePresenceOptions): UsePresenceReturn {
         // Re-announce entity viewing on (re)connect so the server's in-memory
         // viewer set is restored after a dropped connection.
         sendStartViewing();
+        // Re-subscribe to watched entities (list pages) after a reconnect.
+        sendWatchEntities();
         
         // Clear any existing reconnect timeout
         if (reconnectTimeoutRef.current) {
@@ -428,9 +458,26 @@ export function usePresence(options?: UsePresenceOptions): UsePresenceReturn {
           
           if (data.type === 'entity_viewers') {
             const viewersData = data as EntityViewersMessage;
+            const filtered = viewersData.viewers.filter((v) => v.userId !== userIdRef.current);
             const current = viewingEntityRef.current;
             if (current && viewersData.entityType === current.type && viewersData.entityId === current.id) {
-              setEntityViewers(viewersData.viewers.filter((v) => v.userId !== userIdRef.current));
+              setEntityViewers(filtered);
+            }
+            // Update the watched-entity map (list pages) when this entity is watched.
+            const isWatched = watchingEntitiesRef.current.some(
+              (e) => e.type === viewersData.entityType && e.id === viewersData.entityId
+            );
+            if (isWatched) {
+              const mapKey = `${viewersData.entityType}:${viewersData.entityId}`;
+              setEntityViewersMap((prev) => {
+                const next = new Map(prev);
+                if (filtered.length === 0) {
+                  next.delete(mapKey);
+                } else {
+                  next.set(mapKey, filtered);
+                }
+                return next;
+              });
             }
           } else if (data.type === 'pong') {
             lastPongRef.current = Date.now();
@@ -600,6 +647,30 @@ export function usePresence(options?: UsePresenceOptions): UsePresenceReturn {
     };
   }, [viewingEntity?.type, viewingEntity?.id]);
 
+  // Keep the watched-entities subscription in sync as the list changes.
+  const watchingKey = (options?.watchingEntities ?? [])
+    .map((e) => `${e.type}:${e.id}`)
+    .sort()
+    .join(',');
+  useEffect(() => {
+    watchingEntitiesRef.current = options?.watchingEntities ?? [];
+    // Drop stale entries no longer being watched.
+    setEntityViewersMap((prev) => {
+      if (prev.size === 0) return prev;
+      const watchedKeys = new Set(watchingEntitiesRef.current.map((e) => `${e.type}:${e.id}`));
+      let changed = false;
+      const next = new Map(prev);
+      for (const key of Array.from(next.keys())) {
+        if (!watchedKeys.has(key)) {
+          next.delete(key);
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+    sendWatchEntities();
+  }, [watchingKey]);
+
   // Auto-connect when user is available
   useEffect(() => {
     if (user?.id && user?.companyId) {
@@ -625,5 +696,6 @@ export function usePresence(options?: UsePresenceOptions): UsePresenceReturn {
     isConnected,
     zeroPresence,
     entityViewers,
+    entityViewersMap,
   };
 }

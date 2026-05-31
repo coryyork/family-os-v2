@@ -1,5 +1,7 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useMemo } from "react";
 import { useAuth } from "@/hooks/use-auth";
+import { usePresence } from "@/hooks/use-presence";
+import { EntityViewers } from "@/components/entity-viewers";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Issue, InsertIssue, Team, User, Goal } from "@shared/schema";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -733,6 +735,13 @@ export default function IssuesPage({ embedded = false, teamId: propTeamId }: { e
 
   const groupedIssues = groupIssues(filteredIssues);
 
+  // Live viewer presence for visible issues (who has the detail page open).
+  const watchingIssues = useMemo(
+    () => (filteredIssues ?? []).map((i) => ({ type: 'issue' as const, id: i.id })),
+    [filteredIssues]
+  );
+  const { entityViewersMap: issueViewersMap } = usePresence({ watchingEntities: watchingIssues });
+
   if (teamsLoading || !teams) {
     return (
       <div className={`flex items-center justify-center ${embedded ? "h-full" : "min-h-screen"} bg-background`}>
@@ -1273,6 +1282,7 @@ export default function IssuesPage({ embedded = false, teamId: propTeamId }: { e
                                         {issue.title}
                                       </h3>
                                       <div className="flex flex-wrap items-center gap-2">
+                                        <EntityViewers viewers={issueViewersMap.get(`issue:${issue.id}`) ?? []} max={3} />
                                         <Select 
                                           value={issue.priority || ""} 
                                           onValueChange={(priority) => 
@@ -1428,6 +1438,7 @@ export default function IssuesPage({ embedded = false, teamId: propTeamId }: { e
                                 {issue.title}
                               </h3>
                               <div className="flex flex-wrap items-center gap-2">
+                                <EntityViewers viewers={issueViewersMap.get(`issue:${issue.id}`) ?? []} max={3} />
                                 <Select 
                                   value={issue.priority || ""} 
                                   onValueChange={(priority) => 
