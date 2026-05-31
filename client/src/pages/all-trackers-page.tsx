@@ -26,6 +26,7 @@ import {
   Pause,
   ArrowUpDown,
   ChevronUp,
+  Download,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { format, parseISO, startOfWeek, endOfWeek, startOfMonth, endOfMonth, subWeeks, subMonths, subDays, startOfDay, endOfDay, formatDistanceToNow } from "date-fns";
@@ -127,6 +128,26 @@ function getDateRangeForPreset(preset: DatePreset): { start: string; end: string
     default:
       return { start: '', end: '' };
   }
+}
+
+function formatDurationHMM(seconds: number | undefined): string {
+  const total = seconds || 0;
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  return `${hours}:${minutes.toString().padStart(2, '0')}`;
+}
+
+function csvEscape(value: string | number | undefined | null): string {
+  const str = value === undefined || value === null ? '' : String(value);
+  if (/[",\n\r]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+function entryStatus(entry: TimeEntry): string {
+  if (entry.isRunning) return entry.isPaused ? 'Paused' : 'Running';
+  return 'Completed';
 }
 
 function formatLiveDuration(timer: ActiveTimer | TimeEntry, now: Date): string {
@@ -452,6 +473,56 @@ export default function AllTrackersPage() {
     return sorting.sortOrder === 'asc' ? <ArrowUpDown className="h-4 w-4" /> : <ArrowUpDown className="h-4 w-4 rotate-180" />;
   };
 
+  const handleExportCsv = () => {
+    if (timeEntries.length === 0) return;
+
+    const headers = [
+      'User',
+      'Start Time',
+      'Todo',
+      'Description',
+      'Duration (seconds)',
+      'Duration (h:mm)',
+      'Goal / Issue',
+      'Status',
+    ];
+
+    const rows = timeEntries.map((entry) => {
+      const goalOrIssue = entry.goal?.title ?? entry.issue?.title ?? '';
+      return [
+        csvEscape(entry.user?.name || 'Unknown'),
+        csvEscape(format(parseISO(entry.startTime), 'yyyy-MM-dd HH:mm:ss')),
+        csvEscape(entry.todo?.title || 'Unknown Todo'),
+        csvEscape(entry.description || ''),
+        csvEscape(entry.duration ?? 0),
+        csvEscape(formatDurationHMM(entry.duration)),
+        csvEscape(goalOrIssue),
+        csvEscape(entryStatus(entry)),
+      ].join(',');
+    });
+
+    const csv = [headers.join(','), ...rows].join('\r\n');
+    const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+
+    const parts = ['time-entries'];
+    if (selectedUserId !== 'all') {
+      const u = companyUsers.find((cu) => cu.id === selectedUserId);
+      if (u?.name) parts.push(u.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase());
+    }
+    if (filters.startDate) parts.push(filters.startDate);
+    if (filters.endDate) parts.push(filters.endDate);
+    const filename = `${parts.join('_')}.csv`;
+
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', filename);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
   const { totalDuration, uniqueUsers, avgPerPerson } = useMemo(() => {
     const total = timeEntries.reduce((sum, e) => sum + (e.duration || 0), 0);
     const users = new Set(timeEntries.map(e => e.userId)).size;
@@ -540,6 +611,10 @@ export default function AllTrackersPage() {
     goalBreakdown,
     issueBreakdown,
     taskBreakdown,
+    goalEntries,
+    issueEntries,
+    standaloneEntries,
+    catTotalTime,
   } = useMemo(() => {
     const goalEntries = timeEntries.filter(e => e.goal);
     const issueEntries = timeEntries.filter(e => e.issue);
@@ -621,6 +696,10 @@ export default function AllTrackersPage() {
       goalBreakdown: goals,
       issueBreakdown: issues,
       taskBreakdown: tasks,
+      goalEntries,
+      issueEntries,
+      standaloneEntries,
+      catTotalTime: catTotal,
     };
   }, [timeEntries]);
 
@@ -648,6 +727,16 @@ export default function AllTrackersPage() {
                 View all active timers and time entries across the organization
               </p>
             </div>
+            <Button
+              variant="outline"
+              onClick={handleExportCsv}
+              disabled={timeEntries.length === 0}
+              className="gap-2 self-start sm:self-auto"
+              data-testid="button-export-csv"
+            >
+              <Download className="h-4 w-4" />
+              Download CSV
+            </Button>
           </div>
 
           <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center">
