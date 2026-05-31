@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useInfiniteQuery } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -121,20 +121,37 @@ interface BreakdownIssue {
   todos: BreakdownTodo[];
 }
 
+interface BreakdownTask {
+  id: string;
+  title: string;
+  duration: number;
+  entries: number;
+  users: BreakdownUser[];
+}
+
 interface TimesheetBreakdown {
+  totalDuration: number;
+  totalEntries: number;
+  uniqueUsers: number;
   goalTime: number;
   issueTime: number;
   standaloneTime: number;
-  goalEntryCount: number;
-  issueEntryCount: number;
-  standaloneEntryCount: number;
-  goalPct: number;
-  issuePct: number;
-  standalonePct: number;
+  goalEntries: number;
+  issueEntries: number;
+  standaloneEntries: number;
   goals: BreakdownGoal[];
   issues: BreakdownIssue[];
-  tasks: BreakdownTodo[];
+  tasks: BreakdownTask[];
 }
+
+interface TimesheetPage {
+  entries: TimeEntry[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+const ALL_TRACKERS_PAGE_SIZE = 100;
 
 type DatePreset = 'all' | 'today' | 'yesterday' | 'this_week' | 'last_week' | 'this_month' | 'last_month' | 'custom';
 
@@ -459,30 +476,62 @@ export default function AllTrackersPage() {
     [selectedUserId, filters.startDate, filters.endDate, sorting.sortBy, sorting.sortOrder],
   );
 
-  const { data: timeEntries = [], isLoading: entriesLoading } = useQuery<TimeEntry[]>({
-    queryKey: ['/api/timesheets', timesheetsQueryParams],
-    queryFn: async () => {
+  const {
+    data: entriesData,
+    isLoading: entriesLoading,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+  } = useInfiniteQuery<TimesheetPage>({
+    queryKey: ['/api/timesheets', 'paged', timesheetsQueryParams],
+    queryFn: async ({ pageParam }) => {
       const qp = new URLSearchParams();
       if (timesheetsQueryParams.userId !== 'all') qp.set('userId', timesheetsQueryParams.userId);
       if (timesheetsQueryParams.startDate) qp.set('startDate', timesheetsQueryParams.startDate);
       if (timesheetsQueryParams.endDate) qp.set('endDate', timesheetsQueryParams.endDate);
       qp.set('sortBy', timesheetsQueryParams.sortBy);
       qp.set('sortOrder', timesheetsQueryParams.sortOrder);
+      qp.set('limit', String(ALL_TRACKERS_PAGE_SIZE));
+      qp.set('offset', String(pageParam ?? 0));
       const res = await fetch(`/api/timesheets?${qp.toString()}`, { credentials: 'include' });
       if (!res.ok) throw new Error(`${res.status}: ${res.statusText}`);
       return res.json();
+    },
+    initialPageParam: 0,
+    getNextPageParam: (lastPage) => {
+      const loaded = lastPage.offset + lastPage.entries.length;
+      return loaded < lastPage.total ? loaded : undefined;
     },
     enabled: isAdmin,
     refetchInterval: 30000,
   });
 
+  const timeEntries = useMemo<TimeEntry[]>(
+    () => entriesData?.pages.flatMap((p) => p.entries) ?? [],
+    [entriesData],
+  );
+  const totalEntryCount = entriesData?.pages[0]?.total ?? 0;
+  const loadedEntryCount = timeEntries.length;
+
+  // Summary cards and the "Where the Org's Time Goes" breakdown are computed
+  // server-side over the full filtered dataset, so they stay accurate even
+  // though the detailed list below is paginated.
+  const breakdownQueryParams = useMemo(
+    () => ({
+      userId: selectedUserId,
+      startDate: filters.startDate,
+      endDate: filters.endDate,
+    }),
+    [selectedUserId, filters.startDate, filters.endDate],
+  );
+
   const { data: breakdown } = useQuery<TimesheetBreakdown>({
-    queryKey: ['/api/timesheets/breakdown', timesheetsQueryParams],
+    queryKey: ['/api/timesheets/breakdown', breakdownQueryParams],
     queryFn: async () => {
       const qp = new URLSearchParams();
-      if (timesheetsQueryParams.userId !== 'all') qp.set('userId', timesheetsQueryParams.userId);
-      if (timesheetsQueryParams.startDate) qp.set('startDate', timesheetsQueryParams.startDate);
-      if (timesheetsQueryParams.endDate) qp.set('endDate', timesheetsQueryParams.endDate);
+      if (breakdownQueryParams.userId !== 'all') qp.set('userId', breakdownQueryParams.userId);
+      if (breakdownQueryParams.startDate) qp.set('startDate', breakdownQueryParams.startDate);
+      if (breakdownQueryParams.endDate) qp.set('endDate', breakdownQueryParams.endDate);
       const res = await fetch(`/api/timesheets/breakdown?${qp.toString()}`, { credentials: 'include' });
       if (!res.ok) throw new Error(`${res.status}: ${res.statusText}`);
       return res.json();
@@ -583,15 +632,9 @@ export default function AllTrackersPage() {
     URL.revokeObjectURL(url);
   };
 
-  const { totalDuration, uniqueUsers, avgPerPerson } = useMemo(() => {
-    const total = timeEntries.reduce((sum, e) => sum + (e.duration || 0), 0);
-    const users = new Set(timeEntries.map(e => e.userId)).size;
-    return {
-      totalDuration: total,
-      uniqueUsers: users,
-      avgPerPerson: users > 0 ? Math.round(total / users) : 0,
-    };
-  }, [timeEntries]);
+  const totalDuration = breakdown?.totalDuration ?? 0;
+  const uniqueUsers = breakdown?.uniqueUsers ?? 0;
+  const avgPerPerson = uniqueUsers > 0 ? Math.round(totalDuration / uniqueUsers) : 0;
 
   const goalLevelBadge = (priority: string) => {
     switch (priority) {
@@ -652,38 +695,20 @@ export default function AllTrackersPage() {
     );
   }
 
-  const {
-    goalTime,
-    issueTime,
-    standaloneTime,
-    goalEntryCount,
-    issueEntryCount,
-    standaloneEntryCount,
-    goalPct,
-    issuePct,
-    standalonePct,
-    catTotalTime,
-    goalBreakdown,
-    issueBreakdown,
-    taskBreakdown,
-  } = useMemo(() => {
-    const b = breakdown;
-    return {
-      goalTime: b?.goalTime ?? 0,
-      issueTime: b?.issueTime ?? 0,
-      standaloneTime: b?.standaloneTime ?? 0,
-      goalEntryCount: b?.goalEntryCount ?? 0,
-      issueEntryCount: b?.issueEntryCount ?? 0,
-      standaloneEntryCount: b?.standaloneEntryCount ?? 0,
-      goalPct: b?.goalPct ?? 0,
-      issuePct: b?.issuePct ?? 0,
-      standalonePct: b?.standalonePct ?? 0,
-      goalBreakdown: b?.goals ?? [],
-      issueBreakdown: b?.issues ?? [],
-      taskBreakdown: b?.tasks ?? [],
-      catTotalTime: (b?.goalTime ?? 0) + (b?.issueTime ?? 0) + (b?.standaloneTime ?? 0),
-    };
-  }, [breakdown]);
+  const goalTime = breakdown?.goalTime ?? 0;
+  const issueTime = breakdown?.issueTime ?? 0;
+  const standaloneTime = breakdown?.standaloneTime ?? 0;
+  const catTotalTime = goalTime + issueTime + standaloneTime;
+  const goalPct = catTotalTime > 0 ? Math.round((goalTime / catTotalTime) * 100) : 0;
+  const issuePct = catTotalTime > 0 ? Math.round((issueTime / catTotalTime) * 100) : 0;
+  const standalonePct = catTotalTime > 0 ? 100 - goalPct - issuePct : 0;
+  const goalBreakdown = breakdown?.goals ?? [];
+  const issueBreakdown = breakdown?.issues ?? [];
+  const taskBreakdown = breakdown?.tasks ?? [];
+  const goalEntryCount = breakdown?.goalEntries ?? 0;
+  const issueEntryCount = breakdown?.issueEntries ?? 0;
+  const standaloneEntryCount = breakdown?.standaloneEntries ?? 0;
+  const hasBreakdownData = (breakdown?.totalEntries ?? 0) > 0;
 
   return (
     <div className="flex h-screen overflow-hidden bg-background">
@@ -824,7 +849,7 @@ export default function AllTrackersPage() {
                 <Timer className="h-4 w-4 text-muted-foreground" />
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold">{timeEntries.length}</div>
+                <div className="text-2xl font-bold">{totalEntryCount.toLocaleString()}</div>
               </CardContent>
             </Card>
           </div>
@@ -872,7 +897,7 @@ export default function AllTrackersPage() {
             </Card>
           </Collapsible>
 
-          {timeEntries.length > 0 && (
+          {hasBreakdownData && (
             <Card>
               <CardHeader>
                 <CardTitle className="text-lg">Where the Org's Time Goes</CardTitle>
@@ -1142,9 +1167,9 @@ export default function AllTrackersPage() {
               <CardTitle className="flex items-center gap-2">
                 <Clock className="h-5 w-5" />
                 All Time Entries
-                {timeEntries.length > 0 && (
+                {totalEntryCount > 0 && (
                   <Badge variant="secondary" className="ml-auto">
-                    {timeEntries.length} entries
+                    {loadedEntryCount.toLocaleString()} of {totalEntryCount.toLocaleString()} entries
                   </Badge>
                 )}
               </CardTitle>
@@ -1155,12 +1180,33 @@ export default function AllTrackersPage() {
                   <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
                 </div>
               ) : timeEntries.length > 0 ? (
-                <VirtualizedTimeEntries
-                  entries={timeEntries}
-                  formatTime={formatTime}
-                  handleSortChange={handleSortChange}
-                  getSortIcon={getSortIcon}
-                />
+                <>
+                  <VirtualizedTimeEntries
+                    entries={timeEntries}
+                    formatTime={formatTime}
+                    handleSortChange={handleSortChange}
+                    getSortIcon={getSortIcon}
+                  />
+                  {hasNextPage && (
+                    <div className="flex justify-center pt-4">
+                      <Button
+                        variant="outline"
+                        onClick={() => fetchNextPage()}
+                        disabled={isFetchingNextPage}
+                        data-testid="button-load-more-entries"
+                      >
+                        {isFetchingNextPage ? (
+                          <>
+                            <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-current mr-2"></div>
+                            Loading...
+                          </>
+                        ) : (
+                          `Load more (${(totalEntryCount - loadedEntryCount).toLocaleString()} remaining)`
+                        )}
+                      </Button>
+                    </div>
+                  )}
+                </>
               ) : (
                 <div className="text-center py-12">
                   <Clock className="h-12 w-12 text-muted-foreground mx-auto mb-4" />

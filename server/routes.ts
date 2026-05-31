@@ -6997,7 +6997,7 @@ export function registerRoutes(app: Express): Server {
   // Get all timesheets for company (with filtering and sorting)
   app.get("/api/timesheets", requireAuth, async (req, res, next) => {
     try {
-      const { userId, startDate, endDate, sortBy, sortOrder } = req.query;
+      const { userId, startDate, endDate, sortBy, sortOrder, limit, offset } = req.query;
       
       const filters: { userId?: string; startDate?: string; endDate?: string; } = {};
       if (userId && typeof userId === 'string') filters.userId = userId;
@@ -7006,10 +7006,47 @@ export function registerRoutes(app: Express): Server {
       
       const sort = sortBy && typeof sortBy === 'string' ? sortBy : 'startTime';
       const order = sortOrder === 'asc' ? 'asc' : 'desc';
-      
+
+      // Opt-in pagination: when a `limit` is supplied we return a paged envelope
+      // ({ entries, total, limit, offset }). Without it we keep the legacy array
+      // response so existing callers (e.g. the personal timesheets view) work.
+      const parsedLimit = typeof limit === 'string' ? parseInt(limit, 10) : NaN;
+      if (!Number.isNaN(parsedLimit) && parsedLimit > 0) {
+        const safeLimit = Math.min(parsedLimit, 500);
+        const parsedOffset = typeof offset === 'string' ? parseInt(offset, 10) : 0;
+        const safeOffset = !Number.isNaN(parsedOffset) && parsedOffset > 0 ? parsedOffset : 0;
+
+        const [entries, total] = await Promise.all([
+          storage.getAllTimeEntries(req.user!.companyId, filters, sort, order as 'asc' | 'desc', { limit: safeLimit, offset: safeOffset }),
+          storage.getAllTimeEntriesCount(req.user!.companyId, filters),
+        ]);
+
+        return res.json({ entries, total, limit: safeLimit, offset: safeOffset });
+      }
+
       const timeEntries = await storage.getAllTimeEntries(req.user!.companyId, filters, sort, order as 'asc' | 'desc');
       
       res.json(timeEntries);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Server-side aggregated breakdown for the All Trackers page so summary cards
+  // and the "Where the Org's Time Goes" view stay accurate independent of the
+  // paginated entry list.
+  app.get("/api/timesheets/breakdown", requireAuth, async (req, res, next) => {
+    try {
+      const { userId, startDate, endDate } = req.query;
+
+      const filters: { userId?: string; startDate?: string; endDate?: string; } = {};
+      if (userId && typeof userId === 'string') filters.userId = userId;
+      if (startDate && typeof startDate === 'string') filters.startDate = startDate;
+      if (endDate && typeof endDate === 'string') filters.endDate = endDate;
+
+      const breakdown = await storage.getTimesheetBreakdown(req.user!.companyId, filters);
+
+      res.json(breakdown);
     } catch (error) {
       next(error);
     }
@@ -7033,24 +7070,6 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
-  // Get pre-aggregated timesheet breakdown (goal/issue/standalone-task totals)
-  app.get("/api/timesheets/breakdown", requireAuth, async (req, res, next) => {
-    try {
-      const { userId, startDate, endDate } = req.query;
-      
-      const filters: { userId?: string; startDate?: string; endDate?: string; } = {};
-      if (userId && typeof userId === 'string') filters.userId = userId;
-      if (startDate && typeof startDate === 'string') filters.startDate = startDate;
-      if (endDate && typeof endDate === 'string') filters.endDate = endDate;
-      
-      const breakdown = await storage.getTimesheetBreakdown(req.user!.companyId, filters);
-      
-      res.json(breakdown);
-    } catch (error) {
-      next(error);
-    }
-  });
-  
   // Get all active timers across the company (admin only)
   app.get("/api/timesheets/active-timers", requireAuth, async (req, res, next) => {
     try {

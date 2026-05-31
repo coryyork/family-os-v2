@@ -150,9 +150,10 @@ export interface IStorage {
   getUserAssignedTodos(userId: string, companyId?: string): Promise<any[]>;
   getActiveTimers(userId: string): Promise<any[]>;
   getRunningTimeEntriesForCompany(companyId: string): Promise<any[]>;
-  getAllTimeEntries(companyId: string, filters?: { userId?: string; startDate?: string; endDate?: string; }, sortBy?: string, sortOrder?: 'asc' | 'desc'): Promise<any[]>;
-  getTimesheetAnalytics(companyId: string, filters?: { userId?: string; startDate?: string; endDate?: string; }): Promise<any>;
+  getAllTimeEntries(companyId: string, filters?: { userId?: string; startDate?: string; endDate?: string; }, sortBy?: string, sortOrder?: 'asc' | 'desc', pagination?: { limit?: number; offset?: number }): Promise<any[]>;
+  getAllTimeEntriesCount(companyId: string, filters?: { userId?: string; startDate?: string; endDate?: string; }): Promise<number>;
   getTimesheetBreakdown(companyId: string, filters?: { userId?: string; startDate?: string; endDate?: string; }): Promise<any>;
+  getTimesheetAnalytics(companyId: string, filters?: { userId?: string; startDate?: string; endDate?: string; }): Promise<any>;
   getCompanyUsers(companyId: string): Promise<Array<{ id: string; name: string; email: string; role?: string; currentCity?: string | null; profilePhotoPath?: string | null; }>>;
   getUsersWithLimitlessApiKey(): Promise<User[]>;
   updateUserLimitlessLastProcessed(userId: string, timestamp: Date): Promise<void>;
@@ -6198,22 +6199,26 @@ export class DatabaseStorage implements IStorage {
     }));
   }
 
-  async getAllTimeEntries(companyId: string, filters: { userId?: string; startDate?: string; endDate?: string; } = {}, sortBy: string = 'startTime', sortOrder: 'asc' | 'desc' = 'desc'): Promise<any[]> {
+  private buildTimeEntryConditions(companyId: string, filters: { userId?: string; startDate?: string; endDate?: string; }): any {
     const conditions: any[] = [eq(teams.companyId, companyId)];
-    
+
     if (filters.userId) {
       conditions.push(eq(timeEntries.userId, filters.userId));
     }
-    
+
     if (filters.startDate) {
       conditions.push(gte(timeEntries.startTime, new Date(filters.startDate)));
     }
-    
+
     if (filters.endDate) {
       conditions.push(lte(timeEntries.startTime, new Date(filters.endDate)));
     }
-    
-    const whereCondition = conditions.length > 1 ? and(...conditions) : conditions[0];
+
+    return conditions.length > 1 ? and(...conditions) : conditions[0];
+  }
+
+  async getAllTimeEntries(companyId: string, filters: { userId?: string; startDate?: string; endDate?: string; } = {}, sortBy: string = 'startTime', sortOrder: 'asc' | 'desc' = 'desc', pagination?: { limit?: number; offset?: number }): Promise<any[]> {
+    const whereCondition = this.buildTimeEntryConditions(companyId, filters);
     
     const orderFunction = sortOrder === 'asc' ? asc : desc;
     let orderByClause;
@@ -6230,7 +6235,7 @@ export class DatabaseStorage implements IStorage {
     // Only select fields actually consumed by the timesheets / all-trackers /
     // admin-users-dashboard pages. Skip tags, createdAt, updatedAt and other
     // unused columns to shrink the payload.
-    const results = await db
+    let query = db
       .select({
         id: timeEntries.id,
         todoId: timeEntries.todoId,
@@ -6260,7 +6265,19 @@ export class DatabaseStorage implements IStorage {
       .leftJoin(goals, eq(todos.goalId, goals.id))
       .leftJoin(issues, eq(todos.issueId, issues.id))
       .where(whereCondition)
-      .orderBy(orderByClause);
+      // Tie-break on id so paginated windows stay stable when many rows share
+      // the same sort value (e.g. equal durations or identical start times).
+      .orderBy(orderByClause, asc(timeEntries.id))
+      .$dynamic();
+
+    if (pagination && typeof pagination.limit === 'number') {
+      query = query.limit(pagination.limit);
+      if (typeof pagination.offset === 'number' && pagination.offset > 0) {
+        query = query.offset(pagination.offset);
+      }
+    }
+
+    const results = await query;
     
     return results.map(r => ({
       id: r.id,
@@ -6279,6 +6296,166 @@ export class DatabaseStorage implements IStorage {
       goal: r.goalId ? { id: r.goalId, title: r.goalTitle, priority: r.goalPriority } : null,
       issue: r.issueId ? { id: r.issueId, title: r.issueTitle } : null,
     }));
+  }
+
+  async getAllTimeEntriesCount(companyId: string, filters: { userId?: string; startDate?: string; endDate?: string; } = {}): Promise<number> {
+    const whereCondition = this.buildTimeEntryConditions(companyId, filters);
+    const [row] = await db
+      .select({ count: count() })
+      .from(timeEntries)
+      .innerJoin(todos, eq(timeEntries.todoId, todos.id))
+      .innerJoin(teams, eq(todos.teamId, teams.id))
+      .where(whereCondition);
+    return Number(row?.count ?? 0);
+  }
+
+  // Aggregates the full filtered dataset server-side so the All Trackers summary
+  // cards and "Where the Org's Time Goes" breakdown stay accurate even when the
+  // detailed entry list is paginated. Grouping by (todo, user) keeps the payload
+  // small compared to returning every raw time entry.
+  async getTimesheetBreakdown(companyId: string, filters: { userId?: string; startDate?: string; endDate?: string; } = {}): Promise<{
+    totalDuration: number;
+    totalEntries: number;
+    uniqueUsers: number;
+    goalTime: number;
+    issueTime: number;
+    standaloneTime: number;
+    goalEntries: number;
+    issueEntries: number;
+    standaloneEntries: number;
+    goals: Array<{ id: string; title: string; priority: string; duration: number; entries: number; todos: Array<{ id: string; title: string; duration: number; entries: number; users: Array<{ id: string; name: string }> }> }>;
+    issues: Array<{ id: string; title: string; duration: number; entries: number; todos: Array<{ id: string; title: string; duration: number; entries: number; users: Array<{ id: string; name: string }> }> }>;
+    tasks: Array<{ id: string; title: string; duration: number; entries: number; users: Array<{ id: string; name: string }> }>;
+  }> {
+    const whereCondition = this.buildTimeEntryConditions(companyId, filters);
+
+    const rows = await db
+      .select({
+        todoId: timeEntries.todoId,
+        todoTitle: todos.title,
+        description: sql<string | null>`max(${timeEntries.description})`,
+        userId: timeEntries.userId,
+        userName: users.name,
+        goalId: goals.id,
+        goalTitle: goals.title,
+        goalPriority: goals.priority,
+        issueId: issues.id,
+        issueTitle: issues.title,
+        duration: sql<number>`coalesce(sum(${timeEntries.duration}), 0)`,
+        entries: count(),
+      })
+      .from(timeEntries)
+      .leftJoin(users, eq(timeEntries.userId, users.id))
+      .innerJoin(todos, eq(timeEntries.todoId, todos.id))
+      .innerJoin(teams, eq(todos.teamId, teams.id))
+      .leftJoin(goals, eq(todos.goalId, goals.id))
+      .leftJoin(issues, eq(todos.issueId, issues.id))
+      .where(whereCondition)
+      .groupBy(
+        timeEntries.todoId,
+        todos.title,
+        timeEntries.userId,
+        users.name,
+        goals.id,
+        goals.title,
+        goals.priority,
+        issues.id,
+        issues.title,
+      );
+
+    type TodoDetail = { id: string; title: string; duration: number; entries: number; users: Record<string, { id: string; name: string }> };
+    type GoalGroup = { id: string; title: string; priority: string; duration: number; entries: number; todos: Record<string, TodoDetail> };
+    type IssueGroup = { id: string; title: string; duration: number; entries: number; todos: Record<string, TodoDetail> };
+
+    const goalMap: Record<string, GoalGroup> = {};
+    const issueMap: Record<string, IssueGroup> = {};
+    const taskMap: Record<string, TodoDetail> = {};
+    const userSet = new Set<string>();
+
+    let totalDuration = 0;
+    let totalEntries = 0;
+    let goalTime = 0, issueTime = 0, standaloneTime = 0;
+    let goalEntries = 0, issueEntries = 0, standaloneEntries = 0;
+
+    for (const r of rows) {
+      const duration = Number(r.duration) || 0;
+      const entries = Number(r.entries) || 0;
+      totalDuration += duration;
+      totalEntries += entries;
+      if (r.userId) userSet.add(r.userId);
+      const title = r.todoTitle || r.description || 'Untitled Task';
+
+      if (r.goalId) {
+        goalTime += duration;
+        goalEntries += entries;
+        if (!goalMap[r.goalId]) {
+          goalMap[r.goalId] = { id: r.goalId, title: r.goalTitle || 'Untitled Goal', priority: r.goalPriority || 'personal', duration: 0, entries: 0, todos: {} };
+        }
+        const g = goalMap[r.goalId];
+        g.duration += duration;
+        g.entries += entries;
+        if (!g.todos[r.todoId]) g.todos[r.todoId] = { id: r.todoId, title, duration: 0, entries: 0, users: {} };
+        g.todos[r.todoId].duration += duration;
+        g.todos[r.todoId].entries += entries;
+        if (r.userId && r.userName) g.todos[r.todoId].users[r.userId] = { id: r.userId, name: r.userName };
+      } else if (r.issueId) {
+        issueTime += duration;
+        issueEntries += entries;
+        if (!issueMap[r.issueId]) {
+          issueMap[r.issueId] = { id: r.issueId, title: r.issueTitle || 'Untitled Issue', duration: 0, entries: 0, todos: {} };
+        }
+        const i = issueMap[r.issueId];
+        i.duration += duration;
+        i.entries += entries;
+        if (!i.todos[r.todoId]) i.todos[r.todoId] = { id: r.todoId, title, duration: 0, entries: 0, users: {} };
+        i.todos[r.todoId].duration += duration;
+        i.todos[r.todoId].entries += entries;
+        if (r.userId && r.userName) i.todos[r.todoId].users[r.userId] = { id: r.userId, name: r.userName };
+      } else {
+        standaloneTime += duration;
+        standaloneEntries += entries;
+        if (!taskMap[r.todoId]) taskMap[r.todoId] = { id: r.todoId, title, duration: 0, entries: 0, users: {} };
+        taskMap[r.todoId].duration += duration;
+        taskMap[r.todoId].entries += entries;
+        if (r.userId && r.userName) taskMap[r.todoId].users[r.userId] = { id: r.userId, name: r.userName };
+      }
+    }
+
+    const priorityOrder: Record<string, number> = { company: 0, team: 1, personal: 2 };
+    const serializeTodos = (todos: Record<string, TodoDetail>) =>
+      Object.values(todos)
+        .map(t => ({ id: t.id, title: t.title, duration: t.duration, entries: t.entries, users: Object.values(t.users) }))
+        .sort((a, b) => b.duration - a.duration);
+
+    const goalsList = Object.values(goalMap)
+      .map(g => ({ id: g.id, title: g.title, priority: g.priority, duration: g.duration, entries: g.entries, todos: serializeTodos(g.todos) }))
+      .sort((a, b) => {
+        const levelDiff = (priorityOrder[a.priority] ?? 2) - (priorityOrder[b.priority] ?? 2);
+        return levelDiff !== 0 ? levelDiff : b.duration - a.duration;
+      });
+
+    const issuesList = Object.values(issueMap)
+      .map(i => ({ id: i.id, title: i.title, duration: i.duration, entries: i.entries, todos: serializeTodos(i.todos) }))
+      .sort((a, b) => b.duration - a.duration);
+
+    const tasksList = Object.values(taskMap)
+      .map(t => ({ id: t.id, title: t.title, duration: t.duration, entries: t.entries, users: Object.values(t.users) }))
+      .sort((a, b) => b.duration - a.duration);
+
+    return {
+      totalDuration,
+      totalEntries,
+      uniqueUsers: userSet.size,
+      goalTime,
+      issueTime,
+      standaloneTime,
+      goalEntries,
+      issueEntries,
+      standaloneEntries,
+      goals: goalsList,
+      issues: issuesList,
+      tasks: tasksList,
+    };
   }
 
   async getTimesheetAnalytics(companyId: string, filters: { userId?: string; startDate?: string; endDate?: string; } = {}): Promise<{
@@ -6366,163 +6543,6 @@ export class DatabaseStorage implements IStorage {
       activeTimers,
       topUsers,
       dailyBreakdown,
-    };
-  }
-
-  async getTimesheetBreakdown(companyId: string, filters: { userId?: string; startDate?: string; endDate?: string; } = {}): Promise<{
-    goalTime: number;
-    issueTime: number;
-    standaloneTime: number;
-    goalEntryCount: number;
-    issueEntryCount: number;
-    standaloneEntryCount: number;
-    goalPct: number;
-    issuePct: number;
-    standalonePct: number;
-    goals: Array<{ id: string; title: string; priority: string; duration: number; entries: number; todos: Array<{ id: string; title: string; duration: number; entries: number; users: Array<{ id: string; name: string }> }> }>;
-    issues: Array<{ id: string; title: string; duration: number; entries: number; todos: Array<{ id: string; title: string; duration: number; entries: number; users: Array<{ id: string; name: string }> }> }>;
-    tasks: Array<{ id: string; title: string; duration: number; entries: number; users: Array<{ id: string; name: string }> }>;
-  }> {
-    const conditions: any[] = [eq(teams.companyId, companyId)];
-    if (filters.userId) {
-      conditions.push(eq(timeEntries.userId, filters.userId));
-    }
-    if (filters.startDate) {
-      conditions.push(gte(timeEntries.startTime, new Date(filters.startDate)));
-    }
-    if (filters.endDate) {
-      conditions.push(lte(timeEntries.startTime, new Date(filters.endDate)));
-    }
-    const whereCondition = conditions.length > 1 ? and(...conditions) : conditions[0];
-
-    // Per-todo rollup (duration + entry count) with goal/issue association, via SQL GROUP BY.
-    const todoRows = await db
-      .select({
-        todoId: todos.id,
-        todoTitle: todos.title,
-        goalId: goals.id,
-        goalTitle: goals.title,
-        goalPriority: goals.priority,
-        issueId: issues.id,
-        issueTitle: issues.title,
-        duration: sql<number>`COALESCE(SUM(${timeEntries.duration}), 0)`,
-        entries: sql<number>`COUNT(${timeEntries.id})`,
-      })
-      .from(timeEntries)
-      .innerJoin(todos, eq(timeEntries.todoId, todos.id))
-      .innerJoin(teams, eq(todos.teamId, teams.id))
-      .leftJoin(goals, eq(todos.goalId, goals.id))
-      .leftJoin(issues, eq(todos.issueId, issues.id))
-      .where(whereCondition)
-      .groupBy(todos.id, todos.title, goals.id, goals.title, goals.priority, issues.id, issues.title);
-
-    // Distinct users per todo, via SQL GROUP BY.
-    const userRows = await db
-      .select({
-        todoId: timeEntries.todoId,
-        userId: users.id,
-        userName: users.name,
-      })
-      .from(timeEntries)
-      .innerJoin(todos, eq(timeEntries.todoId, todos.id))
-      .innerJoin(teams, eq(todos.teamId, teams.id))
-      .leftJoin(users, eq(timeEntries.userId, users.id))
-      .where(whereCondition)
-      .groupBy(timeEntries.todoId, users.id, users.name);
-
-    const usersByTodo = new Map<string, Array<{ id: string; name: string }>>();
-    for (const r of userRows) {
-      if (!r.userId) continue;
-      const list = usersByTodo.get(r.todoId) ?? [];
-      list.push({ id: r.userId, name: r.userName || 'Unknown' });
-      usersByTodo.set(r.todoId, list);
-    }
-
-    type TodoDetail = { id: string; title: string; duration: number; entries: number; users: Array<{ id: string; name: string }> };
-    type GoalGroup = { id: string; title: string; priority: string; duration: number; entries: number; todos: TodoDetail[] };
-    type IssueGroup = { id: string; title: string; duration: number; entries: number; todos: TodoDetail[] };
-
-    const goalsMap = new Map<string, GoalGroup>();
-    const issuesMap = new Map<string, IssueGroup>();
-    const tasks: TodoDetail[] = [];
-
-    let goalTime = 0, issueTime = 0, standaloneTime = 0;
-    let goalEntryCount = 0, issueEntryCount = 0, standaloneEntryCount = 0;
-
-    for (const r of todoRows) {
-      const duration = Number(r.duration) || 0;
-      const entries = Number(r.entries) || 0;
-      const todoDetail: TodoDetail = {
-        id: r.todoId,
-        title: r.todoTitle || 'Untitled Task',
-        duration,
-        entries,
-        users: usersByTodo.get(r.todoId) ?? [],
-      };
-
-      if (r.goalId) {
-        goalTime += duration;
-        goalEntryCount += entries;
-        let g = goalsMap.get(r.goalId);
-        if (!g) {
-          g = { id: r.goalId, title: r.goalTitle || 'Untitled Goal', priority: r.goalPriority || 'personal', duration: 0, entries: 0, todos: [] };
-          goalsMap.set(r.goalId, g);
-        }
-        g.duration += duration;
-        g.entries += entries;
-        g.todos.push(todoDetail);
-      }
-
-      if (r.issueId) {
-        issueTime += duration;
-        issueEntryCount += entries;
-        let i = issuesMap.get(r.issueId);
-        if (!i) {
-          i = { id: r.issueId, title: r.issueTitle || 'Untitled Issue', duration: 0, entries: 0, todos: [] };
-          issuesMap.set(r.issueId, i);
-        }
-        i.duration += duration;
-        i.entries += entries;
-        i.todos.push(todoDetail);
-      }
-
-      if (!r.goalId && !r.issueId) {
-        standaloneTime += duration;
-        standaloneEntryCount += entries;
-        tasks.push(todoDetail);
-      }
-    }
-
-    const priorityOrder: Record<string, number> = { company: 0, team: 1, personal: 2 };
-    const goalsList = Array.from(goalsMap.values()).sort((a, b) => {
-      const levelDiff = (priorityOrder[a.priority] ?? 2) - (priorityOrder[b.priority] ?? 2);
-      return levelDiff !== 0 ? levelDiff : b.duration - a.duration;
-    });
-    goalsList.forEach(g => g.todos.sort((a, b) => b.duration - a.duration));
-
-    const issuesList = Array.from(issuesMap.values()).sort((a, b) => b.duration - a.duration);
-    issuesList.forEach(i => i.todos.sort((a, b) => b.duration - a.duration));
-
-    tasks.sort((a, b) => b.duration - a.duration);
-
-    const catTotal = goalTime + issueTime + standaloneTime;
-    const goalPct = catTotal > 0 ? Math.round((goalTime / catTotal) * 100) : 0;
-    const issuePct = catTotal > 0 ? Math.round((issueTime / catTotal) * 100) : 0;
-    const standalonePct = catTotal > 0 ? 100 - goalPct - issuePct : 0;
-
-    return {
-      goalTime,
-      issueTime,
-      standaloneTime,
-      goalEntryCount,
-      issueEntryCount,
-      standaloneEntryCount,
-      goalPct,
-      issuePct,
-      standalonePct,
-      goals: goalsList,
-      issues: issuesList,
-      tasks,
     };
   }
 
